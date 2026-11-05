@@ -16,7 +16,7 @@
 | `SCAN_CONTROL_PUBLIC_URL` | 云 Worker 能访问的 HTTPS 地址 |
 | `SCAN_CONTROL_CA_FILE` | 用于 Worker 初始化信任的公开 CA 文件 |
 | `SCAN_CREDENTIAL_KEY_FILE` | 云凭据加密密钥文件；默认 `data/cloud-credentials.key` |
-| `SCAN_CLOUD_PROVIDER` | `manual` 或 `aliyun` |
+| `SCAN_CLOUD_PROVIDER` | `manual` 或 `aliyun`；`.env.example` 默认 `aliyun` |
 
 参考 `deploy/scan-platform.service` 部署时，创建独立 `scanplatform` 用户，将程序放入 `/opt/scan-platform/scan-server`，环境文件放入 `/opt/scan-platform/runtime.env`，并确保该用户可读证书和静态文件、可写 `data/`。环境文件、凭据密钥及 TLS 私钥应限制权限。不要用示例令牌暴露服务。
 
@@ -24,7 +24,9 @@
 
 ## 阿里云
 
-首次启用需要设置 `SCAN_CLOUD_PROVIDER=aliyun`、控制面 HTTPS 和下载包参数。AK/SK 可以在工作台保存，也兼容从环境变量提供：
+新实例从创建到注册要走完整个 cloud-init：下载发布包（约 90 MB）、安装 Nmap / Masscan、按需安装 Chrome，最后才启动 Agent 注册。控制面的注册等待是 **12 分钟**（`registrationWait`，原为 5 分钟，会把正常启动中的实例判为失败并释放）。公网带宽默认建议 `SCAN_ALI_PUBLIC_BANDWIDTH_MBIT=50`；频繁扩缩容时把包放到同地域 OSS 或使用预装工具的自定义镜像，可把首次可用时间压到 1 分钟以内。
+
+首次启用需要设置 `SCAN_CLOUD_PROVIDER=aliyun`、控制面 HTTPS 和下载包参数。控制面先检查这些参数，缺失时拒绝一键准备网络并列出缺项；同一检查也在 `/api/cloud/aliyun` 的 `error` 里返回。AK/SK 可以在工作台保存，也兼容从环境变量提供：
 
 ```dotenv
 ALIBABA_CLOUD_ACCESS_KEY_ID=

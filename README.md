@@ -130,7 +130,7 @@ set +a
 go run ./cmd/server
 ```
 
-打开 **http://127.0.0.1:8080**，使用 `SCAN_ADMIN_TOKEN` 登录；健康接口为 `/api/health`。默认 `SCAN_CLOUD_PROVIDER=manual`，启动控制面不会申请云实例。没有在线 Worker 时，任务等待认领。
+打开 **http://127.0.0.1:8080**，使用 `SCAN_ADMIN_TOKEN` 登录；健康接口为 `/api/health`。`.env.example` 默认 `SCAN_CLOUD_PROVIDER=aliyun`（阿里云部署）。只跑控制面、不申请云实例时改为 `manual`，阿里云模式还必须同时提供 `SCAN_CONTROL_PUBLIC_URL`（HTTPS）、`SCAN_CONTROL_CA_FILE`、`SCAN_AGENT_PACKAGE_URL` 和 `SCAN_AGENT_PACKAGE_SHA256`，否则控制面会列出缺失项并拒绝准备网络。没有在线 Worker 时，任务等待认领。
 
 前端开发可使用 `npm run dev --prefix web`，Vite 将 `/api` 代理到本地 `8080`。
 
