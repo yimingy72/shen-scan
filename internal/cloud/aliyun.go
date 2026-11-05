@@ -25,10 +25,14 @@ import (
 )
 
 const (
-	poolTag          = "scan-platform-pool"
-	operationTag     = "scan-platform-operation"
-	drainGrace       = 90 * time.Second
-	registrationWait = 5 * time.Minute
+	poolTag      = "scan-platform-pool"
+	operationTag = "scan-platform-operation"
+	drainGrace   = 90 * time.Second
+	// registrationWait covers the whole cloud-init bootstrap, not just the
+	// agent start: the instance still downloads the release package (about
+	// 90 MB), installs Nmap/Masscan and Chrome, then registers. Five minutes
+	// released healthy spot instances before that finished.
+	registrationWait = 12 * time.Minute
 )
 
 type managedInstance struct {
