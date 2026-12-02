@@ -19,7 +19,7 @@ PUT 验证通过后才以 AES-GCM 加密写入 PostgreSQL `cloud_account_setting
 | 无界排队 | `adminSettings` 对测试与保存都先执行 `c.reconcile.Lock()`，取得锁后才创建 60 秒超时；锁被云网络准备或调度占用时，浏览器的 90 秒请求期限不能限制等待。基线 `TestAccountSaveDoesNotQueueBehindReconcile` 在持锁 200ms 的确定性测试中失败。 | 只读验证使用独立客户端，不占调度锁；PUT 使用 TryLock，忙时立即 409。保留保存、调度间的互斥和 expected_revision。 |
 | 取消不进入 SDK | SDK v1 API 不接受 context，原实现只在各次调用返回后检查 ctx；取消时仍可持续 DNS、连接或响应体读取。 | 标准 RoundTripper 合并外部 context 与 SDK 每次调用的超时，保持取消到响应体关闭。单次仍为 12 秒，整个验证/保存上下文为 45 秒；总体超时 504，取消 408。删除提交后无必要、且不受请求期限限制的 SetPoolProvider 再次写库，启动时注册的回调已读取当前配置。 |
 | CMS 假成功 | SDK 可对 HTTP 200 / `Success:"false"` 返回 nil error。原验证与后台事件轮询均未检查 Success。基线 `TestSystemEventBusinessFailure` 得到 nil error 而失败。官方 [DescribeSystemEventAttribute 文档](https://www.alibabacloud.com/help/zh/cms/cloudmonitor-1-0/developer-reference/api-cms-2019-01-01-describesystemeventattribute) 明确区分 Success。 | 两处复用 `systemEventError`；false 或缺少 Success 都拒绝，保留 Code 与 RequestId。身份响应缺少 AccountId 也拒绝。 |
-| 脱敏截断顺序 | `safeAccountError` 先调用截断到 1000 字节的 shortError，再替换完整密钥；密钥横跨截断边界时残留前缀。基线 `TestAccountErrorRedactsBeforeTruncating` 失败。 | 对普通错误先替换凭据及 URL 编码值，再进行通用脱敏、截断。首轮修复仍遗漏 SDK 自身先截取的片段，已按下方 F1 复审记录补齐，不再依赖完整值匹配来处理 SDK 解析错误。 |
+| 脱敏截断顺序 | `safeAccountError` 先调用截断到 1000 字节的 shortError，再替换完整密钥；密钥横跨截断边界时残留前缀。基线 `TestAccountErrorRedactsBeforeTruncating` 失败。 | 对普通错误先替换凭据及 URL 编码值，再进行通用脱敏、截断。SDK 自身截取片段与重试聚合丢失类型的遗漏分别见下方 F1、F1-R2；SDK 错误不再依赖完整值匹配或正则猜测片段。 |
 | STS 过期后的恢复死锁 | 原 PUT 无条件禁止在池运行或存在未释放实例时保存；过期凭据无法释放实例，更新凭据也被同一限制拒绝。 | 仅当新凭据验证得到的 AccountId 等于已保存身份，并且地域、可用区均不变，允许续期。账号、地域、可用区切换和没有已保存身份的初次绑定仍要求停池并释放实例。原有调度互斥、数据库事务和版本检查均保留。 |
 | 前端旧验证状态 | 修改输入、验证失败后仍能沿用旧验证结果；已保存的 verified_at 被显示为当前“已验证”；离开表单不取消测试。 | 区分“保存时验证于”与本次验证；修改、重试或保存时清除旧结果，测试中禁止改输入，提供取消测试，卸载表单及主导航隐藏 Workers 页面时均取消并忽略迟到响应。运行中的已保存账号可输入新凭据续期，地域字段仍锁定。 |
 
@@ -27,7 +27,7 @@ PUT 验证通过后才以 AES-GCM 加密写入 PostgreSQL `cloud_account_setting
 
 ## 独立审查 F1 / F2 修复（2026-12-02）
 
-首轮提交 `3c1879b0981ec2269e0f3ae84245f41729cf129d` 的覆盖不完整；本节与更新的日志取代首轮对 SDK 错误脱敏、页面离开取消的宽泛结论。未修改独立 reviewer 的工作区或报告。
+首轮提交 `3c1879b0981ec2269e0f3ae84245f41729cf129d` 的覆盖不完整；本节记录返修提交 `966a572ffcb3a80d396a5cfc0c5216d817c1b349` 的验证。该版本的 API / 直接 CMS 路径与 F2 已由 reviewer 独立复验通过，但随后发现的重试聚合遗漏另见下节 F1-R2，不能由本节的通过结果推断其安全。未修改独立 reviewer 的工作区或报告。
 
 - **F1：SDK 自身提前截取秘密。** 固定 SDK 的 JSON 解析失败返回 `ClientError`，其 Message / OriginError 含已经截短的响应上下文。现在 `cloudErrorText` 先按类型筛选：ClientError 仅保留类型和错误码；ServerError 仅保留类型、错误码、HTTP 状态与 RequestId。`verificationError`、`safeAccountError` 与后台告警使用的 `shortError` 均复用此边界，未扩展正则猜测片段。API 另保留验证阶段，CMS 池 warning 保留操作名称。不能从 ClientError 可靠恢复 RequestId 时不会解析原始响应来猜测。
 - **F2：隐藏页面仍然挂载。** `CloudSettings` 通过既有 `usePageActive()` 监听主导航活动状态，inactive 时中止进行中的只读验证，沿用 aborted 检查忽略迟到结果。表示云实例活动的 `active` 参数未改变用途；保存失败、显式取消、表单编辑与内部页签清理保持原行为。
@@ -44,7 +44,58 @@ PUT 验证通过后才以 AES-GCM 加密写入 PostgreSQL `cloud_account_setting
 
 原审核 Go 探针只临时复制到本工作区运行，之后移除；新的 API/后台片段回归已保存在 `internal/cloud/settings_test.go`，浏览器导航、409/500 保存失败与重复点击断言已保存在 [ui-check.mjs](ui-check.mjs)。浏览器直接检查本次验证 fetch 的 AbortSignal，防止把旧请求的超时误计为当前请求取消。
 
-本轮最终验证在自有临时 PostgreSQL 上执行 `GOMAXPROCS=2 go test -p=1 ./internal/cloud -count=1` 及 `go test -race -p=1 ./internal/cloud -count=1`，并构建控制面和前端；浏览器 13 项检查通过。重型命令均使用共享 flock，未重跑已独立确认的 7 项控制面既存失败。`unit.txt` 和 `control-baseline.txt` 保留首轮记录，当前云测试、前端构建和浏览器结果见对应更新日志。
+该次返修在自有临时 PostgreSQL 上执行云模块测试、race 检查，并构建控制面和前端；浏览器 13 项检查通过。重型命令均使用共享 flock，未重跑已独立确认的 7 项控制面既存失败。`unit.txt` 和 `control-baseline.txt` 保留首轮记录，前端构建和浏览器日志仍对应 966a572；最新云模块结果对应下节返修。
+
+## 第二轮独立审查 F1-R2 修复（2026-12-02）
+
+第二轮目标 `966a572ffcb3a80d396a5cfc0c5216d817c1b349` 仍有后台重试聚合泄露。本轮先逐字复制 reviewer 的 `TestRound2RetryWarningSanitization` 到作者工作区，在自有 PostgreSQL 25439、独立 schema 中复现，再修改实现；原探针、原审查报告和 reviewer 工作区均未改动。
+
+准确数据流为 `runCreateOperation` 返回原始 SDK 错误 → `reconcileCreateOperations` 的 `errors.New(joinErrors(errs...))` → `joinErrors` 调用成员的 `err.Error()`，丢失 SDK 类型 → 外层 `shortError` 只能处理普通字符串 → `UpdatePoolRuntime` 把错误写入 `worker_pool.error`，管理 API / UI 再回显。操作表自身调用 `shortError(callErr)` 并不保护这条池告警路径。
+
+生产修改仅两处：`joinErrors` 对每个非空成员先调用现有 `shortError`，再拼接；重试调用方先安全格式化 SDK 错误，再加入 `retry create operation <幂等键>` 上下文。没有改 SDK 错误白名单、扩大正则或引入错误框架；继续保留现有 1000 字节错误长度限制。没有把全部成员交给一次 `errors.As`，每个 SDK 成员都保留可公开的类型、错误码及可用的 HTTP 状态 / RequestId，本地解码上下文也保留。
+
+完整原探针的前后输出见 [review-round2-before.txt](review-round2-before.txt)、[review-round2-after.txt](review-round2-after.txt)，只记录泄露布尔值，不转储敏感正文：
+
+| 原探针（真实 SDK 解析器 + mock RunInstances） | 修复前 | 修复后 |
+| --- | --- | --- |
+| JSON token 前缀 | 操作 error 安全，池 warning 泄露，失败 | 两处均不含凭据片段，通过 |
+| JSON token 后缀 | 操作 error 安全，池 warning 泄露，失败 | 两处均不含凭据片段，通过 |
+| HTTP 500 Message / Cookie | 操作 error 安全，池 warning 泄露，失败 | 两处均无 Message / Cookie，通过 |
+
+原探针前命令退出 1、后命令退出 0，三例的状态均保持 `unknown`，每例恰好一次 mock RunInstances，真实云调用为零。临时探针运行后移出生产包目录；持久回归保存在 `internal/cloud/aliyun_integration_test.go` 与 `internal/cloud/cloud_test.go`：
+
+- 数据库回归重放上述三类响应，检查 `cloud_operations.error`、`worker_pool.error` 和管理 API 无完整 token、前缀、后缀、中间片段、Message 或 Cookie。
+- 每例验证 prepared 执行、立即重跑的冷却期、把测试行时间设为 31 秒前后的重试。mock 调用数依次为 1 / 1 / 2，始终复用原幂等键；状态为 unknown，容量继续保留，没有假成功或额外创建。
+- 三项 SDK 错误加一项本地解码错误同时出现时，池 warning 保留各操作阶段 / 幂等键、SDK 诊断和本地解码上下文；mock 调用数为 3 / 3 / 6，保留四份待确认容量，本地无效详情保持 prepared。
+- 独立聚合单元检查一个 ClientError、两个不同 ServerError 和本地错误，确认两个业务码、两个 HTTP 状态、两个 RequestId 都存在，Message / OriginError / 响应上下文均被排除，空成员不生成告警。
+
+检查过全部云模块聚合及相关字符串化调用点：
+
+| 路径 | 结论 |
+| --- | --- |
+| `joinErrors` 两个生产调用点：创建重试与最终池 warning | 均经过逐成员过滤。指纹第三方代码中的同名函数属于独立包，与云调用无关，未修改。 |
+| `reconcileAliyun` 的实例查询、同步、CMS、首次创建、删除告警，以及操作表 / setup 操作表 | SDK error 在 `%s` / 字符串转换前均经过 `shortError`；本轮补齐重试聚合边界。 |
+| `waitVPC` 等 `%w` 包装、验证 API 的 `verificationError` / `safeAccountError` | SDK 类型保留到现有安全格式化边界；未改变已通过的 API / 直接 CMS 行为。 |
+| quota 的 `errors.Join`、本地配置 / DB / 固定错误的 `Error()` | quota 只聚合本地和数据库错误，无 SDK 成员；本项目的 AK / STS 客户端构造不发送 HTTP，固定 SDK 构造失败只含本地地域校验信息。没有发现其他云响应先转为普通字符串的调用点。 |
+
+本轮按单段获取共享锁，结束即释放；自有测试数据库不依赖 reviewer 已清理的端口。实际命令（Go 位于 `.cache/toolchain/go/bin/go`，DSN 为本地假账号测试库）：
+
+```sh
+GOMAXPROCS=2 CONTROL_TEST_DATABASE_URL='<local-test-db>' flock /tmp/shen-scan-heavy-build.lock \
+  .cache/toolchain/go/bin/go test -p=1 ./internal/cloud -run '^TestRound2RetryWarningSanitization$' -count=1 -v
+GOMAXPROCS=2 CONTROL_TEST_DATABASE_URL='<local-test-db>' flock /tmp/shen-scan-heavy-build.lock \
+  .cache/toolchain/go/bin/go test -p=1 ./internal/cloud -run 'Test(Round2RetryWarningSanitization|CreateRetryWarnings|JoinErrors)' -count=1 -v
+GOMAXPROCS=2 CONTROL_TEST_DATABASE_URL='<local-test-db>' flock /tmp/shen-scan-heavy-build.lock \
+  .cache/toolchain/go/bin/go test -p=1 ./internal/cloud -count=1 -v
+GOMAXPROCS=2 GOMEMLIMIT=1500MiB CONTROL_TEST_DATABASE_URL='<local-test-db>' flock /tmp/shen-scan-heavy-build.lock \
+  .cache/toolchain/go/bin/go test -race -p=1 ./internal/cloud -count=1 -v
+GOMAXPROCS=2 flock /tmp/shen-scan-heavy-build.lock \
+  .cache/toolchain/go/bin/go build -p=1 -o .cache/review-round3/scan-server ./cmd/server
+```
+
+实际结果：云模块 19 个顶层测试全部通过，普通测试退出 0（0.968s），race 退出 0（2.337s），数据库用例未跳过、无数据竞争报告；服务端构建退出 0，`git diff --check` 通过。测试包含 SDK 脱敏、各阶段取消、保存冲突 / 失败 / 续期、数据库 API 和新增重试聚合用例，结果见 [cloud-db.txt](cloud-db.txt)、[cloud-race.txt](cloud-race.txt)。测试结束后已停止自有 PostgreSQL，未操作其他任务进程。
+
+本轮没有前端变更，因此不重跑已独立通过的 13 项浏览器检查与前端构建，也不重跑 7 项基线失败。F2 的 `usePageActive`、取消 / 迟到结果与表单行为保持不变；后续 Obscura Workers 文案集成应只改其三处文案，不能整文件覆盖这些行为。未 push、创建 PR 或合并，交协调者安排固定最终 HEAD 的第三轮独立复审。
 
 ## 本地验证
 

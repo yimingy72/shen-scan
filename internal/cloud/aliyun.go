@@ -472,7 +472,7 @@ func (c *controller) reconcileCreateOperations(ctx context.Context, pool control
 			continue
 		}
 		if err := c.runCreateOperation(ctx, op, details); err != nil {
-			errs = append(errs, err)
+			errs = append(errs, fmt.Errorf("retry create operation %s: %s", op.Key, shortError(err)))
 		}
 	}
 	if len(errs) > 0 {
