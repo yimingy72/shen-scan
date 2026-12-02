@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"regexp/syntax"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,7 @@ type NucleiPurposeAssessment struct {
 	Reasons   []string `json:"reasons"`
 }
 
-var vulnerabilitySignal = regexp.MustCompile(`(?i)(cve-\d{4}-\d+|cwe-\d+|sql.?injection|remote.code.execution|command.injection|path.traversal|unauthori[sz]ed|default.credentials|default.login|password.spray|credential.stuff|deserializ|\bxxe\b|\bxss\b|\bssrf\b|/etc/passwd|root:.*:0:0|\.git/config|/\.env\b|aws_secret_access_key|private.key-----|interactsh)`)
+var vulnerabilitySignal = regexp.MustCompile(`(?i)(\bcve\b|\bcwe\b|cve-\d{4}-\d+|cwe-\d+|sql.?injection|remote.code.execution|command.injection|path.traversal|unauthori[sz]ed|default.credentials|default.login|password.spray|credential.stuff|deserializ|\bxxe\b|\bxss\b|\bssrf\b|/etc/passwd|root:.*:0:0|\.git/config|/\.env\b|aws_secret_access_key|private.key-----|interactsh)`)
 
 // ClassifyNucleiPurpose considers intent, request behavior and positive product
 // evidence together. A directory or severity alone can never authorize a scan.
@@ -111,7 +112,7 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 							for _, product := range products {
 								token := strings.ToLower(strings.ReplaceAll(product, "-", ""))
 								text := strings.ToLower(strings.ReplaceAll(value.Value, "-", ""))
-								if len(token) >= 3 && strings.Contains(text, token) {
+								if len(token) >= 3 && strings.Contains(text, token) && (kind != "regex" || regexRequiresProduct(value.Value, token)) {
 									found = true
 								}
 							}
@@ -319,4 +320,39 @@ func fingerprintValidationDocument(data []byte) ([]byte, error) {
 		r.Content = kept
 	}
 	return yaml.Marshal(&doc)
+}
+
+// A product merely mentioned in a regex alternative/optional group is not
+// identification evidence. Prove a literal is required on every accepting branch.
+func regexRequiresProduct(pattern, product string) bool {
+	r, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return false
+	}
+	var required func(*syntax.Regexp) bool
+	required = func(r *syntax.Regexp) bool {
+		switch r.Op {
+		case syntax.OpLiteral:
+			return strings.Contains(strings.ToLower(strings.ReplaceAll(string(r.Rune), "-", "")), product)
+		case syntax.OpConcat:
+			for _, s := range r.Sub {
+				if required(s) {
+					return true
+				}
+			}
+		case syntax.OpAlternate:
+			for _, s := range r.Sub {
+				if !required(s) {
+					return false
+				}
+			}
+			return len(r.Sub) > 0
+		case syntax.OpCapture, syntax.OpPlus:
+			return required(r.Sub[0])
+		case syntax.OpRepeat:
+			return r.Min > 0 && required(r.Sub[0])
+		}
+		return false
+	}
+	return required(r)
 }
