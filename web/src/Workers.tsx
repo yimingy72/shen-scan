@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, App as AntApp, Button, Descriptions, Drawer, Form, Input, InputNumber, Segmented, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { CloudOutlined, CloudServerOutlined, PlayCircleOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons'
 import { ApiClient, type CloudConfig, type CloudInstance, type Pool, type Worker, formatTime } from './api'
-import { LoadError, NoData, Refresh, Status, number, relativeTime, useLoad } from './ui'
+import { LoadError, NoData, Refresh, Status, number, relativeTime, useLoad, usePageActive } from './ui'
 import { SchedulerPanel } from './Scheduler'
 import { StoragePanel } from './Storage'
 
@@ -29,14 +29,18 @@ function CloudSettings({ api, config, pool, active, tab, reload }: { api: ApiCli
   const [error, setError] = useState('')
   const [verified, setVerified] = useState<{ verified_at: string; account_id: string }>()
   const verification = useRef<AbortController | null>(null)
-  useEffect(() => () => verification.current?.abort(), [])
+  const pageActive = usePageActive()
+  useEffect(() => {
+    if (!pageActive) verification.current?.abort()
+    return () => verification.current?.abort()
+  }, [pageActive])
   const blocked = !!pool?.enabled || active
   const account = config.account
   const canRenew = tab === 'account' && !!account.account_id
   const initial = { name: account.name || '阿里云账号', region: account.region || 'cn-hangzhou', zone: account.zone || 'cn-hangzhou-h' }
   const request = (values: Record<string, unknown>) => ({ ...initial, ...values, expected_revision: account.revision })
   const verify = async () => {
-    if (verification.current) return
+    if (!pageActive || verification.current) return
     const controller = new AbortController()
     verification.current = controller
     setBusy('verify'); setError(''); setVerified(undefined)

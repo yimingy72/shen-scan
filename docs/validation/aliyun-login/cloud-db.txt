@@ -1,1 +1,1 @@
-ok  	scanplatform/internal/cloud	0.503s
+ok  	scanplatform/internal/cloud	0.603s

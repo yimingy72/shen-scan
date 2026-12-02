@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	sdkerrors "github.com/aliyun/alibaba-cloud-sdk-go/sdk/errors"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/cms"
 )
 
@@ -225,6 +227,98 @@ func TestVerificationRedactsEncodedCredentials(t *testing.T) {
 	err := safeAccountError(errors.New("network error "+url.QueryEscape(cfg.securityToken)), cfg)
 	if strings.Contains(err.Error(), "fixture-token") {
 		t.Fatal("URL-encoded token leaked")
+	}
+}
+
+func TestMalformedSDKResponsesDoNotExposeCredentialFragments(t *testing.T) {
+	cfg := fixtureAccount()
+	cfg.securityToken = "REVIEWTOKEN-PREFIX-" + strings.Repeat("t", 200) + "-VISIBLE-SUFFIX"
+	for _, body := range []struct{ name, text string }{
+		{"unquoted prefix", `{"AccountId":` + cfg.securityToken + `}`},
+		{"truncated suffix", `{"error":"rejected SecurityToken=` + cfg.securityToken},
+	} {
+		for action, stage := range map[string]string{
+			"GetCallerIdentity": "账号身份验证失败", "DescribeZones": "ECS 查询失败",
+			"DescribeVpcs": "VPC 查询失败", "DescribeSystemEventAttribute": "系统事件查询失败",
+		} {
+			t.Run(body.name+"/"+action, func(t *testing.T) {
+				useCloudFixture(t, func(r *http.Request) (*http.Response, error) {
+					if r.URL.Query().Get("Action") == action {
+						return cloudFixtureResponse(body.text), nil
+					}
+					return successfulCloudResponse(r)
+				})
+				c := controller{cfg: cfg}
+				w := httptest.NewRecorder()
+				// Empty input revalidates credentials known only to the server.
+				c.adminSettings(w, httptest.NewRequest("POST", "/api/cloud/aliyun/verify", strings.NewReader(`{}`)))
+				if w.Code != 422 {
+					t.Fatalf("malformed SDK response returned HTTP %d", w.Code)
+				}
+				assertSafeSDKClientError(t, w.Body.String(), cfg.securityToken)
+				if !strings.Contains(w.Body.String(), stage) {
+					t.Fatal("verification error lost its stage")
+				}
+			})
+		}
+		t.Run(body.name+"/background CMS", func(t *testing.T) {
+			client, err := cms.NewClientWithStsToken(cfg.region, cfg.accessKeyID, cfg.accessKeySecret, cfg.securityToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.SetTransport(cloudFixtureTransport(func(r *http.Request) (*http.Response, error) {
+				return cloudFixtureResponse(body.text), nil
+			}))
+			c := controller{cms: client}
+			err = c.pollInterruptionEvents(context.Background(), nil)
+			var clientErr *sdkerrors.ClientError
+			if !errors.As(err, &clientErr) || clientErr.ErrorCode() != sdkerrors.JsonUnmarshalErrorCode {
+				t.Fatal("fixture did not exercise the SDK JSON parser")
+			}
+			// Match the scheduler's warning formatting, including wrapped errors.
+			warning := joinErrors(fmt.Errorf("poll interruption events: %s", shortError(fmt.Errorf("CMS: %w", err))))
+			assertSafeSDKClientError(t, warning, cfg.securityToken)
+			assertSafeSDKClientError(t, safeAccountError(err, cfg).Error(), cfg.securityToken)
+			if !strings.Contains(warning, "poll interruption events") {
+				t.Fatal("pool warning lost its operation")
+			}
+		})
+	}
+}
+
+func assertSafeSDKClientError(t *testing.T, text, token string) {
+	t.Helper()
+	for _, fragment := range []string{token, "REVIEW", "PREFIX", "SUFFIX", strings.Repeat("t", 10)} {
+		if strings.Contains(text, fragment) {
+			t.Fatal("SDK error exposed a credential value or fragment")
+		}
+	}
+	if !strings.Contains(text, "SDK.ClientError") || !strings.Contains(text, sdkerrors.JsonUnmarshalErrorCode) {
+		t.Fatal("SDK error lost its safe type or code")
+	}
+}
+
+func TestCloudServerErrorKeepsSafeDiagnostics(t *testing.T) {
+	client, err := cms.NewClientWithAccessKey("cn-hangzhou", "fixture-id", "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.SetTransport(cloudFixtureTransport(func(r *http.Request) (*http.Response, error) {
+		response := cloudFixtureResponse(`{"Code":"Forbidden","RequestId":"fixture-request","Message":"sensitive-fragment"}`)
+		response.StatusCode = 403
+		response.Header.Set("Set-Cookie", "sensitive-cookie")
+		return response, nil
+	}))
+	c := controller{cms: client}
+	err = c.pollInterruptionEvents(context.Background(), nil)
+	text := shortError(fmt.Errorf("CMS: %w", err))
+	for _, diagnostic := range []string{"SDK.ServerError", "Forbidden", "403", "fixture-request"} {
+		if !strings.Contains(text, diagnostic) {
+			t.Fatalf("cloud error lost safe diagnostic %s", diagnostic)
+		}
+	}
+	if strings.Contains(text, "sensitive-") {
+		t.Fatal("cloud error exposed a server response message or cookie")
 	}
 }
 

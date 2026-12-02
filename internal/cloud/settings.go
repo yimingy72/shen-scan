@@ -183,7 +183,7 @@ func cloudError(w http.ResponseWriter, status int, err error) {
 	cloudJSON(w, status, map[string]string{"error": err.Error()})
 }
 func safeAccountError(err error, c config) error {
-	text := err.Error()
+	text := cloudErrorText(err)
 	for _, v := range []string{c.accessKeySecret, c.accessKeyID, c.securityToken} {
 		if v != "" {
 			text = strings.ReplaceAll(text, url.QueryEscape(v), "[REDACTED]")
@@ -551,7 +551,7 @@ func verificationError(stage string, err error) error {
 		}
 		return fmt.Errorf("%s：云 API 连接失败，请检查控制面网络、代理和 DNS", stage)
 	}
-	return fmt.Errorf("%s：%w", stage, err)
+	return fmt.Errorf("%s：%s", stage, cloudErrorText(err))
 }
 
 func (c *controller) listCloudInstances(w http.ResponseWriter, r *http.Request) {
