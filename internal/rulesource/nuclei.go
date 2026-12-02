@@ -64,12 +64,32 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 		return rulelib.Rule{}, err
 	}
 	tags := sourceListValue(info["tags"])
-	purpose, kind := nucleiPurpose(filePath, metadata.Classification, tags)
+	assessment, err := rulelib.ClassifyNucleiPurpose(filePath, data)
+	if err != nil {
+		return rulelib.Rule{}, err
+	}
+	purpose, kind := "check", "poc"
+	if assessment.Class == "fingerprint" {
+		purpose, kind = "discovery", "http"
+	}
+	if assessment.Class == "vulnerability" {
+		purpose = "verification"
+	}
 	runtimeReason := nucleiRuntimeReason(metadata)
 	riskReason := nucleiRiskReason(filePath, tags, metadata.Capabilities)
 	metadata.CatalogOnly = true
-	metadata.RuntimeReason = runtimeReason
+	metadata.RuntimeReason = runtimeReason + "; purpose=" + assessment.Class + ": " + strings.Join(assessment.Reasons, "; ")
 	metadata.DefaultDisabledReason = riskReason
+	if assessment.Class == "fingerprint" {
+		if analysis, e := rulelib.AnalyzeNucleiFingerprint(data); e == nil {
+			metadata = analysis.Metadata
+		} else {
+			metadata.RuntimeReason = e.Error()
+		}
+	}
+	metadata.PurposeClass = assessment.Class
+	metadata.PurposeReasons = assessment.Reasons
+	metadata.RiskFlags = assessment.RiskFlags
 	name := sourceStringValue(info["name"])
 	if name == "" {
 		name = metadata.TemplateID

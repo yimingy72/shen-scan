@@ -15,8 +15,9 @@ const NucleiExecutionProfileFingerprint = "fingerprint-http-v1"
 // NucleiPurposeAssessment is deliberately independent of execution support.
 // Unknown and mixed templates stay in the catalog; neither is a vulnerability claim.
 type NucleiPurposeAssessment struct {
-	Class   string   `json:"class"` // fingerprint, vulnerability, mixed, unknown
-	Reasons []string `json:"reasons"`
+	RiskFlags []string `json:"risk_flags,omitempty"`
+	Class     string   `json:"class"` // fingerprint, vulnerability, mixed, unknown
+	Reasons   []string `json:"reasons"`
 }
 
 var vulnerabilitySignal = regexp.MustCompile(`(?i)(cve-\d{4}-\d+|cwe-\d+|sql.?injection|remote.code.execution|command.injection|path.traversal|unauthori[sz]ed|default.credentials|default.login|password.spray|credential.stuff|deserializ|\bxxe\b|\bxss\b|\bssrf\b|/etc/passwd|root:.*:0:0|\.git/config|/\.env\b|aws_secret_access_key|private.key-----|interactsh)`)
@@ -44,8 +45,10 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 	intent := strings.HasPrefix(location, "http/technologies/") || strings.HasPrefix(location, "http/exposed-panels/") || strings.Contains(tags, "tech") || strings.Contains(tags, "panel") || strings.Contains(strings.ToLower(name), "detect")
 	risk := vulnerabilitySignal.MatchString(string(meta.Info)) || vulnerabilitySignal.MatchString(location)
 	reasons := []string{}
+	risks := []string{}
 	if risk {
 		reasons = append(reasons, "vulnerability intent or classification metadata")
+		risks = append(risks, "vulnerability_intent")
 	}
 	products, _ := originalProducts(mappingNode(mappingNode(root, "info"), "metadata"))
 	if len(products) == 0 {
@@ -78,6 +81,7 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 			requestBytes, _ := nodeJSON(block)
 			if vulnerabilitySignal.Match(requestBytes) {
 				risk = true
+				risks = append(risks, "exploit_or_exposure_marker")
 				reasons = append(reasons, "request or matcher tests an exploit/exposure marker")
 			}
 			matchers := mappingNode(block, "matchers")
@@ -149,7 +153,7 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 	if !intent {
 		reasons = append(reasons, "no explicit identification intent")
 	}
-	return NucleiPurposeAssessment{Class: class, Reasons: reasons}, nil
+	return NucleiPurposeAssessment{Class: class, Reasons: reasons, RiskFlags: risks}, nil
 }
 
 // AnalyzeNucleiFingerprint reuses the existing strict original-YAML validator.
@@ -168,5 +172,8 @@ func AnalyzeNucleiFingerprint(data []byte) (NucleiOriginalAnalysis, error) {
 		return analysis, fmt.Errorf("fingerprint compatibility: %w", err)
 	}
 	analysis.Metadata.ExecutionProfile = NucleiExecutionProfileFingerprint
+	analysis.Metadata.PurposeClass = assessment.Class
+	analysis.Metadata.PurposeReasons = assessment.Reasons
+	analysis.Metadata.RiskFlags = assessment.RiskFlags
 	return analysis, nil
 }
