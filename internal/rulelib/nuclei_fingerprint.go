@@ -67,9 +67,11 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 		httpNode = mappingNode(root, "requests")
 	}
 	safe, identity := len(meta.Protocols) == 1 && meta.Protocols[0] == "http", true
+	exposure := safe && mappingNode(root, "flow") == nil
 	if httpNode == nil || httpNode.Kind != yaml.SequenceNode || len(httpNode.Content) == 0 {
 		safe = false
 		identity = false
+		exposure = false
 	}
 	if httpNode != nil {
 		for _, block := range httpNode.Content {
@@ -90,60 +92,52 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 			}
 			matchers := mappingNode(block, "matchers")
 			anyIdentity, allIdentity := false, true
+			anyExposure, allExposure := false, true
 			if matchers == nil || len(matchers.Content) == 0 {
 				identity = false
+				exposure = false
 				continue
 			}
 			for _, m := range matchers.Content {
-				positive := scalarValue(mappingNode(m, "negative")) != "true"
-				kind := scalarValue(mappingNode(m, "type"))
-				marker := false
-				if positive && (kind == "word" || kind == "regex") {
-					values := mappingNode(m, "words")
-					if kind == "regex" {
-						values = mappingNode(m, "regex")
-					}
-					anyValue, allValues := false, true
-					if values == nil || len(values.Content) == 0 {
-						allValues = false
-					} else {
-						for _, value := range values.Content {
-							found := false
-							for _, product := range products {
-								token := strings.ToLower(strings.ReplaceAll(product, "-", ""))
-								text := strings.ToLower(strings.ReplaceAll(value.Value, "-", ""))
-								if len(token) >= 3 && strings.Contains(text, token) && (kind != "regex" || regexRequiresProduct(value.Value, token)) {
-									found = true
-								}
-							}
-							anyValue = anyValue || found
-							allValues = allValues && found
+				marker := matcherRequires(m, func(value, kind string) bool {
+					for _, product := range products {
+						token := strings.ToLower(strings.ReplaceAll(product, "-", ""))
+						if len(token) >= 3 && valueRequiresToken(value, kind, token) {
+							return true
 						}
 					}
-					marker = allValues
-					if scalarValue(mappingNode(m, "condition")) == "and" {
-						marker = anyValue
-					}
-				}
+					return false
+				})
+				part := scalarValue(mappingNode(m, "part"))
+				proof := (part == "" || part == "body") && matcherRequires(m, exposureValue)
+				anyExposure = anyExposure || proof
+				allExposure = allExposure && proof
 				anyIdentity = anyIdentity || marker
 				allIdentity = allIdentity && marker
 			}
-			blockIdentity := allIdentity
+			blockIdentity, blockExposure := allIdentity, allExposure
 			if scalarValue(mappingNode(block, "matchers-condition")) == "and" {
-				blockIdentity = anyIdentity
+				blockIdentity, blockExposure = anyIdentity, anyExposure
 			}
 			identity = identity && blockIdentity
+			exposure = exposure && blockExposure
 		}
 	}
 	fingerprint := intent && safe && identity
 	class := "unknown"
 	switch {
-	case fingerprint && risk:
+	case fingerprint && (risk || exposure):
 		class = "mixed"
-	case risk:
+	case exposure:
 		class = "vulnerability"
 	case fingerprint:
 		class = "fingerprint"
+	}
+	if exposure {
+		reasons = append(reasons, "positive response exposure evidence required in every HTTP matching branch")
+		risks = append(risks, "response_exposure_evidence")
+	} else if risk {
+		reasons = append(reasons, "risk intent/markers alone do not establish vulnerability behavior")
 	}
 	if fingerprint {
 		reasons = append(reasons, "read-only HTTP requests and positive product identity required in every matching branch")
@@ -158,6 +152,52 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 		reasons = append(reasons, "no explicit identification intent")
 	}
 	return NucleiPurposeAssessment{Class: class, Reasons: reasons, RiskFlags: risks}, nil
+}
+
+// matcherRequires follows the same AND/OR rules as product identification.
+// Negative/internal matchers and status-only branches cannot establish evidence.
+func matcherRequires(m *yaml.Node, evidence func(value, kind string) bool) bool {
+	if strings.EqualFold(scalarValue(mappingNode(m, "negative")), "true") || strings.EqualFold(scalarValue(mappingNode(m, "internal")), "true") {
+		return false
+	}
+	kind := scalarValue(mappingNode(m, "type"))
+	field := "words"
+	if kind == "regex" {
+		field = "regex"
+	} else if kind != "word" {
+		return false
+	}
+	values := mappingNode(m, field)
+	if values == nil || values.Kind != yaml.SequenceNode || len(values.Content) == 0 {
+		return false
+	}
+	anyValue, allValues := false, true
+	for _, value := range values.Content {
+		found := evidence(value.Value, kind)
+		anyValue, allValues = anyValue || found, allValues && found
+	}
+	if scalarValue(mappingNode(m, "condition")) == "and" {
+		return anyValue
+	}
+	return allValues
+}
+
+func valueRequiresToken(value, kind, token string) bool {
+	token = strings.ToLower(strings.ReplaceAll(token, "-", ""))
+	if kind == "regex" {
+		return regexRequiresProduct(value, token)
+	}
+	return strings.Contains(strings.ToLower(strings.ReplaceAll(value, "-", "")), token)
+}
+
+func exposureValue(value, kind string) bool {
+	contains := func(token string) bool { return valueRequiresToken(value, kind, token) }
+	// ponytail: recognize only concrete response disclosures, not arbitrary
+	// exploit DSL. Other checks retain unknown/mixed and their original bytes.
+	return contains("root:") && contains(":0:0") ||
+		contains("[core]") && contains("repositoryformatversion") ||
+		contains("BEGIN PRIVATE KEY") || contains("BEGIN RSA PRIVATE KEY") ||
+		contains("BEGIN EC PRIVATE KEY") || contains("BEGIN OPENSSH PRIVATE KEY")
 }
 
 // AnalyzeNucleiFingerprint reuses the existing strict original-YAML validator.

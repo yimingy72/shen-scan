@@ -1,0 +1,18 @@
+id: review-metadata
+info:
+  name: Acme issue
+  author: fixture
+  severity: info
+  tags: cve-2026-12345
+  metadata:
+    product: acme
+http:
+  - method: GET
+    path: ["{{BaseURL}}/login"]
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words: ["Acme Portal"]
+      - type: status
+        status: [200]

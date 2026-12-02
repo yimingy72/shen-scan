@@ -1,6 +1,7 @@
 package rulelib
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,39 @@ http:
       - type: status
         status: [200]
 `
+
+func TestNucleiPurposeMetadataIsNotVulnerabilityEvidence(t *testing.T) {
+	data, err := os.ReadFile("testdata/nuclei-metadata-only.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadataOnly := string(data)
+	exposure := strings.Replace(metadataOnly, "Acme Portal", "root:x:0:0:root:/root:/bin/bash", 1)
+	for _, tt := range []struct{ name, text, path, want string }{
+		{"reviewer CVE tag only", metadataOnly, "", "unknown"},
+		{"no tags", strings.Replace(metadataOnly, "tags: cve-2026-12345", "tags: []", 1), "", "unknown"},
+		{"CVE directory only", strings.Replace(metadataOnly, "tags: cve-2026-12345", "tags: []", 1), "http/cves/2026/CVE-2026-12345.yaml", "unknown"},
+		{"CVE name only", strings.Replace(strings.Replace(metadataOnly, "tags: cve-2026-12345", "tags: []", 1), "Acme issue", "CVE-2026-12345", 1), "", "unknown"},
+		{"exploit path and product only", strings.Replace(metadataOnly, "/login", "/../../etc/passwd", 1), "", "unknown"},
+		{"exposure with CVE", exposure, "", "vulnerability"},
+		{"exposure without tags", strings.Replace(exposure, "tags: cve-2026-12345", "tags: []", 1), "", "vulnerability"},
+		{"exposure regex", strings.Replace(metadataOnly, "type: word\n        part: body\n        words: [\"Acme Portal\"]", "type: regex\n        part: body\n        regex: ['root:.*:0:0:']", 1), "", "vulnerability"},
+		{"negative exposure", strings.Replace(exposure, "type: word", "type: word\n        negative: true", 1), "", "unknown"},
+		{"OR status bypass", strings.Replace(exposure, "matchers-condition: and", "matchers-condition: or", 1), "", "unknown"},
+		{"OR word bypass", strings.Replace(exposure, "root:x:0:0:root:/root:/bin/bash\"]", "root:x:0:0:root:/root:/bin/bash\", \"Acme Portal\"]", 1), "", "unknown"},
+		{"optional exposure regex", strings.Replace(metadataOnly, "type: word\n        part: body\n        words: [\"Acme Portal\"]", "type: regex\n        part: body\n        regex: ['root:.*:0:0:|Acme Portal']", 1), "", "unknown"},
+		{"product and exposure", strings.Replace(identityTemplate, "words: [\"Acme Portal\"]", "condition: and\n        words: [\"Acme Portal\", \"root:x:0:0:\"]", 1), "", "mixed"},
+		{"pure fingerprint without tags", strings.Replace(identityTemplate, "tags: tech", "tags: []", 1), "", "fingerprint"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ClassifyNucleiPurpose(tt.path, []byte(tt.text))
+			t.Logf("%+v", got)
+			if err != nil || got.Class != tt.want || len(got.Reasons) == 0 {
+				t.Fatalf("want %s: %+v %v", tt.want, got, err)
+			}
+		})
+	}
+}
 
 func TestNucleiPurposeUsesBehaviorAndEveryMatchBranch(t *testing.T) {
 	for _, tt := range []struct{ name, text, path, want string }{
