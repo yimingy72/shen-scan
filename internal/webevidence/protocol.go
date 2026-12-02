@@ -20,7 +20,7 @@ const (
 	FullProfile             = "web-full-v2"
 	BrowserProfile          = "wapp-browser-v1"
 	WebScanOptionsProfile   = "independent-web-options-v1"
-	EmbeddedManifestHash    = "cf8c2a02feaf3c9fc9fc24def2798f119967325484b1817e5f2c9fea32bfd1c8"
+	EmbeddedManifestHash    = "1d3e2e2fcc1e1cfe1de393f11f00864cf0d0917ffaa827d73c5b94645f4d5fe0"
 	MaxBody                 = 2 << 20
 	MaxIcon                 = 256 << 10
 	MaxMessage              = 12 << 20
@@ -253,7 +253,18 @@ type RedirectStep struct {
 	AttemptIndex int    `json:"attempt_index"`
 }
 
+// FingerprintTemplate retains exact Nuclei source bytes from the frozen HTTP snapshot.
+type FingerprintTemplate struct {
+	ID       string `json:"id"`
+	Template string `json:"template"`
+	SHA256   string `json:"sha256"`
+	Source   string `json:"source,omitempty"`
+	Path     string `json:"path,omitempty"`
+}
+
 type MatchRequest struct {
+	Templates []FingerprintTemplate `json:"templates,omitempty"`
+
 	WebScanOptions   *WebScanOptions   `json:"web_scan_options,omitempty"`
 	ExecutionProfile string            `json:"execution_profile,omitempty"`
 	Identity         ExecutionIdentity `json:"identity,omitempty"`
@@ -266,6 +277,8 @@ type MatchRequest struct {
 }
 
 type Match struct {
+	RuleID          string          `json:"rule_id,omitempty"`
+	Source          string          `json:"source,omitempty"`
 	Candidate       bool            `json:"candidate,omitempty"`
 	CandidateReason string          `json:"candidate_reason,omitempty"`
 	Name            string          `json:"name"`

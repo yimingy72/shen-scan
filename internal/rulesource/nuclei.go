@@ -115,18 +115,6 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 	return rule, nil
 }
 
-func nucleiPurpose(filePath string, classification json.RawMessage, tags []string) (string, string) {
-	clean := strings.ToLower(path.Clean(filePath))
-	if strings.HasPrefix(clean, "http/technologies/") || strings.HasPrefix(clean, "http/exposed-panels/") {
-		return "discovery", "http"
-	}
-	if strings.Contains(clean, "/cves/") || strings.HasPrefix(clean, "http/cves/") ||
-		strings.Contains(strings.ToLower(string(classification)), "cve-") || hasSourceTag(tags, "cve") {
-		return "verification", "poc"
-	}
-	return "check", "poc"
-}
-
 func nucleiRuntimeReason(metadata rulelib.NucleiMetadata) string {
 	unsupported := make([]string, 0)
 	for _, protocol := range metadata.Protocols {

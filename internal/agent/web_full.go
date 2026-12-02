@@ -9,6 +9,7 @@ import (
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
 
@@ -120,7 +121,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 			if e != nil {
 				return e
 			}
-			request := webevidence.MatchRequest{WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons}
+			request := webevidence.MatchRequest{Templates: httpFingerprintTemplates(payload.Rules), WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons}
 			resolve := func(c context.Context) (string, error) {
 				return a.fingerprints.cache.get(c, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 			}
@@ -177,7 +178,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		for _, m := range progress.Matches {
 			products = append(products, m.Name)
 		}
-		request := webevidence.MatchRequest{WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons, Active: &webevidence.ActiveRequest{EntryURL: raw, ConnectIP: ip, Host: parsed.Host, SNI: parsed.Hostname(), Responses: responses, CompletedRuleIDs: progress.CompletedRuleIDs, RemainingRuleIDs: progress.RemainingRuleIDs, CandidateProducts: products, RequestsUsed: budget.count(), MaxRequests: progress.MaxRequests, SegmentMaxRequests: min(1024, remaining), Deadline: progress.Deadline, SegmentDeadline: segmentDeadline, AdmissionURL: admission, AdmissionToken: token, TimeoutMillis: input.TimeoutMillis}}
+		request := webevidence.MatchRequest{Templates: httpFingerprintTemplates(payload.Rules), WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons, Active: &webevidence.ActiveRequest{EntryURL: raw, ConnectIP: ip, Host: parsed.Host, SNI: parsed.Hostname(), Responses: responses, CompletedRuleIDs: progress.CompletedRuleIDs, RemainingRuleIDs: progress.RemainingRuleIDs, CandidateProducts: products, RequestsUsed: budget.count(), MaxRequests: progress.MaxRequests, SegmentMaxRequests: min(1024, remaining), Deadline: progress.Deadline, SegmentDeadline: segmentDeadline, AdmissionURL: admission, AdmissionToken: token, TimeoutMillis: input.TimeoutMillis}}
 		resolve := func(ctx context.Context) (string, error) {
 			return a.fingerprints.cache.get(ctx, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 		}
@@ -233,7 +234,11 @@ func fullWebFailure(ep Endpoint, p webevidence.EntryProgress, err error) Observa
 	obs.ExecutionProfile = webevidence.FullProfile
 	obs.HTTPProgress = &p
 	for _, m := range p.Matches {
-		obs.Technologies = append(obs.Technologies, Technology{Candidate: m.Candidate, CandidateReason: m.CandidateReason, Name: m.Name, Version: m.Version, RuleID: "fingers:" + m.Engine + ":" + m.Name, Evidence: string(m.Evidence)})
+		ruleID := m.RuleID
+		if ruleID == "" {
+			ruleID = "fingers:" + m.Engine + ":" + m.Name
+		}
+		obs.Technologies = append(obs.Technologies, Technology{Candidate: m.Candidate, CandidateReason: m.CandidateReason, Name: m.Name, Version: m.Version, RuleID: ruleID, Evidence: string(m.Evidence)})
 	}
 	return obs
 }
@@ -271,7 +276,11 @@ func fullWebObservation(base Observation, probe webevidence.ProbeResult, match w
 	base.HTTPProgress = &progress
 	var additional []Technology
 	for _, m := range progress.Matches {
-		additional = append(additional, Technology{Candidate: m.Candidate, CandidateReason: m.CandidateReason, Name: m.Name, Version: m.Version, RuleID: "fingers:" + m.Engine + ":" + m.Name, Evidence: string(m.Evidence)})
+		ruleID := m.RuleID
+		if ruleID == "" {
+			ruleID = "fingers:" + m.Engine + ":" + m.Name
+		}
+		additional = append(additional, Technology{Candidate: m.Candidate, CandidateReason: m.CandidateReason, Name: m.Name, Version: m.Version, RuleID: ruleID, Evidence: string(m.Evidence)})
 	}
 	base.Technologies = mergeTechnologies(base.Technologies, additional)
 	if !progress.Complete || base.Error != "" || hasRequiredWebCapabilityGap(probe.CapabilityGaps) {
@@ -310,7 +319,7 @@ func mergeFullMatches(old, next []webevidence.Match) []webevidence.Match {
 	var out []webevidence.Match
 	for _, list := range [][]webevidence.Match{old, next} {
 		for _, m := range list {
-			key := m.Engine + "\x00" + m.Name + "\x00" + m.Version + "\x00" + strconv.FormatBool(m.Candidate) + "\x00" + m.CandidateReason + "\x00" + webevidence.SHA256(m.Evidence)
+			key := m.RuleID + "\x00" + m.Source + "\x00" + m.Engine + "\x00" + m.Name + "\x00" + m.Version + "\x00" + strconv.FormatBool(m.Candidate) + "\x00" + m.CandidateReason + "\x00" + webevidence.SHA256(m.Evidence)
 			if !seen[key] {
 				seen[key] = true
 				out = append(out, m)
@@ -370,4 +379,19 @@ func hasRequiredWebCapabilityGap(gaps []string) bool {
 		}
 	}
 	return false
+}
+
+func httpFingerprintTemplates(rules []rulelib.Rule) []webevidence.FingerprintTemplate {
+	var out []webevidence.FingerprintTemplate
+	for _, r := range rules {
+		if !r.Enabled || r.Nuclei == nil || r.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileFingerprint {
+			continue
+		}
+		t := webevidence.FingerprintTemplate{ID: r.ID, Template: r.Template, SHA256: r.Nuclei.ContentSHA256, Source: r.Source}
+		if r.Upstream != nil {
+			t.Path = r.Upstream.Path
+		}
+		out = append(out, t)
+	}
+	return out
 }

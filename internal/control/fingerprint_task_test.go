@@ -133,6 +133,7 @@ func TestFingerprintTaskSnapshotAndLeaseDownload(t *testing.T) {
 		if schema != "" {
 			body["fingerprint_bundle_schema"] = schema
 			body["web_execution_profile"] = webevidence.FullProfile
+			body["supports_web_scan_options"] = true
 		}
 		return body
 	}

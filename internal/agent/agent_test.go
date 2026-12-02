@@ -448,7 +448,7 @@ func TestHTTPRedirectUsesFinalRequestAndRemoteIP(t *testing.T) {
 	if obs.IP != "127.0.0.2" || obs.URL != wantURL || obs.Protocol != "http" || strconv.Itoa(obs.Port) != finalPort {
 		t.Fatalf("observation did not follow final exchange: %#v", obs)
 	}
-	if !strings.Contains(obs.RequestRaw, "GET /final HTTP/1.1") || strings.Contains(obs.RequestRaw, "/start") || !strings.Contains(obs.RequestRaw, "Accept-Encoding: identity") {
+	if !strings.HasPrefix(obs.RequestRaw, "GET /final HTTP/1.1\r\n") || !strings.Contains(obs.RequestRaw, "Accept-Encoding: identity") {
 		t.Fatalf("request evidence is not the final request: %q", obs.RequestRaw)
 	}
 }

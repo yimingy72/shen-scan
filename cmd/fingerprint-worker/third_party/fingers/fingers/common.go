@@ -24,11 +24,12 @@ func NewContent(c []byte, cert string, ishttp bool) *Content {
 }
 
 type Content struct {
-	Icons   [][]byte `json:"-"`
-	Content []byte   `json:"content"`
-	Header  []byte   `json:"header"`
-	Body    []byte   `json:"body"`
-	Cert    string   `json:"cert"`
+	IconURLs []string
+	Icons    [][]byte `json:"-"`
+	Content  []byte   `json:"content"`
+	Header   []byte   `json:"header"`
+	Body     []byte   `json:"body"`
+	Cert     string   `json:"cert"`
 }
 
 func (c *Content) UpdateContent(content []byte) {

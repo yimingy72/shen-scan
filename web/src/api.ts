@@ -28,6 +28,7 @@ export interface Run {
 }
 
 export interface Technology {
+  rule_id?: string; rule_ids?: string[]
   candidate?: boolean; candidate_reason?: string
   name: string
   version?: string
@@ -208,7 +209,7 @@ export interface NucleiMetadata {
 }
 export interface LibraryRule {
   source_managed?: boolean; bundle?: string; capabilities?: string[]
-  record?: { engine: string; source: string; source_revision: string; original_id: string; path: string; index: number; content_hash: string; capabilities: string[]; load_status: string; original_reference: string }
+  record?: { stable_id?: string; duplicate_of?: string; similar_to?: string; engine: string; source: string; source_revision: string; original_id: string; path: string; index: number; content_hash: string; capabilities: string[]; load_status: string; original_reference: string }
   original?: unknown
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
   purpose?: string; verification?: Verification

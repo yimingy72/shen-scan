@@ -1,0 +1,3645 @@
+{
+  "revision": "9aa34110d3bf2700e6078380540c1712b05c2b24",
+  "total": 14644,
+  "classes": {
+    "fingerprint": 596,
+    "invalid": 75,
+    "mixed": 512,
+    "unknown": 4875,
+    "vulnerability": 8586
+  },
+  "compatible": 543,
+  "rejected_fingerprints": 53,
+  "exact_duplicates": 0,
+  "fingerprint_records": [
+    {
+      "path": "http/exposed-panels/activepieces-panel.yaml",
+      "id": "activepieces-panel",
+      "sha256": "f0e7c08dd2b81d313b4218a6a4250a0743cd750b873e0c259fafa83fa6ee7357",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/addonfinance-portal.yaml",
+      "id": "addonfinance-portal",
+      "sha256": "d2474a62d87c50950531637e90fc427a7901feb4cc34ea6c7310eb65e36e8e17",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/adguard-panel.yaml",
+      "id": "adguard-panel",
+      "sha256": "9c8fe276599450ebef416c02d387afe8d4b65fbad771b1b504d87710be7ae54d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/agentgpt-panel.yaml",
+      "id": "agentgpt-panel",
+      "sha256": "5340abc483cd131ed2b55882ec4fb47a668cb5647f41040ca766bf28e42266ba",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/aim-panel.yaml",
+      "id": "aim-panel",
+      "sha256": "b4464462a36aa6fe78a65c2c8d5a6df3cb9eaeb877fe1c3662e465f3b60afe50",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/airos-panel.yaml",
+      "id": "airos-panel",
+      "sha256": "c275096fd45feb3097b19ed0541980e2ecc1dd4a284d06928957d2ce87cd12d7",
+      "class": "fingerprint",
+      "reason": "airos-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/akhq-panel.yaml",
+      "id": "akhq-panel",
+      "sha256": "936141d2f495210197392df5383cfca3d19b6a282c63b5460e6a6416eb40f0ed",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/anythingllm-panel.yaml",
+      "id": "anythingllm-panel",
+      "sha256": "5ea36cdbae911b96c9df1177a852d380a0f6a9c8a51fe11daadb5c02c20b0e47",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/appspace-panel.yaml",
+      "id": "appspace-panel",
+      "sha256": "2519a3a30288a71eed265d170b3037fb013a172ae32013921df5310927d71edd",
+      "class": "fingerprint",
+      "reason": "appspace-panel: fingerprint compatibility: $.http[1].path[3]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/arangodb-web-Interface.yaml",
+      "id": "arangodb-web-interface",
+      "sha256": "7efc89c3758c2a2b4f69b237ce751dc2aa7434d696bfcd2fc9ec535907703e33",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/argilla-panel.yaml",
+      "id": "argilla-panel",
+      "sha256": "f6f5dd9a66a60229dbe637f788bb5d49e6d50b8d96ca901bc4a7310616c12fe5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/arize-phoenix-panel.yaml",
+      "id": "arize-phoenix-panel",
+      "sha256": "afa2b3b8a59018e0433dd57bfb3784f30b8a43ca6dfd0525bbcd4dc56330ec99",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/astrbot-panel-detect.yaml",
+      "id": "astrbot-panel-detect",
+      "sha256": "14d80d846ac872ccf6850beeafe9c75718fac459a68ce7ac4f55d1b0c087e477",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/atlassian-bamboo-panel.yaml",
+      "id": "atlassian-bamboo-panel",
+      "sha256": "7544fd433594a697123e69fe7d52181a0009b00c94139cb77a4b002cab84510e",
+      "class": "fingerprint",
+      "reason": "atlassian-bamboo-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/audiobookshelf-panel.yaml",
+      "id": "audiobookshelf-panel",
+      "sha256": "07e5807490f84a144fd9c2676faefb28b5f46e9703869f99437f3050dcbea8ea",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/authelia-panel.yaml",
+      "id": "authelia-panel",
+      "sha256": "9db6f92e1ce773f968cc9c72eb69e8da8b5858018e0f5d71ccaea4bd38a1c6e5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/automatisch-panel.yaml",
+      "id": "automatisch-panel",
+      "sha256": "b012f0665d681676fdf7478115ee07d678e8ac9278874f936ed1660e3e72f4e7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/autoset-detect.yaml",
+      "id": "autoset-detect",
+      "sha256": "0aeaf6adb7b4ce72becaec9e300a4570060a579472f375612a79a9c1cdfa5733",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/big-agi-panel.yaml",
+      "id": "big-agi-panel",
+      "sha256": "202303186427335bbc423519ada49b6830b7d853cb0a6cb51859b61e9282b327",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/bitwarden-vault-panel.yaml",
+      "id": "bitwarden-vault-panel",
+      "sha256": "b3a697b5a682d1f5cda43e4aa209bcaf1fb331616abef1270af000c1cfd488f2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/bloofoxcms-login-panel.yaml",
+      "id": "bloofoxcms-login-panel",
+      "sha256": "20e30db226ffd4a35d3a5a25551bded7a05ab89496f597bfddcc8d247c48c301",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/bluemind-panel.yaml",
+      "id": "bluemind-panel",
+      "sha256": "9b16aad2ff7e019463021cec6914b3dcc9b1ae313c59d317b38040cb408b089e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/botpress-panel.yaml",
+      "id": "botpress-panel",
+      "sha256": "54b3d322c1bd4fe7dd1ff581390c66498ee8ecb647b5a0ec4f0dc977b6c082d9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/buffalo-terastation-pro-panel.yaml",
+      "id": "buffalo-terastation-pro-panel",
+      "sha256": "10486f654c1fc5949a9a49082760f863388f0fc473dc0effa68a9d9f27ce246f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/busybox-repository-browser.yaml",
+      "id": "busybox-repository-browser",
+      "sha256": "0af88fe33d544b410492cbfdbe813276647f700ecca288230cd4b74f52c22386",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/c2/caldera-c2.yaml",
+      "id": "caldera-c2",
+      "sha256": "5e7cca6ea5ca93485557d21e3729b3aed7509f9b7dc31d22974d9c0aa2e82203",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/camaleon-panel.yaml",
+      "id": "camaleon-panel",
+      "sha256": "dbd168870b82f35e1f7fdb1fa7cccf798533076061e4c9f0fbb75abf27154d44",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/celonis-login-panel.yaml",
+      "id": "celonis-login-panel",
+      "sha256": "1f9c339812ede36c145afc1abc189951e39ef8789fc5d76c73752d8bbe8bf03a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cgit-detect.yaml",
+      "id": "cgit-detect",
+      "sha256": "257c423bd5b920bc89623db107b54eb988946f4e211fe36031272241a276401d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/chainlit-panel.yaml",
+      "id": "chainlit-panel",
+      "sha256": "d1fd6d087fa714f62a8448d664b4a2d78b59b514691a3565aabc8c402baff289",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/chatwoot-super-admin-panel.yaml",
+      "id": "chatwoot-super-admin-panel",
+      "sha256": "3c5919bd07cbd911fb455793631872410a15819f19baed3ae678e06de5fabd56",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cheatsh-detect.yaml",
+      "id": "cheatsh-detect",
+      "sha256": "094dbd7a6403ae125e62ebb02014fc1943c027f2e7200fd2368ab0e605682d92",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/chronos-panel.yaml",
+      "id": "chronos-panel",
+      "sha256": "2b8da218e3e4b9313f5e94c3a63a6f64ac7bc52aa77c079d3ec31f93b2fff4c2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cloudpanel-login.yaml",
+      "id": "cloudpanel-login",
+      "sha256": "0db674377286c77acaf887c2fd8e4994e4ca65d049f603913bb38e9a469bd502",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cognita-panel.yaml",
+      "id": "cognita-panel",
+      "sha256": "cad28f3e32a4c4f4b3a356152e23a1a5b41496e466cfa0584eabe02c4df91b73",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/compreface-panel.yaml",
+      "id": "compreface-panel",
+      "sha256": "6ce3dc25c852f3f45fb1aa1c148c027337efc3036be9e6acd07f56285a1e70ee",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/coolify-panel.yaml",
+      "id": "coolify-panel",
+      "sha256": "302ce6ca260f95b32fead57212954935f7a3fb368091179ddb3f0d29bc64d502",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/copa-data-zenon-panel.yaml",
+      "id": "copa-data-zenon-panel",
+      "sha256": "1f2f03e61dffaca54c4b0c28710eecd4e86fa41db210daf7475e4ae880c18118",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cryptobox-panel.yaml",
+      "id": "cryptobox-panel",
+      "sha256": "0894aea51880f253097601e022e4794f1bd755360fd739efc166e946f34a373d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cyberchef-panel.yaml",
+      "id": "cyberchef-panel",
+      "sha256": "1064bc28cd7328dedc8eea73316fc94c8bba7aeae25d96a4090d0c8c31ebd6ba",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/cyberstrikeai-panel.yaml",
+      "id": "cyberstrikeai-panel",
+      "sha256": "5c170e0270ab76e59e4d7a609eecb64889e528a6357a3dd767424c889475cd6b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/dashy-panel.yaml",
+      "id": "dashy-panel",
+      "sha256": "fd3a442a13a550d73874bcdce84cd71d3415f08931de32ddb0d721ebe19c634c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/dataease-panel.yaml",
+      "id": "dataease-panel",
+      "sha256": "405b557fe7c7ca0f81735a5b78e8751d42b5a4e0e09d45102273d2ea6095e87b",
+      "class": "fingerprint",
+      "reason": "dataease-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/ddwrt-panel.yaml",
+      "id": "ddwrt-panel",
+      "sha256": "681476aea940bb87f3540a13caa8ee4b97b4512013a51fc07a4a6ae83bb9db8a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/deepstack-panel.yaml",
+      "id": "deepstack-panel",
+      "sha256": "fea7dd5f0b66887be44581dbb1c4052a2313ffef5d3b74a26743adda4eabdb45",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/dependency-track-panel.yaml",
+      "id": "dependency-track-panel",
+      "sha256": "188d5fdc84fe25f9b56419f697075631f29aa45d530ec480cb0a4feda7cd5d0e",
+      "class": "fingerprint",
+      "reason": "dependency-track-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/determined-ai-panel.yaml",
+      "id": "determined-ai-panel",
+      "sha256": "5143e67835e84107af0e5719e747270856321ddde9f1a47784311d85f755990d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/devtron-panel.yaml",
+      "id": "devtron-panel",
+      "sha256": "16dff16468bce8f7c0652de9c8e1ed4a8ba73b0322d812407dfad36c8c5b74d2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/dockge-panel.yaml",
+      "id": "dockge-panel",
+      "sha256": "dee3ac3bab8c585dc9aa1193af7d5344f1a54131aff5cf0510345ff24662c87d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/doris-panel.yaml",
+      "id": "doris-panel",
+      "sha256": "bfdc5b9b45a4b9aaf09f15867517c9f00d16654419c41d04a7ede10771f263d0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/dragonfly-panel.yaml",
+      "id": "dragonfly-panel",
+      "sha256": "8ca983df530860dd97178a83b183f04434c32b2d593e922a53dc8d79be7e7f8e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/earcu-panel.yaml",
+      "id": "earcu-panel",
+      "sha256": "4c2b5dc80333ae6948426c9a9c92fac848f1468cf8199278a9e2f2157f8ba831",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/ecessa-panel.yaml",
+      "id": "ecessa-panel",
+      "sha256": "214447fdf02e5000174473de45293d92b5dbfee89026b0ab8c394aff5ec6a1aa",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/elfiq-panel.yaml",
+      "id": "elfiq-panel",
+      "sha256": "2dda136646085120a8d055f5cb6173ea1b99ab76b83643399b01e9a094614f54",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/emoncms-panel.yaml",
+      "id": "emoncms-panel",
+      "sha256": "6ebeaa9ba7340e8e1f551bee53b418d00d227f00b6e0eced0ac0ab993cd400ed",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/enablix-panel.yaml",
+      "id": "enablix-panel",
+      "sha256": "11cd738ab5890b911091de7882a0ef8753723ccc636ca64575447a3534ca5288",
+      "class": "fingerprint",
+      "reason": "enablix-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/evidently-ai-panel.yaml",
+      "id": "evidently-ai-panel",
+      "sha256": "9887f3449f7bfab465081d1cfcec1e55378ff7593285f6aefbefe98d5b060293",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/evlink/evlink-panel.yaml",
+      "id": "evlink-panel",
+      "sha256": "4286ae971e9e4a22911747951bc637dc156019249a72f5b8183a72f3340ee860",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/facefusion-panel.yaml",
+      "id": "facefusion-panel",
+      "sha256": "e7cd7be7289df911626d6e0a43ec4448a11c4afdd0b375926403df20f8cd84b0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fastgpt-panel.yaml",
+      "id": "fastgpt-panel",
+      "sha256": "060be250eb18c52bf612ab068fcb7432534cd92fa9ceb3bf9eeb0bc498f122b7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/femtocell-panel.yaml",
+      "id": "femtocell-panel",
+      "sha256": "390d9c17229e7fb5ba185548ce1b059aba28bd845cbb2382752aea4ad29a117f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fiftyone-panel.yaml",
+      "id": "fiftyone-panel",
+      "sha256": "f69e96b2f3ffa8efecb86894feeb62f04609df8b6535bd93fcb79fbab5e2aedd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/filecatalyst-panel.yaml",
+      "id": "filecatalyst-panel",
+      "sha256": "22e9013e4f4af3455bc6eff39eaaee83a8b195f2fb99e0861837e91eed313965",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/filegator-panel.yaml",
+      "id": "filegator-panel",
+      "sha256": "276735c38d1a9d1c83f7040ea42a68d75de974b8f9a36c57e13eef826b09075d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/flowise-panel.yaml",
+      "id": "flowise-panel",
+      "sha256": "ca444c5c01a2ca44e789cdd75af922c33af86a0c391c1e527e6ae431e30051c0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fooocus-panel.yaml",
+      "id": "fooocus-panel",
+      "sha256": "ce0c0305f0532d28a8e6bd7f4acee49d53e546fc38ed414d595cd3d09a5881cd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fortinet/fortinet-fortiddos-panel.yaml",
+      "id": "fortinet-fortiddos-panel",
+      "sha256": "fffcfbdee581b60a2e000b1877820b4fbb8d09bb093d1214269e63e537ec8779",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fortirecorder-panel.yaml",
+      "id": "fortirecorder-panel",
+      "sha256": "9e434abd7adfddeea212e7f24d2d0274460120f23467d0b50e2519902914ebe7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fortiswitch-panel.yaml",
+      "id": "fortiswitch-panel",
+      "sha256": "553272de5da57df5a6c5ac594c76e4da09fe98369f24bd03d19b9166efeb5172",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fossbilling-panel.yaml",
+      "id": "fossbilling-panel",
+      "sha256": "563f736ac1780d57ab61049d56402bae94f18d029534f8b57ae5ab83d95d4787",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/frappe-panel.yaml",
+      "id": "frappe-panel",
+      "sha256": "d20c3a392fd2fe348d6a01ba91a512c5058f733683bca94ca69568fe6fa0c238",
+      "class": "fingerprint",
+      "reason": "frappe-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/freshrss-panel.yaml",
+      "id": "freshrss-panel",
+      "sha256": "62ea8af76265c92ef5b17647f2fc70a3e5c0ee88f5268d5502e04622ad1d1754",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/friendica-panel.yaml",
+      "id": "friendica-panel",
+      "sha256": "bdabdf9546b7eba08f583741b9dda95c4a6bac5bc84adbc8a9d229935ecf918e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/fusionauth-admin-panel.yaml",
+      "id": "fusionauth-admin-panel",
+      "sha256": "6d00c7f1a1003ace46525dd5741ca7d7f890e3888d3caaba8fda34323a5ea150",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/ghost-panel.yaml",
+      "id": "ghost-panel",
+      "sha256": "3be9320247fc04b994f593bddf3753aae5bb343493d84b7505bde03111b83e0e",
+      "class": "fingerprint",
+      "reason": "ghost-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/glowroot-panel.yaml",
+      "id": "glowroot-panel",
+      "sha256": "8a0a504c8dfd7a8f0652ecbb2845029c1ad246cee744f66a5cb95a574276396a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/h2o-wave-panel.yaml",
+      "id": "h2o-wave-panel",
+      "sha256": "aff47231523eb4decf873f2d381e9310ab6dfb8eb547720f928c825ab3dd8542",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/headscale-panel.yaml",
+      "id": "headscale-panel",
+      "sha256": "b1bc5d8e700c330402e71a48ba292fe94fa30abc2733654e3844d803287f5c3d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/helicone-panel.yaml",
+      "id": "helicone-panel",
+      "sha256": "6f25d34e96fba194d878c8b710a7523a20f0b4d2bba8fcf6918acc70eff05516",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/homebridge-panel.yaml",
+      "id": "homebridge-panel",
+      "sha256": "b659343683a81a4c13af8145614ab1dd73db5db14fcfca86d7b36e57fc1e8596",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/homer-panel.yaml",
+      "id": "homer-panel",
+      "sha256": "dc0c482e6810c214c5cc03b43fe5539b291ce08093c21906de12d5a7942820f3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/hoobs-panel.yaml",
+      "id": "hoobs-panel",
+      "sha256": "e11cc83557966abc3ba059778967c51f9fce766c0ee7ac51645cdf4a990ae038",
+      "class": "fingerprint",
+      "reason": "hoobs-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/hpe-oneview-panel.yaml",
+      "id": "hpe-oneview-panel",
+      "sha256": "2d3218eee009aa2397cb35f04e529feb55e6c0d89fb9a6d94ceb56c01fdb1384",
+      "class": "fingerprint",
+      "reason": "hpe-oneview-panel: unsupported fingerprint extractor field internal"
+    },
+    {
+      "path": "http/exposed-panels/immich-panel.yaml",
+      "id": "immich-panel",
+      "sha256": "fa7ca7845a61d9b66224458caaf812d2d299c192a0547e5259ad832982b32455",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/interactsoftware-interact.yaml",
+      "id": "interactsoftware-panel",
+      "sha256": "3f71e30b7cdcd0f64b209f3e316b2bce42a699d31ab0231aba7160ec06e2fa14",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/isams-panel.yaml",
+      "id": "isams-panel",
+      "sha256": "1e23dc09d6b46db7cd2f96644d71de460cfde21ee3cff0c01e4bb992e85ebed6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/ivanti-sentry-panel.yaml",
+      "id": "ivanti-sentry-panel",
+      "sha256": "60c82b2eec5987cf8ee2be6f2c10c7bd58c976f31162965c96166d43d8b98dd6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/jedox-web-panel.yaml",
+      "id": "jedox-web-panel",
+      "sha256": "780176d7b2a07dc458b3d7171781e2beb601d3db8b4696a095f517b63fcbd743",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/joplin-panel.yaml",
+      "id": "joplin-panel",
+      "sha256": "47e65214d3737ef5213fa793b2bf9673a0b71b9fa84e7b34ea456486509fc47f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/jupyterhub-panel.yaml",
+      "id": "jupyterhub-panel",
+      "sha256": "c552be7b16b8384df0c5e383d98d4356b6b1795fd2f47ddc702380de64c89876",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/kiteworks-pcn-panel.yaml",
+      "id": "kiteworks-pcn-panel",
+      "sha256": "da4a553b7723674633c6d919abe8a143957d9d534e537c12d4e27b1f207c12c3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/koboldai-panel.yaml",
+      "id": "koboldai-panel",
+      "sha256": "85c60cc75693b41252b0b6f401313052b3b83d9f7cd0aabc5bceb4c35fc571c5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/koel-panel.yaml",
+      "id": "koel-panel",
+      "sha256": "2041c615d876012c70fab5a3d71bb86b82385d54689f3641461539ceeabe81f5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/kubeflow-katib-panel.yaml",
+      "id": "kubeflow-katib-panel",
+      "sha256": "b9cd0523a1f815234f9fe53eba5b97fe8185c12e9c7782fc2b0d5e270c9e3eb1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/kubeflow-pipelines-panel.yaml",
+      "id": "kubeflow-pipelines-panel",
+      "sha256": "5ddb826f85fd00275083dc9bcfa7b8ba173b7878ab19e80f1a48dccb9520adca",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/langsmith-panel.yaml",
+      "id": "langsmith-panel",
+      "sha256": "52a9d1793d3bb75e959ae6299ff665ab645c0a148f7a793d1f1b176e07acc3ca",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/langtrace-panel.yaml",
+      "id": "langtrace-panel",
+      "sha256": "106a1b4c8c752b544c770354a6b2e6581be6d2c305500ce174ac960d4e34781c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/letta-panel.yaml",
+      "id": "letta-panel",
+      "sha256": "72e0d398d7a15dfecce263a2ee7ca79b1726a2f2fb56db52d8c404415227277c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/librephotos-panel.yaml",
+      "id": "librephotos-panel",
+      "sha256": "29e27a8fbe106a876b32df2102a8a9b8bb9c1e6ba438da87981fb1da55639500",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/librespeed-panel.yaml",
+      "id": "librespeed-panel",
+      "sha256": "578b907e0afc6edfa70dbbca52612bc3d12825515135deb2dba2ebca69237145",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/localgpt-panel.yaml",
+      "id": "localgpt-panel",
+      "sha256": "c600115269f5fb8ed3734a08c82a66559222a7b7392623e5ba3f7b56d93ec362",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/lomnido-panel.yaml",
+      "id": "lomnido-panel",
+      "sha256": "9fceaa9b7f989544a336bea5416250ddf8514f216b3aa77110300b7c22a343da",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/magento-downloader-panel.yaml",
+      "id": "magento-downloader-panel",
+      "sha256": "07d4495f4341801ddd311b87d43931593be91c063b969a23545da035be8d0f8c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/marimo-panel.yaml",
+      "id": "marimo-panel",
+      "sha256": "b3feb02dc6ad0fa6a5bcea2c94f2e3bddfeb9748ea6d223fb24c8569e1612fdf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/mattermost-panel.yaml",
+      "id": "mattermost-panel",
+      "sha256": "41d9fce468c223959011323081744da0d206d6f93f69d3a1ee31b0cff61d4233",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/maxkb-panel.yaml",
+      "id": "maxkb-panel",
+      "sha256": "b96cc1486a408590c5e3c3a19df6e42c8e69aeee56e24e591e4d92ddb719bb5a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/memos-panel.yaml",
+      "id": "memos-panel",
+      "sha256": "854ead3d1c0c359e4bd3c2bc1735002934d16b920e957ddb5dd5b7b344065b5e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/metaflow-ui-panel.yaml",
+      "id": "metaflow-ui-panel",
+      "sha256": "58fd6b3fea702b51e2c8e25beaed8ad86bd3f51b0d5d2298654e75d370f37034",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/metube-panel.yaml",
+      "id": "metube-detect",
+      "sha256": "7cf05fd11dc23dc89486ea7eab07f7a854371694d5f2a8c18c01a4c743944deb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/microsys-promotic-panel.yaml",
+      "id": "microsys-promotic-panel",
+      "sha256": "d88466d7df3e8dac88f5ffa225539dcac80bde4eb53cf5e0b42e6349960c643c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/miniflux-panel.yaml",
+      "id": "miniflux-panel",
+      "sha256": "499f7d8699cb7609ff412167f7e91fe2d273c42d5c6cb565d5bd04e792e2d044",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/misp-panel.yaml",
+      "id": "misp-panel",
+      "sha256": "6a693dff00b11db3bc2be53322fc6bc83f005cf7522de1583582a4d0e3fdcdca",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/mlflow-panel.yaml",
+      "id": "mlflow-panel",
+      "sha256": "19859f74060d899cf040fbc88710b035c46f7be65fe5924ba002299fdc1670d9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/molgenis-panel.yaml",
+      "id": "molgenis-panel",
+      "sha256": "1f9743055018d29d90a1416e1178783623b34163a8b94464ddc7926802f945b3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/monsta-ftp-detect.yaml",
+      "id": "monsta-ftp-detect",
+      "sha256": "fc1fec5dcdece845cbe58a71598ef70bec498c522645155698399bc098aa365e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/n8n-panel.yaml",
+      "id": "n8n-panel",
+      "sha256": "b460339ee7ed349595e96e66de0497ede21efb0cdc0859623d23303e51b1c09d",
+      "class": "fingerprint",
+      "reason": "n8n-panel: unsupported fingerprint extractor field internal"
+    },
+    {
+      "path": "http/exposed-panels/ocserv-panel.yaml",
+      "id": "ocserv-panel",
+      "sha256": "89b344852083edad5aeb9d616849c80aae6eb3224954817436c4b03c3bda286c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/odoo-database-manager.yaml",
+      "id": "odoo-database-manager",
+      "sha256": "585a3b320377ba293dba17e08e68e3546e856a94c908c07cddeb7658b53f8b29",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/odoo-panel.yaml",
+      "id": "odoo-panel",
+      "sha256": "9de191469f69252e2e99427d64f0439c9202409e0a26af983da658816e4785be",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/onedev-panel.yaml",
+      "id": "onedev-panel",
+      "sha256": "8d51525c26ac4d87e7cb486961109f6acdca8ad3cbc57166c50015ea929f1408",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/onlyoffice-login-panel.yaml",
+      "id": "onlyoffice-login-panel",
+      "sha256": "30872420aaaaeb1ce351cd5e57a32d5a5f9f8421193890633a5936857569dc1c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/openbullet2-panel.yaml",
+      "id": "openbullet2-panel",
+      "sha256": "6c8af6dc6ff16641d26c0cd6535003dfbb8edaa9f676caca7e98c3cfa08dceed",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/opencast-detect.yaml",
+      "id": "opencast-panel",
+      "sha256": "cb5fe5570f6d6c502ad7278492569ac16b876fc4e9695e268567d911e3b0606c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/openclaw-control-detect.yaml",
+      "id": "openclaw-control-detect",
+      "sha256": "9a94656d637d52e1f066bb265e5f0139d843086a456cabd1af536b1b9d939e85",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/openedge-panel.yaml",
+      "id": "openedge-panel",
+      "sha256": "15033bd10ed7b3744864322d7a34616dde5a13199c0fda5648f79a7a4acaa27b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/openhands-panel.yaml",
+      "id": "openhands-panel",
+      "sha256": "1bc927c16d2a34aa6541f620d0f7e0a2db0fae4925d676aa5285647e881d7db9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/openllm-panel.yaml",
+      "id": "openllm-panel",
+      "sha256": "bab2de5aff32cf9808286aed5604452fe21ca360da9cb35a11db603eea4da30d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/opto22-groov-panel.yaml",
+      "id": "opto22-groov-panel",
+      "sha256": "45758310ef89b4f96ffb06b7e10c97b663367dc8b0710ac04add40d2693b93ce",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/orangehrm-panel.yaml",
+      "id": "orangehrm-panel",
+      "sha256": "faa6a27c54ef13b60a544780702f0dee85ad7e7850f1bf303a47e162fd6a1949",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/osasi-panel.yaml",
+      "id": "osasi-panel",
+      "sha256": "d29664f725d6e6b8416f67050f425ae7b6b85fb9500a1434ce6120a35206c112",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/overseerr-panel.yaml",
+      "id": "overseerr-panel",
+      "sha256": "d1b031979f101a441e5d99ba32310ecf9d5b649037171aa3abb4d8554d2a1e13",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/pairdrop-panel.yaml",
+      "id": "pair-drop-panel",
+      "sha256": "c2e179ecc99b7aaa0ad90402fb1acbb47eadd6bd5c1ca4c4490f475c21bde640",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/paloalto-expedition-panel.yaml",
+      "id": "paloalto-expedition-panel",
+      "sha256": "936a6e965e027d37da8e12b1604dbc177bad926a8570bdaac786d58c7ae9f0a5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/pcoweb-panel.yaml",
+      "id": "pcoweb-panel",
+      "sha256": "8f0a0334ab5b0817f96d818a5d6f58457734a2e6e769fbea5638b7fcd3c30ffd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/penpot-panel.yaml",
+      "id": "penpot-panel",
+      "sha256": "83ba701922d59920c874c2056dde2a914da5732bde12d493f427a898e6618465",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/perplexica-panel.yaml",
+      "id": "perplexica-panel",
+      "sha256": "3b2940a2b1968514ba1d3d0df2b3690a8723dcadbc4556dfeec88e37be3687ed",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/phpldapadmin-panel.yaml",
+      "id": "phpldapadmin-panel",
+      "sha256": "8d03abbbad2de3f70f3f093075a1a4c4b9c78645e90a4d604f50bea1d5c16382",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/pingfederate-login-panel.yaml",
+      "id": "pingfederate-login-panel",
+      "sha256": "3cbee008678c4676153a4841e96b9ac59e4505df104bdca0c804709c74a5aa12",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/plausible-panel.yaml",
+      "id": "plausible-panel",
+      "sha256": "6c14322cdd525e96f0dde680d07c56cd39fe9b95d7b0e47cc01190083f5c3a7e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/pocketbase-panel.yaml",
+      "id": "pocketbase-panel",
+      "sha256": "0aa9ed006f7d15d8fc8ff258a9c5e49def9c5c30346698d6ee4f4bb11a418b31",
+      "class": "fingerprint",
+      "reason": "pocketbase-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/polynote-panel.yaml",
+      "id": "polynote-panel",
+      "sha256": "a14d5c0e1a0127cb85c72610c02be3738f12160f8dc1abfc2bf4351c99908057",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/portainer-panel.yaml",
+      "id": "portainer-panel",
+      "sha256": "a3b251a90f272cfe75519c9e0f4a71ef661f414ddc328a7c7a420e5303444566",
+      "class": "fingerprint",
+      "reason": "portainer-panel: fingerprint compatibility: $.http[1].path[2]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/pritunl-panel.yaml",
+      "id": "pritunl-panel",
+      "sha256": "8a7aee3cc436e334f17c8ba5637192bb11febd2eb3847f85bb4affc063e6ec57",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/prodigy-panel.yaml",
+      "id": "prodigy-panel",
+      "sha256": "96e2ff1259201288ffb675879b6a7dfc523926cd2cddb137aca894c1086b2e7b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/ptc-thingworx-panel.yaml",
+      "id": "ptc-thingworx-panel",
+      "sha256": "ab0edf2e75ab5dcca5f499481d8a1e5a35694e9ebd1033e6615cb66a5d74bd11",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/pyload-panel.yaml",
+      "id": "pyload-panel",
+      "sha256": "3cc5879e7307a79c8f93d6c6b8a5958f0b6eda42501b3d092b89da4a52f99845",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/qBittorrent-panel.yaml",
+      "id": "qBittorrent-panel",
+      "sha256": "5d4c880184b2657a143e9711fbfc7dab222838c0746864b49fbf5b4dc15e9889",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/qdpm-login-panel.yaml",
+      "id": "qdpm-login-panel",
+      "sha256": "249bfcb876569b2b256ac31f3844f6d2b138db577d8bc291e8390915efce6e41",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/quilium-panel.yaml",
+      "id": "quilium-panel",
+      "sha256": "4777f8fe8ae0ea8ae47166f1741a86a51c0c9d5d62f5d8f4ec47ed5b100ad8ca",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/ragflow-panel.yaml",
+      "id": "ragflow-panel",
+      "sha256": "d8f8c9482e7f6cdbfb8f808a6319e57458eb3d77d4570cc5d13ecada30b626f2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/regify-panel.yaml",
+      "id": "regify-panel",
+      "sha256": "fe9c9bb5f95b10a9211b2fa6c4d58e2562091a38abfad8a5f30ff475689e843d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/repetier-server-panel.yaml",
+      "id": "repetier-server-panel",
+      "sha256": "e0dae57c774b77074aded6bd4d23e2e31c6ad7f8a79381068c656e580d016d30",
+      "class": "fingerprint",
+      "reason": "repetier-server-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/reportico-admin-panel.yaml",
+      "id": "reportico-admin-panel",
+      "sha256": "8656a112df8ec86c4fa5c94b2978c4c9c6157548e0f45b5c50c89e73fa5f717b",
+      "class": "fingerprint",
+      "reason": "reportico-admin-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/rstudio-panel.yaml",
+      "id": "rstudio-panel",
+      "sha256": "8c6296697d548921770efbc3ea4209ad438155bb477222b88e617f4cd03fc92e",
+      "class": "fingerprint",
+      "reason": "rstudio-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/rubrik-panel.yaml",
+      "id": "rubrik-panel",
+      "sha256": "a5da5de58a370de10f14bd6396526d0e6f5ae69bfed13e826b0b0200df391aff",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/sailpoint-identityiq-panel.yaml",
+      "id": "sailpoint-identityiq-panel",
+      "sha256": "79124f9ba8bee6df2ab42b4a7d0c69bb97204626fe2f24090178ca77f472b7ce",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/saltbo-zpan-panel.yaml",
+      "id": "saltbo-zpan-panel",
+      "sha256": "d178ccf66b81fa2efa5045fbc56c18b25d2f070e13b6e0ab72334db868ab4622",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/scadabr-panel.yaml",
+      "id": "scadabr-panel",
+      "sha256": "1970600194e35ba313f6c9b1197dce2127969eb3d0281908d4b25ff78163eb8d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/scriptcase/scriptcase-panel.yaml",
+      "id": "scriptcase-panel",
+      "sha256": "f8af16823577ac1382f1a2ae50fe70335caa6c33cdda7ddd72f1057feac16f8c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/scriptcase/scriptcase-prod-login.yaml",
+      "id": "scriptcase-prod-login",
+      "sha256": "f1856182b0b3ecead2cdbac74d94a958bfbdb16fc75e47dfdee18697a35e165a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/selfcheck-panel.yaml",
+      "id": "selfcheck-panel",
+      "sha256": "b8122b1947c5a9a2604b17110b0fc07ef10d2369e382c8b1e19ed79d9f3210f1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/serge-panel.yaml",
+      "id": "serge-panel",
+      "sha256": "5da170b15829a40c1e32cebfff5d200f0b05a5eff158ebdfe322cca385de6535",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/servicenow-panel.yaml",
+      "id": "servicenow-panel",
+      "sha256": "1d59f3de34dd36e3812b708a6f73cbfdb4dfba6ebaed834876a56549543309f7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/sharefile-panel.yaml",
+      "id": "sharefile-panel",
+      "sha256": "7e5691773e52bbb272493027c5239a7a977ce5c4d56f49233875ba2e42685262",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/sillytavern-panel.yaml",
+      "id": "sillytavern-panel",
+      "sha256": "3b88371782df5f9d875b48fe07b44ac35a4a9859e2706c1c3b82605cfe1e9d85",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/skysea-panel.yaml",
+      "id": "skysea-panel",
+      "sha256": "afae137d38a291b8a8d77a0c59f05fd3e85d55be60d3c87e92f1697e115f0dae",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/skyvern-panel.yaml",
+      "id": "skyvern-panel",
+      "sha256": "6e9358dfcad0fb3bbd5c65346a0ab397707e58e043c9a6b80da36ab88ac1b724",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/snapcomms-panel.yaml",
+      "id": "snapcomms-panel",
+      "sha256": "b89c0381e8764c6f7c291c34e53f47131a180458443be079183097ea1acfbbec",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/softether-vpn-panel.yaml",
+      "id": "softether-vpn-panel",
+      "sha256": "bce590c1418751c44e8754499011eb448d932bf864a5276f880ccc86ff72e6d1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/solar-log-panel.yaml",
+      "id": "solar-log-panel",
+      "sha256": "2ca28efeda710fe72b5d94c7f35d4e8201f2ea715fc1b986fc121f7f753d7791",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/sphinxonline-panel.yaml",
+      "id": "sphinxonline-panel",
+      "sha256": "c6ab5490626c2e5819e2da50896a7152a2c25d77de91131881b34b99a28fffbb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/spotweb-login-panel.yaml",
+      "id": "spotweb-login-panel",
+      "sha256": "3bc245cf90573f328866e985b0a0437894f330552d0b96dd736cb53148c100c6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/swarmui-panel.yaml",
+      "id": "swarmui-panel",
+      "sha256": "b2cf5080b1c47931523adec74d3236b10bcc3b31d6ab537ae9d77f8f5cfd08f2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/tailon-panel.yaml",
+      "id": "tailon-panel",
+      "sha256": "1bf9c448ae1b255ad0d1c0832cffae11bd29a86ab469e435ae2598f36adf1bc3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/tailscale-panel.yaml",
+      "id": "tailscale-panel",
+      "sha256": "108eda73ad14cf4c177830a0d022c535bf80005f371973b60bbc2af49fe1fd02",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/taskingai-panel.yaml",
+      "id": "taskingai-panel",
+      "sha256": "8bc9f33b44c278a0f39a5d8c70504221630b88c5d3425ba0b066b3112ed9fa2e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/tautulli-panel.yaml",
+      "id": "tautulli-panel",
+      "sha256": "6379f5640b8373f1c99110ca0f080266ec3fc4eefe48e920575f55bfc6a1a0db",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/teamforge-panel.yaml",
+      "id": "teamforge-panel",
+      "sha256": "e6eecf89e465811a7e6be7f7b5f890a1da535876a7523d07797ac1a352ae13d9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/tensorboard-panel.yaml",
+      "id": "tensorboard-panel",
+      "sha256": "93cb27e45a29b643c730bd1f8dc80083963dee911529d3404ab093bdbce8c1f4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/teradek-panel.yaml",
+      "id": "teradek-panel",
+      "sha256": "8c010c96eba0d8d92638bc35a2c1759994c72c4034e691048bf8b1fd2fad4026",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/tigase-xmpp-server.yaml",
+      "id": "tigase-xmpp-server",
+      "sha256": "e821078d1fa9c3e8e2f032cd6a196b025f5668863c9f3d7bac4b0cc0fb7dbad2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/toshiba/topaccess-panel.yaml",
+      "id": "topaccess-panel",
+      "sha256": "ae872983ad40933245cd55d160899f89041f864201ea084bf44f003f385d03aa",
+      "class": "fingerprint",
+      "reason": "topaccess-panel: fingerprint compatibility: $.http[1].matchers[2].part must be status for a status matcher"
+    },
+    {
+      "path": "http/exposed-panels/trellix-panel.yaml",
+      "id": "trellix-panel",
+      "sha256": "73bf2580f3d587433bf4415cff0251fbc46df36be1277cf9bc72bc7f742d0422",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/truenas-scale-panel.yaml",
+      "id": "truenas-panel",
+      "sha256": "bc6a29d94beb01dbc97583f0e0aeebf3357374380fac817b74737239ccf178f1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/typebot-panel.yaml",
+      "id": "typebot-panel",
+      "sha256": "9bcd0c169631744fc1c225d25b21dd643d4d04bd8683d7c00657d463a847aa65",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/unauth/tautulli-unauth.yaml",
+      "id": "tautulli-unauth",
+      "sha256": "f56e61005de88ac14acf55443b569dbc0694f3400ff6e0591dcea9d35639d543",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/unibox-panel.yaml",
+      "id": "unibox-panel",
+      "sha256": "f66560f097fd76cfd370bb28d7bf53ec80ee87e517e5565679e613e5e26b5190",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/urbackup-panel.yaml",
+      "id": "urbackup-panel",
+      "sha256": "3274c499ef4d23f2c9220652c4db68ea210a48d9460ae5f152f7c4fd9498fdf2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/vanna-panel.yaml",
+      "id": "vanna-panel",
+      "sha256": "eb1b42b89c24845aad1673f4a22f973bea686474f4c31862490067348c8f624f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/veracore-panel.yaml",
+      "id": "veracore-panel",
+      "sha256": "a0c94b2ac60d6a8c26c078e7bbd536313359da031f06d3a9aae4d954ac26c058",
+      "class": "fingerprint",
+      "reason": "veracore-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/verba-panel.yaml",
+      "id": "verba-panel",
+      "sha256": "2086f5e348e0bcdd740a0c169189381ad359d149b3e198bdb3bad4d3d46a03cf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/vikunja-panel.yaml",
+      "id": "vikunja-panel",
+      "sha256": "3219f040e563e6ccd9583f175fda0d4fcec8283fa2953fa372706f2b20911929",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/watcher-panel.yaml",
+      "id": "watcher-panel",
+      "sha256": "d548077f1e4a6ae073ccd6fa327a43574561b900875758d735690bc04f4aa6a9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/wazuh-panel.yaml",
+      "id": "wazuh-panel",
+      "sha256": "67ea55309798b750709849f6c671d3b9df9a08177659e245cfaffb177bbb58f2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/web-viewer-panel.yaml",
+      "id": "web-viewer-panel",
+      "sha256": "3598b8e232778ffca53c99333f011ccfc8df9af77821086b1b2b5030626df207",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/webcomco-panel.yaml",
+      "id": "webcomco-panel",
+      "sha256": "c93a73ce76e74c45bfc5b82c2ac61f5ff1ffe1219c5edf36641c0481c8c04faf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/webtitan-cloud-panel.yaml",
+      "id": "webtitan-cloud-panel",
+      "sha256": "82fc0a1c18fd2db3190c14bee48981c90be19c8689ddb7699cc6a32b50b8860c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/wg-easy-panel.yaml",
+      "id": "wg-easy-panel",
+      "sha256": "7ddfe5f5466b266c24482416b7bba790b2a4725f5834e31893b9dabe34987f34",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/xinference-panel.yaml",
+      "id": "xinference-panel",
+      "sha256": "91c026241dab2a4a41f986ae3233bf354b3ae41c427b01e088139c4bd86f3bbc",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/yacht-panel.yaml",
+      "id": "yacht-panel",
+      "sha256": "59d73fd0a7c6be6d43fcb7cd46ae74ebe94afd7397a7947234f20a4a2fe7de06",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/yarn-manager-exposure.yaml",
+      "id": "yarn-manager-exposure",
+      "sha256": "a2ded6145e0b8455700c64d99ec2a780f3b1f42a2780d289252c5a5e3246350e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/yellowfin-panel.yaml",
+      "id": "yellowfin-panel",
+      "sha256": "b8885062bf5814e2c47b28f9a2c8a946956db6e1fe5aa8b0516e0a490e978e69",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposed-panels/zenml-dashboard-panel.yaml",
+      "id": "zenml-dashboard-panel",
+      "sha256": "fcbaa000122e098d6906c2b8f788fa753bfae61f4f2632f1b6adada729da6dc8",
+      "class": "fingerprint",
+      "reason": "zenml-dashboard-panel: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/exposed-panels/zipline-panel.yaml",
+      "id": "zipline-panel",
+      "sha256": "143ec04ee76a5a4f5b24e84fba801a4372d6683d881cbdaaf9d38b96cc23a2df",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposures/apis/seafile-api.yaml",
+      "id": "seafile-api",
+      "sha256": "322c159b7f38599cbd6f75a23ad4728b753f38dcabf9d12be45f87789db6d382",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/exposures/configs/apache-ozone-conf.yaml",
+      "id": "apache-ozone-conf",
+      "sha256": "b42e1a8d0ff0957b2dc0a0199fd08486b33de5e3921c3bad86b94271a4373fe2",
+      "class": "fingerprint",
+      "reason": "apache-ozone-conf: fingerprint compatibility: $.http[1].matchers[2].part \"content_type\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/exposures/logs/darkstat-detect.yaml",
+      "id": "darkstat-detect",
+      "sha256": "a306f20a28019f1ce6ceb0e5cc4e9354aa0a0c110a4bb9c75c51deedd82dc489",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/honeypot/citrix-honeypot-detect.yaml",
+      "id": "citrix-honeypot-detect",
+      "sha256": "418e4df36f19a5113ea8f048dae95d42e1951687935851a01198a595ac9022b6",
+      "class": "fingerprint",
+      "reason": "citrix-honeypot-detect: fingerprint compatibility: unsupported http-basic-v1 field $.http[1].matchers[1].dsl"
+    },
+    {
+      "path": "http/iot/snapdrop-detect.yaml",
+      "id": "snapdrop-detect",
+      "sha256": "690413c26a2dd9de96e6ce778d227f5cdb2d88cdd6d8fbbdad0ce6c679766d58",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/miscellaneous/netflix-conductor-version.yaml",
+      "id": "netflix-conductor-version",
+      "sha256": "5625c524a4c32009ebf4c5f4ca527c9bd238815ddf5d63ba9057440f300891f4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/miscellaneous/sitemap-detect.yaml",
+      "id": "sitemap-detect",
+      "sha256": "bf04f993fdb449ec49e18da3618926368be581092545955a5c76a0e7d2c5cd31",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/misconfiguration/apachespark-ui-exposed.yaml",
+      "id": "apachespark-ui-exposed",
+      "sha256": "b6892a20a0c7f61950726d8356ef61c1e304d8ea28d2cb966fa3c5ac880ea91d",
+      "class": "fingerprint",
+      "reason": "apachespark-ui-exposed: fingerprint compatibility: $.http[1].path[2]: path must be static and rooted at {{BaseURL}} or {{RootURL}}"
+    },
+    {
+      "path": "http/misconfiguration/haproxy-exporter-metrics.yaml",
+      "id": "haproxy-exporter-metrics",
+      "sha256": "d02aa6b63a6d0698ccca9562aa2d32bfbeed1582e0b046f44344b12d21ccaa4a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/misconfiguration/microsoft/sharepoint-exposed-login-endpoint.yaml",
+      "id": "sharepoint-exposed-login-endpoint",
+      "sha256": "8db316675a6290a71fce976ecedb7933d78340bf824fb83a334a839bbbd984e4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/misconfiguration/python-metrics.yaml",
+      "id": "python-metrics",
+      "sha256": "739a73902b3273d25dc1a31c53046ccdc8b0bec57c32a9b987b79950bcecf4b0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/misconfiguration/sentinel-license-monitor.yaml",
+      "id": "sentinel-license-monitor",
+      "sha256": "c3e2c2629c663f69aa4821ec4cd6e11c3ea6a54890a417dc5faf446470387730",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/misconfiguration/unauth-mercurial.yaml",
+      "id": "unauth-mercurial",
+      "sha256": "6e19cdd0de2a3e7d979841a5892389736425d2daf294d6e94e69fdcceeef9faa",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/accellion-detect.yaml",
+      "id": "accellion-detect",
+      "sha256": "91530189eb83acfcb948fd3b3f8613d5bcd7b0ef8b05d163a1618a1a5e3a553f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/acontent-detect.yaml",
+      "id": "acontent-detect",
+      "sha256": "21bc5d5bc11d56222a4a822bf339ce8e8b6d7b8d1ce862f2cfff9f014b2dae55",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/adempiere-detect.yaml",
+      "id": "adempiere-detect",
+      "sha256": "7755e00d05f1a14ef48f0e28d2fe434f0913a65b183b6268374107540bb84498",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/adfs-detect.yaml",
+      "id": "adfs-detect",
+      "sha256": "c3e17fd1dfb82e1814f01040f8eb77e95208da97bd6d952de69b1d17dd64f716",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/adobe/adobe-coldfusion-error-detect.yaml",
+      "id": "adobe-coldfusion-error-detect",
+      "sha256": "6527fcbf5398fa2e3fdd7cd1340caafc1d8af0c448aef243350ba6e76c85da3e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/adonisjs-detect.yaml",
+      "id": "adonisjs-detect",
+      "sha256": "d402eabdaa7217d70ac7b7f70b467dfdc95b963319ac410241168866ecc69410",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/aerocms-detect.yaml",
+      "id": "aerocms-detect",
+      "sha256": "fd117ab1ee99eff6bc9d31f7e49726e7bb47874aa4061b0521e31ee60970306b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/affine-detect.yaml",
+      "id": "affine-detect",
+      "sha256": "5271cf79c5895e020492d4acef60a438bd916a8e1e0efa31ba7b16da432325d1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/agenta-detect.yaml",
+      "id": "agenta-detect",
+      "sha256": "21611119043fe104dc880c35870db3d82ed6ff1a1bfaa14bde55f76e154c1420",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/akamai-detect.yaml",
+      "id": "akamai-detect",
+      "sha256": "c578643701e648d40a869c8f8025772b2a2ff88bebaeeb3c737da3811f4d9a48",
+      "class": "fingerprint",
+      "reason": "akamai-detect: fingerprint compatibility: $.http[1].matchers[1].part \"x_cache\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/akkoma-detect.yaml",
+      "id": "akkoma-detect",
+      "sha256": "4a737c4e22f3069417b036935dfb89a3171ace5acb72d9cb3a0e0ca5d80ed23d",
+      "class": "fingerprint",
+      "reason": "akkoma-detect: fingerprint compatibility: $.http[1].matchers[2].part \"content_type\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/antifox-detect.yaml",
+      "id": "antifox-detect",
+      "sha256": "308320ae25216b72a9545c47e1f012e7996b275e491fd7fd05194b121e345d9b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-allura-detect.yaml",
+      "id": "apache-allura-detect",
+      "sha256": "002ebc661f4cdac9e2e3a928a4dc32017c26d4b54631b353c00fafc94b9b4993",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-axis-detect.yaml",
+      "id": "apache-axis-detect",
+      "sha256": "9dc70cf27f8b65c82302d52e4cbad87084238cec42e5c4595b09780c5d2b2b46",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-cloudstack-detect.yaml",
+      "id": "apache-cloudstack-detect",
+      "sha256": "9fcdf442e87fd99ae44c60ca4efad1f49b0d34a3e13d44c0648d76eaf34fd4d6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-cocoon-detect.yaml",
+      "id": "apache-cocoon-detect",
+      "sha256": "277eab7b8bcc7fa344d8a001a9967ac4acb2dca2636d090ae4124e4499ee0a7e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-dubbo-detect.yaml",
+      "id": "apache-dubbo-detect",
+      "sha256": "3534270c480fbfb356401f6136e349be280c2ba53011c3a99fc8939cbd1486cf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-gravitino-detect.yaml",
+      "id": "apache-gravitino-detect",
+      "sha256": "3415ec028f7f5d7e27202c91a3e96254b034a67e8508c38f636780b2334f3eb0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-hertzbeat-detect.yaml",
+      "id": "apache-hertzbeat-detect",
+      "sha256": "f75823e572ec3077835f3e1b4a2f2d56f638629273b791ca1b166bb2fc737ef0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-hive-detect.yaml",
+      "id": "apache-hive-detect",
+      "sha256": "6d33e8135cb43ca102d1c1c47630a3b90cc9f8a1dec73331b597eb9056b27c91",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-inlong-detect.yaml",
+      "id": "apache-inlong-detect",
+      "sha256": "bf4b6439bac73d9043674f1e038f01d257ff138890b7655a1309d65f4d4cda5f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-karaf-panel.yaml",
+      "id": "apache-karaf-panel",
+      "sha256": "bad7014d50b13f378189e6717fd0e8e4403f194f36048be7e8d8af2b1fb87b10",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-kyuubi-detect.yaml",
+      "id": "apache-kyuubi-detect",
+      "sha256": "888aa4e00c085a5ccfbad2ac3d8141f129bd741d293a589bea1f7a88b9808885",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-livy-detect.yaml",
+      "id": "apache-livy-detect",
+      "sha256": "0f9f2c3aeff889c180d92d73704128be1e30dc043decea346b7b735d9b5c124b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-ofbiz-detect.yaml",
+      "id": "apache-ofbiz-detect",
+      "sha256": "8a461dd7248ec3ef81537f60f6b35b15e8d4ae3368f94285ca6d3d66cec2c5d7",
+      "class": "fingerprint",
+      "reason": "apache-ofbiz-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/apache/apache-ozone-detect.yaml",
+      "id": "apache-ozone-detect",
+      "sha256": "d25767d23f4ef9c1f2226e0dba067bb3482d05103cf7d4df85688382797c8434",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-pinot-detect.yaml",
+      "id": "apache-pinot-detect",
+      "sha256": "744fe31f81fff14f75a68fdf9518fc80d7f1fa84fecb504e7ffdd451b8691f77",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-shenyu-detect.yaml",
+      "id": "apache-shenyu-detect",
+      "sha256": "7a39bab797b43a9777e73bc45bd4bbf37e0f9247cf780f69e6b4035bcf7bd410",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-sling-detect.yaml",
+      "id": "apache-sling-detect",
+      "sha256": "d9671d0be2f3229949dc50a48913b5afc2924bef0ebf0141baeca937b56f2dc2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-streampark-detect.yaml",
+      "id": "apache-streampark-detect",
+      "sha256": "e8b4429c5fdd44dd4fb04eb4e2fa7d3a024cf4d46349755b0902c3e281fc0ea2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-syncope-detect.yaml",
+      "id": "apache-syncope-detect",
+      "sha256": "bf2c7c5c710df0a5cf7dd980af9433cc9fcfb0aae8d8631d1d92b7379b99ac0b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-tapestry-detect.yaml",
+      "id": "apache-tapestry-detect",
+      "sha256": "cb3a4df37976262f2d00a6c0c6b5f1403d75f40a9a1e48005d1262406feb2f8a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-tika-detect.yaml",
+      "id": "apache-tika-detect",
+      "sha256": "e7e811cc3837d428f2c86e65c83998e2960d84aeb6c149e36dd0aaa9d772388c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/apache-zeppelin-detect.yaml",
+      "id": "apache-zeppelin-detect",
+      "sha256": "24942189eb2378c6117951ffe2c155182bab9c1882421b84ada2111c9f83ab71",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache/xampp-default-page.yaml",
+      "id": "xampp-default-page",
+      "sha256": "7d36f00dd0ceaa35cb7304ad185c20d6b8da39047c09dc62133e9e14ed53298c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/apache-roller-detect.yaml",
+      "id": "apache-roller-detect",
+      "sha256": "b02c94f97fa2ef636f1e294e10b6d8407c0757a6c4240c7e956c0e87140e565c",
+      "class": "fingerprint",
+      "reason": "apache-roller-detect: fingerprint compatibility: template exceeds 3 HTTP requests/paths"
+    },
+    {
+      "path": "http/technologies/appcms-detect.yaml",
+      "id": "appcms-detect",
+      "sha256": "b63586d5d95b1bc2913f91fc0e6784ef1a1197003f4a3882881d8f6527810e37",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/aptabase-detect.yaml",
+      "id": "aptabase-detect",
+      "sha256": "431292b4eacdb8aa933bb4f8493b7ace440d6bde1505a64792422759d34a8823",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/archivesspace-detect.yaml",
+      "id": "archivesspace-detect",
+      "sha256": "7c8437bc712741e44bc1debab24fc22403316ea3d1a5225ea795833f8df86a26",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/attu-detect.yaml",
+      "id": "attu-detect",
+      "sha256": "3674994e1629989ae747de9843ab6404f65f61e369f8a8033e02a8351cb390f4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/autobahn-python-detect.yaml",
+      "id": "autobahn-python-detect",
+      "sha256": "a13cb7f8c68e0a5db1ddbe7a59f74a9e7eebb37052a62f87ff669ffdf5adab33",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/autobrr-detect.yaml",
+      "id": "autobrr-detect",
+      "sha256": "b7564434a62e38f30ecc12e7917019958e6ca9155a186d6880927cc8cb024a77",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/avideo-detect.yaml",
+      "id": "avideo-detect",
+      "sha256": "cca934e2aa78236861d836c9d34276c6ef33fd1c29b2831aa485c156cb7ba61e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/aws-elastic-beanstalk-detect.yaml",
+      "id": "elastic-beanstalk-detect",
+      "sha256": "d44646bb1b18685d9da841d070d0080941b16365d2d1780cbdae56c22b89a4c9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/azuracast-detect.yaml",
+      "id": "azuracast-detect",
+      "sha256": "79d98b2d3bb45cd3de1f3ecf56a4011dd8d6671ff8cf19e01b75fcfdc82b3fd8",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/backstage-detect.yaml",
+      "id": "backstage-detect",
+      "sha256": "d4b6d72c237249c34ce421bf0c22c9e03e1e52bf982cf83619d7ce1cc6d242bd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bagisto-detect.yaml",
+      "id": "bagisto-detect",
+      "sha256": "c440a7b6d3a2e0de89f93bc75b997f996025d80a19640c6da2b7c0e0ed8346c4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bahmni-detect.yaml",
+      "id": "bahmni-detect",
+      "sha256": "c0a3d84ed8a5bc362c1918c974519e9823ed54889df52af85016f57e56c2c687",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bareos-webui-detect.yaml",
+      "id": "bareos-webui-detect",
+      "sha256": "1ce70553754022747410b24d275ce9bd70654032965c5e94d701bd657e7d9bbe",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bentoml-detect.yaml",
+      "id": "bentoml-detect",
+      "sha256": "585e9d9d6466bbd1c88fff44c7317da7d73e005e3f34488cab23567367a709e6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bigbluebutton-detect.yaml",
+      "id": "bigbluebutton-detect",
+      "sha256": "bcac988967e8dd1c95030fe808f85276ed070cf6f42a70b3cf4470ad124e659d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bigcommerce-detect.yaml",
+      "id": "bigcommerce-detect",
+      "sha256": "0ec11449e50ab97299add26626524efbae8126a6217cd8fa5cbe29bab84e04f9",
+      "class": "fingerprint",
+      "reason": "bigcommerce-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/bitrix-detect.yaml",
+      "id": "bitrix-detect",
+      "sha256": "e904cba105feed33e9e4afe2591591a07071abe408b63bc976c159e9bf36b851",
+      "class": "fingerprint",
+      "reason": "bitrix-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/bludit-detect.yaml",
+      "id": "bludit-detect",
+      "sha256": "8a3c76d57721332f514c2461f5f6123b792af0bc85f23d6ff4cf93081e8c22c7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bugtraceai-detect.yaml",
+      "id": "bugtraceai-detect",
+      "sha256": "08ebaec723dea1869cd1923bcaeb97a3da3c6a96174225b180ce9f5743e69899",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bugzilla-detect.yaml",
+      "id": "bugzilla-detect",
+      "sha256": "5fa948fe4b94e82042eb658bb4b5470318a22e7a3cb24bf342163720baaacb62",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bulma-detect.yaml",
+      "id": "bulma-detect",
+      "sha256": "2085d4c632c4fdd3382fd1456f7671b1327e590170495a8f7fed7093e028f0d6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/bunkerweb-detect.yaml",
+      "id": "bunkerweb-detect",
+      "sha256": "2ead6904bf3df85f3328e2f781f7ad61dfa300cf1fc8a7a07d6281fcd7c2c301",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cabot-detect.yaml",
+      "id": "cabot-detect",
+      "sha256": "981ff1689f8cf11d3b6a8efe9fb7aa11d49ff9181be3c176fea8fd115c582e35",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/castopod-detect.yaml",
+      "id": "castopod-detect",
+      "sha256": "bfc54dc6dee1c598a945bfba273787064eaa82712c845ab5af0e232703d6ced3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/chartbrew-detect.yaml",
+      "id": "chartbrew-detect",
+      "sha256": "69f34e6b18ea0151ebfd3ef3a385b56909d4c223fa430be27305c4d733686b6c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/chevereto-detect.yaml",
+      "id": "chevereto-detect",
+      "sha256": "3bdd808e44dc68290fc86d9733af97038e570e832d46f8e326061fbc34406f05",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/chibisafe-detect.yaml",
+      "id": "chibisafe-detect",
+      "sha256": "d796cee17eab1c171477e7ed2fff304d23c19cb6257d035f91ac20387671735d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cinny-detect.yaml",
+      "id": "cinny-detect",
+      "sha256": "b9cd0273983d6953be1655b06b6432d06364ae9f15f55cbaffe125d955f47b37",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/citrix-hypervisor-page.yaml",
+      "id": "citrix-hypervisor-page",
+      "sha256": "dd7fd49fca8afbc5c668d11ef2c8ba4aa3a0ba4cf6772266db2fa974c90f315d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/ckan-detect.yaml",
+      "id": "ckan-detect",
+      "sha256": "e98e02a024d995fbe61c6cc6d76b58a9c7d55be75948b82f9e0ee5c795806039",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cleo-detect.yaml",
+      "id": "cleo-detect",
+      "sha256": "8b73df2038f6fb297155f12a183a0dd342ff8dcdd07d73a23fdec8641d173ead",
+      "class": "fingerprint",
+      "reason": "cleo-detect: fingerprint compatibility: $.http[1].matchers[1].part \"server\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/cloudbeaver-detect.yaml",
+      "id": "cloudbeaver-detect",
+      "sha256": "63837bde4145a40119fbdc6c0cbabbf6351fd3a432197b1cc8cf1c121c7f2f1f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cloudflare-nginx-detect.yaml",
+      "id": "cloudflare-nginx-detect",
+      "sha256": "60ce66f63555a5a49adb6bf90cce9483430b9d0440f00b4566924dd63ecf09f2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cloudreve-detect.yaml",
+      "id": "cloudreve-detect",
+      "sha256": "c16b418c0cce63a82cb38f7baa2ca0f9449aab6ba5250ed26852a71a5dd50f38",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cloudron-detect.yaml",
+      "id": "cloudron-detect",
+      "sha256": "9405077e5c1725fe1de591fb1db6571c4c3f7658ffeecc0bc06450cd174feca2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cmsimple-detect.yaml",
+      "id": "cmsimple-detect",
+      "sha256": "45dccc8e223067f89dab3520e68ab154cd2302964afc0563644bef6b29732d0f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/codemeter-detect.yaml",
+      "id": "codemeter-detect",
+      "sha256": "afd7c8903926c2ca1672a7efab237199df35cefba4e2bed2878c0dd834154f58",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/coder-detect.yaml",
+      "id": "coder-detect",
+      "sha256": "b5b6fcb028386c87accad28ceeeeecd4b8dfc17bffadf7d9d32d90c2b483fb1d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/comfyui-detect.yaml",
+      "id": "comfyui-detect",
+      "sha256": "54522efa1b5bcdec3ef833e027c2899e5918820842338599c557242d49a62947",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/concrete5-detect.yaml",
+      "id": "concrete5-detect",
+      "sha256": "8003bc5a81664f6db1fbf79fcfb5540a496501b4438313c0cc96c6a728375bcb",
+      "class": "fingerprint",
+      "reason": "concrete5-detect: fingerprint compatibility: template exceeds 3 HTTP requests/paths"
+    },
+    {
+      "path": "http/technologies/connectwise-control-detect.yaml",
+      "id": "connectwise-control-detect",
+      "sha256": "00a2113e5b70d48a183ca6cfe1d43f280accb6bb161c037d71ab358bd4a73bdb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/coroot-detect.yaml",
+      "id": "coroot-detect",
+      "sha256": "04d0c37c88f3cdce733fd62bcc7b9eeb059e8a8abd2f92daa8f0bb740e086319",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/couchdb-detect.yaml",
+      "id": "couchdb-detect",
+      "sha256": "c50cd16e0aa90f541f84cf5cce3171e2bd6d987aec7d93103d5e3fa40b2e2928",
+      "class": "fingerprint",
+      "reason": "couchdb-detect: fingerprint compatibility: $.http[1].matchers[2].part \"content_type\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/countly-detect.yaml",
+      "id": "countly-detect",
+      "sha256": "333554cf1c77a9d6c4c0a3111ea4335c8af8ac72f1bf1d32793c3565483716cb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cowboy-detect.yaml",
+      "id": "cowboy-detect",
+      "sha256": "bd38833ce05df8823c644c1ccc0a259d8aaeb665b198d626629559eb48ae179d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/crater-detect.yaml",
+      "id": "crater-detect",
+      "sha256": "6d7e568fa727667a4f387be2c29408da7d22c4fc970c4cda065f0303c3fd21f4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cryptpad-detect.yaml",
+      "id": "cryptpad-detect",
+      "sha256": "9f6cd4f819576547ae0f913c46fbb7ca1045c024d5b1eb090a77ff854247dc39",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cryptshare-detect.yaml",
+      "id": "cryptshare-detect",
+      "sha256": "c96d8d2ed54f58aa1a68a8459b2435aa88cc1bc243910922ad6435a822f75046",
+      "class": "fingerprint",
+      "reason": "cryptshare-detect: fingerprint compatibility: $.http[1].path[1]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/technologies/cubejs-playground-detect.yaml",
+      "id": "cubejs-playground-detect",
+      "sha256": "2c649ec6b7bbaffdf6f03e1de2c51869338d5e7394505fd29649dbe3a39abc8a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cups-detect.yaml",
+      "id": "cups-detect",
+      "sha256": "c656d3a0126a635dab77b837698b601c2aab3159459f4a2d1d3d8aa8f909154d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cvsweb-detect.yaml",
+      "id": "cvsweb-detect",
+      "sha256": "465a0d47a52b0aec18b537c2fa460eca74ea892826860d5e77f2502629d2312b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/cyberstrike-detect.yaml",
+      "id": "cyberstrike-detect",
+      "sha256": "ab5e045fe5d3bf00aad70712bdeead94026e93284cafc1a222f6c8a0c284c594",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/datasette-detect.yaml",
+      "id": "datasette-detect",
+      "sha256": "270f7f031267701632b13bcd7cb35ed88c5e3075916c2c6ec6e8ffd79d6633ed",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/dataverse-detect.yaml",
+      "id": "dataverse-detect",
+      "sha256": "1a4202ba449dd285eae13dd5176650ed402c2ba33dd77966db61efaaa8bdd354",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/decepticon-detect.yaml",
+      "id": "decepticon-detect",
+      "sha256": "e533a678303a4028238a12b19e37ea8a4dcafad00d69aa297eeac23d409737cb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-apache-shiro.yaml",
+      "id": "default-apache-shiro",
+      "sha256": "1125a42de66f7e884bc2c18f009d38685c0d151539ce52674d74afac6c6f30e8",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-cakephp-page.yaml",
+      "id": "default-cakephp-page",
+      "sha256": "e6f36013cbf63319a4662f1b714dfa5e8b89cd14afac89b912d8617db1d35c2a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-codeigniter-page.yaml",
+      "id": "default-codeigniter-page",
+      "sha256": "6b5d12ddb3ddb8141089c555b1a393ee0254f0c40ede15c2e3f006ad1d0fc209",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-fedora-page.yaml",
+      "id": "default-fedora-page",
+      "sha256": "a970164144855c522baa74dab3859448beb8913be49bb5bb51b09377391ac3b5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-jetty-page.yaml",
+      "id": "default-jetty-page",
+      "sha256": "a9a26080e6fa86c62f98ce717b36a9d1a3aa4a940d77f076f158d0d6d486cc0c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-lighttpd-page.yaml",
+      "id": "lighttpd-default",
+      "sha256": "6fea46650a18812792b6d597dd8a7efcdd659aad23fee86b2bc97e376a9db8c5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-lighttpd-placeholder-page.yaml",
+      "id": "lighttpd-placeholder-page",
+      "sha256": "281a44db771bd22a66575d7b3e9b63493676735e5b2efd73c316c0d26696e83b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-openresty.yaml",
+      "id": "default-openresty",
+      "sha256": "e067c42050c1e52f05ffe31886facc048840f94f1abfa5494220c4d1820c7816",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-payara-server-page.yaml",
+      "id": "default-payara-server-page",
+      "sha256": "8affe8142ad7fa0c7e156e8635754346d88b57cd39fa714683fb4e4bcb4bd1b9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-symfony-page.yaml",
+      "id": "default-symfony-page",
+      "sha256": "6718365e665294dd0e1139bc7db30d059abaaff766b809b2343d067fd2ea4dd9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/default-tengine-page.yaml",
+      "id": "default-tengine-page",
+      "sha256": "b2a37cf1fa6d25945d0589be147112d04877b7fd720109060a68ee3448e027ab",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/defguard-detect.yaml",
+      "id": "defguard-detect",
+      "sha256": "d800e134c6e69d6f7693e980873ccf2a280998ee8a5909225233f06ad64b4784",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/directus-detect.yaml",
+      "id": "directus-detect",
+      "sha256": "252ab9e13ab39f482971a76e9480c16145ee3dee649ca16870f5df74e82c8a4f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/dispatcharr-detect.yaml",
+      "id": "dispatcharr-detect",
+      "sha256": "393aeb48ff83b99567d665e317c12a582e7d0fc81ba46e8ca4a596d8a64ce545",
+      "class": "fingerprint",
+      "reason": "dispatcharr-detect: unsupported fingerprint extractor field internal"
+    },
+    {
+      "path": "http/technologies/django-detect.yaml",
+      "id": "django-detect",
+      "sha256": "644590005a4844189d576777cd81fb8ecbc3b2a685ff1e80c9b8fd59adc82f3f",
+      "class": "fingerprint",
+      "reason": "django-detect: fingerprint compatibility: template exceeds 3 HTTP requests/paths"
+    },
+    {
+      "path": "http/technologies/dkron-detect.yaml",
+      "id": "dkron-detect",
+      "sha256": "0608c143b8fa752e8d255b1db82c6c061a0a1d1c1bde38c9f58bb444a25e08b4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/docspell-detect.yaml",
+      "id": "docspell-detect",
+      "sha256": "c7b65fec8e3e579dc3fa013052359cfb796344048d6c1a4bceb5e030d7ae19fe",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/docusaurus-detect.yaml",
+      "id": "docusaurus-detect",
+      "sha256": "84f88ac925f473176efa3977ee8d3d1186e6ba713f09857ac069ccb1d8062690",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/docuseal-detect.yaml",
+      "id": "docuseal-detect",
+      "sha256": "7fbae76d24b89c1c3b34f3844214fe2e60e76febf0615629e149ddd30cbf3bc6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/dreambox-detect.yaml",
+      "id": "dreambox-detect",
+      "sha256": "c5fa407b4130ce3b5f08aaa4d6a56207679cec49868e97dd8bc52e8e3ccd5a32",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/duplicati-detect.yaml",
+      "id": "duplicati-detect",
+      "sha256": "2c6c09322c7da3c373b31c93d11a1c6324efb974638a1ce02fcb485fe0169237",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/eclipse-kapua-detect.yaml",
+      "id": "eclipse-kapua-detect",
+      "sha256": "ede9aa7da0a8ff7047b34f9b732e6404566030bca3d1da60eeef72a28224848e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/ecology-detect.yaml",
+      "id": "ecology-detect",
+      "sha256": "72e1911e6fee0d8a273315da56e8d2a9d51c302641bb8e0154cc0668c2a34dc9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/elasticsearch-sql-client-detect.yaml",
+      "id": "elasticsearch-sql-client-detect",
+      "sha256": "2da82c263be9ff1b0a2d86296f1ba6a3b77d2f18955a68d367241b4cbbc4368b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/elfinder-version.yaml",
+      "id": "elfinder-version",
+      "sha256": "789c685479611d8924202a93cfb6315d618627d8b9beddd984feb2aad4445c19",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/empirecms-detect.yaml",
+      "id": "empirecms-detect",
+      "sha256": "d0818eb3b3da8bc2ad0cf02f6cd5db2608e14d105989943f4f28870ec686ed2b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/erxes-detect.yaml",
+      "id": "erxes-detect",
+      "sha256": "73df1e2f093fbb2287e7b61e7ded66f851c188888c0927e3bd6a3f68b92dd85b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/evcc-detect.yaml",
+      "id": "evcc-detect",
+      "sha256": "3e9fa2f98f62b67bae3c79acde6aa1ff17e9c5298d853ab33cf71bb1a5b712ab",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/evershop-detect.yaml",
+      "id": "evershop-detect",
+      "sha256": "709f783b97df0c66a8a2964c288eead2797629c3ea4930449a5bb5e64347fd9f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/excalidraw-detect.yaml",
+      "id": "excalidraw-detect",
+      "sha256": "7feea2e81855f099f600bddff275518c9282a4aa6b8d95dd3cf2898b84201aa9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/expressionengine-detect.yaml",
+      "id": "expressionengine-detect",
+      "sha256": "b3181db590a39951752c575873417c847e10c5f37192633072107b29e040642d",
+      "class": "fingerprint",
+      "reason": "expressionengine-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/eyesofnetwork-detect.yaml",
+      "id": "eyesofnetwork-detect",
+      "sha256": "b63cdb44cdb6b2c421ddb3e056d41eeace76b1f0e4757faa1c33a49f6d2f08bd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/feast-detect.yaml",
+      "id": "feast-detect",
+      "sha256": "397f0d4d2f1c2f110b6348989c4b5369081a52af96add136095fdf6bd1147a23",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/fileflows-detect.yaml",
+      "id": "fileflows-detect",
+      "sha256": "de953ac8a8bc3f7d85b5d200948c575561f1170862c51627d4b9b10093b9555d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/filerise-detect.yaml",
+      "id": "filerise-detect",
+      "sha256": "fa6ae47194ac679fc3028ee9e22364dfe9904837e66511ad87c8b144cfcca23a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/filerun-detect.yaml",
+      "id": "filerun-detect",
+      "sha256": "1815ba85aae45da45bac5f9ddd270c12e2f6498045f5fe6274f68779e311ba24",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/firezone-detect.yaml",
+      "id": "firezone-detect",
+      "sha256": "62acc5e93e34d60c674ed3eeee9ef354686c9f6730895c85c90f53e127d0ec43",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/flagsmith-detect.yaml",
+      "id": "flagsmith-detect",
+      "sha256": "e28d3af0dab453677b64796e47f1e875bfd76fa0eeb28953f36259dc56a60975",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/flask-detect.yaml",
+      "id": "flask-detect",
+      "sha256": "45598a6019a5664b696d9ed2fd5f809368282a276718e46e5055f5641699e789",
+      "class": "fingerprint",
+      "reason": "flask-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/flipt-detect.yaml",
+      "id": "flipt-detect",
+      "sha256": "72e02c8afe1c0e3fadb5cba2b09c6eee851cf71f2a469b6d0a966760a6ec3212",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/flowfuse-detect.yaml",
+      "id": "flowfuse-detect",
+      "sha256": "9067f0b6f7c87e06588cd4c2ed43ac07b2e3d6c7bfc4c5d34e7f9af227957126",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/flowweb-detect.yaml",
+      "id": "flowweb-detect",
+      "sha256": "65ff757f397906afac77bb17d222bcd01866dfed786fca84a95d575f41341a53",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/fluidd-detect.yaml",
+      "id": "fluidd-detect",
+      "sha256": "35691a836e2a694d99876a701c51de03415d2ad25f433d06dfa649f335487e6d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/focalboard-detect.yaml",
+      "id": "focalboard-detect",
+      "sha256": "c16cc17e423372bbc2d5119639180f8fdae9a6cd61661fb792480d9240c254b8",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/formbricks-detect.yaml",
+      "id": "formbricks-detect",
+      "sha256": "e6ab4a14763081553c783631d5a7225bd3d61783c092a8c767d14fd088d6503e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/frontaccounting-detect.yaml",
+      "id": "frontaccounting-detect",
+      "sha256": "f1d8a9a27fd7dacc271a86035bfb027860622bd5056cb62bdba102e2b8c9689f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/froxlor-detect.yaml",
+      "id": "froxlor-detect",
+      "sha256": "2e1d0e19116c880ddc06a2c83d04f8fff4c4e34d7c3be17cc7e5be77d7045667",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/funkwhale-detect.yaml",
+      "id": "funkwhale-detect",
+      "sha256": "e77268156297915dfd02fa6aeca87b34787686b24344821e75bdff0930710d33",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/galaxy-project-detect.yaml",
+      "id": "galaxy-project-detect",
+      "sha256": "63e249d1dacf9d9a631de78f87ac42588573c0198fdabfd5da6128c2006e057c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gameap-detect.yaml",
+      "id": "gameap-detect",
+      "sha256": "618fc22522cedd0bf4030b9dc96bd15157940b59842b1aabce2a0513360b075e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gatus-detect.yaml",
+      "id": "gatus-detect",
+      "sha256": "42915c9dc129589904c0bea61f3b7139ac6bd030660e4682cda4d1dfb6405298",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/geonetwork-detect.yaml",
+      "id": "geonetwork-detect",
+      "sha256": "af7c83e9b45432a898f9c9b3de9b8a066620180669fd412636e30656d1bf8821",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gitea-detect.yaml",
+      "id": "gitea-detect",
+      "sha256": "5f7347b90818d24b401d9c7b7ed1bd258fa835fac88f50184388be7f1a189991",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gladys-assistant-detect.yaml",
+      "id": "gladys-assistant-detect",
+      "sha256": "2d6d986c9edd7a01e09446936bfa870bb5510542d1c856f3126281af6b26f169",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/glitchtip-detect.yaml",
+      "id": "glitchtip-detect",
+      "sha256": "1fa9d11d0ad6d4c7071449bd0660effbf5537780ced0eb63a13774e2735b5181",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/glpi-status-page.yaml",
+      "id": "glpi-status-page",
+      "sha256": "5bf54061df91963505eca1eebcad3aa82529709ad9d10ca78802a450c4a20a51",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/goatcounter-detect.yaml",
+      "id": "goatcounter-detect",
+      "sha256": "3078bff40f8d2c43afbefb4df4031ffee51fe56c932fb72d3f41948ce84a39c2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gokapi-detect.yaml",
+      "id": "gokapi-detect",
+      "sha256": "7c84d2a6c335cf224028f01e200454b54db859a7412b55508ec484ab0a2f590a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gollum-detect.yaml",
+      "id": "gollum-detect",
+      "sha256": "1ee64a058a5f3856eb2da9d0b27e929ff66abd6836857ccc2025ca33ddb5216a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gonic-detect.yaml",
+      "id": "gonic-detect",
+      "sha256": "4d44fbd00a314d08fa965f1a0294c9af7a39ed0ecdc892cbc68c15ffab2eaf0c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gotosocial-detect.yaml",
+      "id": "gotosocial-detect",
+      "sha256": "e360be6bc3b443469f6dccc9396c2099cf4143904cfa7fb6046b039e82aaa34a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/gotweb-detect.yaml",
+      "id": "gotweb-detect",
+      "sha256": "0dc4184d94cdfecd37601ba21b258c2d88b3aca282b3cb52ee2a2399ec1357ae",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/graphiql-detect.yaml",
+      "id": "graphiql-detect",
+      "sha256": "0aeeb0cb49a7de06463ebe1a3a5db329aa2aa18222abcf535a1255da9fafc1e6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/growthbook-detect.yaml",
+      "id": "growthbook-detect",
+      "sha256": "ca606d45ef25f7e562f072325001aaffa18c9d159834267dd3e485b4f0f32dd2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/harbor-detect.yaml",
+      "id": "harbor-detect",
+      "sha256": "239cdb983525b605c50f453dd41df28c15ca594c628b1a488ba4dda5ad88eb3a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/headplane-detect.yaml",
+      "id": "headplane-detect",
+      "sha256": "d1ecb187b0e7dccdf6aa4566f01106af706c9600f1d89c3446c0216cfd5d699d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/highlight-io-detect.yaml",
+      "id": "highlight-io-detect",
+      "sha256": "d588345a5806988dfb7e88dc53540106c383f47cdb42f75cfc69ed2823ff3801",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/homebox-detect.yaml",
+      "id": "homebox-detect",
+      "sha256": "04d2c4fab866d4b5975246486847ccaa87fdc562c8098dc3a7cdee628aa74599",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/homegenie-detect.yaml",
+      "id": "homegenie-detect",
+      "sha256": "4acbc8e9b5fb6d3b8a68ca4f1db6243369b2ba964350bd1580c0dc43a8813e96",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/horilla-detect.yaml",
+      "id": "horilla-detect",
+      "sha256": "eb280d0e5e7b4fa21f495ff0837c8754c2f97bb946bc464c66f6e762ad51c858",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/htmly-detect.yaml",
+      "id": "htmly-detect",
+      "sha256": "688b3f0c378ebd65517c73a1c85faaa9b9a2fade7395eae2ddde5d32e76bb3dc",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/hugegraph-detect.yaml",
+      "id": "hugegraph-detect",
+      "sha256": "88646e3da71b9ab65936376f08a0d36fbcfb951f7dec9b3583cbf7dddac77d90",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/hugo-detect.yaml",
+      "id": "hugo-detect",
+      "sha256": "c13434b546a4dc0eec8af9d2ac06a35b40439ee9f5d79a0f87172c90774e468e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/humhub-detect.yaml",
+      "id": "humhub-detect",
+      "sha256": "756c8473dbab4c5ad836ea6abc5938e81a122c6c06e2c4ae371ec15c48f86850",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/icecast-server-detect.yaml",
+      "id": "icecast-server-detect",
+      "sha256": "275f50f24ec478bc43e093c6c09d1d811ce60b405d041ee2ea6b55a390451ccf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/idempiere-detect.yaml",
+      "id": "idempiere-detect",
+      "sha256": "5e53226108390e9b3b85693b2d9590ca35d3589428965fc52eb7204289e659aa",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/impresscms-detect.yaml",
+      "id": "impresscms-detect",
+      "sha256": "0c05428b1db24795f8903c3fb528967ae980b0ba283fd3483f7d84562735e56e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/intercom.yaml",
+      "id": "intercom",
+      "sha256": "a8cea13628cce845d8592d718540445a178f70b30477a42c93b2553e46e5ed8d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/invoiceplane-detect.yaml",
+      "id": "invoiceplane-detect",
+      "sha256": "824540d74970b0b818f19f20297dd1c456fc0050d4b6334b64c216cafa0ee538",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/iobroker-detect.yaml",
+      "id": "iobroker-detect",
+      "sha256": "24f359be1ee2e535516daea2833b679b6954584947f3f170844382f722c0f571",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/iotsharp-detect.yaml",
+      "id": "iotsharp-detect",
+      "sha256": "b20e7aedbfd0fa67a91732c8dce34ce64b76bcb1c9d9a7f8f4cab0266df00028",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/iparapheur-detect.yaml",
+      "id": "iparapheur-detect",
+      "sha256": "4f1ea9af930ac14e474c5295659d647224011b5020ca8dd18cae4c939699da9d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/ipplan-detect.yaml",
+      "id": "ipplan-detect",
+      "sha256": "70b98bddca742d7e6e3cb95b09a3440cd8090d5de804981d009bf3e716555dd3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/ispyconnect-detect.yaml",
+      "id": "ispyconnect-detect",
+      "sha256": "fedcc9d6bd511bbe2c4f27722d1f3e0f21e3247d0402c9da33128e2c6e087219",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/it-tools-detect.yaml",
+      "id": "it-tools-detect",
+      "sha256": "1bdd5eb69476c2835cb9e0d0c37e917638c63727127cf5bb18960abdf685f493",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/jboss-detect.yaml",
+      "id": "jboss-detect",
+      "sha256": "f9c440e923fe1824887ae5d622b28d065d7c2df685ff182fc26c55b6f6bc9377",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/jenkins-detect.yaml",
+      "id": "jenkins-detect",
+      "sha256": "898bba599f8ea88f08957b26bf71a17abcb0c0382b2ca990f2cd80c467cd220e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/jirafeau-detect.yaml",
+      "id": "jirafeau-detect",
+      "sha256": "9435f816482dd9266fc81b2e27bc78e493101e1fd31255efc9ca2a4b8e442882",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/jspxcms-detect.yaml",
+      "id": "jspxcms-detect",
+      "sha256": "a9c1cbf6fe1a2fe6105e883d888c47b4fee5d89ba69a77c9523dae7b29ace95d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/kaui-detect.yaml",
+      "id": "kaui-detect",
+      "sha256": "2afeff7bb8abf06ca5b54326f58dd04778417142a0ad294fcd2e4186ee2ebf31",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/keila-detect.yaml",
+      "id": "keila-detect",
+      "sha256": "1facff7247254666ae1d98277940be6307fe251b493a5697c585402dc0756310",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/kener-detect.yaml",
+      "id": "kener-detect",
+      "sha256": "e00349e13aa3c25ed2a09d815d221ed6b7f75fafde2efcdf65a9aa7426c98575",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/khoj-detect.yaml",
+      "id": "khoj-detect",
+      "sha256": "c64bead9b1442f06508dfbb003d6945a04237af5f994f0c0ddf8d41e81a719a9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/kimai-detect.yaml",
+      "id": "kimai-detect",
+      "sha256": "c4b40d922d699b23c55b773394159ebc99d771db9e26d80f10ccfe0ff712f65c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/kodexplorer-detect.yaml",
+      "id": "kodexplorer-detect",
+      "sha256": "56e0c2dfbc7835304bd2c4ffa557b4c76981d049d58bc9a90b0af8d79e0b1276",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/komodo-detect.yaml",
+      "id": "komodo-detect",
+      "sha256": "851450f37585f27bfc779a4681eaccf1ba433e7dcfa286bc79d88b7a7a2640ae",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/kong-detect.yaml",
+      "id": "kong-detect",
+      "sha256": "83229fdea44ef56668970c5076fdc0ab7bee6d5cdcccc5c885fbcbadfacdad00",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/kubesphere-detect.yaml",
+      "id": "kubesphere-detect",
+      "sha256": "31dd97708b38a1b348c72847d20e6e17cb8df2e95e9c4f92d65d103ad63910a0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lago-detect.yaml",
+      "id": "lago-detect",
+      "sha256": "a782eaa012d1a2cb4022b025509f4216ef3846f67edb1aec2d94bc0efab8b658",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/langflow-detect.yaml",
+      "id": "langflow-detect",
+      "sha256": "5911f418c02fb2f2d64d08f6a26ab6c45dde2757164669bac81cb0123f01ccd0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/leantime-detect.yaml",
+      "id": "leantime-detect",
+      "sha256": "10b7b2453139e6802a4ef54343ecc5321a37bb2af58906696e2841fe2ec8f7dd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lexmark-detect.yaml",
+      "id": "lexmark-detect",
+      "sha256": "7fc32cb0a391f0fd65cbb54703ecd13e590bf662383163fc28ca8fce9f570b42",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/librebooking-detect.yaml",
+      "id": "librebooking-detect",
+      "sha256": "5276d021afc69414256a5d302ce60e95b89197f93eaf915ad560d2830a72cc4f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/libretime-detect.yaml",
+      "id": "libretime-detect",
+      "sha256": "107d17776ef78fd01b00d83c01016ddcb112a62fbba7f865546ad2c68bcfcfe0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lightdash-detect.yaml",
+      "id": "lightdash-detect",
+      "sha256": "6ba8c8aac50e962d7c147f1c5f80a7922985c8b064dd11d9b3d03f8cd47ffa14",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/limesurvey-detect.yaml",
+      "id": "limesurvey-detect",
+      "sha256": "71f4c439b136b67cd488515c621cf5462e89a87f226438060ed5f26c4fe9e760",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lldap-detect.yaml",
+      "id": "lldap-detect",
+      "sha256": "43e8182efd68ec45958c9cd4070732f4479cf4d6f9f4e8e985b55c9c5d62605d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lowcoder-detect.yaml",
+      "id": "lowcoder-detect",
+      "sha256": "207afb20919d0cc3eb7f5284e2b83983d1e6cf41c06fc71e850a70f7f285ac5a",
+      "class": "fingerprint",
+      "reason": "lowcoder-detect: fingerprint compatibility: unsupported http-basic-v1 field $.flow"
+    },
+    {
+      "path": "http/technologies/loxberry-detect.yaml",
+      "id": "loxberry-detect",
+      "sha256": "d2bd55a9b0d949937a6648e764086c24cf9b1d4c454f320c3619bba2ab25f677",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lucee-detect.yaml",
+      "id": "lucee-detect",
+      "sha256": "e2e42a86b696106165b966f3a1f0b452044bca0a0b4f510c1e5bfa842bca0f01",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/lufi-detect.yaml",
+      "id": "lufi-detect",
+      "sha256": "127ea8a7b95bf092d5aa310603b35f996ab5394aacac9d5a1d75eaae4fecdfb0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/magmi-detect.yaml",
+      "id": "magmi-detect",
+      "sha256": "aefa7e811342ab9dabb84e35e553e72b0684badff1aab0f5af8091cd271dd087",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mailtrain-detect.yaml",
+      "id": "mailtrain-detect",
+      "sha256": "a3e50ba915f73850209007481946820e434859b0c00b97607ed9aaab51c2c90c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mailu-detect.yaml",
+      "id": "mailu-detect",
+      "sha256": "913543a805395545b671492017d32bb391cf85d8c187be6a7721cdbe330bd1f4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mainflux-detect.yaml",
+      "id": "mainflux-detect",
+      "sha256": "1444c606609b2dc157dc04dadec63acc3c740cb445abf4ac77775d301f0d1d5b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mainsail-detect.yaml",
+      "id": "mainsail-detect",
+      "sha256": "0b2281cf10ee4ed7ed8e0946c4307d3eb1a9b2c00735a410dae558d524ad92fd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/marqo-detect.yaml",
+      "id": "marqo-detect",
+      "sha256": "a0d04c6f6ef938d6d557bed7e5ae67eb7a0832c7b14948f091721fe50725fd99",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mathesar-detect.yaml",
+      "id": "mathesar-detect",
+      "sha256": "c62e5103b2433ecbecf26063ccc0c8cdede000d31e33c1b01260f9d8044d3f55",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mayan-edms-detect.yaml",
+      "id": "mayan-edms-detect",
+      "sha256": "15a3ea62ff449d93e502015589e83a63ad8751ed87a1ee3045f6f50e6c465feb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mediacms-detect.yaml",
+      "id": "mediacms-detect",
+      "sha256": "c1f8c15b408b0c9c01f113bcc709da0df5d8aa706df29b280184c245a901cb80",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/medusa-storefront-detect.yaml",
+      "id": "medusa-storefront-detect",
+      "sha256": "d84f97b45b01f67f30b99922b6149f65ac6fb75cae30dfb196cedbb07ef22d24",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/metasfresh-detect.yaml",
+      "id": "metasfresh-detect",
+      "sha256": "572bf243971268fa76202a0c94d2a94bd85d1e178aca16defe8112c5b4f4a86c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/meteobridge-detect.yaml",
+      "id": "meteobridge-detect",
+      "sha256": "2fb99fbc78fe2ef6babcd860d2dfe1f7c54c9772ad4d3f98ce5e38e543826191",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/meteor-detect.yaml",
+      "id": "meteor-detect",
+      "sha256": "c36981cea4449f017f8bd1956ccc1f021cd354b59cf4e366ec1ae44c967d1d7c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/microbin-detect.yaml",
+      "id": "microbin-detect",
+      "sha256": "c5ce2e6cbafbc4317f934c55ade89002b6526f2a1788f231b78cf10a49448569",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/microsoft/default-azure-function-app.yaml",
+      "id": "default-azure-function-app",
+      "sha256": "1d829dbf6cc03380b0084da3fd56e82bb775ec6420780b13daa1cce6ca659b8d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/microsoft/default-iis7-page.yaml",
+      "id": "default-iis7-page",
+      "sha256": "8fa263d2563408dc4439611178f8ba2528c87e0914f21532d900bd96cfe9d6fb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/microsoft/default-microsoft-azure-page.yaml",
+      "id": "default-microsoft-azure-page",
+      "sha256": "a30e03ba3bbcfbfdc7d45d220a57c26fdd4d1144f5dc7dcc2d39760c19224741",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/microsoft/microsoft-sharepoint-detect.yaml",
+      "id": "microsoft-sharepoint-detect",
+      "sha256": "e19c1882ccc942082342ef6e73accfc34e8b3b10daebcffd5e2584937ae310c7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/microweber-detect.yaml",
+      "id": "microweber-detect",
+      "sha256": "2a38e314e2ebc671872355ab26ec2407438a2f30fb97464937bddd6aabde44c0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/milvus-detect.yaml",
+      "id": "milvus-detect",
+      "sha256": "ea1284342d2ed919c1338f6e6c469f0d63204ff5b8a930ca79abfb05e53e24c8",
+      "class": "fingerprint",
+      "reason": "milvus-detect: fingerprint compatibility: $.http[1].path[3]: path must be static and rooted at {{BaseURL}} or {{RootURL}}"
+    },
+    {
+      "path": "http/technologies/mindsdb-detect.yaml",
+      "id": "mindsdb-detect",
+      "sha256": "497d0d80f84c492ac3554f55b16b0680160485d5f7948e9b2db4af26aa511f69",
+      "class": "fingerprint",
+      "reason": "mindsdb-detect: fingerprint compatibility: unsupported http-basic-v1 field $.http[1].matchers[2].dsl"
+    },
+    {
+      "path": "http/technologies/miniupnpd-detect.yaml",
+      "id": "miniupnpd-detect",
+      "sha256": "041f720952d08634f1136608bb984558b1a3f3b08cf10f9ff2566783672ffa05",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/minthcm-detect.yaml",
+      "id": "minthcm-detect",
+      "sha256": "19524506c8e1e05f564bc119e778b7d61b9541b2ea9b4faa24926db0ce452b6f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/misskey-detect.yaml",
+      "id": "misskey-detect",
+      "sha256": "4ac5e39477a0b3897ac70c46226a783cf2fa8865c26d5b5422d168a75278d079",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mixpanel-detect.yaml",
+      "id": "mixpanel-detect",
+      "sha256": "d3b0c1069dafb641439ae42683f405a7b22f97fdcfc12f1b2732afc5e15388a0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mobilizon-detect.yaml",
+      "id": "mobilizon-detect",
+      "sha256": "fff64af89aba1abbf444ccf6b8545afdac71bb2a87dd6139492487c98f32e52b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mochiweb-detect.yaml",
+      "id": "mochiweb-detect",
+      "sha256": "515494d2a7f1e039e548583955dff3b66f325643971f0d92e8e3640f1839eacf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/moinmoin-detect.yaml",
+      "id": "moinmoin-detect",
+      "sha256": "1d700847d75901565687495065ff75c603b74b1e6ada5f01b8ed57237d91172b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mojoportal-detect.yaml",
+      "id": "mojoportal-detect",
+      "sha256": "d2ff0eb5d757df31e1ce1485efaae62310a91554bb48cd8383ba8bcfbf39cd32",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mongoose-server.yaml",
+      "id": "mongoose-server",
+      "sha256": "ddc4bdc677f67e3dde80f26a253724b8ee99fa6d77bcca42f17ee72c16ab5c74",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/monica-detect.yaml",
+      "id": "monica-detect",
+      "sha256": "71a94437f0ee185826548f25e7d22cc09fdd8436fd3e7cfe733b6a5460bb4787",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/monitoror-detect.yaml",
+      "id": "monitoror-detect",
+      "sha256": "b9dc7199f6957673e093defbb8966b02040228bc59945a59a5acf674687f1186",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/mrtg-detect.yaml",
+      "id": "mrtg-detect",
+      "sha256": "419a04fdaa5b2ecf818399178d6482a0cdda00f8013ffd178fc2151bf8d29728",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/netbird-detect.yaml",
+      "id": "netbird-detect",
+      "sha256": "4a44b04ea68e4b3c4ecdb72a41dc4efc0ae7c3a041648e77f01a1f62676e5866",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/netmaker-detect.yaml",
+      "id": "netmaker-detect",
+      "sha256": "528b6f0199651a328660c9b482deb72ce1384ad4379afc15fee20ea2a8909278",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/nextchat-detect.yaml",
+      "id": "nextchat-detect",
+      "sha256": "fc8278de1d55e3a16008d9bd29d2299b0c5011ed024dc067d1c8fd6a2a5e39c1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/nicegui-detect.yaml",
+      "id": "nicegui-detect",
+      "sha256": "de16055b6c9b7bd7b0d9bdec00d17f80a5b5a79977693ef9e2cd7a461b539819",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/nipap-detect.yaml",
+      "id": "nipap-detect",
+      "sha256": "89d3253e2fc744d63dc558305f689c73c4f845244d20078896dcf919eea45e0f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/nocobase-detect.yaml",
+      "id": "nocobase-detect",
+      "sha256": "ac55c946166349cc7d6a18fb9fedae73e99984bd08a4c7be3440024af4eeea32",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/notion-detect.yaml",
+      "id": "notion-detect",
+      "sha256": "1d718f8cd11107bad93bcf12f6b1cea02c5fda040704566fb5b9baa9677c1e51",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/nvidia-triton-detect.yaml",
+      "id": "nvidia-triton-detect",
+      "sha256": "d4edfc93b29fca19afb40cef9d5d508ab987a5976865479cce528bf102f30ed1",
+      "class": "fingerprint",
+      "reason": "nvidia-triton-detect: unsupported fingerprint extractor field json"
+    },
+    {
+      "path": "http/technologies/nymea-detect.yaml",
+      "id": "nymea-detect",
+      "sha256": "bd6b586fd9169112121d21d5f72b997e0222d52cb2af4c613384f02ecb059c43",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/oneblog-detect.yaml",
+      "id": "oneblog-detect",
+      "sha256": "99681799d376e45ad35bbae0988848965bb3a738693ae4d3febcc35fdd1c4754",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openarchives-detect.yaml",
+      "id": "openarchives-detect",
+      "sha256": "789e0796a8115423a7166bf38fd61222c3a18b968c6a57caf75a6bc9b74b8008",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openbas-detect.yaml",
+      "id": "openbas-detect",
+      "sha256": "20f788e027006ceb5bc443760b6279d9ec95437eeb5c117fff082f6cb2db20dd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openboxes-detect.yaml",
+      "id": "openboxes-detect",
+      "sha256": "48442755b1f99540aefcd2af8470a942f79b42bc159bc2401657e549cd8e90a2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/opencart-detect.yaml",
+      "id": "opencart-detect",
+      "sha256": "2c5c95f1fdf9bfab0da90e675e76befb881a439a6e0e2455770923cbf4193660",
+      "class": "fingerprint",
+      "reason": "opencart-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/opendcim-detect.yaml",
+      "id": "opendcim-detect",
+      "sha256": "d93f50c27d0785ddee8ddde571cf2a2ee01f6bf6eeeaece416e64c209b20fef5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openmetadata-detect.yaml",
+      "id": "openmetadata-detect",
+      "sha256": "73e44db48442334884bb9fd06ac0f289e51441ff98f7147920541201d27aaabc",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openmrs-detect.yaml",
+      "id": "openmrs-detect",
+      "sha256": "38964ed7832b00348b27f51882f75748ad3e6a10378b647f9c27aadfd53b4cd7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openresty-detect.yaml",
+      "id": "openresty-detect",
+      "sha256": "e7a553b4109a3ebb44e455ca1474fedf8c7db9b1341c8c4052a6fc484da1029a",
+      "class": "fingerprint",
+      "reason": "openresty-detect: fingerprint compatibility: $.http[1].matchers[1].part \"server\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/openssl-detect.yaml",
+      "id": "openssl-detect",
+      "sha256": "83b6a6de65979fe7ba68ae794d33e2a80e48f5074556177cc095855bfbcd2de4",
+      "class": "fingerprint",
+      "reason": "openssl-detect: fingerprint compatibility: $.http[1].matchers[1].part \"server\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/opensupports-detect.yaml",
+      "id": "opensupports-detect",
+      "sha256": "6f9a217c61526bda14cd3018e260bb57e8be4a38d517f5b7e4217aff5404a3a8",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openwb-detect.yaml",
+      "id": "openwb-detect",
+      "sha256": "e66a623222a92eaf47b08b65c062e22a465f90287e3c07bf7c3fa3268a711dfc",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/openwisp-detect.yaml",
+      "id": "openwisp-detect",
+      "sha256": "50f44f03a50af7375fcd94c2738152df93cafb0beb8600f5cff1a85568d0d171",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/opik-detect.yaml",
+      "id": "opik-detect",
+      "sha256": "a44ab349811856c99233ff486533edff0353e0bad4eb39d75da60ffff23fdfc3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/orthanc-detect.yaml",
+      "id": "orthanc-detect",
+      "sha256": "c37caad8de7c398ecadea9bf573a6d7fd73a5b34fc2f902f8111719daa5e6692",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/oscommerce-detect.yaml",
+      "id": "oscommerce-detect",
+      "sha256": "ab90ce981fe164187aef10dfa1b01f1d8b964f1b39b2d37153f0f48a8ee8dea4",
+      "class": "fingerprint",
+      "reason": "oscommerce-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/ovenmediaengine-detect.yaml",
+      "id": "ovenmediaengine-detect",
+      "sha256": "d1509aa1e95a5f54092663124890b6a70020dab84bef963456c868725749049a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/owncast-detect.yaml",
+      "id": "owncast-detect",
+      "sha256": "f496cfe63bd7eae9f2cf60044b9b2fec12be3d32785b2e62368672ee59cec223",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pagespeed-detect.yaml",
+      "id": "pagespeed-detect",
+      "sha256": "06a15e5b9803898f883ea5ba3b9c07a3f332abd67180c6a9267cc6c43f5d07f7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pangolin-detect.yaml",
+      "id": "pangolin-detect",
+      "sha256": "95fb2e65c06d08098895244219268396bfc35a7b89481d46d15ebb41e30e8154",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/paperclip-detect.yaml",
+      "id": "paperclip-detect",
+      "sha256": "6cdb259def5d273de077e9338a4d8cf26962d71747c24cd3d90bd9345b292fcf",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/parseable-detect.yaml",
+      "id": "parseable-detect",
+      "sha256": "10f8197f50b0c255690f955e77d9bd40950df2aee8e91dfe0ace356908a27239",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/part-db-detect.yaml",
+      "id": "part-db-detect",
+      "sha256": "304a899faec8e57e35ea2d9f1ad64e27779012c9f49ac015de09a9b470900fb2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/payara-micro-server-detect.yaml",
+      "id": "payara-micro-detect",
+      "sha256": "571d24b9e5c0472f937b5bc6f6e56f9af68e28bf67ab40439d861b11a9f95d28",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pbootcms-detect.yaml",
+      "id": "pbootcms-detect",
+      "sha256": "c4b45cc95711878874905122a642b01d10c6449bf8fb7a27d87f363dcd3ac058",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/peertube-detect.yaml",
+      "id": "peertube-detect",
+      "sha256": "6d72652390ee6cafbace893cf4010b0246100546315776310b2584917544e1e2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pega-detect.yaml",
+      "id": "pega-detect",
+      "sha256": "3567917195b740c0899ad753b0c4a3ac0f0ecf886ec4ff1f3e0f054669bfdafa",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pelican-panel-detect.yaml",
+      "id": "pelican-panel-detect",
+      "sha256": "a0674a5b12b07cc702e20343f7227929bce99b1720b6312f8550bb9fd627950e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pentagi-detect.yaml",
+      "id": "pentagi-detect",
+      "sha256": "c7b97fcf3bfecd295974784c00239f030e0de908bdcadee9f57f53e7fabf36ad",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/peppermint-helpdesk-detect.yaml",
+      "id": "peppermint-helpdesk-detect",
+      "sha256": "e8121bf2adf215d3e70969259e6c688a89bb38e422f232bc3b7721955e221a9a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/perses-detect.yaml",
+      "id": "perses-detect",
+      "sha256": "7eb73460487c4b020b6e1386c82738bf54e45f5bed8211a4f49f882ccca1db0f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pgweb-detect.yaml",
+      "id": "pgweb-detect",
+      "sha256": "40b06af8fd8d31f5931a3d6bf3bb3a002494a5550f691e2b23844f909c387676",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/php-fusion-detect.yaml",
+      "id": "php-fusion-detect",
+      "sha256": "29c1be3ffe48cde140d70d11408d474589e8fb075df6dcb6235a6342e1e13871",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/php-proxy-detect.yaml",
+      "id": "php-proxy-detect",
+      "sha256": "d3dfd758a020209cd3b54633f6a5514f6e7cb1520dcf52c855ac28c78b260230",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/phplist-detect.yaml",
+      "id": "phplist-detect",
+      "sha256": "e8402c7879aac50721da5b09072f544f431af7f9910a47dd5aac4f27be5c9709",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pi-hole-detect.yaml",
+      "id": "pi-hole-panel",
+      "sha256": "0a04fd515042db08d18513e26ada36fa3accbc4418e431d55ba30b8a78e5b54d",
+      "class": "fingerprint",
+      "reason": "pi-hole-panel: fingerprint compatibility: $.http[1].path[4]: path must be a static request path without query, fragment, dynamic values, or control characters"
+    },
+    {
+      "path": "http/technologies/picoshare-detect.yaml",
+      "id": "picoshare-detect",
+      "sha256": "74b918e04d70317591f1e24eb24958580da4bbd40051e6396e571399c670daeb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pimatic-detect.yaml",
+      "id": "pimatic-detect",
+      "sha256": "c05a63219c639c4b25f247f0fe4bcc0052e0cb89edf0f96c0f332eabfe6552d1",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pingaccess-detect.yaml",
+      "id": "pingaccess-detect",
+      "sha256": "721e560785827f57368ce570161b49e4c7bb0133ae89dabd37697a8d3a713177",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/piwigo-detect.yaml",
+      "id": "piwigo-detect",
+      "sha256": "5c70c9bbb51d83496368c85cd77d69496de3a55bbeda31169f2d937b6f844ef3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/plik-detect.yaml",
+      "id": "plik-detect",
+      "sha256": "9134d12d02161db89f45ae0ee808706a707f97a86880e9608c643eb2298ceac4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pocketbase-detect.yaml",
+      "id": "pocketbase-detect",
+      "sha256": "7bd719e53f1558d77cb4a7efb1224bb3508b0aeafab3b28b848fd223171907bc",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pomerium-detect.yaml",
+      "id": "pomerium-detect",
+      "sha256": "e59834ac3a04987724f3d4db8f79a37ae497e64e29e3ccdbda71539f9e9e4e22",
+      "class": "fingerprint",
+      "reason": "pomerium-detect: fingerprint compatibility: $.http[1].matchers[2].part \"content_type\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/postal-detect.yaml",
+      "id": "postal-detect",
+      "sha256": "f2028094fb07cc3d66305026d66d2333d48c7dedd3996833a23beb2bd38702bb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/powerdns-admin-detect.yaml",
+      "id": "powerdns-admin-detect",
+      "sha256": "6538de6828757e1824ebb21da84013a7113c8075d2137d04ad468527a08e3018",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pretix-detect.yaml",
+      "id": "pretix-detect",
+      "sha256": "3d9c79387c1167e53d8c3e23291588f7696c8e5e5017b0585a39c1fd492d7120",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/proget-detect.yaml",
+      "id": "proget-detect",
+      "sha256": "f5967cfaeb79fabf06baad6ea628a17ef9cd93764ee01bc949faee2cfb521aab",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/promptfoo-detect.yaml",
+      "id": "promptfoo-detect",
+      "sha256": "3781b4ead87f9a1dd13b9c2b440a28e5d35c75898172fb4ccb6214226360be34",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/prtg-detect.yaml",
+      "id": "prtg-detect",
+      "sha256": "3666e135ccf93a1c74570b752be70f651a47df5d59ac05f58aa0f60cfef988ff",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/prusalink-detect.yaml",
+      "id": "prusalink-detect",
+      "sha256": "c4761ba5cc3bef0a1051ab4df187b8f6cd4be6ede6cf18158e3561464bb14718",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/psitransfer-detect.yaml",
+      "id": "psitransfer-detect",
+      "sha256": "c383a2041a0b391ac2e2c2ec247df1086327baf2838e702f3ada9fa2f8cca94d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/publii-detect.yaml",
+      "id": "publii-detect",
+      "sha256": "bfaa10b470abd969a5b8f9b7d20c0331d11f6f86d5f00d23aac56f1980a1216c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pufferpanel-detect.yaml",
+      "id": "pufferpanel-detect",
+      "sha256": "a5571fe949b7f58f510dd3676f90c09a48e8e19062b2c25c26283a22248014db",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pydio-cells-detect.yaml",
+      "id": "pydio-cells-detect",
+      "sha256": "b16f4db6238d0feb7640d37ef25d4c6f10f349094b9153ada76f0e7a6135c6ad",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/pypiserver-detect.yaml",
+      "id": "pypiserver-detect",
+      "sha256": "f7869e03e9d53a989f348be93b8a12ea0fd5d3d42e8a6b0bfc6ea3a59006bf20",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/qdrant-detect.yaml",
+      "id": "qdrant-detect",
+      "sha256": "5b4ba37aeddcc554d55e0d4ba79f3e15501e30376a5cf28d6d3bfaf71ed2814a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/quay-detect.yaml",
+      "id": "quay-detect",
+      "sha256": "abcf4b31780e552f14a0cf172619db82bd7b459fe7ce19bcdc2a7368b25a56c4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/raneto-detect.yaml",
+      "id": "raneto-detect",
+      "sha256": "0e17aae1b4cedd7290f11c1ce2b30683642774ac1dfa48ddb2be6214ce42de8c",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/redamon-detect.yaml",
+      "id": "redamon-detect",
+      "sha256": "743ddaa73c3b9072cc79e6165d400b2d80fa1da18a3944d759aa1d1b91b20ef4",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/restreamer-detect.yaml",
+      "id": "restreamer-detect",
+      "sha256": "16926fba5c108901cd92e39e2afb5202e83fd5b9a90abc2960b0be6bf0be8a5a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/rosariosis-detect.yaml",
+      "id": "rosariosis-detect",
+      "sha256": "43b28d8631aab1e3da06d74f05642cada547bb3ec4859c4e256c2e081181e8e3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/rport-detect.yaml",
+      "id": "rport-detect",
+      "sha256": "cea8d41aaa513d7fc9b09955dcf779829ef014e2da96eac9d667fc4ba474a5bc",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/rseenet-detect.yaml",
+      "id": "rseenet-detect",
+      "sha256": "c834d949fe1b0a7587f0b16f1c919a5966b0c1db22be29d08edca8b867cb83ff",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/runtipi-detect.yaml",
+      "id": "runtipi-detect",
+      "sha256": "ef77b3cb78657f51a8fe30400518396dac92a63dc4396ed94c0324b9dd550589",
+      "class": "fingerprint",
+      "reason": "runtipi-detect: fingerprint compatibility: unsupported http-basic-v1 field $.flow"
+    },
+    {
+      "path": "http/technologies/rustfs-detect.yaml",
+      "id": "rustfs-detect",
+      "sha256": "3e8b43cd78d6d848958804788039d683f3ac8f7dbcbf3e563825d9e6a580838b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/saleor-api-detect.yaml",
+      "id": "saleor-api-detect",
+      "sha256": "652a78138228ec117bb96fe2adacd9a380c1d91e37b5c7c7d5efd64cd8293f3e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/scada-lts-detect.yaml",
+      "id": "scada-lts-detect",
+      "sha256": "24a6d8610ddf96f0122d2f900506cd8905de9257c9d06da5ac373ca43394e0db",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/sceditor-detect.yaml",
+      "id": "sceditor-detect",
+      "sha256": "d294545ee50a9ddcc8f7392a3e687213ccbbfbebfe1f87fa4ebe2b0d20caf1e5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/scrutiny-detect.yaml",
+      "id": "scrutiny-detect",
+      "sha256": "b75ff9f3bc9bc061e51d5a1b8910876c64990cf534e7e9e66f828acfcd8cf129",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/scrypted-detect.yaml",
+      "id": "scrypted-detect",
+      "sha256": "fce8cd738f7ed451a4a4f6336eeb50eaacc2aedf743baa476983c851a850c00a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/searxng-detect.yaml",
+      "id": "searxng-detect",
+      "sha256": "6f77d0bca01a2421abc3ab3b30f49940df60e7efe5db98cd3abc37684a0f34fe",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/senaite-detect.yaml",
+      "id": "senaite-detect",
+      "sha256": "76d86ece83830f4d8183f7a991bbc0d4641c51fe174b1378889def60cc713dff",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/sentrifugo-detect.yaml",
+      "id": "sentrifugo-detect",
+      "sha256": "ce9bf5f9a60bef246a93072a0d573bacebd51a1a2a455d5b0a92b3d14598770a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/sharry-detect.yaml",
+      "id": "sharry-detect",
+      "sha256": "ad9b2969f3c687d8fd12787e9308c0a97e6327390135db7fe755592e4e657e17",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shellhub-detect.yaml",
+      "id": "shellhub-detect",
+      "sha256": "188ee2f1e9f84dd9d051f968253f1aadbcf58395752fea315aa15ead301ca0e3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shibboleth-detect.yaml",
+      "id": "shibboleth-detect",
+      "sha256": "98071d470a78c8f8877ccd47e98f55dce5dc6957607f01697be943791c2d7179",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shopfast-detect.yaml",
+      "id": "shopfast-detect",
+      "sha256": "fed32a2820546fbda0f9120ebe0b7ff372835eda8f820f2934091daa05052b6b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shopify-detect.yaml",
+      "id": "shopify-detect",
+      "sha256": "fe2e1c0b30b20477dfe4113e57f6ef77c679038f31e03cdddb839261fafdcecb",
+      "class": "fingerprint",
+      "reason": "shopify-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/shopizer-detect.yaml",
+      "id": "shopizer-detect",
+      "sha256": "08480528efcf148966baabc38b900e64f58d95dbf5ace4d56d8df913624949d0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shopware-detect.yaml",
+      "id": "shopware-detect",
+      "sha256": "590b994869aaa64bd06752d4c5012438c58b76caf36deb578252abc70a49b0e7",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shuffle-soar-detect.yaml",
+      "id": "shuffle-soar-detect",
+      "sha256": "5c3f7a0a6ac008b55f48db1af1c3352295685f690f107cfa955b4e625d7853fa",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/shynet-detect.yaml",
+      "id": "shynet-detect",
+      "sha256": "65d66d955867ce80249d320d7b59f34df2346b63066133b9d83f4a529b0d0fe9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/silverstripe-detect.yaml",
+      "id": "silverstripe-detect",
+      "sha256": "a2191e2468cd2f206f06a2550c568d3e290cf61758c43c7dbad1f9fc76b8bb38",
+      "class": "fingerprint",
+      "reason": "silverstripe-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/smartstore-detect.yaml",
+      "id": "smartstore-detect",
+      "sha256": "359016a8e99fc154fd96813559db0471098e52d02eb12bb46612ffdf5c534a43",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/smtp2go-detect.yaml",
+      "id": "smtp2go-detect",
+      "sha256": "56920e0664d402054f80eab98c85612b0e5aadd485796c2c6e2442a5d0578f5b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/sogo-detect.yaml",
+      "id": "sogo-detect",
+      "sha256": "d2fdd0b40f35b781ccaab984d4ed6cbabd80fba2cc37c20a46eefb1eb43cba1b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/solaranzeige-detect.yaml",
+      "id": "solaranzeige-detect",
+      "sha256": "09c4320643e7c693ca85bb5abd7f3781de42c7dc481635c40905b0eed25dc1e9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/solarassistant-detect.yaml",
+      "id": "solarassistant-detect",
+      "sha256": "7515cea95882a08931abf920faf0ad034d806ffd1cca0f9903f3f8f4a946ee93",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/spip-detect.yaml",
+      "id": "spip-detect",
+      "sha256": "7e50ce06370eadaffbfb8e68f1c0fc36a7aae2351adc61138612d068dd489b6a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/squarespace-detect.yaml",
+      "id": "squarespace-detect",
+      "sha256": "91dc372b0b333d1554b0d1bd5482427353a78caf9bea5340cd4fe5c6b0523307",
+      "class": "fingerprint",
+      "reason": "squarespace-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/starrocks-detect.yaml",
+      "id": "starrocks-detect",
+      "sha256": "51aade80793916cde8c217a63cd485190779ade6c26a64cce75e2f00809afbc6",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/statamic-detect.yaml",
+      "id": "statamic-detect",
+      "sha256": "61f7c5b8d0adae1791c3eab62d03ae03127d184f72f04d8ab2878b21c1d29459",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/strix-detect.yaml",
+      "id": "strix-detect",
+      "sha256": "7aea18b3bfd4e54a66c3754e6ea26213a6ad7898aac4dc46cce77c2680b10c8d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/subrion-cms-detect.yaml",
+      "id": "subrion-cms-detect",
+      "sha256": "81907f1ea660bad9e427d2c5e81973e9de4c597ec6f1e9eaeb1ca17b6a152bb2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/sunshine-game-streaming-detect.yaml",
+      "id": "sunshine-game-streaming-detect",
+      "sha256": "eeaa5e5fd073684b54792f4ec6a5dc376a4e02dc5665725caf0cbc2efd9342d3",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/swarmpit-detect.yaml",
+      "id": "swarmpit-detect",
+      "sha256": "c7a1431e227d913341934331acd8e1c1a57cbaf2142bd640a7dd2a3236e3817f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/swetrix-detect.yaml",
+      "id": "swetrix-detect",
+      "sha256": "47e2d5967b9f4cbf0e0f64c3a56b14fae5fe88db2820e56f395c358bb44dd4b5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/sylius-detect.yaml",
+      "id": "sylius-detect",
+      "sha256": "fe3d543a1889c09cabfb28001ff414237df1e45f7d9000e007b6498a0a178356",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/t3mp3st-detect.yaml",
+      "id": "t3mp3st-detect",
+      "sha256": "fd0b4a49c9e294cd9b6b0d7d05dc6d32e617c25b7bef364b8fa55b8b56aa2322",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/taiga-detect.yaml",
+      "id": "taiga-detect",
+      "sha256": "17c8f6379e102e5e0acc532d498b3464880be2a9f48ff77e7fc7bffefbbaff76",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/tasmoadmin-detect.yaml",
+      "id": "tasmoadmin-detect",
+      "sha256": "256cd16cf6cfca1e83e93895a2105a968d5896d810be08165bad63a6d74c0ba9",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/terraform-detect.yaml",
+      "id": "terraform-detect",
+      "sha256": "ddfc7dfaf3928651a52fe884efe86a8fe0b554195882b1eb16a74ef813d4ebf2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/thingspanel-detect.yaml",
+      "id": "thingspanel-detect",
+      "sha256": "a4d73565e5a04660478370b35c816f19d13f57867076b822440c43ee0b2ff8ff",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/tinyproxy-detect.yaml",
+      "id": "tinyproxy-detect",
+      "sha256": "1e73fa3e4825f2035f6fef69b79e9eb8a51d81759e75934ef689c02bc1a7b280",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/trigger-dev-detect.yaml",
+      "id": "trigger-dev-detect",
+      "sha256": "f0f63767bfbd8f3e63586fcf381cf9f13ee8a05e49885b9663af32511a47eb7d",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/tryton-sao-detect.yaml",
+      "id": "tryton-sao-detect",
+      "sha256": "f4b8dca9b9bfc28f510d7de25a2ac0d2816fa4a34025927b45bd60c8e52d9039",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/typo3-detect.yaml",
+      "id": "typo3-detect",
+      "sha256": "6ce156c903958e26354ba871ade62def24bfdb97b22a8de558be1bb1b2d25b2b",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/umbrel-detect.yaml",
+      "id": "umbrel-detect",
+      "sha256": "af4206b3078b9d106a26dcb4fc206061c977a7be147f5ad680764cdb314307dd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/uptrace-detect.yaml",
+      "id": "uptrace-detect",
+      "sha256": "5fae4d7813d7e713d7c7dc162de58f0bef1911465d449ac7111441db8a8b2032",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/vbulletin-detect.yaml",
+      "id": "vbulletin-detect",
+      "sha256": "d177e00a42c02ec941225684bc35e88d93da8b243a7c6fd6493fa18ba63b29d0",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/vespa-detect.yaml",
+      "id": "vespa-detect",
+      "sha256": "8291f9e47c6f483a5a54a6bcdc34cdf2547486a61d028ac8283ee7828941d9fd",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/volumio-detect.yaml",
+      "id": "volumio-detect",
+      "sha256": "6ea6a48f807d4dd056fbbe8d2a4f75e998e52750191c6e26d2115786f45499eb",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/watchyourlan-detect.yaml",
+      "id": "watchyourlan-detect",
+      "sha256": "0c9aa666145b70282d45ec58c21f98e79feb4378a231cebc67f450847684a5f2",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/weberp-detect.yaml",
+      "id": "weberp-detect",
+      "sha256": "e755ddfb04d1a107abd924761e59b9eeb8f009204f4d6da06324088d1c490b19",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/websphere-detect.yaml",
+      "id": "websphere-detect",
+      "sha256": "942e7953fab1f19895ec05075ff19eb7c04016411bc85cc877b373734e29038a",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/webvirtcloud-detect.yaml",
+      "id": "webvirtcloud-detect",
+      "sha256": "93bbdf2482568c8dd5dd4a817460d6b9b991d926cc15a078ae656c19eeb6abd5",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/weebly-detect.yaml",
+      "id": "weebly-detect",
+      "sha256": "540d7c0471cfb5f663ae8d27a4af3bfeed625586484f5550d010bbf9966152e2",
+      "class": "fingerprint",
+      "reason": "weebly-detect: fingerprint compatibility: $.http[1].matchers[1].part \"response\" is outside the supported body/header/all subset"
+    },
+    {
+      "path": "http/technologies/wekan-detect.yaml",
+      "id": "wekan-detect",
+      "sha256": "1b98a5e6c8c11ff74e5d81691b61eb2d6e5fa666b571dccbae2ee9149c6df563",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/whodb-detect.yaml",
+      "id": "whodb-detect",
+      "sha256": "4a55eaa6fc9b7a1aab9b868550cf05acfd93f2e944e1c2cbaeda759e94591d94",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/winstone-detect.yaml",
+      "id": "winstone-detect",
+      "sha256": "027764a8a1d19f71d11cc887c7afb0cf1ff6b6475f7b30ac42e3a95b0d93d835",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/winter-cms-detect.yaml",
+      "id": "winter-cms-detect",
+      "sha256": "6ee8dcc9ce8e64ce32a1f188fa661b3117b3569d6d971fa3d1b42b17de6cbb0e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/wms-server-detect.yaml",
+      "id": "wms-server-detect",
+      "sha256": "37334c024fde3b851d703b868e7ffb0d66bce7381ecd3d0a59b5c8745f9d1a65",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/wondercms-detect.yaml",
+      "id": "wondercms-detect",
+      "sha256": "37cc8f9206b1110a9068ddc5e254372f70431d8f0a405885785207abb3168e37",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/wordpress/plugins/divi-form-builder-detect.yaml",
+      "id": "divi-form-builder-detect",
+      "sha256": "c50a010f15d01da26e994533cf697d32aaa7248527648746c8aa8b5e90943cec",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/wordpress/themes/wp-bricks-builder-theme.yaml",
+      "id": "wp-bricks-builder-theme",
+      "sha256": "acde8b7f2fafbf50b6451276054b4c8cd6fa8e798a7b2de20bd26a907a58a9fe",
+      "class": "fingerprint",
+      "reason": "wp-bricks-builder-theme: Nuclei purpose unknown: no explicit identification intent"
+    },
+    {
+      "path": "http/technologies/writebook-detect.yaml",
+      "id": "writebook-detect",
+      "sha256": "acd8970b2c1bf17555aeb42104f63337e62e0016b638f6966240d1aae82b54a8",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/xalgorix-detect.yaml",
+      "id": "xalgorix-detect",
+      "sha256": "9b2a58c86cbfb4783143f950322c06b7353feec244c990601433c08ceb274eed",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/yaade-detect.yaml",
+      "id": "yaade-detect",
+      "sha256": "ed02c915e900bcce74452512492c172c1659725cf1698a8780d4eeabe20cc681",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/yapi-detect.yaml",
+      "id": "yapi-detect",
+      "sha256": "c08e9a3e244f593ed970e32fd935515418f0c993c402990a8c2dc4b0c652b193",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/yourls-detect.yaml",
+      "id": "yourls-detect",
+      "sha256": "7c66ba60d26a24cda99ada7cc2f556e069cb82d443562fb4b868381a67cd4f79",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/yugabytedb-detect.yaml",
+      "id": "yugabytedb-detect",
+      "sha256": "41da7c19769ccf0af206b4f2447b55e0f0ed598a0921b7abd95da3416bf7c71f",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/zigbee2mqtt-detect.yaml",
+      "id": "zigbee2mqtt-detect",
+      "sha256": "db72a8cabc904d19cfedf0bcdd0fd2f77d2c941241cb186322a98b74f9771125",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/zimbra-detect.yaml",
+      "id": "zimbra-detect",
+      "sha256": "b074050b84309a558498e0bb0ea8114571795d20d516ecdbf62907301edce383",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/zincsearch-detect.yaml",
+      "id": "zincsearch-detect",
+      "sha256": "c4b118e6c5ff3d797acdeb1038f5c9deaf4641df37ca61a535df9fb6cb85f38e",
+      "class": "fingerprint"
+    },
+    {
+      "path": "http/technologies/zope-detect.yaml",
+      "id": "zope-detect",
+      "sha256": "3f21a4dce4a45ddca43245f4f09ad7415e09886f2e5e3582365dc19f0c82fe50",
+      "class": "fingerprint",
+      "reason": "zope-detect: fingerprint compatibility: $.http[1].matchers[2].part \"server\" is outside the supported body/header/all subset"
+    }
+  ]
+}

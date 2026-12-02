@@ -25,7 +25,7 @@ type FingerPrintHubEngine struct {
 	webTemplates     []*passiveTemplate
 	webTemplateIndex *TemplateKeywordIndex
 
-	// CaseInsensitive controls whether matching ignores case (default true).
+	// CaseInsensitive is a legacy override; default false preserves each matcher flag.
 	CaseInsensitive bool
 
 	// MatchDetailEnabled records on each hit the snippet its matcher matched.
@@ -40,7 +40,7 @@ type FingerPrintHubEngine struct {
 // NewFingerPrintHubEngine creates a new engine instance.
 func NewFingerPrintHubEngine(webData, serviceData []byte) (*FingerPrintHubEngine, error) {
 	engine := &FingerPrintHubEngine{
-		CaseInsensitive: true,
+		CaseInsensitive: false,
 	}
 
 	var webRaw []map[string]interface{}
@@ -299,13 +299,25 @@ func sortedIndices(set map[int]bool) []int {
 // WebMatchWithIcons evaluates the original matcher condition against page
 // body/headers plus one associated icon, never the HTML body as favicon bytes.
 func (engine *FingerPrintHubEngine) WebMatchWithIcons(content []byte, icons [][]byte) common.Frameworks {
+	return engine.WebMatchWithIconsAtURL(content, icons, "", "")
+}
+
+// WebMatchWithIconsAtURL reuses evidence only for the original independent GET.
+// Stateful chains, request bodies and custom headers need active execution.
+func (engine *FingerPrintHubEngine) WebMatchWithIconsAtURL(content []byte, icons [][]byte, entryURL, responseURL string, callbacks ...func(string, *common.Framework)) common.Frameworks {
 	event, ok := parseRawHTTPEvent(content, engine.CaseInsensitive)
 	frames := make(common.Frameworks)
 	if !ok {
 		return frames
 	}
 	for _, tmpl := range engine.webTemplates {
+		if len(tmpl.requests) != 1 {
+			continue
+		}
 		for _, req := range tmpl.requests {
+			if !req.matchesURL(entryURL, responseURL) {
+				continue
+			}
 			events := []string{""}
 			for _, icon := range icons {
 				events = append(events, encode.Mmh3Hash32(icon)+" "+encode.Md5Hash(icon))
@@ -322,6 +334,9 @@ func (engine *FingerPrintHubEngine) WebMatchWithIcons(content []byte, icons [][]
 						frame.MatchDetail = detail
 					}
 					frames.Add(frame)
+					for _, callback := range callbacks {
+						callback(tmpl.sourceHash, frame)
+					}
 					matched = true
 					break
 				}

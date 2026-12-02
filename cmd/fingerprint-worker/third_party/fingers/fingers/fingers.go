@@ -188,7 +188,7 @@ func (finger *Finger) activeProbeAll(level int, sender Sender) (*common.Framewor
 				activeContent.Content = entry.resp
 			}
 
-			if ishttp && rule.Favicon != nil {
+			if ishttp && rule.Favicon != nil && (rule.Favicon.Path == "" || payloadKey == rule.Favicon.Path) {
 				if matched, detail := matchFaviconRule(rule, entry.resp); matched {
 					if firstFrame == nil {
 						firstFrame, firstVuln = finger.buildActiveResult(i, false, "", detail, payloadKey)
@@ -241,6 +241,10 @@ func (finger *Finger) Match(content *Content, level int, sender Sender) (*common
 
 func (finger *Finger) PassiveMatch(content *Content) (*common.Framework, *common.Vuln, bool) {
 	for i, rule := range finger.Rules {
+		// A path-bound rule cannot identify an arbitrary previously fetched page.
+		if finger.Protocol == HTTPProtocol && rule.ActiveSendDataStr(finger.SendDataStr) != "" {
+			continue
+		}
 		var ishttp bool
 		if finger.Protocol == HTTPProtocol {
 			ishttp = true

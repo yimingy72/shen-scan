@@ -98,6 +98,12 @@ type ruleSnapshot struct {
 }
 
 type executionRule struct {
+	Source   string                  `json:"source,omitempty"`
+	Nuclei   *rulelib.NucleiMetadata `json:"nuclei,omitempty"`
+	Template string                  `json:"template,omitempty"`
+	Purpose  string                  `json:"purpose,omitempty"`
+	Upstream *rulelib.Upstream       `json:"upstream,omitempty"`
+
 	ID          string                  `json:"id"`
 	Kind        string                  `json:"kind"`
 	Name        string                  `json:"name"`
@@ -115,7 +121,7 @@ func executionRules(rules []rulelib.Rule) []executionRule {
 	for _, rule := range rules {
 		result = append(result, executionRule{ID: rule.ID, Kind: rule.Kind, Name: rule.Name, Engine: rule.Engine,
 			Severity: rule.Severity, Enabled: rule.Enabled, Revision: rule.Revision, Definition: rule.Definition,
-			Fingerprint: rule.Fingerprint, Collection: rule.Collection})
+			Fingerprint: rule.Fingerprint, Collection: rule.Collection, Nuclei: rule.Nuclei, Source: rule.Source, Template: rule.Template, Purpose: rule.Purpose, Upstream: rule.Upstream})
 	}
 	return result
 }
@@ -150,7 +156,7 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 		}
 		switch rule.Kind {
 		case "http":
-			if rule.Engine != "nuclei" {
+			if rule.Engine != "nuclei" || rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint {
 				snapshot.HTTP = append(snapshot.HTTP, rule)
 			}
 		case "port":
@@ -543,7 +549,7 @@ func normalizeNewRule(rule *rulelib.Rule) error {
 }
 
 func normalizeNucleiDefinition(rule *rulelib.Rule) error {
-	if rule.Engine != "nuclei" {
+	if rule.Engine != "nuclei" || rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint {
 		return nil
 	}
 	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic {
@@ -900,8 +906,10 @@ func (s *Server) importLibrary(w http.ResponseWriter, r *http.Request) {
 			rule, err = rulelib.ParseNuclei(request.Content)
 		case rulelib.NucleiExecutionProfileHTTPBasic:
 			rule, err = rulelib.ParseNucleiOriginal(request.Content)
+		case rulelib.NucleiExecutionProfileFingerprint:
+			rule, err = rulelib.ParseNucleiFingerprint(request.Content)
 		default:
-			err = fmt.Errorf("execution_profile must be http-basic-v1 or legacy")
+			err = fmt.Errorf("execution_profile must be fingerprint-http-v1, http-basic-v1 or legacy")
 		}
 		rules = []rulelib.Rule{rule}
 	default:

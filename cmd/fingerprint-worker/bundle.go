@@ -358,12 +358,24 @@ func readBundle(path string) (fb.Package, []byte, error) {
 	if err != nil {
 		return p, nil, err
 	}
+	// Dedup counts are optional index metadata in older v2 packages. Retain
+	// absent counters only when all effective bytes and other validation agree.
+	for key, stats := range regenerated.Validation {
+		previous := p.Validation[key]
+		if previous.ExactDuplicates == 0 {
+			stats.ExactDuplicates = 0
+		}
+		if previous.SimilarRecords == 0 {
+			stats.SimilarRecords = 0
+		}
+		regenerated.Validation[key] = stats
+	}
 	want, err := fb.Encode(regenerated)
 	if err != nil {
 		return p, nil, err
 	}
 	if !bytes.Equal(data, want) {
-		return p, nil, fmt.Errorf("effective resources or validation differ from fixed SDK preparation")
+		return p, nil, fmt.Errorf("effective resources or validation differ from current semantic validation; re-import the retained original package to prepare a new snapshot")
 	}
 	return p, data, nil
 }

@@ -4,6 +4,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -19,6 +20,7 @@ import (
 
 	fingers "github.com/chainreactors/fingers"
 	"github.com/chainreactors/fingers/common"
+	native "github.com/chainreactors/fingers/fingers"
 	"github.com/chainreactors/fingers/resources"
 	"github.com/chainreactors/logs"
 	"github.com/chainreactors/utils/encode"
@@ -61,6 +63,13 @@ func main() {
 	// in Package.Validation; real CLI failures still use bundleFatal's stderr.
 	if (len(os.Args) == 2 && os.Args[1] == "--prepare-bundle") || (len(os.Args) == 3 && os.Args[1] == "--check-bundle") {
 		logs.Log.SetOutput(io.Discard)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--inventory" {
+		logs.Log.SetOutput(io.Discard)
+		if err := writeInventory(output); err != nil {
+			bundleFatal(err)
+		}
+		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--capabilities" {
 		if err := json.NewEncoder(output).Encode(fb.CurrentCapabilities()); err != nil {
@@ -131,6 +140,18 @@ func main() {
 		if legacyEmbedded {
 			names = legacyEngines
 		}
+		if !legacyEmbedded {
+			// Keep malformed Goby records in the raw catalog with rejection
+			// evidence; never execute a partially decoded nested rule.
+			decoded, e := fb.DecodeRaw("resources/goby.json.gz", resources.GobyData)
+			if e != nil {
+				bundleFatal(e)
+			}
+			resources.GobyData, _, err = filterJSON(decoded, false, checkGoby)
+			if err != nil {
+				bundleFatal(err)
+			}
+		}
 		engine, err = fingers.NewEngine(names...)
 	}
 	if err != nil {
@@ -160,10 +181,18 @@ func main() {
 		}
 		return
 	}
+	manifest := webevidence.EmbeddedManifestHash
+	if snapshot != nil && !snapshot.Legacy() {
+		manifest, err = snapshot.ManifestHash()
+		if err != nil {
+			bundleFatal(err)
+		}
+	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)
 	for scanner.Scan() {
+		err = nil
 		var input webevidence.MatchRequest
 		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle}
 		if err := json.Unmarshal(scanner.Bytes(), &input); err != nil {
@@ -172,8 +201,12 @@ func main() {
 			result.ID = input.ID
 			result.ExecutionProfile = input.ExecutionProfile
 			result.Identity = input.Identity
-			if input.Protocol != webevidence.Protocol {
+			if (legacyEmbedded || rootOnly) && len(input.Templates) > 0 {
+				result.Error = "Nuclei identification templates require the current HTTP profile"
+			} else if input.Protocol != webevidence.Protocol {
 				result.Error = "unsupported IPC protocol"
+			} else if !legacyEmbedded && !rootOnly && input.ExecutionProfile == webevidence.FullProfile && input.Identity.ManifestHash != "" && input.Identity.ManifestHash != manifest {
+				result.Error = "fingerprint manifest mismatch; prepare a new snapshot or use the helper matching the frozen task"
 			} else if (rootOnly && input.ExpectedBundle != bundle) || (input.ExpectedBundle != "" && input.ExpectedBundle != bundle) {
 				result.Error = "fingerprint bundle mismatch"
 			} else {
@@ -225,17 +258,24 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 		return nil, nil
 	}
 	var icons [][]byte
+	var iconURLs []string
 	for _, icon := range input.Icons {
 		if len(icon.Body) > webevidence.MaxIcon {
 			return nil, fmt.Errorf("icon exceeds profile")
 		}
 		if icon.BodyStorage != "hash_only" && icon.Completeness == "full" && icon.StatusCode >= 200 && icon.StatusCode < 300 && (icon.BodySHA256 == "" || icon.BodySHA256 == webevidence.SHA256(icon.Body)) {
 			icons = append(icons, icon.Body)
+			iconURLs = append(iconURLs, icon.URL)
 		}
 	}
 	var output []webevidence.Match
 	candidateReasons := map[*common.Framework]string{}
-	appendMatches := func(name string, frames common.Frameworks) {
+	appendMatches := func(name string, frames common.Frameworks, ids ...string) {
+		ruleID, source := "", ""
+		if len(ids) > 0 {
+			ruleID = ids[0]
+			source = fb.Repository
+		}
 		keys := make([]string, 0, len(frames))
 		for key := range frames {
 			keys = append(keys, key)
@@ -249,7 +289,7 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 				version = frame.Version
 			}
 			reason := candidateReasons[frame]
-			output = append(output, webevidence.Match{Name: frame.Name, Version: version, Engine: name, Evidence: detail, Candidate: reason != "", CandidateReason: reason})
+			output = append(output, webevidence.Match{RuleID: ruleID, Source: source, Name: frame.Name, Version: version, Engine: name, Evidence: detail, Candidate: reason != "", CandidateReason: reason})
 		}
 	}
 	names := engines
@@ -291,17 +331,50 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 				if response.TLS != nil && len(response.TLS.PeerCertificates) > 0 {
 					cert = strings.Join(response.TLS.PeerCertificates[0].DNSNames, ",") + " " + response.TLS.PeerCertificates[0].Subject.String()
 				}
-				frames, _ := engine.Fingers().HTTPMatchWithIcons(raw, cert, icons)
-				appendMatches(name, engine.MergeFrameworks(make(common.Frameworks), frames))
+				content := native.NewContent(raw, cert, true)
+				content.Icons, content.IconURLs = icons, iconURLs
+				seen := map[string]bool{}
+				for _, f := range engine.Fingers().HTTPFingers {
+					if seen[f.SourceHash] {
+						continue
+					}
+					seen[f.SourceHash] = true
+					frame, _, ok := f.PassiveMatch(content)
+					if ok {
+						appendMatches(name, engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frame.Name: frame}), fb.StableRecordID(name, "resources/fingers_http.json.gz", f.SourceHash))
+					}
+				}
 			} else {
-				appendMatches(name, engine.MergeFrameworks(make(common.Frameworks), engine.FingerPrintHub().WebMatchWithIcons(raw, icons)))
+				seen := map[string]bool{}
+				engine.FingerPrintHub().WebMatchWithIconsAtURL(raw, icons, matchEntryURL(input), input.Response.URL, func(hash string, frame *common.Framework) {
+					if seen[hash] {
+						return
+					}
+					seen[hash] = true
+					appendMatches(name, engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frame.Name: frame}), fb.StableRecordID(name, "resources/fingerprinthub_web.json.gz", hash))
+				})
 			}
 		} else if name == fingers.GobyEngine {
-			frames, assessments := gobyMatches(engine, string(httputils.ReadRaw(response)))
-			for frame, reason := range assessments {
-				candidateReasons[frame] = reason
+			gobyMatches(engine, string(httputils.ReadRaw(response)), func(hash string, frame *common.Framework, reason string) {
+				frames := engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frame.Name: frame})
+				for _, f := range frames {
+					candidateReasons[f] = reason
+				}
+				appendMatches(name, frames, fb.StableRecordID(name, "resources/goby.json.gz", hash))
+			})
+		} else if !legacy && name == fingers.EHoleEngine {
+			raw := httputils.ReadRaw(response)
+			header, body, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
+			seen := map[string]bool{}
+			for _, f := range engine.EHole().Fingerprints {
+				if seen[f.SourceHash] {
+					continue
+				}
+				seen[f.SourceHash] = true
+				if frame := f.Match(string(header), string(body)); frame != nil {
+					appendMatches(name, engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frame.Name: frame}), fb.StableRecordID(name, "resources/ehole.json.gz", f.SourceHash))
+				}
 			}
-			appendMatches(name, frames)
 		} else {
 			appendMatches(name, engine.WebMatch(response))
 		}
@@ -319,23 +392,52 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 				appendMatches(fingers.FaviconEngine, engine.MatchFavicon(icon.Body))
 			} else {
 				// Iterate source records, preserving products that share an icon hash.
-				frames := make(common.Frameworks)
 				hash := encode.Mmh3Hash32(icon.Body)
+				seen := map[string]bool{}
 				for _, f := range engine.EHole().Fingerprints {
+					if seen[f.SourceHash] {
+						continue
+					}
+					seen[f.SourceHash] = true
 					if f.Method == "faviconhash" {
 						for _, h := range f.Keyword {
 							if h == hash {
 								frame := common.NewFramework(f.Cms, common.FrameFromEhole)
 								frame.MatchDetail = &common.MatchDetail{MatcherType: "favicon_mmh3", MatcherValue: hash}
-								frames.Add(frame)
+								appendMatches(fingers.EHoleEngine, engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frame.Name: frame}), fb.StableRecordID(fingers.EHoleEngine, "resources/ehole.json.gz", f.SourceHash))
 								break
 							}
 						}
 					}
 				}
-				appendMatches(fingers.EHoleEngine, engine.MergeFrameworks(make(common.Frameworks), frames))
+			}
+		}
+	}
+	if !legacy {
+		units, err := nucleiUnits(input)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range units {
+			if !u.independent || !u.reusable {
+				continue
+			}
+			frame, e := executeNucleiUnit(context.Background(), u, matchEntryURL(input), fingerprintReplay{input.Response})
+			if e == nil && frame != nil {
+				detail, _ := json.Marshal(frame)
+				output = append(output, webevidence.Match{RuleID: u.id, Source: u.source, Name: frame.Name, Engine: "nuclei", Evidence: detail})
 			}
 		}
 	}
 	return output, nil
+}
+
+func matchEntryURL(input webevidence.MatchRequest) string {
+	if input.Active != nil {
+		return input.Active.EntryURL
+	}
+	if input.Identity.EntryURL != "" {
+		return input.Identity.EntryURL
+	}
+	return input.Response.URL
 }

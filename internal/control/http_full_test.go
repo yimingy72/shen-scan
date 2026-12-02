@@ -134,7 +134,7 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 		if p.Complete {
 			coverage, outcome = "complete", "identified"
 		}
-		return Observation{Kind: "http", Target: ep.IP, IP: ep.IP, Port: 80, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: coverage, Outcome: outcome, ExecutionProfile: webevidence.FullProfile, Evidence: string(e), HTTPProgress: &p}
+		return Observation{Technologies: []Technology{{Name: "preserved-positive", RuleID: "source-one", RuleIDs: []string{"source-one", "source-two"}}}, Kind: "http", Target: ep.IP, IP: ep.IP, Port: 80, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: coverage, Outcome: outcome, ExecutionProfile: webevidence.FullProfile, Evidence: string(e), HTTPProgress: &p}
 	}
 	batch := func(seq int, o Observation, want int) {
 		call("checkpoint", "POST", "/api/tasks/full-task/batches", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "batch_seq": seq, "items": []Observation{o}}, want)
@@ -175,6 +175,10 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	permit(3, 3, 409)
 	if err = s.db.QueryRow(ctx, `SELECT count(*) FROM assets WHERE task_id='full-task'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("segmentation duplicated asset: %d %v", count, err)
+	}
+	var sourceIDs []string
+	if err = s.db.QueryRow(ctx, `SELECT ARRAY(SELECT jsonb_array_elements_text(observation->'technologies'->0->'rule_ids')) FROM assets WHERE task_id='full-task'`).Scan(&sourceIDs); err != nil || len(sourceIDs) != 2 {
+		t.Fatalf("ingestion lost merged source IDs: %v %v", sourceIDs, err)
 	}
 	if _, err = s.db.Exec(ctx, `UPDATE runs SET status='paused' WHERE id='full-run'`); err != nil {
 		t.Fatal(err)

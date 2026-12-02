@@ -393,6 +393,7 @@ func (p *webProbeProcess) start(binary string) (err error) {
 	var contract struct {
 		Enrichment     string `json:"enrichment_profile"`
 		OptionsProfile string `json:"web_scan_options_profile"`
+		NucleiProfile  string `json:"nuclei_fingerprint_profile"`
 		Admission      string `json:"request_admission"`
 		Stream         string `json:"stream_protocol"`
 	}
@@ -518,7 +519,7 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		p.stop()
 		p.optionsProfile = ""
 	}
-	if input.WebScanOptions != nil && (p.optionsProfile != webevidence.WebScanOptionsProfile || p.optionsBinary != binary) {
+	if len(input.Templates) > 0 || input.WebScanOptions != nil && (p.optionsProfile != webevidence.WebScanOptionsProfile || p.optionsBinary != binary) {
 		capCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		command := exec.CommandContext(capCtx, binary, "--capabilities")
 		command.Env = []string{"NO_COLOR=1"}
@@ -530,9 +531,13 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		cancel()
 		var cap struct {
 			OptionsProfile string `json:"web_scan_options_profile"`
+			NucleiProfile  string `json:"nuclei_fingerprint_profile"`
 		}
 		if err != nil || buf.overflow || json.Unmarshal(buf.Bytes(), &cap) != nil || cap.OptionsProfile != webevidence.WebScanOptionsProfile {
 			return webevidence.MatchResult{}, fmt.Errorf("fingerprint helper cannot honor independent scan options")
+		}
+		if len(input.Templates) > 0 && cap.NucleiProfile != rulelib.NucleiExecutionProfileFingerprint {
+			return webevidence.MatchResult{}, fmt.Errorf("fingerprint helper cannot execute Nuclei identification templates")
 		}
 		p.optionsProfile = cap.OptionsProfile
 		p.optionsBinary = binary

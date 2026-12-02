@@ -67,6 +67,9 @@ type Rejection struct {
 	Detail string `json:"detail"`
 }
 type Stats struct {
+	ExactDuplicates int `json:"exact_duplicates,omitempty"`
+	SimilarRecords  int `json:"similar_records,omitempty"`
+
 	Total               int            `json:"total"`
 	Loaded              int            `json:"loaded"`
 	ExcludedActive      int            `json:"excluded_active"`
@@ -84,20 +87,21 @@ type Package struct {
 	Validation       map[string]Stats `json:"validation"`
 }
 type Capabilities struct {
-	WebScanOptionsProfile string           `json:"web_scan_options_profile,omitempty"`
-	ExecutionProfile      string           `json:"execution_profile,omitempty"`
-	ActiveHTTP            bool             `json:"active_http"`
-	HTTPEngines           []string         `json:"http_engines,omitempty"`
-	Schema                string           `json:"schema"`
-	EngineRevision        string           `json:"engine_revision"`
-	SelectionProfile      string           `json:"selection_profile"`
-	EmbeddedBundle        string           `json:"embedded_bundle"`
-	Bundle                string           `json:"bundle,omitempty"`
-	Validation            map[string]Stats `json:"validation,omitempty"`
+	NucleiFingerprintProfile string           `json:"nuclei_fingerprint_profile,omitempty"`
+	WebScanOptionsProfile    string           `json:"web_scan_options_profile,omitempty"`
+	ExecutionProfile         string           `json:"execution_profile,omitempty"`
+	ActiveHTTP               bool             `json:"active_http"`
+	HTTPEngines              []string         `json:"http_engines,omitempty"`
+	Schema                   string           `json:"schema"`
+	EngineRevision           string           `json:"engine_revision"`
+	SelectionProfile         string           `json:"selection_profile"`
+	EmbeddedBundle           string           `json:"embedded_bundle"`
+	Bundle                   string           `json:"bundle,omitempty"`
+	Validation               map[string]Stats `json:"validation,omitempty"`
 }
 
 func CurrentCapabilities() Capabilities {
-	return Capabilities{WebScanOptionsProfile: "independent-web-options-v1", ExecutionProfile: "web-full-v2", ActiveHTTP: true, HTTPEngines: []string{"fingers", "fingerprinthub", "ehole", "goby", "favicon"}, Schema: Schema, EngineRevision: EngineRevision, SelectionProfile: SelectionProfile, EmbeddedBundle: EmbeddedBundle}
+	return Capabilities{NucleiFingerprintProfile: "fingerprint-http-v1", WebScanOptionsProfile: "independent-web-options-v1", ExecutionProfile: "web-full-v2", ActiveHTTP: true, HTTPEngines: []string{"fingers", "fingerprinthub", "ehole", "goby", "favicon"}, Schema: Schema, EngineRevision: EngineRevision, SelectionProfile: SelectionProfile, EmbeddedBundle: EmbeddedBundle}
 }
 func Digest(data []byte) string { v := sha256.Sum256(data); return hex.EncodeToString(v[:]) }
 
@@ -172,10 +176,10 @@ func Validate(p Package) error {
 	}
 	for _, key := range keys {
 		s, ok := p.Validation[key]
-		if !ok || s.Total < 0 || s.Total > MaxRecords || s.Loaded < 0 || s.ExcludedActive < 0 || s.ExcludedUnsupported < 0 || s.CompileFailed < 0 || s.Total != s.Loaded+s.ExcludedActive+s.ExcludedUnsupported+s.CompileFailed {
+		if !ok || s.Total < 0 || s.Total > MaxRecords || s.Loaded < 0 || s.ExcludedActive < 0 || s.ExcludedUnsupported < 0 || s.CompileFailed < 0 || s.ExactDuplicates < 0 || s.ExactDuplicates > s.Loaded || s.SimilarRecords < 0 || s.SimilarRecords > s.Loaded || s.Total != s.Loaded+s.ExcludedActive+s.ExcludedUnsupported+s.CompileFailed {
 			return fmt.Errorf("invalid validation totals: %s", key)
 		}
-		if !p.Legacy() && s.Total != s.Loaded {
+		if !p.Legacy() && key != "goby" && s.Total != s.Loaded {
 			return fmt.Errorf("full HTTP package cannot exclude records: %s", key)
 		}
 		counts := map[string]int{}

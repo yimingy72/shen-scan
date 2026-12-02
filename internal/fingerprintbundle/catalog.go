@@ -11,6 +11,11 @@ import (
 
 // CatalogRecord indexes original source records; it is never a converted rule.
 type CatalogRecord struct {
+	StableID       string `json:"stable_id,omitempty"`
+	DuplicateOf    string `json:"duplicate_of,omitempty"`
+	SimilarityHash string `json:"similarity_hash,omitempty"`
+	SimilarTo      string `json:"similar_to,omitempty"`
+
 	UnitKey           string   `json:"unit_key"`
 	Engine            string   `json:"engine"`
 	Source            string   `json:"source"`
@@ -43,6 +48,7 @@ func (p Package) Catalog() ([]CatalogRecord, error) {
 		return nil, err
 	}
 	var catalog []CatalogRecord
+	originals := map[string][]byte{}
 	for _, path := range p.Paths() {
 		decoded, err := DecodeRaw(path, p.Files[path].Raw)
 		if err != nil {
@@ -123,13 +129,16 @@ func (p Package) Catalog() ([]CatalogRecord, error) {
 				var f struct {
 					Send  string `json:"send_data"`
 					Rules []struct {
-						Send string `json:"send_data"`
+						Send    string `json:"send_data"`
+						Favicon struct {
+							Path string `json:"path"`
+						} `json:"favicon"`
 					} `json:"rule"`
 				}
 				_ = json.Unmarshal(canonical, &f)
 				active := f.Send != ""
 				for _, r := range f.Rules {
-					active = active || r.Send != ""
+					active = active || r.Send != "" || r.Favicon.Path != ""
 				}
 				if active {
 					caps = append(caps, "http_active")
@@ -148,15 +157,22 @@ func (p Package) Catalog() ([]CatalogRecord, error) {
 			}
 			status := "loaded"
 			if r, ok := rejections[i]; ok {
-				status = "excluded_legacy:" + r.Reason
+				status = "rejected:" + r.Reason
+				if p.Legacy() {
+					status = "excluded_legacy:" + r.Reason
+				}
 			}
 			hash := Digest(canonical)
 			pointer := "/" + strconv.Itoa(i)
 			if wrapped {
 				pointer = "/fingerprint" + pointer
 			}
+			originals[UnitKey(engine, path+"#"+pointer, id, hash)] = canonical
 			catalog = append(catalog, CatalogRecord{UnitKey: UnitKey(engine, path+"#"+pointer, id, hash), SourceRecord: path + "#" + pointer, Engine: engine, Source: "chainreactors/fingers", SourceRevision: p.Source.Revision, OriginalID: id, Path: path, Index: i, ContentHash: hash, Name: name, Capabilities: caps, LoadStatus: status, OriginalReference: fmt.Sprintf("%s/blob/%s/%s#%s", Repository, p.Source.Revision, path, pointer)})
 		}
+	}
+	if !p.Legacy() {
+		annotateDuplicates(catalog, originals)
 	}
 	return catalog, nil
 }

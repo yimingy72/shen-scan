@@ -2,7 +2,9 @@ package fingerprinthub
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -13,13 +15,18 @@ import (
 )
 
 type passiveTemplate struct {
-	id       string
-	name     string
-	metadata map[string]interface{}
-	requests []*passiveRequest
+	id         string
+	sourceHash string
+	name       string
+	metadata   map[string]interface{}
+	requests   []*passiveRequest
 }
 
 type passiveRequest struct {
+	Method      string   `yaml:"method"`
+	Path        []string `yaml:"path"`
+	independent bool
+
 	Matchers          []*operators.Matcher   `yaml:"matchers"`
 	MatchersCondition string                 `yaml:"matchers-condition"`
 	Extractors        []*operators.Extractor `yaml:"extractors"`
@@ -27,7 +34,8 @@ type passiveRequest struct {
 }
 
 func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) {
-	pt := &passiveTemplate{}
+	canonical, _ := json.Marshal(raw)
+	pt := &passiveTemplate{sourceHash: common.SourceRecordHash(canonical)}
 
 	if id, ok := raw["id"].(string); ok {
 		pt.id = id
@@ -58,7 +66,14 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 			continue
 		}
 
-		pr := &passiveRequest{}
+		pr := &passiveRequest{independent: true}
+		for key := range reqMap {
+			switch key {
+			case "method", "path", "matchers", "matchers-condition":
+			default:
+				pr.independent = false
+			}
+		}
 		if err := yaml.Unmarshal(yamlBytes, pr); err != nil {
 			continue
 		}
@@ -137,7 +152,9 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 	event := make(protocols.InternalEvent)
 	event["body"] = bodyStr
 	event["status_code"] = statusCode
-	event["content_length"] = len(content)
+	event["content_length"] = len(body)
+	event["raw"] = string(content)
+	event["response"] = string(content)
 	event["all_headers"] = headerBuilder.String()
 	event["header"] = headerBuilder.String()
 
@@ -187,4 +204,39 @@ func matchPassiveRequestDetail(req *passiveRequest, event protocols.InternalEven
 	}
 
 	return false, nil
+}
+
+func (r *passiveRequest) matchesURL(entry, response string) bool {
+	if !r.independent || (r.Method != "" && r.Method != "GET") {
+		return false
+	}
+	if entry == "" || response == "" {
+		return len(r.Path) == 1 && r.Path[0] == "{{BaseURL}}/"
+	}
+	base, err := url.Parse(entry)
+	if err != nil || base.Host == "" {
+		return false
+	}
+	root := base.Scheme + "://" + base.Host
+	for _, p := range r.Path {
+		p = strings.ReplaceAll(p, "{{RootURL}}", root)
+		p = strings.ReplaceAll(p, "{{BaseURL}}", strings.TrimRight(entry, "/"))
+		if strings.Contains(p, "{{") {
+			continue
+		}
+		wanted, e := url.Parse(p)
+		actual, a := url.Parse(response)
+		if e == nil && a == nil {
+			if wanted.Path == "" {
+				wanted.Path = "/"
+			}
+			if actual.Path == "" {
+				actual.Path = "/"
+			}
+			if wanted.String() == actual.String() {
+				return true
+			}
+		}
+	}
+	return false
 }
