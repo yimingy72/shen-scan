@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the pinned upstream plus the reviewed Fetch stylesheet fix.
+# Build the pinned upstream plus the reviewed Fetch stylesheet/module fixes.
 # Run under the site's build lock; reuse BUILD_DIRECTORY for Cargo's cache.
 set -eu
 scripts=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -24,7 +24,7 @@ test "$(git -C "$work" diff --binary HEAD | sha256sum | awk '{print $1}')" = "$(
 export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1
 OBSCURA_VERSION=$(pin version)
 export OBSCURA_VERSION
-(cd "$work" && cargo build --locked --release -p obscura-cli --bins --features render)
+(cd "$work" && cargo build --locked --release -p obscura-cli --bin obscura --features render)
 mkdir -p "$output"
 install -m 0755 "$work/target/release/obscura" "$output/obscura"
 test "$("$output/obscura" --version)" = "obscura $OBSCURA_VERSION"

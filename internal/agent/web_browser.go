@@ -86,7 +86,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 			enabled := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
 			result.JSDOMEnabled = &enabled
 		}
-		a.recordBrowserAvailability(result)
+		a.recordBrowserAvailability(result, p.WebScanOptions != nil && p.WebScanOptions.Screenshot)
 		result = compactBrowserEvidence(result)
 		raw, _ := json.Marshal(map[string]any{"browser": result})
 		obs.Evidence = string(raw)

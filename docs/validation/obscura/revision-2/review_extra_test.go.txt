@@ -1,0 +1,76 @@
+package main
+
+import (
+ "context"
+ "encoding/json"
+ "fmt"
+ "net/http"
+ "net/http/httptest"
+ "sync"
+ "testing"
+ "time"
+ "scanplatform/internal/webevidence"
+)
+
+// Review-only local fixtures. Injected with go -overlay; no implementation edits.
+func TestReviewModuleGate(t *testing.T) {
+ var mu sync.Mutex
+ var hits []string
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  mu.Lock();hits=append(hits,r.URL.Path+" UA="+r.UserAgent());mu.Unlock()
+  if r.URL.Path=="/module.js" || r.URL.Path=="/dep.js" {w.Header().Set("Content-Type","application/javascript");if r.URL.Path=="/module.js" {fmt.Fprint(w,`import {value} from '/dep.js'; window.ModuleReady=value;document.body.style.background='rgb(10,210,30)';`)} else {fmt.Fprint(w,`export const value='ready';`)};return}
+  w.Header().Set("Content-Type","text/html")
+  if r.URL.Path=="/dynamic" {fmt.Fprint(w,`<!doctype html><link rel="icon" href="data:,"><body><script>import('/module.js')</script></body>`)} else {fmt.Fprint(w,`<!doctype html><link rel="icon" href="data:,"><body><script type="module" src="/module.js"></script></body>`)}
+ }))
+ defer srv.Close()
+ allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,`{"valid_for_ms":475,"waited_ms":0}`)}));defer allow.Close()
+ for _,backend:=range []string{"chrome","obscura"} {t.Run(backend,func(t *testing.T){
+ t.Setenv("WEB_SCREENSHOT_ENGINE",backend);localScreenshotRuntime(t,backend)
+ for _,path:=range []string{"/module","/dynamic"} {
+ mu.Lock();hits=nil;mu.Unlock()
+ input:=screenshotInput(srv.URL,allow.URL,path);input.CFF=[]byte(`{"apps":{"ModuleFixture":{"js":{"ModuleReady":"ready"}}}}`)
+ out,err:=probeBrowser(context.Background(),input)
+ mu.Lock();observed:=append([]string{},hits...);mu.Unlock()
+ t.Logf("path=%s error=%v complete=%v js=%+v screenshot=%+v requests=%d blocked=%+v matches=%v HTTP=%v",path,err,out.Complete,out.JSDOM,out.Screenshot.WebStage,out.Requests,out.Blocked,len(out.Matches),observed)
+ if len(observed)!=out.Requests {t.Errorf("native/unaccounted HTTP: observed=%d accounted=%d",len(observed),out.Requests)}
+ }
+ })}
+}
+
+func TestReviewReuseAndCSSFailure(t *testing.T) {
+ allow:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,`{"valid_for_ms":475,"waited_ms":0}`)}));defer allow.Close()
+ srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.URL.Path=="/fail.css" {c,_,_:=w.(http.Hijacker).Hijack();c.Close();return}
+  if r.URL.Path=="/slow.css" {<-r.Context().Done();return}
+  w.Header().Set("Content-Type","text/html");fmt.Fprint(w,`<!doctype html><link rel="icon" href="data:,"><body>`)
+  switch r.URL.Path {case "/set":fmt.Fprint(w,`<script>window.Polluted='yes';localStorage.setItem('polluted','yes');document.cookie='polluted=yes';</script>`)
+  case "/fail", "/slow":fmt.Fprintf(w,`<link rel="stylesheet" href="%s.css">`,r.URL.Path)}
+  fmt.Fprint(w,`</body>`)
+ }));defer srv.Close()
+ for _,backend:=range []string{"chrome","obscura"} {t.Run(backend,func(t *testing.T){
+ t.Setenv("WEB_SCREENSHOT_ENGINE",backend);localScreenshotRuntime(t,backend)
+ for _,path:=range []string{"/set","/get","/fail","/slow"} {
+ in:=screenshotInput(srv.URL,allow.URL,path);in.EntryTimeoutMillis=1000
+ out,err:=runBrowser(context.Background(),browserRunInput{Request:in.ProbeRequest,Screenshot:true,Eval:`()=>({global:window.Polluted||'',storage:localStorage.getItem('polluted')||'',cookie:document.cookie})`})
+ stage:=webevidence.WebStage{};if out.Screenshot!=nil {stage=out.Screenshot.WebStage};t.Logf("path=%s error=%v partial=%v screenshot=%+v attempts=%d blocked=%+v observation=%s",path,err,out.Partial,stage,len(out.Attempts),out.Blocked,out.Observation)
+ if path=="/get" {var v map[string]string;json.Unmarshal(out.Observation,&v);if v["global"]!=""||v["storage"]!=""||v["cookie"]!="" {t.Error("entry contamination")}}
+ if path=="/fail" && stage.State=="complete" {t.Error("CSS failure silently complete")}
+ }
+ time.Sleep(10*time.Millisecond)
+ })}
+}
+
+func TestReviewModuleFailure(t *testing.T) {
+ srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.URL.Path=="/module.js" {c,_,_:=w.(http.Hijacker).Hijack();c.Close();return}
+  w.Header().Set("Content-Type","text/html");fmt.Fprint(w,`<!doctype html><link rel="icon" href="data:,"><body><script type="module" src="/module.js"></script></body>`)
+ }));defer srv.Close()
+ allow:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,`{"valid_for_ms":475,"waited_ms":0}`)}));defer allow.Close()
+ for _,backend:=range []string{"chrome","obscura"} {t.Run(backend,func(t *testing.T){
+ t.Setenv("WEB_SCREENSHOT_ENGINE",backend);localScreenshotRuntime(t,backend)
+ input:=screenshotInput(srv.URL,allow.URL,"/");input.CFF=[]byte(`{"apps":{"ModuleFixture":{"js":{"ModuleReady":"ready"}}}}`)
+ out,err:=probeBrowser(context.Background(),input)
+ t.Logf("error=%v complete=%v js=%+v screenshot=%+v requests=%d blocked=%+v matches=%d",err,out.Complete,out.JSDOM,out.Screenshot.WebStage,out.Requests,out.Blocked,len(out.Matches))
+ if out.Complete {t.Error("failed module silently reported complete")}
+ })}
+}

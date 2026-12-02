@@ -1,0 +1,38 @@
+=== RUN   TestScreenshotRevisionComparison
+=== RUN   TestScreenshotRevisionComparison/chrome
+    obscura_modules_test.go:265: chrome /static cold 1175.6ms complete=true Requests=2
+    obscura_modules_test.go:265: chrome /static reuse 806.1ms complete=true Requests=2
+    obscura_modules_test.go:265: chrome /static reuse 802.9ms complete=true Requests=2
+    obscura_modules_test.go:265: chrome /css-dynamic cold 1079.3ms complete=true Requests=5
+    obscura_modules_test.go:265: chrome /css-dynamic reuse 879.3ms complete=true Requests=5
+    obscura_modules_test.go:265: chrome /css-dynamic reuse 927.3ms complete=true Requests=5
+    obscura_modules_test.go:265: chrome /css-redirect cold 1039.6ms complete=true Requests=4
+    obscura_modules_test.go:265: chrome /css-redirect reuse 774.9ms complete=true Requests=4
+    obscura_modules_test.go:265: chrome /css-redirect reuse 783.6ms complete=true Requests=4
+    obscura_modules_test.go:265: chrome /module cold 1320.2ms complete=true Requests=3
+    obscura_modules_test.go:265: chrome /module reuse 768.6ms complete=true Requests=3
+    obscura_modules_test.go:265: chrome /module reuse 755.7ms complete=true Requests=3
+    obscura_modules_test.go:265: chrome /dynamic-module cold 1099.6ms complete=true Requests=3
+    obscura_modules_test.go:265: chrome /dynamic-module reuse 786.1ms complete=true Requests=3
+    obscura_modules_test.go:265: chrome /dynamic-module reuse 800.7ms complete=true Requests=3
+=== RUN   TestScreenshotRevisionComparison/obscura
+    obscura_modules_test.go:265: obscura /static cold 603.4ms complete=true Requests=2
+    obscura_modules_test.go:265: obscura /static reuse 520.3ms complete=true Requests=2
+    obscura_modules_test.go:265: obscura /static reuse 512.9ms complete=true Requests=2
+    obscura_modules_test.go:265: obscura /css-dynamic cold 570.8ms complete=true Requests=5
+    obscura_modules_test.go:265: obscura /css-dynamic reuse 511.1ms complete=true Requests=5
+    obscura_modules_test.go:265: obscura /css-dynamic reuse 509.3ms complete=true Requests=5
+    obscura_modules_test.go:265: obscura /css-redirect cold 574.1ms complete=false Requests=3
+    obscura_modules_test.go:265: obscura /css-redirect reuse 511.2ms complete=false Requests=3
+    obscura_modules_test.go:265: obscura /css-redirect reuse 510.8ms complete=false Requests=3
+    obscura_modules_test.go:265: obscura /module cold 601.1ms complete=true Requests=3
+    obscura_modules_test.go:265: obscura /module reuse 507.6ms complete=true Requests=3
+    obscura_modules_test.go:265: obscura /module reuse 512.8ms complete=true Requests=3
+    obscura_modules_test.go:265: obscura /dynamic-module cold 596.0ms complete=true Requests=3
+    obscura_modules_test.go:265: obscura /dynamic-module reuse 505.0ms complete=true Requests=3
+    obscura_modules_test.go:265: obscura /dynamic-module reuse 494.8ms complete=true Requests=3
+--- PASS: TestScreenshotRevisionComparison (34.37s)
+    --- PASS: TestScreenshotRevisionComparison/chrome (20.79s)
+    --- PASS: TestScreenshotRevisionComparison/obscura (13.58s)
+PASS
+ok  	scanplatform/webprobe	34.501s

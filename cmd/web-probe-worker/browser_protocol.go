@@ -61,7 +61,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		if jsEnabled {
 			result.Engine += "+" + selectedScreenshotEngine()
 			if selectedScreenshotEngine() == obscuraScreenshotEngine {
-				result.Engine = "obscura-v0.2.8-shen.1/wappalyzergo-v0.2.96-js-dom+" + obscuraScreenshotEngine
+				result.Engine = "obscura-v0.2.8-shen.2/wappalyzergo-v0.2.96-js-dom+" + obscuraScreenshotEngine
 			}
 		} else {
 			result.Engine = selectedScreenshotEngine()
@@ -120,6 +120,15 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		runtimeInput.Seed = *input.Seed
 	}
 	observed, runErr := runBrowser(ctx, runtimeInput)
+	// A failed startup cannot refresh a different renderer's cached readiness.
+	// Classify this for screenshot-only jobs too, which return before JS matching.
+	defer func() {
+		if errors.Is(runErr, errBrowserRuntimeUnavailable) {
+			result.StopReason = "browser-unavailable"
+		} else if _, configErr := screenshotBackend(shotEnabled); runErr != nil && configErr != nil {
+			result.StopReason = "browser-configuration-error"
+		}
+	}()
 	result.BrowserVersion = observed.BrowserVersion
 	result.BlockedCount = observed.BlockedCount
 	if shotEnabled && observed.Screenshot != nil {

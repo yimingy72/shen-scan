@@ -187,3 +187,225 @@ index 73c5515..4706be7 100644
      #[tokio::test(flavor = "current_thread")]
      async fn navigation_interception_fulfills_before_transport_and_preserves_bytes() {
          use obscura_js::ops::InterceptResolution;
+diff --git a/crates/obscura-cdp/src/server.rs b/crates/obscura-cdp/src/server.rs
+index b5b4fee..533705a 100644
+--- a/crates/obscura-cdp/src/server.rs
++++ b/crates/obscura-cdp/src/server.rs
+@@ -1633,7 +1633,15 @@ fn release_fetch_session(
+     }
+     for id in advance {
+         let paused = intercepted_paused.remove(&id).unwrap();
+-        advance_fetch_intercept(paused, reply_tx, intercepted_paused);
++        // Removing the last guard is cancellation, not transport permission.
++        // Only Fetch.continueRequest may advance the last guard into native IO.
++        if paused.route.as_ref().is_some_and(|route| route.remaining.is_empty()) {
++            let _ = paused.resolver.send(obscura_js::ops::InterceptResolution::Fail {
++                reason: "Aborted".into(),
++            });
++        } else {
++            advance_fetch_intercept(paused, reply_tx, intercepted_paused);
++        }
+     }
+ }
+ 
+@@ -3043,6 +3051,23 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn removing_last_fetch_guard_cancels_instead_of_continuing() {
++        let (reply_tx, mut replies) = tokio::sync::mpsc::unbounded_channel();
++        let (resolver, mut resolution) = tokio::sync::oneshot::channel();
++        let mut paused = HashMap::new();
++        super::emit_routed_intercepted_request(obscura_js::ops::InterceptedRequest {
++            request_id: "module-1".into(), page_id: "page".into(),
++            url: "http://127.0.0.1/module.js".into(), method: "GET".into(),
++            headers: Default::default(), resource_type: "Script".into(), resolver,
++        }, Some(("frame", Some("driver".into()))), None, &[],
++            Some(vec![Some("driver".into())]), &reply_tx, &mut paused);
++        let _ = next_fetch_pause(&mut replies);
++        super::release_fetch_session(&Some("driver".into()), &reply_tx, &mut paused);
++        assert!(paused.is_empty());
++        assert!(matches!(resolution.try_recv(), Ok(obscura_js::ops::InterceptResolution::Fail { .. })));
++    }
++
+     #[tokio::test]
+     async fn fetch_subscribers_match_their_own_page_url_and_resource_type() {
+         let mut ctx = crate::dispatch::CdpContext::new();
+diff --git a/crates/obscura-js/src/module_loader.rs b/crates/obscura-js/src/module_loader.rs
+index fef0885..e22505c 100644
+--- a/crates/obscura-js/src/module_loader.rs
++++ b/crates/obscura-js/src/module_loader.rs
+@@ -19,7 +19,7 @@ use deno_core::ModuleSpecifier;
+ use deno_error::JsErrorBox;
+ 
+ use crate::import_map::ImportMap;
+-use crate::ops::{ObscuraState, JsNetworkEvent, CachedNetworkResponseBody, StoredNetworkResponseBody, FetchNetworkGuard, record_network_completion};
++use crate::ops::{ObscuraState, JsNetworkEvent, CachedNetworkResponseBody, StoredNetworkResponseBody, FetchNetworkGuard, record_network_completion, should_intercept_url, InterceptedRequest, InterceptResolution};
+ 
+ /// Observable network activity for ES-module graphs.
+ ///
+@@ -386,7 +386,52 @@ async fn fetch_module(
+         }),
+     });
+     let is_data = requested.scheme() == "data";
+-    let resp = if is_data {
++    // Root modules, dependencies and import() share this loader. Resolve Fetch
++    // before any native transport, including when its consumer has disappeared.
++    let interception = match page_state.as_ref() {
++        Some(weak) if !is_data => {
++            let state = weak.upgrade().ok_or_else(|| io_err("Module page was dropped".into()))?;
++            let state = state.try_borrow().map_err(|_| io_err("Module page is borrowed".into()))?;
++            if should_intercept_url(state.intercept_enabled, &state.intercept_url_patterns, &url) {
++                Some((state.intercept_tx.clone().ok_or_else(|| io_err("Module Fetch consumer missing".into()))?,
++                    state.intercept_page_id.clone()))
++            } else { None }
++        }
++        _ => None,
++    };
++    let mut intercepted = false;
++    let fulfilled = if let Some((tx, page_id)) = interception {
++        intercepted = true;
++        if let Some(guard) = &mut network_guard {
++            guard.event.as_mut().unwrap().intercepted = true;
++        }
++        let (resolver, resolution) = tokio::sync::oneshot::channel();
++        let headers = page_network.as_ref().map_err(|e| io_err(e.clone()))?.0.extra_headers.read().await.clone();
++        tx.send(InterceptedRequest { request_id: request_id.clone(), page_id,
++            url: url.clone(), method: "GET".into(), headers, resource_type: "Script".into(), resolver })
++            .map_err(|_| io_err("Module Fetch consumer closed".into()))?;
++        match resolution.await.map_err(|_| io_err("Module Fetch resolution cancelled".into()))? {
++            InterceptResolution::Fulfill { status, headers, body, body_base64 } => {
++                let body = if body_base64.is_empty() { body.into_bytes() } else {
++                    BASE64.decode(body_base64).map_err(|e| io_err(e.to_string()))?
++                };
++                if body.len() > obscura_net::ResourceRequest::module_script(&document_url, &referrer).max_response_bytes {
++                    return Err(io_err("Fulfilled module exceeds response body limit".into()));
++                }
++                Some(obscura_net::Response { url: requested.clone(), status,
++                    headers: headers.into_iter().map(|(k,v)| (k.to_ascii_lowercase(),v)).collect(),
++                    body, redirected_from: Vec::new() })
++            }
++            InterceptResolution::Fail { reason } => return Err(io_err(reason)),
++            // This integration only sends Fulfill/Fail. A native request is
++            // possible solely after an explicit Continue, never a channel error.
++            InterceptResolution::Continue { url: None, method: None, headers: None, body: None } => None,
++            InterceptResolution::Continue { .. } => return Err(io_err("Module Continue overrides unsupported".into())),
++        }
++    } else { None };
++    let resp = if let Some(response) = fulfilled {
++        response
++    } else if is_data {
+         let data = data_url::DataUrl::process(&url)
+             .map_err(|error| io_err(format!("Invalid module data URL: {error}")))?;
+         let content_type = data.mime_type().to_string();
+@@ -445,9 +490,6 @@ async fn fetch_module(
+         };
+         response
+     };
+-    // A response (including the blocked-tracker sentinel) is
+-    // not a transport failure, even if evaluation later fails.
+-    if let Some(guard) = &mut network_guard { guard.event = None; }
+     // A module response belongs to the owning page regardless
+     // of whether graph preparation or evaluation later fails.
+     // Status 0 is the transport's blocked-tracker sentinel.
+@@ -457,7 +499,7 @@ async fn fetch_module(
+                 io_err("Module loader page state is already borrowed".to_string())
+             })?;
+             record_network_completion(&mut state, JsNetworkEvent {
+-                request_id, intercepted: false,
++                request_id, intercepted,
+                 url: resp.url.to_string(), method: "GET".to_string(),
+                 resource_type: "Script".to_string(), status: resp.status,
+                 response_headers: resp.headers.clone(), body_size: resp.body.len(),
+@@ -484,10 +526,10 @@ async fn fetch_module(
+     let found = ModuleSpecifier::parse(resp.url.as_str()).map_err(|e| {
+         io_err(format!("Invalid final module URL {}: {}", resp.url, e))
+     })?;
+-    let code = if is_data {
+-        let mime = resp.content_type().unwrap_or("").split(';').next().unwrap_or("");
++    let code = if is_data || intercepted {
++        let mime = resp.content_type().unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+         // Module scripts require a JavaScript MIME type and always decode as UTF-8.
+-        if !matches!(mime,
++        if !matches!(mime.as_str(),
+             "application/ecmascript" | "application/javascript"
+             | "application/x-ecmascript" | "application/x-javascript"
+             | "text/ecmascript" | "text/javascript" | "text/javascript1.0"
+@@ -495,13 +537,14 @@ async fn fetch_module(
+             | "text/javascript1.4" | "text/javascript1.5" | "text/jscript"
+             | "text/livescript" | "text/x-ecmascript" | "text/x-javascript"
+         ) {
+-            return Err(io_err(format!("Module data URL has non-JavaScript MIME type {mime}")));
++            return Err(io_err(format!("Module has non-JavaScript MIME type {mime}")));
+         }
+         let source = resp.body.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&resp.body);
+         String::from_utf8_lossy(source).into_owned()
+     } else {
+         obscura_net::decode_non_html(&resp.body, resp.content_type())
+     };
++    if let Some(guard) = &mut network_guard { guard.event = None; }
+     Ok(FetchedModule { found, code: Arc::from(code) })
+ }
+ 
+@@ -509,6 +552,60 @@ async fn fetch_module(
+ mod tests {
+     use super::*;
+ 
++    #[tokio::test(flavor = "current_thread")]
++    async fn module_fetch_interception_never_falls_back() {
++        for mode in ["fulfill", "fail", "resolver-dropped", "consumer-dropped", "consumer-missing", "cancel"] {
++            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++            let url = ModuleSpecifier::parse(&format!("http://{}/module.js", listener.local_addr().unwrap())).unwrap();
++            let mut client = obscura_net::ObscuraHttpClient::with_options(Arc::new(obscura_net::CookieJar::new()), None);
++            client.allow_private_network = true;
++            let client = Arc::new(client);
++            let state = Rc::new(RefCell::new(ObscuraState::new()));
++            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
++            {
++                let mut state = state.borrow_mut();
++                state.http_client = Some(client.clone());
++                state.intercept_enabled = true;
++                state.intercept_page_id = "module-gate".into();
++                if mode != "consumer-missing" { state.intercept_tx = Some(tx); }
++            }
++            let mut fetch = Box::pin(fetch_module(url.to_string(), None, url.clone(), url,
++                Some(Rc::downgrade(&state)), Ok((client, None, None))));
++            if mode == "consumer-dropped" || mode == "consumer-missing" {
++                drop(rx);
++                assert!(fetch.await.is_err());
++            } else {
++                let request = tokio::select! {
++                    request = rx.recv() => request.unwrap(),
++                    _ = &mut fetch => panic!("module resolved before Fetch decision"),
++                    _ = tokio::time::sleep(std::time::Duration::from_secs(2)) => panic!("no module gate"),
++                };
++                assert_eq!(request.resource_type, "Script");
++                assert_eq!(request.page_id, "module-gate");
++                if mode == "cancel" {
++                    drop(fetch);
++                    assert!(request.resolver.is_closed());
++                } else {
++                    match mode {
++                        "fulfill" => request.resolver.send(InterceptResolution::Fulfill { status: 200,
++                            headers: [("Content-Type".into(), "Text/JavaScript; charset=utf-8".into())].into(),
++                            body: String::new(), body_base64: BASE64.encode("export const ready = true;") }).ok().unwrap(),
++                        "fail" => request.resolver.send(InterceptResolution::Fail { reason: "BlockedByClient".into() }).ok().unwrap(),
++                        _ => drop(request.resolver),
++                    }
++                    let result = tokio::time::timeout(std::time::Duration::from_secs(2), fetch).await.unwrap();
++                    if mode == "fulfill" { assert_eq!(&*result.ok().unwrap().code, "export const ready = true;"); }
++                    else { assert!(result.is_err()); }
++                }
++            }
++            assert!(tokio::time::timeout(std::time::Duration::from_millis(30), listener.accept()).await.is_err(),
++                "{mode} opened a native module socket");
++            let state = state.borrow();
++            assert_eq!(state.js_network_events.len(), 1, "{mode} must complete or fail once");
++            assert_eq!(state.js_network_events[0].error_text.is_some(), mode != "fulfill");
++        }
++    }
++
+     #[test]
+     fn inflight_registry_stays_bounded_and_reuses_live_fetches() {
+         let loader = ObscuraModuleLoader::new("https://module-cache.test/");

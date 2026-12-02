@@ -50,7 +50,7 @@ JS/DOM 与截图同时开启时复用一次浏览器加载，各自记录完成�
 
 **Chrome 不包含在 Agent 发布包中。** 安装脚本配置 Google 官方签名软件源，检查版本；满足要求则跳过下载，缺少或过旧时再安装。浏览器安装失败会显示能力不可用，普通扫描仍可运行。
 
-截图默认使用 Chrome；可在 Agent 上配置 `WEB_SCREENSHOT_ENGINE=obscura` 使用固定 v0.2.8 加样式表拦截补丁的独立渲染器。选择与限制、实测结果见 [Obscura 验证报告](docs/validation/obscura/REPORT.md)。
+截图默认使用 Chrome；可在 Agent 上配置 `WEB_SCREENSHOT_ENGINE=obscura` 使用固定 v0.2.8-shen.2（样式表与 ES module 请求前拦截补丁）的独立渲染器；生产启用前必须通过专用 UID/firewall 的无代理 socket 验收。选择与限制、实测结果见 [Obscura 验证报告](docs/validation/obscura/REPORT.md)。
 
 详见 [HTTP 选项与截图](docs/HTTP_BROWSER.md)、[Chrome 安装说明](deploy/browser/README.md)、[Obscura 安装与兼容边界](deploy/obscura/README.md) 和 [验证记录](docs/HTTP_BROWSER_VALIDATION.md)。
 

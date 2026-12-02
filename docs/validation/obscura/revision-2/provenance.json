@@ -1,0 +1,29 @@
+{
+  "reviewed_base_head": "ace4caf4754b7c0946ef1e2150e4ecfa3a962e3b",
+  "runtime": {
+    "repository": "https://github.com/h4ckf0r0day/obscura",
+    "revision": "2a79d28c6cca58949a96f54c859be32d075ee3e2",
+    "platform": "linux-amd64",
+    "archive": "obscura-x86_64-linux.tar.gz",
+    "archive_sha256": "f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec",
+    "features": "render",
+    "license": "Apache-2.0",
+    "upstream_version": "0.2.8",
+    "version": "0.2.8-shen.2",
+    "patch": "fetch-stylesheets.patch",
+    "patch_sha256": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c",
+    "rust": "1.100.1",
+    "build": "cargo build --locked --release -p obscura-cli --bin obscura --features render"
+  },
+  "binary_sha256": "bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5",
+  "binary_version": "obscura 0.2.8-shen.2",
+  "binary_local_path": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/obscura",
+  "launcher_sha256": "53522ae30c6d530e36c384a737099c9ae59a4d9c91762e1a3c74908032a936a5",
+  "go": "go version go1.26.0 linux/amd64",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "chrome": "Google Chrome 158.0.8127.107",
+  "production_uid_firewall_tested": false,
+  "reviewer_probe_sha256": "62157b8e5b25ee9b46054a75ec6cf2715d10b462c7b321ce7a11e219270c9d09",
+  "native_cdp_validation_patch_sha256": "175294a5674b8652d70fd43ba882d4eba1e2b27e474a24ae0af77a66910cbeb8",
+  "native_cdp_validation_note": "CDP source is identical to final; later module MIME normalization was validated by the final module lib test and final CLI/Go fixture runs."
+}

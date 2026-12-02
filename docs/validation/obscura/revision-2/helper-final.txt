@@ -1,0 +1,66 @@
+=== RUN   TestRendererCapabilityMatrix
+=== RUN   TestRendererCapabilityMatrix/chrome-only
+=== RUN   TestRendererCapabilityMatrix/obscura-only
+=== RUN   TestRendererCapabilityMatrix/both
+=== RUN   TestRendererCapabilityMatrix/neither
+=== RUN   TestRendererCapabilityMatrix/default-chrome
+=== RUN   TestRendererCapabilityMatrix/chrome-selected
+=== RUN   TestRendererCapabilityMatrix/invalid-config
+--- PASS: TestRendererCapabilityMatrix (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/chrome-only (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/obscura-only (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/both (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/neither (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/default-chrome (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/chrome-selected (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/invalid-config (0.00s)
+=== RUN   TestWebProbeCapabilitiesWithoutBrowser
+--- PASS: TestWebProbeCapabilitiesWithoutBrowser (0.00s)
+=== RUN   TestBrowserCDPInvalidFrameFailsWithoutPanic
+=== RUN   TestBrowserCDPInvalidFrameFailsWithoutPanic/""
+=== RUN   TestBrowserCDPInvalidFrameFailsWithoutPanic/"{\"id\":false}"
+=== RUN   TestBrowserCDPInvalidFrameFailsWithoutPanic/"{\"method\":7}"
+--- PASS: TestBrowserCDPInvalidFrameFailsWithoutPanic (0.00s)
+    --- PASS: TestBrowserCDPInvalidFrameFailsWithoutPanic/"" (0.00s)
+    --- PASS: TestBrowserCDPInvalidFrameFailsWithoutPanic/"{\"id\":false}" (0.00s)
+    --- PASS: TestBrowserCDPInvalidFrameFailsWithoutPanic/"{\"method\":7}" (0.00s)
+=== RUN   TestCapturedScreenshotBounds
+=== RUN   TestCapturedScreenshotBounds/valid
+=== RUN   TestCapturedScreenshotBounds/empty
+=== RUN   TestCapturedScreenshotBounds/truncated-pixels
+=== RUN   TestCapturedScreenshotBounds/trailing-bytes
+=== RUN   TestCapturedScreenshotBounds/oversize
+--- PASS: TestCapturedScreenshotBounds (0.08s)
+    --- PASS: TestCapturedScreenshotBounds/valid (0.01s)
+    --- PASS: TestCapturedScreenshotBounds/empty (0.00s)
+    --- PASS: TestCapturedScreenshotBounds/truncated-pixels (0.01s)
+    --- PASS: TestCapturedScreenshotBounds/trailing-bytes (0.01s)
+    --- PASS: TestCapturedScreenshotBounds/oversize (0.00s)
+=== RUN   TestScreenshotConfigurationFailsClosed
+--- PASS: TestScreenshotConfigurationFailsClosed (0.00s)
+=== RUN   TestObscuraLocalRequestBoundary
+=== RUN   TestObscuraLocalRequestBoundary/chrome
+2026/12/02 18:39:38 http: TLS handshake error from 127.0.0.1:33068: remote error: tls: unknown certificate
+2026/12/02 18:39:39 http: TLS handshake error from 127.0.0.1:33094: remote error: tls: unknown certificate
+=== RUN   TestObscuraLocalRequestBoundary/obscura
+--- PASS: TestObscuraLocalRequestBoundary (4.96s)
+    --- PASS: TestObscuraLocalRequestBoundary/chrome (2.89s)
+    --- PASS: TestObscuraLocalRequestBoundary/obscura (2.07s)
+=== RUN   TestScreenshotQueuedCancellation
+--- PASS: TestScreenshotQueuedCancellation (0.02s)
+=== RUN   TestObscuraResourceConcurrency
+=== RUN   TestObscuraResourceConcurrency/chrome
+    obscura_screenshot_test.go:655: peak resources=4 requests=5 blocked=12
+=== RUN   TestObscuraResourceConcurrency/obscura
+    obscura_screenshot_test.go:655: peak resources=4 requests=5 blocked=12
+--- PASS: TestObscuraResourceConcurrency (3.80s)
+    --- PASS: TestObscuraResourceConcurrency/chrome (2.10s)
+    --- PASS: TestObscuraResourceConcurrency/obscura (1.71s)
+=== RUN   TestObscuraLocalScreenshotProtocol
+=== RUN   TestObscuraLocalScreenshotProtocol/chrome
+=== RUN   TestObscuraLocalScreenshotProtocol/obscura
+--- PASS: TestObscuraLocalScreenshotProtocol (3.42s)
+    --- PASS: TestObscuraLocalScreenshotProtocol/chrome (2.13s)
+    --- PASS: TestObscuraLocalScreenshotProtocol/obscura (1.29s)
+PASS
+ok  	scanplatform/webprobe	12.439s

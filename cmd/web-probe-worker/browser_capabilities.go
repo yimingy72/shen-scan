@@ -19,13 +19,33 @@ func webProbeCapabilities(ctx context.Context) map[string]any {
 	capabilities["browser_ready"] = status.Ready
 	capabilities["browser_version"] = status.Version
 	capabilities["browser_unavailable_reason"] = status.UnavailableReason
+	capabilities["js_dom_runtime"] = status.JSDOM
+	capabilities["screenshot_runtime"] = status.Screenshot
 	return capabilities
 }
 
 // Only inspect the installed runtime: no Chrome launch, profile reuse, socket
 // listener or browser download occurs during capability discovery.
 func browserCapabilityStatus(parent context.Context) webevidence.BrowserCapability {
-	status := webevidence.BrowserCapability{}
+	return browserCapabilityStatusWith(parent, rendererCapabilityStatus)
+}
+
+func browserCapabilityStatusWith(ctx context.Context, check func(context.Context, string) webevidence.RendererCapability) webevidence.BrowserCapability {
+	chrome := check(ctx, "chrome")
+	shot := chrome
+	backend, err := screenshotBackend(true)
+	if err != nil {
+		shot = webevidence.RendererCapability{Engine: "invalid", UnavailableReason: err.Error()}
+	} else if backend != "chrome" {
+		shot = check(ctx, backend)
+	}
+	status := webevidence.BrowserCapability{JSDOM: &chrome, Screenshot: &shot}
+	status.Summarize()
+	return status
+}
+
+func rendererCapabilityStatus(parent context.Context, backend string) webevidence.RendererCapability {
+	status := webevidence.RendererCapability{Engine: backend}
 	if runtime.GOOS != "linux" {
 		status.UnavailableReason = "verified browser egress isolation unavailable on this platform"
 		return status
@@ -44,11 +64,6 @@ func browserCapabilityStatus(parent context.Context) webevidence.BrowserCapabili
 	defer os.RemoveAll(profile)
 	// Reuse the exact startup preflight: root-owned wrapper verifies ready marker,
 	// installed minimum version and both real UID firewall chains before its proof.
-	backend, err := screenshotBackend(true)
-	if err != nil {
-		status.UnavailableReason = err.Error()
-		return status
-	}
 	if _, err = browserIsolatedLauncherFor(ctx, profile, backend); err != nil {
 		status.UnavailableReason = err.Error()
 		return status

@@ -1,0 +1,16 @@
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.20
+   Compiling tower-http v0.6.11
+   Compiling hyper-rustls v0.27.9
+   Compiling reqwest v0.12.28
+   Compiling deno_unsync v0.4.4
+   Compiling deno_core v0.412.0
+   Compiling obscura-net v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-net)
+   Compiling obscura-js v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-js)
+    Finished `release` profile [optimized] target(s) in 4m 16s
+────────────
+ Nextest run ID 7063bf5e-4f86-42d3-b8da-110d6d8971c5 with nextest profile: default
+    Starting 1 test across 1 binary (909 tests skipped)
+        PASS [   0.200s] (1/1) obscura-js module_loader::tests::module_fetch_interception_never_falls_back
+────────────
+     Summary [   0.206s] 1 test run: 1 passed, 909 skipped

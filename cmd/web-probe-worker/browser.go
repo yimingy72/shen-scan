@@ -68,6 +68,7 @@ type browserRuntime struct {
 const browserCDPPort = 19222
 
 var controlledBrowser browserRuntime
+var errBrowserRuntimeUnavailable = errors.New("browser runtime unavailable")
 
 func closeBrowserRuntime() {
 	controlledBrowser.mu.Lock()
@@ -252,7 +253,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		return output, configErr
 	}
 	if err = controlledBrowser.startBackend(ctx, backend); err != nil {
-		return output, err
+		return output, fmt.Errorf("%w: %w", errBrowserRuntimeUnavailable, err)
 	}
 	b := &controlledBrowser
 	b.uses++
@@ -407,6 +408,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		block(e.Request.URL, e.Request.Method, reason)
 		_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
 	}
+	// Enable Fetch before EachEvent so Rod never restores it to disabled. A
+	// canceled listener must not release paused requests to native transport;
+	// interception stays installed until this isolated context is destroyed.
+	if err = (proto.FetchEnable{Patterns: []*proto.FetchRequestPattern{{URLPattern: "*"}}}).Call(page); err != nil {
+		return output, err
+	}
 	eventCtx, endEvents := context.WithCancel(ctx)
 	defer endEvents()
 	wait := page.Context(eventCtx).EachEvent(func(e *proto.FetchRequestPaused) {
@@ -521,6 +528,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				block(u.String(), e.Request.Method, "resource_fulfill_failed: "+fulfillErr.Error())
 			}
 		}()
+	}, func(e *proto.NetworkLoadingFailed) {
+		// Include renderer-side module failures (e.g. invalid MIME, a dropped
+		// Fetch resolver or graph cancellation), not just Go transport errors.
+		if e.Type == proto.NetworkResourceTypeScript {
+			block("", "GET", "renderer_script_failed: "+e.ErrorText)
+		}
 	}, func(e *proto.RuntimeBindingCalled) {
 		if e.Name == binding {
 			var attempt browserBlockedRequest
@@ -550,15 +563,14 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
  const report=globalThis[%q];delete globalThis[%q];
  const blocked=(url,reason)=>report(JSON.stringify({url:String(url||location.href),method:'',reason}));
  addEventListener('securitypolicyviolation',e=>blocked(e.blockedURI,'csp_blocked: '+e.violatedDirective));
+ addEventListener('error',e=>{if(e.target===window||e.target?.tagName==='SCRIPT') blocked(e.filename||e.target?.src,'script_load_or_execution_failed');},true);
+ addEventListener('unhandledrejection',()=>blocked(location.href,'unhandled_promise_rejection'));
  Object.defineProperty(window,'open',{value:function(url){blocked(url,'popup_blocked');return null;},writable:false,configurable:false});
  for(const name of ['Worker','SharedWorker','WebTransport','RTCPeerConnection','webkitRTCPeerConnection']) {
   if(name in globalThis) Object.defineProperty(globalThis,name,{value:function(url){blocked(url,name+'_blocked');throw new DOMException('Disabled in bounded fingerprint context','NotAllowedError');},writable:false,configurable:false});
  }
 })()`, binding, binding)
 	if _, err = page.EvalOnNewDocument(injection); err != nil {
-		return output, err
-	}
-	if err = (proto.FetchEnable{Patterns: []*proto.FetchRequestPattern{{URLPattern: "*"}}}).Call(page); err != nil {
 		return output, err
 	}
 	defer func() {
@@ -568,8 +580,8 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		stateMu.Lock()
 		closed = true
 		stateMu.Unlock()
-		// Keep Fetch enabled until accepted requests have been fulfilled. Rod's
-		// event cleanup restores/disables domains when its event context ends.
+		// Fetch remains enabled even when the event context ends. Drain only
+		// already admitted requests; context disposal cancels any later pauses.
 		finished, drained := drainBrowserRequests(ctx, &requests, 500*time.Millisecond)
 		if !drained {
 			block("browser://request-drain", "", "controlled request drain deadline exceeded")

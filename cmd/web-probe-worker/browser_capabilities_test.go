@@ -8,6 +8,43 @@ import (
 	"testing"
 )
 
+func TestRendererCapabilityMatrix(t *testing.T) {
+	for _, test := range []struct {
+		name, config                               string
+		chrome, obscura, wantJS, wantShot, wantAll bool
+	}{
+		{"chrome-only", "obscura", true, false, true, false, false},
+		{"obscura-only", "obscura", false, true, false, true, false},
+		{"both", "obscura", true, true, true, true, true},
+		{"neither", "obscura", false, false, false, false, false},
+		{"default-chrome", "", true, false, true, true, true},
+		{"chrome-selected", "chrome", false, true, false, false, false},
+		{"invalid-config", "typo", true, true, true, false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("WEB_SCREENSHOT_ENGINE", test.config)
+			calls := map[string]int{}
+			status := browserCapabilityStatusWith(context.Background(), func(_ context.Context, engine string) webevidence.RendererCapability {
+				calls[engine]++
+				ready := test.chrome
+				if engine == "obscura" {
+					ready = test.obscura
+				}
+				return webevidence.RendererCapability{Engine: engine, Ready: ready, Version: engine + " fixture", UnavailableReason: engine + " unavailable"}
+			})
+			if status.Ready != test.wantAll || status.JSDOM.Ready != test.wantJS || status.Screenshot.Ready != test.wantShot {
+				t.Fatalf("incorrect selection readiness: %+v JS=%+v screenshot=%+v", status, status.JSDOM, status.Screenshot)
+			}
+			if status.JSDOM.Engine != "chrome" || calls["chrome"] != 1 || calls["obscura"] > 1 {
+				t.Fatalf("runtime preflight conflated: %v %+v", calls, status)
+			}
+			if !status.Ready && (!strings.Contains(status.UnavailableReason, "JS/DOM (chrome)") || !strings.Contains(status.UnavailableReason, "screenshot")) {
+				t.Fatalf("unreadable summary: %q", status.UnavailableReason)
+			}
+		})
+	}
+}
+
 func TestWebProbeCapabilitiesWithoutBrowser(t *testing.T) {
 	t.Setenv("WEB_BROWSER_EXECUTABLE", filepath.Join(t.TempDir(), "not-installed"))
 	capabilities := webProbeCapabilities(context.Background())

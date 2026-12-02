@@ -351,6 +351,13 @@ func TestScreenshotConfigurationFailsClosed(t *testing.T) {
 			if err == nil || output.Complete || hits.Load() != 0 {
 				t.Fatal("invalid/missing runtime did not fail before target HTTP")
 			}
+			want := "browser-unavailable"
+			if value == "unknown" {
+				want = "browser-configuration-error"
+			}
+			if output.StopReason != want {
+				t.Fatalf("runtime failure misclassified: %s", output.StopReason)
+			}
 		}
 	}
 }
@@ -650,14 +657,15 @@ func TestObscuraResourceConcurrency(t *testing.T) {
 	}
 }
 
-// Separate gate for a prepared root host; local engine comparisons never imply
-// this UID/firewall test ran. Do not relax the production launcher to run it.
-func TestObscuraProductionIsolation(t *testing.T) {
+// Functional wrapper/deny-proxy check, NOT independent kernel isolation proof.
+// deploy/obscura/verify-isolation.py uses raw UID sockets without any proxy and
+// measures accepts, TLS/UDP delivery and rule counters on a prepared root host.
+func TestObscuraProductionProxyBoundary(t *testing.T) {
 	if os.Getenv("OBSCURA_PRODUCTION_TEST") != "1" {
 		t.Skip("requires explicit OBSCURA_PRODUCTION_TEST=1 and installed root runtime")
 	}
 	if os.Geteuid() != 0 || runtime.GOOS != "linux" {
-		t.Fatal("production isolation verification requires Linux root")
+		t.Fatal("production proxy-path verification requires Linux root")
 	}
 	var hits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -681,7 +689,7 @@ func TestObscuraProductionIsolation(t *testing.T) {
 	_ = page.Navigate(target.URL)
 	_ = page.WaitLoad()
 	if hits.Load() != 0 {
-		t.Fatal("renderer escaped its production UID/firewall boundary")
+		t.Fatal("unadmitted HTTP reached the target through the production proxy/wrapper path")
 	}
 }
 

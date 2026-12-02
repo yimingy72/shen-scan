@@ -7,9 +7,9 @@
   "features": "render",
   "license": "Apache-2.0",
   "upstream_version": "0.2.8",
-  "version": "0.2.8-shen.1",
+  "version": "0.2.8-shen.2",
   "patch": "fetch-stylesheets.patch",
-  "patch_sha256": "7b40b8c7241e1f0d3bce4ec6e7f82a0fe09b657bda118ae6d1af573368faaf67",
+  "patch_sha256": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c",
   "rust": "1.100.1",
-  "build": "cargo build --locked --release -p obscura-cli --bins --features render"
+  "build": "cargo build --locked --release -p obscura-cli --bin obscura --features render"
 }

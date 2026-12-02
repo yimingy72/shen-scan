@@ -14,7 +14,7 @@ func TestScreenshotEngineReachesHelperAndCapabilityQuery(t *testing.T) {
 	helper := filepath.Join(t.TempDir(), "helper")
 	script := `#!/bin/sh
 case "$1" in
- --capabilities) printf '{"browser_ready":true,"browser_version":"%s"}\n' "$WEB_SCREENSHOT_ENGINE" ;;
+ --capabilities) printf '{"js_dom_runtime":{"engine":"chrome","ready":true,"version":"Chrome fixture"},"screenshot_runtime":{"engine":"%s","ready":true,"version":"%s"}}\n' "$WEB_SCREENSHOT_ENGINE" "$WEB_SCREENSHOT_ENGINE" ;;
  --browser-worker) while IFS= read -r line; do printf '{"engine":"%s","secret":"%s"}\n' "$WEB_SCREENSHOT_ENGINE" "${SCREENSHOT_TEST_SECRET:-}"; done ;;
 esac
 `
@@ -28,7 +28,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status := a.browserAvailability(); !status.Ready || status.Version != "obscura" {
+	if status := a.browserAvailability(); !status.Ready || status.Screenshot.Version != "obscura" || status.JSDOM.Engine != "chrome" {
 		t.Fatalf("configuration lost at capability query: %+v", status)
 	}
 	var p browserProcess

@@ -35,7 +35,7 @@ fi
 test "$(id -u shen-browser)" -gt 0
 install -d -m 0755 /usr/local/lib/shen-obscura /usr/local/libexec
 install -m 0755 "$binary_dir/obscura" /usr/local/lib/shen-obscura/obscura
-install -m 0644 "$source_dir/launch.py" "$source_dir/runtime.json" "$source_dir/LICENSE.obscura" /usr/local/lib/shen-obscura/
+install -m 0644 "$source_dir/launch.py" "$source_dir/verify-isolation.py" "$source_dir/runtime.json" "$source_dir/LICENSE.obscura" /usr/local/lib/shen-obscura/
 install -m 0644 "$binary_dir/obscura.sha256" /usr/local/lib/shen-obscura/
 install -m 0755 "$source_dir/obscura.sh" /usr/local/libexec/shen-obscura
 install -m 0755 "$source_dir/../browser/network.sh" /usr/local/libexec/shen-browser-network

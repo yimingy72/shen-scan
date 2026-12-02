@@ -45,9 +45,18 @@ type WebStage struct {
 }
 
 type BrowserCapability struct {
-	Ready             bool   `json:"browser_ready"`
-	Version           string `json:"browser_version,omitempty"`
-	UnavailableReason string `json:"browser_unavailable_reason,omitempty"`
+	Ready             bool                `json:"browser_ready"`
+	Version           string              `json:"browser_version,omitempty"`
+	UnavailableReason string              `json:"browser_unavailable_reason,omitempty"`
+	JSDOM             *RendererCapability `json:"js_dom_runtime,omitempty"`
+	Screenshot        *RendererCapability `json:"screenshot_runtime,omitempty"`
+}
+
+type RendererCapability struct {
+	Engine            string `json:"engine"`
+	Ready             bool   `json:"ready"`
+	Version           string `json:"version,omitempty"`
+	UnavailableReason string `json:"unavailable_reason,omitempty"`
 }
 
 // PNG is IPC/upload only; Control removes it from indexed evidence and stores

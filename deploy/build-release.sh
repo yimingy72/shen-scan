@@ -66,7 +66,7 @@ chmod 0755 "$staging_dir/browser/"*.sh
 # The Obscura runtime is opt-in. Ship the installer/pin even when no binary was
 # built; an offline package can include the verified, patched render build.
 mkdir -p "$staging_dir/obscura"
-cp deploy/obscura/*.sh deploy/obscura/*.patch deploy/obscura/launch.py deploy/obscura/runtime.json deploy/obscura/LICENSE.obscura deploy/obscura/README.md "$staging_dir/obscura/"
+cp deploy/obscura/*.sh deploy/obscura/*.patch deploy/obscura/launch.py deploy/obscura/verify-isolation.py deploy/obscura/runtime.json deploy/obscura/LICENSE.obscura deploy/obscura/README.md "$staging_dir/obscura/"
 obscura_binary=${OBSCURA_BINARY:-"$project_dir/bin/obscura/obscura"}
 if [ -f "$obscura_binary" ]; then
   test "$(basename -- "$obscura_binary")" = obscura

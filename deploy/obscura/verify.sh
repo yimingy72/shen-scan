@@ -7,4 +7,4 @@ cmp "$scripts/runtime.json" "$binary_dir/runtime.json"
 expected=$(awk 'NR==1 {print $1}' "$binary_dir/obscura.sha256")
 test "${#expected}" -eq 64
 test "$(sha256sum "$binary_dir/obscura" | awk '{print $1}')" = "$expected"
-test "$("$binary_dir/obscura" --version)" = 'obscura 0.2.8-shen.1'
+test "$("$binary_dir/obscura" --version)" = 'obscura 0.2.8-shen.2'

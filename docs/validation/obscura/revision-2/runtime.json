@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/h4ckf0r0day/obscura",
+  "revision": "2a79d28c6cca58949a96f54c859be32d075ee3e2",
+  "platform": "linux-amd64",
+  "archive": "obscura-x86_64-linux.tar.gz",
+  "archive_sha256": "f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec",
+  "features": "render",
+  "license": "Apache-2.0",
+  "upstream_version": "0.2.8",
+  "version": "0.2.8-shen.2",
+  "patch": "fetch-stylesheets.patch",
+  "patch_sha256": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c",
+  "rust": "1.100.1",
+  "build": "cargo build --locked --release -p obscura-cli --bin obscura --features render"
+}

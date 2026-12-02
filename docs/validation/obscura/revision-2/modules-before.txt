@@ -1,0 +1,24 @@
+=== RUN   TestReviewModuleGate
+=== RUN   TestReviewModuleGate/chrome
+    review_extra_test.go:34: path=/module error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=3 blocked=[] matches=1 HTTP=[/module UA=shen-scan/3 /module.js UA=shen-scan/3 /dep.js UA=shen-scan/3]
+    review_extra_test.go:34: path=/dynamic error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=3 blocked=[] matches=1 HTTP=[/dynamic UA=shen-scan/3 /module.js UA=shen-scan/3 /dep.js UA=shen-scan/3]
+=== RUN   TestReviewModuleGate/obscura
+    review_extra_test.go:34: path=/module error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=1 blocked=[] matches=1 HTTP=[/module UA=shen-scan/3 /module.js UA=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 /dep.js UA=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36]
+    review_extra_test.go:35: native/unaccounted HTTP: observed=3 accounted=1
+    review_extra_test.go:34: path=/dynamic error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=1 blocked=[] matches=1 HTTP=[/dynamic UA=shen-scan/3 /module.js UA=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 /dep.js UA=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36]
+    review_extra_test.go:35: native/unaccounted HTTP: observed=3 accounted=1
+--- FAIL: TestReviewModuleGate (6.42s)
+    --- PASS: TestReviewModuleGate/chrome (4.04s)
+    --- FAIL: TestReviewModuleGate/obscura (2.39s)
+=== RUN   TestReviewModuleFailure
+=== RUN   TestReviewModuleFailure/chrome
+    review_extra_test.go:73: error=<nil> complete=false js=&{State:partial Error:some selected rules or page resources were incomplete StopReason:} screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:} requests=2 blocked=[{URL:http://127.0.0.1:43519/module.js Method:GET Reason:controlled_fetch_failed: EOF}] matches=0
+=== RUN   TestReviewModuleFailure/obscura
+    review_extra_test.go:73: error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=1 blocked=[] matches=0
+    review_extra_test.go:74: failed module silently reported complete
+--- FAIL: TestReviewModuleFailure (3.71s)
+    --- PASS: TestReviewModuleFailure/chrome (2.10s)
+    --- FAIL: TestReviewModuleFailure/obscura (1.61s)
+FAIL
+exit status 1
+FAIL	scanplatform/webprobe	10.270s

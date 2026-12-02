@@ -1,0 +1,8 @@
+{
+  "status": "not_run",
+  "proxy_used": false,
+  "global_configuration_modified": false,
+  "started_unix": 1796235503.5244093,
+  "euid": 997,
+  "error": "not run: requires a prepared dedicated root host"
+}

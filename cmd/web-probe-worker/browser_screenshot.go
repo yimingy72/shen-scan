@@ -15,8 +15,8 @@ import (
 )
 
 const screenshotEngine = "rod-v0.116.2/screenshot/system-chrome"
-const obscuraVersion = "Obscura/0.2.8-shen.1 (2a79d28c6cca58949a96f54c859be32d075ee3e2)"
-const obscuraScreenshotEngine = "obscura-v0.2.8-shen.1/screenshot/native-render"
+const obscuraVersion = "Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)"
+const obscuraScreenshotEngine = "obscura-v0.2.8-shen.2/screenshot/native-render"
 
 // Select only for screenshot-bearing work. JS-only retains the existing engine.
 // Invalid configuration is an explicit failure, never a silent fallback/refetch.

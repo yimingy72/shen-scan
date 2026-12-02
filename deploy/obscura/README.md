@@ -1,16 +1,18 @@
 # Obscura screenshot runtime
 
-The optional renderer is [Obscura v0.2.8](https://github.com/h4ckf0r0day/obscura/releases/tag/v0.2.8), commit `2a79d28c6cca58949a96f54c859be32d075ee3e2`, plus the small `fetch-stylesheets.patch` shipped here. The resulting version is **0.2.8-shen.1**. `runtime.json` pins the source, patch digest, Rust toolchain and build features; Cargo's upstream lockfile is used unchanged. `LICENSE.obscura` is upstream's Apache-2.0 license.
+The optional renderer is [Obscura v0.2.8](https://github.com/h4ckf0r0day/obscura/releases/tag/v0.2.8), commit `2a79d28c6cca58949a96f54c859be32d075ee3e2`, plus the small `fetch-stylesheets.patch` shipped here. The resulting version is **0.2.8-shen.2**. `runtime.json` pins the source, patch digest, Rust toolchain and build features; Cargo's upstream lockfile is used unchanged. `LICENSE.obscura` is upstream's Apache-2.0 license.
 
 Obscura is a Rust browser engine: V8 executes JavaScript, while its own CSS layout and CPU rasterizer produce PNG. It does **not** launch Chromium or need Node.js. Our build enables `render`, without stealth or the optional WebGL helper. Browser compatibility is not equivalent to Chrome; fonts, CSS layout, canvas, media and Web APIs can differ.
 
 ## Why a patched build
 
-The official v0.2.8 binary's native stylesheet loader calls its HTTP client without CDP Fetch interception. A local fixture observed an unadmitted `/style.css` request. Reporting failure after that request would not establish isolation. This integration instead reuses upstream's existing intercepted script fetch for parser-discovered stylesheets and recursive `@import`, before opening a native socket. Dynamic links already use the intercepted JavaScript loader. The patch includes a regression test proving that fulfilled and rejected stylesheet requests do not reach an owned listener.
+The official v0.2.8 binary's native stylesheet loader calls its HTTP client without CDP Fetch interception. A local fixture observed an unadmitted `/style.css` request. Reporting failure after that request would not establish isolation. This integration instead reuses upstream's existing intercepted script fetch for parser-discovered stylesheets and recursive `@import`, before opening a native socket. Dynamic links already use the intercepted JavaScript loader. The derivative also gates root ES modules, static dependencies and dynamic `import()` through that same request/oneshot mechanism in `module_loader.rs`. Fulfill consumes the controlled bytes; Fail, a missing/dropped consumer or resolver, and canceled futures cannot fall through to native transport. Continue overrides are explicitly unsupported. Regression tests use owned listeners and assert the module's JS/DOM initialization, not just PNG decoding.
+
+Rod's Fetch subscription is enabled before event-listener registration and stays enabled until the isolated context is destroyed. This prevents event cleanup from sending Fetch.disable while modules remain paused. The upstream patch also fails a paused request when its last Fetch guard is removed, instead of synthesizing Continue. Resource failures and script load/unhandled execution errors make JS/DOM and screenshots partial. Go never issues Continue.
 
 The production UID/firewall boundary remains mandatory for **all** renderer networking, including untested engine APIs. The patch does not replace it. The unmodified official binary is rejected by the installer and release builder. `download-upstream.sh` downloads a hash-verified baseline only for reproducing the original issue; it is not an installation path.
 
-See the [local validation report](../../docs/validation/obscura/REPORT.md) for the exact tested coverage, screenshots, failures, commands and cold/reused timings. Keep **Chrome as the general-purpose default**: this patch addresses stylesheet interception, not full browser conformance. Obscura can be explicitly enabled for workloads within the tested subset, after production isolation validation on the deployment host.
+See the [local validation report](../../docs/validation/obscura/REPORT.md) for the exact tested coverage, screenshots, failures, commands and cold/reused timings. Keep **Chrome as the general-purpose default**: the Fetch fixes do not establish full browser conformance. Obscura can be explicitly enabled for workloads within the tested subset, after production isolation validation on the deployment host.
 
 ## Build, install and enable
 
@@ -49,6 +51,8 @@ sudo systemctl restart scan-agent
 sudo env WEB_SCREENSHOT_ENGINE=obscura /path/to/web-probe-worker --capabilities
 ```
 
+The capability response, Agent registration spec and heartbeat carry optional `js_dom_runtime` and `screenshot_runtime` objects with `engine`, `ready`, `version` and `unavailable_reason`. JS/DOM-only always describes Chrome; the screenshot field describes the selected engine, including combined work. A task refreshes only the engine it actually used. Legacy `browser_ready` is conservative: both selected workloads must be ready. Missing per-runtime information stays unknown; old Agents remain accepted. These diagnostics do not change task claiming or execution permits. This revision does not change Workers.tsx.
+
 Use the existing screenshot checkbox. Control APIs, database schema, task derivation and frontend image routes remain compatible. `WEB_SCREENSHOT_ENGINE=chrome` or an unset value selects Chrome. Unknown values fail explicitly. With both JS/DOM and screenshot selected, both use the same Obscura page and evidence identifies the actual engine. There is no second hidden navigation or alternate-engine task.
 
 To roll back, set `chrome`, restart the Agent and explicitly run a new authorized scan if needed. Existing failed/partial observations remain visible; no automatic fallback rewrites them or creates duplicate children. The comparison report includes the measured local cost of an explicit Obscura failure followed by a Chrome attempt.
@@ -65,15 +69,23 @@ To roll back, set `chrome`, restart the Agent and explicitly run a new authorize
 
 ## Validation boundaries
 
-The opt-in local fixture suite launches owned renderers without the production UID/firewall setup. It can check engine compatibility, admitted HTTP, rendering and cancellation, but cannot certify kernel isolation. On a prepared root host, run the separate gate without weakening the wrapper:
+The opt-in local fixture suite launches owned renderers without the production UID/firewall setup. It can check engine compatibility, admitted HTTP, rendering and cancellation, but cannot certify kernel isolation. The earlier navigation test used a deny proxy and checked HTTP receipts. It is now named `TestObscuraProductionProxyBoundary`; passing it proves that proxy/wrapper path only, **not raw socket or kernel isolation**.
+
+On an idle dedicated root host where the production installers have already configured the UID/firewall, run the separate read-only acceptance script first. It refuses a busy renderer UID, checks the installed rules and first OUTPUT jump, records counters before/after, and never installs users or changes rules. IPv4 and IPv6 fixtures first accept root TCP, TLS ClientHello and DNS-shaped UDP traffic; identical raw-socket probes under `shen-browser`, without any proxy, must receive no TCP accepts/datagrams and increment kernel REJECT counters. Starting the real wrapper **without a proxy** and receiving Browser.getVersion plus CDP ACCEPT counter growth is the positive control. The JSON includes the installed runtime manifest/version/hash. Use a new report path; failures are retained.
 
 ```sh
+sudo python3 /usr/local/lib/shen-obscura/verify-isolation.py \
+  --report /var/tmp/obscura-isolation-$(date +%s).json
+
+# Separate proxy-path check; this is not a substitute for the script above.
 cd cmd/web-probe-worker
 sudo env PATH="$PATH" GOMAXPROCS=2 OBSCURA_PRODUCTION_TEST=1 \
   flock /tmp/shen-scan-heavy-build.lock go test -p=1 \
-  -run '^TestObscuraProductionIsolation$' -count=1 -v
+  -run '^TestObscuraProductionProxyBoundary$' -count=1 -v
 ```
+
+This repository's local host has no root permission: UID socket/TLS/DNS/IPv6 denial, kernel counter growth, real wrapper CDP and root install/restart remain **unverified**. Do not enable Obscura in production until the dedicated-host acceptance passes and its evidence is reviewed. The UDP probe sends a DNS packet to an owned loopback port; it does not certify every resolver, browser API, container/network namespace or external route. A TLS ClientHello receipt is the positive fixture, not a completed TLS handshake. Run the engine fixtures under the production wrapper separately; user-space module/CSS tests cannot certify kernel enforcement. Chrome remains the default.
 
 ## Source references
 
-At the pinned revision: [`fetch_stylesheets` and parser scripts](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-browser/src/page.rs), [dynamic stylesheet loading](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-js/js/bootstrap.js), [CDP version](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-cdp/src/domains/browser.rs) and [dependency lock](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/Cargo.lock). Locked dependencies include V8 150.4.0, deno_core 0.412.0, taffy 0.12.1, tiny-skia 0.12.0, cosmic-text 0.14.2, reqwest 0.12.28, rustls 0.23.46 and tokio 1.53.3. No additional Go library is introduced.
+At the pinned revision: [`fetch_stylesheets` and parser scripts](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-browser/src/page.rs), [ES module loader](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-js/src/module_loader.rs), [dynamic stylesheet loading](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-js/js/bootstrap.js), [CDP version](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/crates/obscura-cdp/src/domains/browser.rs) and [dependency lock](https://github.com/h4ckf0r0day/obscura/blob/2a79d28c6cca58949a96f54c859be32d075ee3e2/Cargo.lock). Locked dependencies include V8 150.4.0, deno_core 0.412.0, taffy 0.12.1, tiny-skia 0.12.0, cosmic-text 0.14.2, reqwest 0.12.28, rustls 0.23.46 and tokio 1.53.3. No additional Go library is introduced.
