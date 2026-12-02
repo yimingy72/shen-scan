@@ -39,6 +39,10 @@ http:
 `
 }
 
+func vulnerabilityTemplate(id, name, tags string) string {
+	return strings.Replace(fixtureTemplate(id, name, tags), "Acme Portal", "root:x:0:0", 1)
+}
+
 func nativeRule(id string, appliesTo []string) rulelib.Rule {
 	return rulelib.Rule{ID: id, Kind: "poc", Name: id, Engine: "native", Severity: "info", Enabled: true,
 		AppliesTo: appliesTo, Definition: rulelib.Definition{Condition: "and", Requests: []rulelib.Request{{
@@ -58,7 +62,7 @@ func TestAssessKeepsPurposeAndExecutionRiskSeparate(t *testing.T) {
 	}
 	// Severity info is not a purpose signal: the same severity is still a
 	// vulnerability when the template carries an explicit vulnerability marker.
-	vulnerability := originalRule(t, fixtureTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
+	vulnerability := originalRule(t, vulnerabilityTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
 	assessment = Assess(vulnerability)
 	if assessment.Class != ClassVulnerability || !assessment.AutoEligible || assessment.Blocked {
 		t.Fatalf("vulnerability assessment=%+v", assessment)
@@ -137,11 +141,11 @@ func TestExecutionRiskUsesTagsCapabilitiesAndTemplateContent(t *testing.T) {
 }
 
 func TestSelectAutoSkipsUnknownMixedRiskyAndFingerprint(t *testing.T) {
-	vulnerability := originalRule(t, fixtureTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
+	vulnerability := originalRule(t, vulnerabilityTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
 	unknown := originalRule(t, fixtureTemplate("acme-panel", "Acme panel", "misconfig"))
 	mixed := originalRule(t, fixtureTemplate("acme-mixed", "Acme detector", "tech,cve-2026-12345"))
 	fingerprint := originalRule(t, fixtureTemplate("acme-detect", "Acme detector", "tech"))
-	intrusive := originalRule(t, fixtureTemplate("acme-intrusive", "Acme issue", "cve-2026-12345,intrusive"))
+	intrusive := originalRule(t, vulnerabilityTemplate("acme-intrusive", "Acme issue", "cve-2026-12345,intrusive"))
 	boundNative := nativeRule("native-bound", []string{"Acme"})
 	unboundNative := nativeRule("native-unbound", nil)
 	selection, err := Select([]rulelib.Rule{vulnerability, unknown, mixed, fingerprint, intrusive, boundNative, unboundNative}, nil)
@@ -182,7 +186,7 @@ func TestSelectAutoSkipsUnknownMixedRiskyAndFingerprint(t *testing.T) {
 func TestSelectExplicitAllowsSupportedMixedButRejectsIncompatible(t *testing.T) {
 	unknown := originalRule(t, fixtureTemplate("acme-panel", "Acme panel", "misconfig"))
 	mixed := originalRule(t, fixtureTemplate("acme-mixed", "Acme detector", "tech,cve-2026-12345"))
-	intrusive := originalRule(t, fixtureTemplate("acme-intrusive", "Acme issue", "cve-2026-12345,intrusive"))
+	intrusive := originalRule(t, vulnerabilityTemplate("acme-intrusive", "Acme issue", "cve-2026-12345,intrusive"))
 	unboundNative := nativeRule("native-unbound", nil)
 	selection, err := Select([]rulelib.Rule{unknown, mixed, intrusive, unboundNative},
 		[]string{unknown.ID, mixed.ID, intrusive.ID, unboundNative.ID})
@@ -222,7 +226,7 @@ func TestSelectExplicitAllowsSupportedMixedButRejectsIncompatible(t *testing.T) 
 }
 
 func TestSelectDeduplicatesExactContentAndKeepsSourceProvenance(t *testing.T) {
-	first := originalRule(t, fixtureTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
+	first := originalRule(t, vulnerabilityTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
 	second := first
 	second.ID = "zzz-acme-cve-second"
 	first.Upstream = &rulelib.Upstream{SourceID: "nuclei-templates", Revision: strings.Repeat("a", 40), Path: "http/cves/first.yaml", SHA256: strings.Repeat("1", 64)}
@@ -253,8 +257,8 @@ func TestSelectDeduplicatesExactContentAndKeepsSourceProvenance(t *testing.T) {
 }
 
 func TestSelectTreatsSameTemplateIDDifferentContentAsConflict(t *testing.T) {
-	first := originalRule(t, fixtureTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
-	second := originalRule(t, strings.Replace(fixtureTemplate("acme-cve", "Acme issue", "cve-2026-12345"), "Acme Portal", "Acme Portal v2", 1))
+	first := originalRule(t, vulnerabilityTemplate("acme-cve", "Acme issue", "cve-2026-12345"))
+	second := originalRule(t, strings.Replace(vulnerabilityTemplate("acme-cve", "Acme issue", "cve-2026-12345"), "root:x:0:0", "root:x:0:0 v2", 1))
 	if first.Nuclei.TemplateID != second.Nuclei.TemplateID || first.Nuclei.ContentSHA256 == second.Nuclei.ContentSHA256 {
 		t.Fatal("fixture did not produce a content conflict")
 	}
@@ -396,5 +400,131 @@ func TestAuditCatalogClassificationErrorIsNotVulnerability(t *testing.T) {
 	audit := AuditCatalog([]rulelib.Rule{broken})
 	if audit.Total != 1 || audit.Purpose[ClassInvalid] != 1 || audit.Purpose[ClassVulnerability] != 0 {
 		t.Fatalf("classification error audit=%+v", audit)
+	}
+}
+
+func TestExecutionRiskCannotBeHiddenByPlatformTags(t *testing.T) {
+	rule := originalRule(t, vulnerabilityTemplate("review-risk", "Acme issue", "cve-2026-12345,intrusive"))
+	if assessment := Assess(rule); assessment.AutoEligible {
+		t.Fatalf("intrusive template was auto-eligible: %+v", assessment)
+	}
+	rule.Tags = []string{"reviewed"}
+	if err := rulelib.Validate(rule); err != nil {
+		t.Fatal(err)
+	}
+	flags := ExecutionRiskFlags(rule)
+	found := false
+	for _, flag := range flags {
+		found = found || flag == "intrusive"
+	}
+	if !found {
+		t.Fatalf("platform tags hid original intrusive risk: %v", flags)
+	}
+	if assessment := Assess(rule); assessment.AutoEligible {
+		t.Fatalf("editable tags enabled auto selection: %+v", assessment)
+	}
+}
+
+func TestLegacyRiskTagsComeFromTemplate(t *testing.T) {
+	rule, err := rulelib.ParseNuclei(vulnerabilityTemplate("review-legacy-risk", "Acme issue", "cve-2026-12345,intrusive"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule.Enabled = true
+	rule.Tags = nil
+	flags := ExecutionRiskFlags(rule)
+	found := false
+	for _, flag := range flags {
+		found = found || flag == "intrusive"
+	}
+	if !found {
+		t.Fatalf("legacy template risk was hidden: %v", flags)
+	}
+	assessment := Assess(rule)
+	if assessment.TemplateID != rule.ID || assessment.AutoEligible || assessment.Blocked {
+		t.Fatalf("legacy assessment=%+v", assessment)
+	}
+}
+
+func TestSelectDistinctLegacyTemplateIDs(t *testing.T) {
+	var rules []rulelib.Rule
+	for _, id := range []string{"review-legacy-a", "review-legacy-b"} {
+		rule, err := rulelib.ParseNuclei(vulnerabilityTemplate(id, "Acme issue", "cve-2026-12345"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rule.Enabled = true
+		rules = append(rules, rule)
+	}
+	auto, err := Select(append([]rulelib.Rule(nil), rules...), nil)
+	if err != nil || len(auto.Rules) != 2 {
+		t.Fatalf("auto legacy rules=%v err=%v decisions=%+v", ruleIDs(auto.Rules), err, auto.Decisions)
+	}
+	for _, decision := range auto.Decisions {
+		if decision.Selection == "conflict" {
+			t.Fatalf("unrelated legacy IDs collided: %+v", decision)
+		}
+	}
+	explicit, err := Select(rules, []string{rules[0].ID, rules[1].ID})
+	if err != nil || len(explicit.Rules) != 2 {
+		t.Fatalf("explicit legacy rules=%v err=%v", ruleIDs(explicit.Rules), err)
+	}
+}
+
+func TestSelectConflictsIncludeIneligibleVersions(t *testing.T) {
+	a := originalRule(t, vulnerabilityTemplate("review-conflict", "Acme issue", "cve-2026-12345"))
+	b := originalRule(t, vulnerabilityTemplate("review-conflict", "Acme issue", "cve-2026-12345,intrusive"))
+	selection, err := Select([]rulelib.Rule{a, b}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(selection.Rules) != 0 {
+		t.Fatalf("auto silently selected a conflicted version: %v", ruleIDs(selection.Rules))
+	}
+	conflicts := 0
+	for _, decision := range selection.Decisions {
+		if decision.Selection == "conflict" {
+			conflicts++
+		}
+	}
+	if conflicts != 2 {
+		t.Fatalf("conflict decisions=%+v", selection.Decisions)
+	}
+	// Explicit selection may choose exactly one supported version.
+	if selection, err = Select([]rulelib.Rule{a, b}, []string{a.ID}); err != nil || len(selection.Rules) != 1 {
+		t.Fatalf("explicit single version=%v err=%v", ruleIDs(selection.Rules), err)
+	}
+	if _, err = Select([]rulelib.Rule{a, b}, []string{a.ID, b.ID}); err == nil || !strings.Contains(err.Error(), "conflicting") {
+		t.Fatalf("explicit both versions error=%v", err)
+	}
+}
+
+func TestSelectDuplicateRefersOnlyToRetainedRule(t *testing.T) {
+	a := originalRule(t, vulnerabilityTemplate("review-dup-conflict", "Acme issue", "cve-2026-12345"))
+	a.ID = "review-a"
+	duplicate := a
+	duplicate.ID = "review-b"
+	b := originalRule(t, strings.Replace(vulnerabilityTemplate("review-dup-conflict", "Acme issue", "cve-2026-12345"), "root:x:0:0", "root:x:0:0 v2", 1))
+	b.ID = "review-c"
+	selection, err := Select([]rulelib.Rule{a, duplicate, b}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := map[string]bool{}
+	for _, rule := range selection.Rules {
+		selected[rule.ID] = true
+	}
+	for _, decision := range selection.Decisions {
+		if decision.Selection == "deduplicated" && !selected[decision.DuplicateOf] {
+			t.Fatalf("duplicate_of points at a non-retained rule: %+v selected=%v", decision, selected)
+		}
+	}
+	// Explicit A/A is deduplicated against a retained A; A/B remains a conflict.
+	selection, err = Select([]rulelib.Rule{a, duplicate, b}, []string{a.ID, duplicate.ID})
+	if err != nil || len(selection.Rules) != 1 {
+		t.Fatalf("explicit duplicate selection=%v err=%v", ruleIDs(selection.Rules), err)
+	}
+	if _, err = Select([]rulelib.Rule{a, duplicate, b}, []string{a.ID, b.ID}); err == nil {
+		t.Fatal("explicit conflicting versions were accepted")
 	}
 }

@@ -10,7 +10,7 @@ Nuclei 上游目录同时包含产品识别模板和漏洞/暴露检测模板。
 assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 ```
 
-共享实现由 HTTP 指纹 worker 维护，当前依赖提交：
+共享实现由 HTTP 指纹 worker 维护，接口合同见 [Nuclei 用途分类合同](NUCLEI_PURPOSE_CONTRACT.md)。当前依赖提交：
 
 - `39e8db9f1df792e8351f33afebf63ce4a6460ec8`：用途分类器与指纹兼容性分析；
 - `3ba5f5c48098e45bc30f39c54ee486622fee6972`：`purpose_class` / `purpose_reasons` / `risk_flags` 元数据与 `fingerprint-http-v1` 校验。
@@ -20,7 +20,7 @@ assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 | `purpose_class` | 含义 | 目录行为 | PoC 行为 |
 |---|---|---|---|
 | `fingerprint` | 读取固定 HTTP 请求并要求每个匹配分支都出现产品身份证据的产品识别模板 | 保留为 HTTP discovery 目录条目 | 拒绝作为 PoC；由指纹执行路径消费 |
-| `vulnerability` | 有明确漏洞、暴露或利用意图，且请求/匹配具备对应证据 | 保留为目录条目 | 只有无执行风险时才允许自动选择 |
+| `vulnerability` | 每个正向匹配分支要求具体响应暴露证据（目前为 passwd root 记录、Git 配置结构、私钥头），仅 CVE/CWE 标签或普通页面标记不算 | 保留为目录条目 | 只有无执行风险时才允许自动选择 |
 | `mixed` | 同时具备产品识别和漏洞/暴露信号，或证据互相冲突 | 保留并显式标记 | 只能由用户显式选择，且仍须通过执行能力检查 |
 | `unknown` | 没有足够的用途证据，或匹配条件不满足“每个分支都要求产品身份” | 保留并显式标记 | 只能由用户显式选择，不得默认当作漏洞 |
 | `invalid` | 分类器无法解析该目录条目 | 保留原因 | 不进入 PoC 选择 |
@@ -49,10 +49,10 @@ assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 | 形成目录规则 | 14,569 |
 | 未索引：`invalid_template` | 31 |
 | 未索引：`not_template` | 44 |
-| `fingerprint` | 596 |
-| `vulnerability` | 8,586 |
+| `fingerprint` | 593 |
+| `vulnerability` | 519 |
 | `mixed` | 512 |
-| `unknown` | 4,875 |
+| `unknown` | 12,945 |
 | `exact` 完全重复组 / 条目 | 0 / 0 |
 | `near` 近似组 / 涉及条目 | 116 / 307 |
 | 同 template ID 不同内容冲突 | 0 |
@@ -75,6 +75,8 @@ assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 | 同 template ID 不同内容 | 上游 template ID 相同、内容摘要不同 | 自动选择整组跳过；显式选择必须只选一个，否则创建任务失败 |
 | 同 CVE 多模板 | 多个 template ID 引用同一 CVE | 报告为共享 CVE，保留各自身份，不合并、不互相替代 |
 
+冲突身份在自动资格过滤之前建立：同一 template ID 只要存在两个内容版本，就整组不自动执行，即使其中一个版本因为 intrusive/unknown 被过滤。显式选择仍可指定其中一个版本；选择两个不同内容版本会失败。完全重复去重只在冲突处理后进行，`duplicate_of` 只能指向最终保留的规则。`A/A/B` 这类同 ID 组不会生成指向被冲突移除的 `A` 的去重决策。
+
 “近似组”按信号分别计数（格式近似、同 template ID、同名称/产品/协议），同一模板可能进入多个信号组；统计用于人工复核，不自动合并。
 
 “完全重复”不做跨来源覆盖：每条来源路径和 SHA 都留在目录及决策记录中，便于回溯为什么某个模板没有再次执行。近似重复不自动删除，避免把不同检测变体误当成同一规则。
@@ -85,12 +87,14 @@ PoC 默认关闭，任务必须显式设置 `poc_enabled:true` 且包含 HTTP �
 
 1. 冻结任务时读取已启用的 PoC 规则，逐条执行共享用途分类和实际能力检查；
 2. `fingerprint`、`catalog_only`、有 `runtime_reason`、不支持 profile、模板无法通过 `rulelib.Validate` 的规则被拒绝；
-3. 自动选择（未提供 `poc_rule_ids`）只纳入 `vulnerability` 且没有执行风险标记的 Nuclei 规则，以及有产品绑定的 native 规则；
+3. 自动选择（未提供 `poc_rule_ids`）只纳入 `vulnerability` 且没有执行风险标记的 Nuclei 规则，以及有产品绑定的 native 规则；风险证据以已校验原始 YAML/`nuclei.info` 为准，平台可编辑 tags 只能增加风险，不能替换或隐藏原标签；legacy 规则也从模板原文取证；
 4. `mixed`、`unknown`、`invalid` 和带 `intrusive`、`fuzz`、`headless`、`code`、`oast`、`dos`、`destructive`、`bruteforce`、`default-login`、`credential-stuffing`、`password-spray`、`token-spray`、`race`、`authenticated`、`raw`、`payloads`、`workflow` 等实际能力/标签的规则，只有出现在 `poc_rule_ids` 时才进入快照；
 5. 显式选择只改变“是否被选中”，不绕过 `http-basic-v1` 的 GET/HEAD、静态路径、matcher、协议、隔离和 Agent 能力检查；headless/code/OAST 等模板即使被选中也会带具体原因拒绝；
 6. 完全重复按内容去重；同 template ID 不同内容冲突按上表处理；每条被考虑、跳过、拒绝或去重的 Nuclei 规则都写入 `runs.rules_snapshot.poc_decisions`，含规则修订、规则来源、上游 source_id/revision/path/sha 和去重目标。
 
-旧版兼容 Nuclei 规则在任务快照时也复用同一分类器；规则已启用且有产品绑定时，只有明确为 `vulnerability` 且无执行风险才自动选择，无法归类时按 `unknown` 处理并保留显式选择。
+旧版兼容 Nuclei 规则在任务快照时也复用同一分类器；规则已启用且有产品绑定时，只有明确为 `vulnerability` 且无执行风险才自动选择，无法归类时按 `unknown` 处理并保留显式选择。legacy 规则没有 `Nuclei` 元数据，校验通过后使用与原始 template ID 一致的规则 ID 作为冲突身份，不再把不同模板归入空 ID 冲突。
+
+升级前已存在的 `http-basic-v1` 或 legacy 规则可能没有 `purpose_class`。列表展示会按原始模板临时计算用途；使用 `purpose_class` 筛选前，控制面先在库内按 keyset 有界回填缺失的用途证据（原规则写 `nuclei.purpose_class`，legacy 写 `rule.policy_class`），再执行 count 和分页，避免展示、筛选、total 不一致。普通启用或修改会立即刷新该元数据；单条旧规则无法分类时记录日志并跳过，不阻断整个库。
 
 有用例覆盖的行为：
 
@@ -99,7 +103,12 @@ PoC 默认关闭，任务必须显式设置 `poc_enabled:true` 且包含 HTTP �
 - 同内容不同来源只执行一次，并保留被去重条目的来源；
 - 同 ID 不同内容在自动选择时整组不执行，显式选择两个版本时报错；
 - 全部规则被跳过时仍留下 `skipped` / `blocked` 决策，不把未执行报告成漏洞扫描成功；
-- 分类失败记为 `blocked` 或 `skipped`，不会回退为 `vulnerability`。
+- 分类失败记为 `blocked` 或 `skipped`，不会回退为 `vulnerability`；
+- 平台 tags 改成 `reviewed` 等普通值不能隐藏原始 YAML 的 intrusive/DoS/default-login 风险；
+- 不同 legacy template ID 在自动和显式选择中都不会互相冲突；
+- 同 ID 的普通版本与 intrusive 版本在自动选择时整组跳过；
+- `A/A/B` 同 ID 组只在真正保留的规则上生成去重关系；
+- 旧 original/legacy 规则的用途展示、筛选和 total 一致，启用/修改后元数据刷新。
 
 ## 6. 指纹匹配与保守行为
 

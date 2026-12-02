@@ -22,7 +22,7 @@ Nuclei 上游原库更新**不会**新增、覆盖、退役或重新启用这 90
 - 14,644 个 YAML；
 - 14,569 条可解析 catalog rule；
 - 未索引 75 个 YAML：31 个 `invalid_template`、44 个 `not_template`；
-- 用途分类：`fingerprint` 596、`vulnerability` 8,586、`mixed` 512、`unknown` 4,875；
+- 用途分类：`fingerprint` 593、`vulnerability` 519、`mixed` 512、`unknown` 12,945；
 - 完全重复内容 0 组；近似重复 116 组、涉及 307 条；同 template ID 不同内容 0 组；158 个 CVE 被多个模板引用。
 
 目录规则保留原始 YAML 字节和上游签名注释，不做规范化重写；同时提取 template ID、protocols、capabilities、info、classification、请求数估计、来源 revision / path / SHA-256、用途分类和实际能力风险标记。所有条目初始禁用并标为 catalog-only；DoS、破坏性、fuzz、爆破、默认口令、credential stuffing、password spray 等额外显示默认关闭原因。

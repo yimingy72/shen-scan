@@ -9,10 +9,10 @@
   "audit": {
     "total": 14569,
     "purpose": {
-      "fingerprint": 596,
+      "fingerprint": 593,
       "mixed": 512,
-      "unknown": 4875,
-      "vulnerability": 8586
+      "unknown": 12945,
+      "vulnerability": 519
     },
     "protocols": {
       "code": 957,

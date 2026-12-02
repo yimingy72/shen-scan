@@ -3,9 +3,13 @@ package rulelib
 import "encoding/json"
 
 type Rule struct {
-	ID           string          `json:"id" yaml:"id"`
-	Kind         string          `json:"kind" yaml:"kind"`
-	Purpose      string          `json:"purpose,omitempty" yaml:"purpose,omitempty"`
+	ID      string `json:"id" yaml:"id"`
+	Kind    string `json:"kind" yaml:"kind"`
+	Purpose string `json:"purpose,omitempty" yaml:"purpose,omitempty"`
+	// PolicyClass stores derived Nuclei purpose evidence for legacy rules that
+	// cannot carry NucleiMetadata. It is display/policy metadata, not an
+	// execution grant.
+	PolicyClass  string          `json:"policy_class,omitempty" yaml:"policy_class,omitempty"`
 	Name         string          `json:"name" yaml:"name"`
 	Description  string          `json:"description,omitempty" yaml:"description,omitempty"`
 	Engine       string          `json:"engine" yaml:"engine"`

@@ -9,7 +9,7 @@
 
 Nuclei 的有效目录规则保留原始 YAML 字节，不规范化、重写或替换上游签名；SHA-256 按原文件计算。31 个 `invalid_template` 和 44 个 `not_template` 仍作为原始 Files 保存。控制面把目录规则正文和全部非模板 / 辅助文件按路径保存，实际数量以 source revision 的 files API 为准。旧 revision 的 14,075 条是历史快照，不作为固定常量。
 
-本机最近盘点结果（同一 revision）：`fingerprint` 596、`vulnerability` 8,586、`mixed` 512、`unknown` 4,875；完全重复内容 0 组、近似重复 116 组（涉及 307 条）、同 template ID 不同内容 0 组、同一 CVE 多模板 158 个。统计在源更新时写入 `rule_sources.stats.catalog`，定义和筛选行为见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
+本机最近盘点结果（同一 revision）：`fingerprint` 593、`vulnerability` 519、`mixed` 512、`unknown` 12,945；完全重复内容 0 组、近似重复 116 组（涉及 307 条）、同 template ID 不同内容 0 组、同一 CVE 多模板 158 个。统计在源更新时写入 `rule_sources.stats.catalog`，定义和筛选行为见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
 
 原文件以 PostgreSQL BYTEA 保存，是原文和导出的权威数据。catalog JSONB 只保存不含 Template 的索引副本；metadata 字符串或键中的 NUL 会递归显示为 `␀`，并在 `catalog_sanitized_fields` 记录位置。规则详情再从 BYTEA 恢复原始 Template，因此索引兼容处理不会改变源字节或 SHA。
 
@@ -48,7 +48,7 @@ Nuclei HEAD 同步后的所有可解析模板都写入独立 source catalog，�
 
 ## 更新与许可
 
-控制面只访问固定 GitHub API、codeload 仓库和 commit，不接受任意 URL。下载后校验归档边界、文件路径、大小和 MIT 许可，并在一个数据库事务中发布；失败保留上一成功版本。同一 HEAD 且 ConverterVersion 未变化时不重复下载；本次增加用途/风险字段后转换版本为 **5**。
+控制面只访问固定 GitHub API、codeload 仓库和 commit，不接受任意 URL。下载后校验归档边界、文件路径、大小和 MIT 许可，并在一个数据库事务中发布；失败保留上一成功版本。同一 HEAD 且 ConverterVersion 未变化时不重复下载；本次增加用途/风险字段后转换版本为 **6**。
 
 完整 MIT 文本可在工作台查看，也随规则或上游原库导出。更新、失败保护和 API 见 [规则源更新](RULE_UPDATES.md)，PoC 执行库边界见 [PoC 来源](POC_SOURCES.md)。
 

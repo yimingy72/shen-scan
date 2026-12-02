@@ -304,8 +304,8 @@ func TestLibrarySoftDeleteRestoreAndBatchAtomicity(t *testing.T) {
 func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "poc_snapshot_policy")
 	ctx := context.Background()
-	template := func(id, name, tags string) string {
-		return "id: " + id + "\ninfo:\n  name: " + name + "\n  author: shen\n  severity: info\n  tags: " + tags + "\n  metadata:\n    product: PolicyFixture\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"PolicyFixture\"]\n      - type: status\n        status: [200]\n"
+	template := func(id, name, tags, word string) string {
+		return "id: " + id + "\ninfo:\n  name: " + name + "\n  author: shen\n  severity: info\n  tags: " + tags + "\n  metadata:\n    product: PolicyFixture\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"" + word + "\"]\n      - type: status\n        status: [200]\n"
 	}
 	insert := func(id, upstreamPath, content string) rulelib.Rule {
 		t.Helper()
@@ -322,11 +322,11 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 		}
 		return rule
 	}
-	vulnerability := insert("poc-snapshot-vulnerability", "http/cves/2026/fixture.yaml", template("fixture-vulnerability", "Fixture issue", "cve-2026-12345"))
-	duplicate := insert("poc-snapshot-zzz-duplicate", "http/cves/2026/duplicate.yaml", template("fixture-vulnerability", "Fixture issue", "cve-2026-12345"))
-	unknown := insert("poc-snapshot-unknown", "http/misconfiguration/fixture.yaml", template("fixture-unknown", "Fixture panel", "misconfig"))
-	intrusive := insert("poc-snapshot-intrusive", "http/intrusive/fixture.yaml", template("fixture-intrusive", "Fixture issue", "cve-2026-12345,intrusive"))
-	fingerprint := insert("poc-snapshot-fingerprint", "http/technologies/fixture.yaml", template("fixture-fingerprint", "Fixture detector", "tech"))
+	vulnerability := insert("poc-snapshot-vulnerability", "http/cves/2026/fixture.yaml", template("fixture-vulnerability", "Fixture issue", "cve-2026-12345", "root:x:0:0"))
+	duplicate := insert("poc-snapshot-zzz-duplicate", "http/cves/2026/duplicate.yaml", template("fixture-vulnerability", "Fixture issue", "cve-2026-12345", "root:x:0:0"))
+	unknown := insert("poc-snapshot-unknown", "http/misconfiguration/fixture.yaml", template("fixture-unknown", "Fixture panel", "misconfig", "PolicyFixture"))
+	intrusive := insert("poc-snapshot-intrusive", "http/intrusive/fixture.yaml", template("fixture-intrusive", "Fixture issue", "cve-2026-12345,intrusive", "root:x:0:0"))
+	fingerprint := insert("poc-snapshot-fingerprint", "http/technologies/fixture.yaml", template("fixture-fingerprint", "Fixture detector", "tech", "PolicyFixture"))
 
 	var autoRun Run
 	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
@@ -405,4 +405,86 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 		"name": "explicit fingerprint", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
 		"poc_rule_ids": []string{fingerprint.ID},
 	}, http.StatusBadRequest, nil)
+}
+
+func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
+	server, handler := newPolicyTestServer(t, "purpose_backfill")
+	ctx := context.Background()
+	insert := func(rule rulelib.Rule) {
+		t.Helper()
+		raw, err := json.Marshal(rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = server.db.Exec(ctx, `INSERT INTO rule_library(id,rule,seed_version) VALUES($1,$2,1)`, rule.ID, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	originalTemplate := "id: review-old-original\ninfo:\n  name: Review old original\n  author: reviewer\n  severity: info\n  tags: cve-2026-12345\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"root:x:0:0\"]\n      - type: status\n        status: [200]\n"
+	original, err := rulelib.ParseNucleiOriginal(originalTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original.Enabled = false
+	original.Nuclei.PurposeClass = ""
+	original.Nuclei.PurposeReasons = nil
+	original.Nuclei.RiskFlags = nil
+	original.PolicyClass = ""
+	insert(original)
+
+	legacyTemplate := "id: review-old-legacy\ninfo:\n  name: Review old legacy\n  author: reviewer\n  severity: info\n  tags: cve-2026-12346\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/legacy\"]\n    matchers:\n      - type: word\n        part: body\n        words: [\"root:x:0:0\"]\n"
+	legacy, err := rulelib.ParseNuclei(legacyTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy.Enabled = false
+	legacy.PolicyClass = ""
+	insert(legacy)
+
+	var shown struct {
+		Items []ruleSummary `json:"items"`
+		Total int           `json:"total"`
+	}
+	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old", "admin-policy", nil, http.StatusOK, &shown)
+	classes := map[string]string{}
+	for _, item := range shown.Items {
+		classes[item.ID] = item.PurposeClass
+	}
+	if classes[original.ID] != "vulnerability" || classes[legacy.ID] != "vulnerability" {
+		t.Fatalf("unfiltered purpose display=%v", classes)
+	}
+	var filtered struct {
+		Items []ruleSummary `json:"items"`
+		Total int           `json:"total"`
+	}
+	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old&purpose_class=vulnerability", "admin-policy", nil, http.StatusOK, &filtered)
+	if filtered.Total != 2 || len(filtered.Items) != 2 {
+		t.Fatalf("purpose filter total=%d items=%d", filtered.Total, len(filtered.Items))
+	}
+	// Enabling a still-old row must refresh the derived evidence immediately
+	// without waiting for a later filter request.
+	extraTemplate := strings.Replace(originalTemplate, "review-old-original", "review-old-extra", 1)
+	extra, err := rulelib.ParseNucleiOriginal(extraTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra.Enabled = false
+	extra.Nuclei.PurposeClass = ""
+	extra.Nuclei.PurposeReasons = nil
+	extra.Nuclei.RiskFlags = nil
+	extra.PolicyClass = ""
+	insert(extra)
+	var enabled rulelib.Rule
+	callAPI(t, handler, http.MethodPatch, "/api/library/"+extra.ID, "admin-policy", map[string]any{
+		"enabled": true, "expected_revision": 1,
+	}, http.StatusOK, &enabled)
+	if enabled.Nuclei == nil || enabled.Nuclei.PurposeClass != "vulnerability" || enabled.PolicyClass != "vulnerability" {
+		t.Fatalf("enable did not refresh purpose metadata: %+v", enabled)
+	}
+	// A new old-metadata row inserted after the first backfill is handled by a
+	// later filter without post-pagination filtering.
+	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old-extra&purpose_class=vulnerability", "admin-policy", nil, http.StatusOK, &filtered)
+	if filtered.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].ID != extra.ID {
+		t.Fatalf("filter after refresh total=%d items=%+v", filtered.Total, filtered.Items)
+	}
 }

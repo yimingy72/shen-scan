@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"gopkg.in/yaml.v3"
 	"scanplatform/internal/rulelib"
 )
 
@@ -176,6 +177,18 @@ func Assess(rule rulelib.Rule) Assessment {
 	if err := rulelib.Validate(rule); err != nil {
 		return block(assessment, "execution capability check failed: "+err.Error())
 	}
+	if assessment.TemplateID == "" {
+		if rule.Nuclei == nil {
+			// Legacy validation requires parsed template ID == rule ID; use that
+			// reliable identity instead of grouping unrelated legacy rules under "".
+			assessment.TemplateID = rule.ID
+		} else if analysis, err := rulelib.InspectNucleiTemplate([]byte(rule.Template)); err == nil {
+			assessment.TemplateID = analysis.TemplateID
+		}
+	}
+	if assessment.TemplateID == "" {
+		return block(assessment, "Nuclei template id is missing")
+	}
 	purpose, err := Classify(rule)
 	if err != nil {
 		if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic {
@@ -260,10 +273,15 @@ func PolicyNote(assessment Assessment) string {
 // info severity are not risk signals by themselves.
 func ExecutionRiskFlags(rule rulelib.Rule) []string {
 	found := map[string]bool{}
-	values := append([]string(nil), rule.Tags...)
-	if len(values) == 0 && rule.Nuclei != nil && len(rule.Nuclei.Info) != 0 {
+	// The validated original Info and template are authoritative. Platform
+	// tags are editable display metadata and may only add risk, never replace
+	// or hide original intrusive/DoS/default-login/OAST signals.
+	values := make([]string, 0, len(rule.Tags)+8)
+	if rule.Nuclei != nil {
 		values = append(values, infoTags(rule.Nuclei.Info)...)
 	}
+	values = append(values, templateInfoTags(rule.Template)...)
+	values = append(values, rule.Tags...)
 	if rule.Nuclei != nil {
 		values = append(values, rule.Nuclei.Capabilities...)
 		values = append(values, rule.Nuclei.Protocols...)
@@ -334,11 +352,59 @@ func infoTags(raw json.RawMessage) []string {
 	return nil
 }
 
+func templateInfoTags(template string) []string {
+	if strings.TrimSpace(template) == "" {
+		return nil
+	}
+	var document struct {
+		Info struct {
+			Tags any `yaml:"tags"`
+		} `yaml:"info"`
+	}
+	if yaml.Unmarshal([]byte(template), &document) != nil {
+		return nil
+	}
+	return anyTagList(document.Info.Tags)
+}
+
+func anyTagList(value any) []string {
+	switch tags := value.(type) {
+	case string:
+		result := make([]string, 0, 4)
+		for _, tag := range strings.Split(tags, ",") {
+			if tag = strings.TrimSpace(tag); tag != "" {
+				result = append(result, tag)
+			}
+		}
+		return result
+	case []string:
+		return tags
+	case []any:
+		result := make([]string, 0, len(tags))
+		for _, tag := range tags {
+			if text, ok := tag.(string); ok && strings.TrimSpace(text) != "" {
+				result = append(result, strings.TrimSpace(text))
+			}
+		}
+		return result
+	}
+	return nil
+}
+
 // Select decides which enabled PoC rules belong in a run snapshot. An empty
 // explicit list means automatic selection: only vulnerability-class Nuclei
 // rules with no execution risk and product-bound native rules are included.
 // Explicit IDs preserve the user's choice for mixed/unknown/risky rules but
 // never bypass capability checks or turn a fingerprint template into a PoC.
+type ruleState struct {
+	rule       rulelib.Rule
+	assessment Assessment
+}
+
+// Select decides which enabled PoC rules belong in a run snapshot. Conflicts
+// are established on all validated identities before automatic eligibility, so
+// a risky or unknown version cannot hide an ambiguous same-ID group. Explicit
+// selection may still choose exactly one content version from such a group.
 func Select(rules []rulelib.Rule, explicit []string) (Selection, error) {
 	explicitSet := make(map[string]bool, len(explicit))
 	for _, id := range explicit {
@@ -350,48 +416,14 @@ func Select(rules []rulelib.Rule, explicit []string) (Selection, error) {
 	}
 	explicitMode := len(explicitSet) != 0
 	sort.SliceStable(rules, func(i, j int) bool { return rules[i].ID < rules[j].ID })
-	assessments := make(map[string]Assessment, len(rules))
+	states := make([]ruleState, 0, len(rules))
 	present := make(map[string]bool, len(rules))
-	type candidate struct {
-		rule       rulelib.Rule
-		assessment Assessment
-	}
-	candidates := make([]candidate, 0, len(rules))
 	for _, rule := range rules {
 		if rule.Kind != "poc" {
 			continue
 		}
-		assessment := Assess(rule)
-		assessments[rule.ID] = assessment
+		states = append(states, ruleState{rule: rule, assessment: Assess(rule)})
 		present[rule.ID] = true
-		if !assessment.Scoped {
-			// Native rules keep their existing product-binding behavior.
-			if explicitMode {
-				if explicitSet[rule.ID] {
-					candidates = append(candidates, candidate{rule: rule})
-				}
-				continue
-			}
-			if len(rule.AppliesTo) == 0 {
-				continue
-			}
-			candidates = append(candidates, candidate{rule: rule})
-			continue
-		}
-		if explicitMode {
-			if !explicitSet[rule.ID] {
-				continue
-			}
-			if assessment.Blocked {
-				return Selection{}, fmt.Errorf("poc_rule_ids selected %s: %s", rule.ID, assessment.BlockReason)
-			}
-			candidates = append(candidates, candidate{rule: rule, assessment: assessment})
-			continue
-		}
-		if assessment.Blocked || !assessment.AutoEligible {
-			continue
-		}
-		candidates = append(candidates, candidate{rule: rule, assessment: assessment})
 	}
 	if explicitMode {
 		for id := range explicitSet {
@@ -399,133 +431,144 @@ func Select(rules []rulelib.Rule, explicit []string) (Selection, error) {
 				return Selection{}, fmt.Errorf("poc_rule_ids contains a missing or disabled PoC rule %s", id)
 			}
 		}
-	}
-	// Exact content duplicates are the same logical check. Keep the
-	// lexicographically first rule ID and record the redundant entries with
-	// their own source provenance.
-	byContent := make(map[string][]int)
-	for index, item := range candidates {
-		if item.assessment.Scoped {
-			byContent[contentKey(item.rule)] = append(byContent[contentKey(item.rule)], index)
+		for _, state := range states {
+			if state.assessment.Scoped && explicitSet[state.rule.ID] && state.assessment.Blocked {
+				return Selection{}, fmt.Errorf("poc_rule_ids selected %s: %s", state.rule.ID, state.assessment.BlockReason)
+			}
 		}
 	}
-	contentCanonical := make(map[string]string)
-	for key, indexes := range byContent {
-		if len(indexes) < 2 {
-			continue
-		}
-		contentCanonical[key] = candidates[indexes[0]].rule.ID
-	}
-	// A shared template ID with different content is an ambiguous conflict.
-	// Automatic selection drops the whole group; explicit selection must pick
-	// exactly one version instead of silently scanning an arbitrary one.
-	byTemplate := make(map[string][]int)
-	for index, item := range candidates {
-		if !item.assessment.Scoped {
-			continue
-		}
-		key := strings.ToLower(item.assessment.TemplateID)
-		byTemplate[key] = append(byTemplate[key], index)
-	}
-	conflictGroups := make(map[string][]int)
-	for key, indexes := range byTemplate {
-		if len(indexes) < 2 {
-			continue
-		}
-		unique := map[string]bool{}
-		for _, index := range indexes {
-			unique[contentKey(candidates[index].rule)] = true
-		}
-		if len(unique) > 1 {
-			conflictGroups[key] = indexes
-		}
-	}
-	if explicitMode && len(conflictGroups) != 0 {
-		for key, indexes := range conflictGroups {
+
+	// Conflict identity is based on validated template ID plus content, not on
+	// whether the current version happens to be auto-eligible.
+	conflict := make(map[int]bool)
+	if explicitMode {
+		groups := scopedConflictGroups(states, func(index int) bool {
+			return explicitSet[states[index].rule.ID]
+		})
+		for key, indexes := range groups {
+			if !multipleContents(states, indexes) {
+				continue
+			}
 			ids := make([]string, 0, len(indexes))
 			for _, index := range indexes {
-				ids = append(ids, candidates[index].rule.ID)
+				ids = append(ids, states[index].rule.ID)
 			}
 			sort.Strings(ids)
 			return Selection{}, fmt.Errorf("poc_rule_ids selects conflicting Nuclei template %s with different content: %s; keep one", key, strings.Join(ids, ", "))
 		}
-	}
-	removed := make(map[int]removal)
-	for index, item := range candidates {
-		if !item.assessment.Scoped {
-			continue
-		}
-		if canonical := contentCanonical[contentKey(item.rule)]; canonical != "" && canonical != item.rule.ID {
-			removed[index] = removal{duplicateOf: canonical}
-			continue
-		}
-		if _, conflict := conflictGroups[strings.ToLower(item.assessment.TemplateID)]; conflict {
-			removed[index] = removal{conflict: true}
-		}
-	}
-	selection := Selection{Rules: make([]rulelib.Rule, 0, len(candidates)), Decisions: make([]Decision, 0, len(rules))}
-	selected := make(map[int]bool)
-	for index, item := range candidates {
-		if outcome, ok := removed[index]; ok {
-			if outcome.duplicateOf != "" {
-				decision := decision(item.rule, item.assessment, "deduplicated",
-					"identical template content already selected as "+outcome.duplicateOf)
-				decision.DuplicateOf = outcome.duplicateOf
-				selection.Decisions = append(selection.Decisions, decision)
-			} else {
-				selection.Decisions = append(selection.Decisions, decision(item.rule, item.assessment, "conflict",
-					"another selected rule has the same Nuclei template id with different content"))
+	} else {
+		for _, indexes := range scopedConflictGroups(states, func(int) bool { return true }) {
+			if multipleContents(states, indexes) {
+				for _, index := range indexes {
+					conflict[index] = true
+				}
 			}
-			continue
 		}
-		selected[index] = true
 	}
-	for index, item := range candidates {
-		if !selected[index] {
-			continue
-		}
-		rule := item.rule
-		if item.assessment.Scoped {
-			Annotate(&rule)
-			mode := "auto"
+
+	candidate := make(map[int]bool, len(states))
+	for index, state := range states {
+		if !state.assessment.Scoped {
+			// Native rules keep their existing product-binding behavior.
 			if explicitMode {
-				mode = "explicit"
+				if explicitSet[state.rule.ID] {
+					candidate[index] = true
+				}
+			} else if len(state.rule.AppliesTo) != 0 {
+				candidate[index] = true
 			}
-			reasons := append([]string(nil), item.assessment.Reasons...)
-			if explicitMode {
-				reasons = append(reasons, "selected by poc_rule_ids")
-			}
-			selection.Decisions = append(selection.Decisions, decision(rule, item.assessment, mode, strings.Join(reasons, "; ")))
+			continue
 		}
+		if state.assessment.Blocked {
+			continue
+		}
+		if explicitMode {
+			if explicitSet[state.rule.ID] {
+				candidate[index] = true
+			}
+			continue
+		}
+		if !conflict[index] && state.assessment.AutoEligible {
+			candidate[index] = true
+		}
+	}
+
+	// Exact duplicates are removed only among candidates that survived conflict
+	// handling. The first kept candidate is a real retained rule, so
+	// duplicate_of can never point at a conflict-removed record.
+	canonical := make(map[string]int)
+	duplicateOf := make(map[int]int)
+	for index, state := range states {
+		if !candidate[index] || !state.assessment.Scoped {
+			continue
+		}
+		key := contentKey(state.rule)
+		if first, ok := canonical[key]; ok {
+			duplicateOf[index] = first
+		} else {
+			canonical[key] = index
+		}
+	}
+
+	selection := Selection{Rules: make([]rulelib.Rule, 0, len(states)), Decisions: make([]Decision, 0, len(states))}
+	decided := make(map[int]bool, len(states))
+	addDecision := func(index int, value Decision) {
+		selection.Decisions = append(selection.Decisions, value)
+		decided[index] = true
+	}
+	for index, state := range states {
+		if !state.assessment.Scoped {
+			if candidate[index] {
+				selection.Rules = append(selection.Rules, state.rule)
+			}
+			continue
+		}
+		if conflict[index] {
+			addDecision(index, decision(state.rule, state.assessment, "conflict",
+				"another enabled rule has the same Nuclei template id with different content; automatic selection skipped the whole group"))
+			continue
+		}
+		if first, duplicate := duplicateOf[index]; duplicate {
+			value := decision(state.rule, state.assessment, "deduplicated",
+				"identical template content already selected as "+states[first].rule.ID)
+			value.DuplicateOf = states[first].rule.ID
+			addDecision(index, value)
+			continue
+		}
+		if !candidate[index] {
+			continue
+		}
+		rule := state.rule
+		Annotate(&rule)
+		mode := "auto"
+		if explicitMode {
+			mode = "explicit"
+		}
+		reasons := append([]string(nil), state.assessment.Reasons...)
+		if explicitMode {
+			reasons = append(reasons, "selected by poc_rule_ids")
+		}
+		addDecision(index, decision(rule, state.assessment, mode, strings.Join(reasons, "; ")))
 		selection.Rules = append(selection.Rules, rule)
 	}
-	// Record Nuclei exclusions that were considered but never selected, so an
-	// operator can explain why a PoC did not run without guessing.
-	for _, rule := range rules {
-		if rule.Kind != "poc" || !assessments[rule.ID].Scoped {
+	for index, state := range states {
+		if !state.assessment.Scoped || decided[index] {
 			continue
 		}
-		if _, ok := selectedIndexForRule(selection.Rules, rule.ID); ok {
-			continue
-		}
-		if hasDecision(selection.Decisions, rule.ID) {
-			continue
-		}
-		assessment := assessments[rule.ID]
 		mode := "skipped"
-		reasons := append([]string(nil), assessment.Reasons...)
-		if assessment.Blocked {
+		reasons := append([]string(nil), state.assessment.Reasons...)
+		if state.assessment.Blocked {
 			mode = "blocked"
-			if len(reasons) == 0 || reasons[len(reasons)-1] != assessment.BlockReason {
-				reasons = append(reasons, assessment.BlockReason)
+			if len(reasons) == 0 || reasons[len(reasons)-1] != state.assessment.BlockReason {
+				reasons = append(reasons, state.assessment.BlockReason)
 			}
 		} else if explicitMode {
 			mode = "not_selected"
 			reasons = append(reasons, "not listed in poc_rule_ids")
-		} else if assessment.ExplicitOnly {
+		} else if state.assessment.ExplicitOnly {
 			reasons = append(reasons, "manual selection required")
 		}
-		selection.Decisions = append(selection.Decisions, decision(rule, assessment, mode, strings.Join(reasons, "; ")))
+		addDecision(index, decision(state.rule, state.assessment, mode, strings.Join(reasons, "; ")))
 	}
 	sort.Slice(selection.Rules, func(i, j int) bool { return selection.Rules[i].ID < selection.Rules[j].ID })
 	sort.Slice(selection.Decisions, func(i, j int) bool {
@@ -537,27 +580,27 @@ func Select(rules []rulelib.Rule, explicit []string) (Selection, error) {
 	return selection, nil
 }
 
-type removal struct {
-	duplicateOf string
-	conflict    bool
+func scopedConflictGroups(states []ruleState, allowed func(int) bool) map[string][]int {
+	groups := make(map[string][]int)
+	for index, state := range states {
+		if !state.assessment.Scoped || state.assessment.Blocked || !allowed(index) {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(state.assessment.TemplateID))
+		if key == "" {
+			continue
+		}
+		groups[key] = append(groups[key], index)
+	}
+	return groups
 }
 
-func selectedIndexForRule(rules []rulelib.Rule, id string) (int, bool) {
-	for index := range rules {
-		if rules[index].ID == id {
-			return index, true
-		}
+func multipleContents(states []ruleState, indexes []int) bool {
+	contents := make(map[string]bool, len(indexes))
+	for _, index := range indexes {
+		contents[contentKey(states[index].rule)] = true
 	}
-	return 0, false
-}
-
-func hasDecision(decisions []Decision, id string) bool {
-	for _, value := range decisions {
-		if value.RuleID == id {
-			return true
-		}
-	}
-	return false
+	return len(contents) > 1
 }
 
 func decision(rule rulelib.Rule, assessment Assessment, selection, reason string) Decision {

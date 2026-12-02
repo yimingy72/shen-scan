@@ -72,6 +72,13 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		db.Close()
 		return nil, fmt.Errorf("seed rule library: %w", err)
 	}
+	backfillCtx, backfillCancel := context.WithTimeout(ctx, 15*time.Second)
+	if err = backfillNucleiPurpose(backfillCtx, db); err != nil {
+		// The filter path retries before using purpose_class; do not make an
+		// existing library unavailable just because one old rule is invalid.
+		slog.Warn("initial rule purpose backfill incomplete", "error", err)
+	}
+	backfillCancel()
 	if err = backfillTargetKeys(ctx, db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("index result targets: %w", err)

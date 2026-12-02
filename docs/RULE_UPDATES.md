@@ -16,7 +16,7 @@ SHEN 支持管理员从两个固定官方仓库一键跟随最新 HEAD：
 5. 转换 Wapp app 或建立 Nuclei 原始目录，保存 revision、文件 SHA-256、归档摘要、完整许可证和统计。
 6. 在一个 PostgreSQL 事务中发布；任何下载、解析、校验或写入失败都保留上一成功版本。
 
-当前为 `ConverterVersion=5`。版本变化会使相同 commit 重新转换。本版本的两条发布路径不同：
+当前为 `ConverterVersion=6`。版本变化会使相同 commit 重新转换。本版本的两条发布路径不同：
 
 - Wappalyzer 的 7,642 个原始 app 进入 HTTP 执行库，供 HTTPx v1.12.0 被动识别。
 - Nuclei 的可解析规则（本机最近盘点 14,569 条）和全部原始文件进入独立 source catalog / files，不进入执行库。

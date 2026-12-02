@@ -248,7 +248,7 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
 		AND ($7='' OR rule->>'enabled'=$7) AND ($8='' OR rule::text ILIKE '%'||$8||'%')
 		AND ($9='' OR CASE WHEN COALESCE(rule#>>'{nuclei,runtime_reason}','')='' THEN 'available' ELSE 'catalog_only' END=$9)
-		AND ($10='' OR rule#>>'{nuclei,purpose_class}'=$10)`
+		AND ($10='' OR COALESCE(NULLIF(rule#>>'{nuclei,purpose_class}',''),NULLIF(rule->>'policy_class',''))=$10)`
 	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime, purposeClass}
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, args...).Scan(&total); err != nil {

@@ -293,6 +293,9 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		item.EvidenceLevel = rule.Verification.EvidenceLevel
 	}
 	item.Upstream = rule.Upstream
+	if rule.Engine == "nuclei" && rule.Kind == "poc" {
+		item.ExecutionRiskFlags = pocpolicy.ExecutionRiskFlags(rule)
+	}
 	if rule.Nuclei != nil {
 		item.Capabilities = rule.Nuclei.Capabilities
 		item.DefaultDisabledReason = rule.Nuclei.DefaultDisabledReason
@@ -304,14 +307,6 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		item.PurposeClass = rule.Nuclei.PurposeClass
 		item.PurposeReasons = rule.Nuclei.PurposeReasons
 		item.PurposeRiskFlags = rule.Nuclei.RiskFlags
-		if item.PurposeClass == "" && rule.Template != "" {
-			if purpose, err := pocpolicy.Classify(rule); err == nil {
-				item.PurposeClass = purpose.Class
-				item.PurposeReasons = purpose.Reasons
-				item.PurposeRiskFlags = purpose.RiskFlags
-			}
-		}
-		item.ExecutionRiskFlags = pocpolicy.ExecutionRiskFlags(rule)
 		if rule.Engine == "nuclei" && rule.Kind == "poc" && !rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == "" {
 			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
 		}
@@ -338,6 +333,22 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 					}
 				}
 			}
+		}
+	}
+	if rule.Engine == "nuclei" && rule.Kind == "poc" {
+		if item.PurposeClass == "" {
+			item.PurposeClass = rule.PolicyClass
+		}
+		if item.PurposeClass == "" && rule.Template != "" {
+			if purpose, err := pocpolicy.Classify(rule); err == nil {
+				item.PurposeClass = purpose.Class
+				item.PurposeReasons = purpose.Reasons
+				item.PurposeRiskFlags = purpose.RiskFlags
+			}
+		}
+		if rule.Nuclei == nil {
+			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
+			item.ExecutionAvailable = true
 		}
 	}
 	return item
@@ -465,10 +476,18 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if purposeClass != "" {
+		// Old libraries may predate purpose evidence. Fill it before count and
+		// page so the same filter cannot show a total that excludes its own rows.
+		if err = backfillNucleiPurpose(r.Context(), s.db); err != nil {
+			writeError(w, http.StatusInternalServerError, "prepare rule purpose metadata failed")
+			return
+		}
+	}
 	const filtered = ` FROM rule_library WHERE deleted_at IS NULL AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2)
 	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%') AND ($5='' OR source_id=$5)
 	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
-	 AND ($7='' OR rule#>>'{nuclei,purpose_class}'=$7)`
+	 AND ($7='' OR COALESCE(NULLIF(rule#>>'{nuclei,purpose_class}',''),NULLIF(rule->>'policy_class',''))=$7)`
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
@@ -610,6 +629,7 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		if assessment.Blocked {
 			return errors.New(assessment.BlockReason)
 		}
+		rule.PolicyClass = assessment.Class
 		if assessment.AutoEligible {
 			rule.Nuclei.DefaultDisabledReason = ""
 		} else {
@@ -632,6 +652,9 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 	}
 	rule.Definition = parsed.Definition
 	rule.Template = parsed.Template
+	if purpose, err := pocpolicy.Classify(*rule); err == nil {
+		rule.PolicyClass = purpose.Class
+	}
 	return nil
 }
 
@@ -740,6 +763,7 @@ func (s *Server) patchLibraryRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "enabled and positive expected_revision are required")
 		return
 	}
+	var rowsAffected int64
 	if *request.Enabled {
 		rule, err := s.loadLibraryRule(r.Context(), r.PathValue("id"))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -755,15 +779,35 @@ func (s *Server) patchLibraryRule(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
+		if _, err = refreshRulePurpose(&rule); err != nil {
+			writeError(w, http.StatusConflict, "refresh rule purpose metadata: "+err.Error())
+			return
+		}
+		rule.Revision = request.ExpectedRevision + 1
+		raw, err := json.Marshal(rule)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "encode rule failed")
+			return
+		}
+		result, err := s.db.Exec(r.Context(), `UPDATE rule_library SET rule=$1,
+		 enabled_override=CASE WHEN source_id<>'' THEN true ELSE enabled_override END,updated_at=now()
+		 WHERE id=$2 AND deleted_at IS NULL AND (rule->>'revision')::int=$3`, raw, r.PathValue("id"), request.ExpectedRevision)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "update rule failed")
+			return
+		}
+		rowsAffected = result.RowsAffected()
+	} else {
+		result, err := s.db.Exec(r.Context(), `UPDATE rule_library SET rule=jsonb_set(jsonb_set(rule,'{enabled}',to_jsonb($1::boolean)),'{revision}',to_jsonb($2::int)),
+		 enabled_override=CASE WHEN source_id<>'' THEN $1 ELSE enabled_override END,updated_at=now()
+		 WHERE id=$3 AND deleted_at IS NULL AND (rule->>'revision')::int=$4`, false, request.ExpectedRevision+1, r.PathValue("id"), request.ExpectedRevision)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "update rule failed")
+			return
+		}
+		rowsAffected = result.RowsAffected()
 	}
-	result, err := s.db.Exec(r.Context(), `UPDATE rule_library SET rule=jsonb_set(jsonb_set(rule,'{enabled}',to_jsonb($1::boolean)),'{revision}',to_jsonb($2::int)),
-	 enabled_override=CASE WHEN source_id<>'' THEN $1 ELSE enabled_override END,updated_at=now()
-	 WHERE id=$3 AND deleted_at IS NULL AND (rule->>'revision')::int=$4`, *request.Enabled, request.ExpectedRevision+1, r.PathValue("id"), request.ExpectedRevision)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "update rule failed")
-		return
-	}
-	if result.RowsAffected() == 0 {
+	if rowsAffected == 0 {
 		var exists bool
 		_ = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM rule_library WHERE id=$1 AND deleted_at IS NULL)`, r.PathValue("id")).Scan(&exists)
 		if !exists {

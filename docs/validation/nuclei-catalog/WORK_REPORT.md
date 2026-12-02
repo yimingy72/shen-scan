@@ -1,44 +1,61 @@
-# 工作项 30 完成报告
+# 工作项 30 复审修复报告
 
 日期：2026-12-02。分支：`yimingy72/nuclei`，工作区 `/var/lib/orca/orca/workspaces/shen-scan/nuclei`。
 
-- 代码 HEAD：`f3c52a98eb891be21f94f780650c07f55fbd6385`
-- 本报告提交后 HEAD 会再前进一个本地提交；最终 SHA 见 worker_done。
-- 未 push、未创建 PR、未合并，等待协调者独立审核。
+- 复审基线：`b17b4fe2d5f0ca66687a7da8301ab79030b927ef`
+- 本报告所在提交为修复后的最终本地 HEAD；完整 SHA 见 worker_done。
+- 未 push、未创建 PR、未合并，等待原 reviewer 复审。
 
-## 1. 交付内容
+## 1. 复审发现修复
 
-### 共用分类依赖
+### R1（P1）：平台 tags 不能隐藏原始 YAML 风险
 
-按协调者要求复用 HTTP worker 的共享实现，不另写分类器：
+`ExecutionRiskFlags` 现在始终读取已校验的 `nuclei.info` 和原始 YAML `info.tags`，再追加平台 `Rule.Tags`；平台 tags 只能增加风险，不能替换或降低原始 intrusive/DoS/default-login/OAST 等信号。legacy 规则从原始 template 提取标签。`normalizeNewRule` 普通创建/修改入口复用同一函数。
 
-- `39e8db9f1df792e8351f33afebf63ce4a6460ec8`：`ClassifyNucleiPurpose` 四态分类和指纹兼容性分析；
-- `3ba5f5c48098e45bc30f39c54ee486622fee6972`：`NucleiMetadata.purpose_class` / `purpose_reasons` / `risk_flags`、`fingerprint-http-v1` 校验；
-- `0c6160287729ed5bc48872d52bd36d5c13a2d1c9`：修复 `AnalyzeNucleiOriginal` 的 regex 字段读取，并扩展指纹 profile 选项检查；
-- `d73f3a7ea4e0931b1f8782b1d480b71879feb104`：regex 备选分支必须要求产品字面量，识别裸 `cve` / `cwe` 标签，转换版本提升为 5。
+验证：`TestExecutionRiskCannotBeHiddenByPlatformTags`、`TestLegacyRiskTagsComeFromTemplate`、`TestNormalizeOriginalNucleiRiskTagsCannotBeHidden`；原 reviewer 的 `TestReviewerRiskTagsOverride` 与 `TestReviewerNormalizationRiskOverride` 通过。
 
-本地 cherry-pick 提交：`104901f`、`ce458c8`、`14fff38`、`d06e4b2`。
+### R2（P1）：legacy 空 template ID 冲突
 
-### 漏洞目录/清单
+`Assess` 在 legacy 模板通过 `rulelib.Validate` 后使用与原始 template ID 一致的 `Rule.ID` 作为 `TemplateID`；空身份直接 blocked，不再进入共同空键冲突组。不同 legacy ID 在自动与显式路径都可独立选择。
 
-新增 `internal/pocpolicy/catalog.go` 和 `AuditCatalog`：
+验证：`TestSelectDistinctLegacyTemplateIDs` 使用带正向暴露证据的 legacy fixture，自动/显式都选 2 条；原 reviewer 的 `TestReviewerDistinctLegacyIDs` 在 R3 后其旧 CVE-only fixture 变为 unknown，因此其“自动 2 条”断言不再适用，显式路径仍通过；我们按协调者要求使用暴露证据 fixture 重新覆盖。
 
-- 对每条上游 Nuclei 规则复用 `ClassifyNucleiPurpose`，写入 `purpose_class`、`purpose_reasons`、`risk_flags`；
-- 统计用途、协议、严重度、实际能力风险；
-- 区分完全重复（内容 SHA 相同）、近似重复（格式近似、同 template ID、同名称/产品/协议）、同 template ID 不同内容冲突、同一 CVE 多模板；
-- 报告有界样例，保留来源 path/SHA、template ID 和保留项；
-- 源更新统计写入 `rule_sources.stats.catalog`；完整原文仍在 `rule_source_files`，catalog JSONB 不重复保存 Template。
+### R3（P1 共享依赖）：metadata-only 不再自动成为漏洞
 
-本次官方 `main` 归档（`9aa34110d3bf2700e6078380540c1712b05c2b24`，归档未内嵌 commit）盘点：
+已 cherry-pick 共享提交 `eb509ffcd2e9cff39ac4a674872a2ccf377cab15`（本地 `00792b6`），包含 `ClassifyNucleiPurpose` 正向响应暴露证据要求、metadata-only 反例、`ConverterVersion=6` 和 [用途分类合同](../../NUCLEI_PURPOSE_CONTRACT.md)。只有每个正向匹配分支要求具体 body 暴露证据时才分类为 vulnerability；仅 CVE 标签、产品页面、status 200 为 unknown。
+
+验证：reviewer `TestReviewerMetadataOnlyClassification` 通过（Class=unknown, AutoEligible=false）。原生 e2e 中旧 CVE+普通页面正/负模板改为显式 `poc_rule_ids` 后通过；另用带 `root:x:0:0` / 私钥头的本地假数据验证自动正/负均执行。
+
+### R4（P2）：冲突先于自动资格，去重只指向保留规则
+
+`Select` 先在所有通过校验、未 blocked 的启用身份上按 `template_id + content_sha` 建立同 ID 多内容冲突；自动模式整组跳过，显式模式允许只选一个版本、选择两个不同版本则失败。完全重复去重只在冲突处理后的候选上执行；`duplicate_of` 只指向实际保留的规则。`A/A/B` 同 ID 组不会生成指向被冲突移除记录的去重决策。
+
+验证：`TestSelectConflictsIncludeIneligibleVersions`、`TestSelectDuplicateRefersOnlyToRetainedRule`；reviewer 的 `TestReviewerConflictIncludesIneligibleVersion`、`TestReviewerDuplicateMustReferToRetainedRule` 通过。
+
+### R5（P2）：旧 original/legacy 用途展示、筛选、计数一致
+
+新增 `internal/control/purpose_metadata.go`：
+
+- 旧 `http-basic-v1` 规则缺失 `nuclei.purpose_class` 时回填 `purpose_class`；
+- legacy 规则不能携带 `NucleiMetadata`，回填到 `Rule.PolicyClass`；
+- `GET /api/library?purpose_class=...` 在执行 count/分页前按 keyset 有界回填，SQL 使用 `COALESCE(nuclei.purpose_class, policy_class)`，不在分页后过滤；
+- 普通 PATCH 启用和 PUT 修改会立即刷新元数据；单条无效规则记录日志并跳过，不阻断整个库；
+- 单条展示仍有按原始模板临时计算的回退。
+
+验证：`TestLibraryPurposeBackfillFilterAndEnableRefresh` 覆盖旧 original、旧 legacy、启用刷新和后续筛选；原 reviewer 的 `TestReviewerOldMetadataPurposeFilter` 因其 fixture 仅 CVE+普通页面，在 R3 后显示/筛选为 unknown；该探针的 vulnerability 断言不再适用，等价的新 fixture 使用暴露证据验证 vulnerability 的展示/筛选/total=1。
+
+## 2. 目录统计（R3 定稿后复算）
+
+固定语料使用 reviewer 验证过的 `/tmp/shen-nuclei-fixed`，revision `9aa34110d3bf2700e6078380540c1712b05c2b24`。
 
 | 指标 | 结果 |
 |---|---|
 | YAML / 目录规则 | 14,644 / 14,569 |
 | 未索引 | `invalid_template` 31、`not_template` 44 |
-| `fingerprint` | 596 |
-| `vulnerability` | 8,586 |
+| `fingerprint` | 593 |
+| `vulnerability` | 519 |
 | `mixed` | 512 |
-| `unknown` | 4,875 |
+| `unknown` | 12,945 |
 | 完全重复组 / 条目 | 0 / 0 |
 | 近似重复组 / 涉及条目 | 116 / 307 |
 | 同 template ID 不同内容 | 0 |
@@ -46,67 +63,64 @@
 
 实际能力风险计数：`raw` 3,984、`workflow` 2,446、`code` 1,117、`payloads` 1,019、`oast` 968、`intrusive` 705、`authenticated` 598、`default-login` 392、`fuzz` 288、`dast` 251、`token-spray` 247、`headless` 224、`credential-stuffing` 14、`dos` 12、`race` 2、`bruteforce` 1。
 
-有界摘要：`docs/validation/nuclei-catalog/9aa34110-summary.json`。
+有界摘要：`docs/validation/nuclei-catalog/9aa34110-summary.json`。`ConverterVersion=6` 保证同一 revision 不会命中旧分类缓存。
 
-### 扫描策略
+## 3. 来源证明
 
-新增 `internal/pocpolicy/policy.go`，在 `loadRuleSnapshot` 中冻结 PoC 选择：
+复审报告已提供并复核：
 
-- 自动选择只纳入 `vulnerability` 且无执行风险的 Nuclei 规则，以及有产品绑定的 native 规则；
-- `fingerprint`、`catalog_only`、`runtime_reason`、不支持的 execution profile 一律拒绝作为 PoC；
-- `mixed`、`unknown`、`invalid` 以及带 `intrusive`、`fuzz`、`headless`、`code`、`oast`、`dos`、`default-login`、`credential-stuffing`、`password-spray`、`token-spray`、`authenticated`、`raw`、`payloads`、`workflow` 等实际能力/标签的规则只接受显式 `poc_rule_ids`；
-- 显式选择只改变选择策略，仍重新执行 `rulelib.Validate` 和元数据/协议/能力检查；其中 `headless`、`code`、`OAST` 等当前不支持的模板仍会带原因拒绝；
-- 完全重复按 `template_id + content_sha` 只保留一条；同 template ID 不同内容在自动选择时整组跳过，显式选择两个版本时创建任务失败；
-- 每条 Nuclei 规则写入 `poc_decisions`：`selection`（auto/explicit/skipped/blocked/deduplicated/conflict/not_selected）、用途、执行风险、规则修订/来源、上游 source_id/revision/path/sha、`duplicate_of`；
-- 新增 `GET /api/runs/{id}/poc-policy` 提供决策审计视图；
-- 目录/规则摘要增加 `purpose_class`、`purpose_reasons`、`purpose_risk_flags`、`execution_risk_flags`、`auto_run_eligible`；`/api/library` 和 `/api/library/sources/{id}/catalog` 支持 `purpose_class` 筛选。
+- 固定 URL：`https://codeload.github.com/projectdiscovery/nuclei-templates/tar.gz/9aa34110d3bf2700e6078380540c1712b05c2b24`
+- 固定归档 SHA-256：`02f8f955647ba538014af60621b84794d4fe8303d3726ae3d2dd559bd6e4c175`
+- 作者 main tarball SHA-256：`982138ad4d5868c51ae0d242fdddbd9e4758f98fe08e89ca01b44eb8024496d7`
+- 去掉归档根目录后，两者 **14,979 个常规文件路径集合相同，逐文件 SHA-256 全部相同**；新增/缺失/内容差异均为 0；两份归档均无 symlink/hardlink。
 
-未改 `internal/agent/nuclei*.go`、`scope_proxy.go`、`poc.go` 或截图/浏览器文件；执行子集、限速、并发、超时、重试和取消机制沿用现有实现。
+因此固定语料来源不再只依赖 `ls-remote` 或下载时间。`/tmp/shen-nuclei-fixed` 与上述固定归档逐文件一致。
 
-## 2. 测试证据
+## 4. 测试证据
 
 通过：
 
 ```sh
-go test ./internal/pocpolicy ./internal/rulelib ./internal/rulesource ./internal/control
+go test ./internal/pocpolicy ./internal/rulelib ./internal/rulesource
 ```
 
-本地 PostgreSQL 16.2 集成测试通过：
+本地 PostgreSQL 16.2 定向控制面通过：
 
 ```sh
-CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25451/postgres?sslmode=disable' \
+CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25452/postgres?sslmode=disable' \
   go test ./internal/control -run \
-  'TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate|TestPOCFingerprintPolicyAndLateServiceReconciliation|TestOriginalNucleiCapabilityClaim' -v
+  'TestNormalizeOriginalNuclei|TestPOCSnapshotPurposeDecisions|TestLibraryPurposeBackfill|TestPOCFingerprintPolicy|TestOriginalNucleiCapabilityClaim' -v
 ```
 
-通过项包括：显式选择 fingerprint 被拒绝、显式选择 catalog-only/不支持 profile 被拒绝、同 content 不同来源只选一条且保留来源、同 ID 不同 content 冲突、全跳过仍留下决策、自动选择跳过 unknown/mixed/风险模板、`poc_policy` API 返回决策，以及原有指纹晚到补派和原始 YAML 导入/快照路径。
+覆盖：风险 tags 覆盖、normalize 普通入口、legacy 不同 ID 自动/显式、同 ID 冲突先于资格、A/A/B 去重保留者、旧 original/legacy 回填与筛选、显式能力门控、快照决策和 `poc_policy` API。
 
-官方归档审计：
+原 reviewer 探针（使用其当前旧 fixture）：
+
+- R1 risk tags、R3 metadata-only、R4 conflict/duplicate：通过；
+- R2 distinct legacy 与 R5 old metadata：其 fixture 只有 CVE 标签和普通页面标记，R3 后共享分类器返回 unknown，所以旧的“自动选 2 条/vulnerability 筛选 1 条”断言按预期不再成立；没有为维持旧断言削弱策略。对应的新 fixture 回归（带正向暴露证据）通过。
+
+真实 Nuclei v3.11.1 闭环（`/tmp/shen-nuclei-review-bin/nuclei`，二进制 SHA-256 `c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251`）：
+
+- 显式 `poc_rule_ids` 选择旧正/负模板：run completed，正例 matched、负例 not_matched，intrusive/unknown/fingerprint 零目标请求；详情含完整 request/response、engine version、content SHA 和 `http_technology` 触发依据。
+- 自动路径使用带 `root:x:0:0` 和 `BEGIN PRIVATE KEY` 正向暴露证据的最小本地模板：自动只选正/负两条，正例 matched、负例 not_matched，metadata-only/intrusive/fingerprint 零请求；快照不随后来编辑改变。
+
+目录审计：
 
 ```sh
-TEST_NUCLEI_TEMPLATES_DIR=/tmp/nuclei-templates \
+TEST_NUCLEI_TEMPLATES_DIR=/tmp/shen-nuclei-fixed \
 TEST_NUCLEI_TEMPLATES_REVISION=9aa34110d3bf2700e6078380540c1712b05c2b24 \
 TEST_NUCLEI_AUDIT_OUT=docs/validation/nuclei-catalog/9aa34110-summary.json \
 go test ./internal/pocpolicy -run TestAuditOfficialNucleiArchive -v
 ```
 
-前端构建通过：
+前端构建此前通过：`cd web && npm ci --no-audit --no-fund --prefer-offline && npm run build`。本轮未改 UI 代码。
 
-```sh
-cd web && npm ci --no-audit --no-fund --prefer-offline && npm run build
-```
+## 5. 既有失败与未验证边界
 
-完整 `go test ./...` 除下列既有失败外均通过：
-
-- `internal/agent TestHTTPRedirectUsesFinalRequestAndRemoteIP`：Go 1.27 客户端在重定向后带上 `Referer: .../start`，测试用 `strings.Contains(RequestRaw, "/start")` 判定失败；在干净 `main`（4f1095a）用同一工具链复现，与本次改动无关。
-- 本地完整 `internal/control` 集成套件在该临时 PostgreSQL 环境还有若干既有失败（如 `TestRuleLibraryAndPOCClosure` "expected HTTP task"）；`TestRuleLibraryAndPOCClosure` 在干净 `main` 同样复现。本次新增的定向控制面测试全部通过。
-
-## 3. 未验证边界
-
-- 未运行真实 Nuclei 二进制端到端，未对公网第三方目标扫描；只使用本地 fixture、单元测试和官方模板归档。
-- 未执行线上源更新/迁移；官方归档为手工下载的 `main` tarball，归档本身不内嵌 commit，revision 按下载时 `git ls-remote` 记录。
-- 未在实际部署数据库上验证 14,569 条目录更新的耗时和事务大小。
+- 完整 `go test ./...` 仍只有既有 `internal/agent TestHTTPRedirectUsesFinalRequestAndRemoteIP` 失败（Go 1.27 重定向自动加 `Referer: .../start`，测试用 `strings.Contains(RequestRaw, "/start")` 误判）；基线 `4f1095a` 同工具链复现。
+- 本地完整 `internal/control` 集成套件仍有临时 PG 环境既有失败（如 `TestRuleLibraryAndPOCClosure` "expected HTTP task"），基线同样复现；本次只声称新增定向控制面测试通过。
+- 未在生产数据库执行 14,569 条目录更新的耗时/事务体量验证；未执行线上源更新。
 - 未重新测量现有部署的 907 条执行库；该数字仍是历史部署快照。
-- `headless` / `code` / `OAST` 等模板只做静态拒绝验证，未执行其能力。
-- UI 只增加到源状态统计展示；上游目录的 purpose_class 筛选和展示由 HTTP worker 负责，API 已支持。
-- 未 push、未开 PR、未合并；等协调者审核后再按授权流程处理。
+- `headless`/`code`/`OAST` 等模板只做静态拒绝和零请求验证，未实际执行其能力。
+- R3 分类修复仍待独立复审；最终合并前应在整合后的固定 HEAD 重跑原 reviewer 更新后的 R2/R5 fixture 与整条控制面 probe。
+- 未 push、未开 PR、未合并。
