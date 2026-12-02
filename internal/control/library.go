@@ -151,6 +151,11 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 			return ruleSnapshot{}, errors.New("invalid stored rule")
 		}
 		if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "") {
+			// Keep PoC entries available for an explicit, explainable rejection
+			// instead of reporting them as a generic missing/disabled rule.
+			if rule.Kind == "poc" && pocEnabled {
+				pocCandidates = append(pocCandidates, rule)
+			}
 			continue
 		}
 		switch rule.Kind {
@@ -455,15 +460,21 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	purposeClass, err := libraryFilter(r.URL.Query().Get("purpose_class"), "purpose_class", "fingerprint", "vulnerability", "mixed", "unknown", "invalid")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	const filtered = ` FROM rule_library WHERE deleted_at IS NULL AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2)
 	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%') AND ($5='' OR source_id=$5)
-	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)`
+	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
+	 AND ($7='' OR rule#>>'{nuclei,purpose_class}'=$7)`
 	var total int64
-	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose).Scan(&total); err != nil {
+	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $7 OFFSET $8`, kind, engine, enabled, query, sourceID, purpose, limit, offset)
+	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $8 OFFSET $9`, kind, engine, enabled, query, sourceID, purpose, purposeClass, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return

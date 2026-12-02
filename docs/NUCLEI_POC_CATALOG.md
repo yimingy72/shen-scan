@@ -49,10 +49,10 @@ assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 | 形成目录规则 | 14,569 |
 | 未索引：`invalid_template` | 31 |
 | 未索引：`not_template` | 44 |
-| `fingerprint` | 599 |
-| `vulnerability` | 8,578 |
-| `mixed` | 513 |
-| `unknown` | 4,879 |
+| `fingerprint` | 596 |
+| `vulnerability` | 8,586 |
+| `mixed` | 512 |
+| `unknown` | 4,875 |
 | `exact` 完全重复组 / 条目 | 0 / 0 |
 | `near` 近似组 / 涉及条目 | 116 / 307 |
 | 同 template ID 不同内容冲突 | 0 |
@@ -64,7 +64,7 @@ assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 
 严重度分布仅用于展示，不参与用途判定：`info` 5,688、`low` 522、`medium` 2,984、`high` 3,213、`critical` 2,162。
 
-统计由 `internal/pocpolicy.AuditCatalog` 在源更新时生成，写入 `rule_sources.stats.catalog`。官方原库当前没有完全重复内容或同 ID 冲突，说明上游本身较干净；目录实现仍会在本地导入、不同来源合并或旧 revision 混合时报告它们，并用单元测试覆盖非零情况。
+本次盘点的有界摘要保存在 [`docs/validation/nuclei-catalog/9aa34110-summary.json`](validation/nuclei-catalog/9aa34110-summary.json)，含各类计数和最多 20 条重复/冲突样例；完整模板仍在源目录中。统计由 `internal/pocpolicy.AuditCatalog` 在源更新时生成，写入 `rule_sources.stats.catalog`。官方原库当前没有完全重复内容或同 ID 冲突，说明上游本身较干净；目录实现仍会在本地导入、不同来源合并或旧 revision 混合时报告它们，并用单元测试覆盖非零情况。
 
 ## 4. 完全重复、近似重复与冲突
 
@@ -74,6 +74,8 @@ assessment, err := rulelib.ClassifyNucleiPurpose(upstreamPath, yamlBytes)
 | 格式近似 | 去掉注释、空行和行尾空白后内容相同，但 SHA 不同 | 只报告，不自动合并 |
 | 同 template ID 不同内容 | 上游 template ID 相同、内容摘要不同 | 自动选择整组跳过；显式选择必须只选一个，否则创建任务失败 |
 | 同 CVE 多模板 | 多个 template ID 引用同一 CVE | 报告为共享 CVE，保留各自身份，不合并、不互相替代 |
+
+“近似组”按信号分别计数（格式近似、同 template ID、同名称/产品/协议），同一模板可能进入多个信号组；统计用于人工复核，不自动合并。
 
 “完全重复”不做跨来源覆盖：每条来源路径和 SHA 都留在目录及决策记录中，便于回溯为什么某个模板没有再次执行。近似重复不自动删除，避免把不同检测变体误当成同一规则。
 
@@ -86,7 +88,9 @@ PoC 默认关闭，任务必须显式设置 `poc_enabled:true` 且包含 HTTP �
 3. 自动选择（未提供 `poc_rule_ids`）只纳入 `vulnerability` 且没有执行风险标记的 Nuclei 规则，以及有产品绑定的 native 规则；
 4. `mixed`、`unknown`、`invalid` 和带 `intrusive`、`fuzz`、`headless`、`code`、`oast`、`dos`、`destructive`、`bruteforce`、`default-login`、`credential-stuffing`、`password-spray`、`token-spray`、`race`、`authenticated`、`raw`、`payloads`、`workflow` 等实际能力/标签的规则，只有出现在 `poc_rule_ids` 时才进入快照；
 5. 显式选择只改变“是否被选中”，不绕过 `http-basic-v1` 的 GET/HEAD、静态路径、matcher、协议、隔离和 Agent 能力检查；headless/code/OAST 等模板即使被选中也会带具体原因拒绝；
-6. 完全重复按内容去重；同 template ID 不同内容冲突按上表处理；每条被考虑、跳过、拒绝或去重的 Nuclei 规则都写入 `runs.rules_snapshot.poc_decisions`。
+6. 完全重复按内容去重；同 template ID 不同内容冲突按上表处理；每条被考虑、跳过、拒绝或去重的 Nuclei 规则都写入 `runs.rules_snapshot.poc_decisions`，含规则修订、规则来源、上游 source_id/revision/path/sha 和去重目标。
+
+旧版兼容 Nuclei 规则在任务快照时也复用同一分类器；规则已启用且有产品绑定时，只有明确为 `vulnerability` 且无执行风险才自动选择，无法归类时按 `unknown` 处理并保留显式选择。
 
 有用例覆盖的行为：
 

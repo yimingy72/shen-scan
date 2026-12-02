@@ -42,6 +42,8 @@ type Assessment struct {
 // snapshot. It is an audit trail, not a replacement for the rule itself.
 type Decision struct {
 	RuleID             string   `json:"rule_id"`
+	RuleRevision       int      `json:"rule_revision,omitempty"`
+	RuleSource         string   `json:"rule_source,omitempty"`
 	TemplateID         string   `json:"template_id,omitempty"`
 	Class              string   `json:"class,omitempty"`
 	ExecutionRiskFlags []string `json:"execution_risk_flags,omitempty"`
@@ -514,7 +516,9 @@ func Select(rules []rulelib.Rule, explicit []string) (Selection, error) {
 		reasons := append([]string(nil), assessment.Reasons...)
 		if assessment.Blocked {
 			mode = "blocked"
-			reasons = append(reasons, assessment.BlockReason)
+			if len(reasons) == 0 || reasons[len(reasons)-1] != assessment.BlockReason {
+				reasons = append(reasons, assessment.BlockReason)
+			}
 		} else if explicitMode {
 			mode = "not_selected"
 			reasons = append(reasons, "not listed in poc_rule_ids")
@@ -557,7 +561,8 @@ func hasDecision(decisions []Decision, id string) bool {
 }
 
 func decision(rule rulelib.Rule, assessment Assessment, selection, reason string) Decision {
-	decision := Decision{RuleID: rule.ID, TemplateID: assessment.TemplateID, Class: assessment.Class,
+	decision := Decision{RuleID: rule.ID, RuleRevision: rule.Revision, RuleSource: rule.Source,
+		TemplateID: assessment.TemplateID, Class: assessment.Class,
 		ExecutionRiskFlags: append([]string(nil), assessment.ExecutionRiskFlags...), Selection: selection,
 		Reasons: boundedReasons(reason)}
 	if rule.Upstream != nil {

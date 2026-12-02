@@ -24,7 +24,7 @@ API 前缀为 `/api`，请求及响应使用 JSON。除健康检查外，管理�
 | `GET /api/observations/{id}` | 完整已存储的观测与报文 |
 | `GET /api/observations/{id}/screenshot` | 鉴权 PNG 首屏图；`thumbnail=true` 返回缩略图 |
 | `GET /api/runs/{id}/findings` | PoC 结果；`status=matched/not_matched/error/all`、`purpose=discovery/verification/check`、`severity`、`q`、分页 |
-| `GET /api/library` | 可执行规则列表；`kind=http/port/poc`、`purpose=discovery/verification/check`、`q`、`enabled`、`engine`、`source_id`、分页 |
+| `GET /api/library` | 可执行规则列表；`kind=http/port/poc`、`purpose=discovery/verification/check`、`purpose_class=fingerprint/vulnerability/mixed/unknown/invalid`、`q`、`enabled`、`engine`、`source_id`、分页 |
 | `GET /api/library/{id}` | 完整规则定义 |
 | `POST /api/library` | 创建规则 |
 | `PUT /api/library/{id}` | 修改规则，必须携带 `expected_revision` |
@@ -131,7 +131,7 @@ PoC 观测包含 `rule_id`、`rule_name`、`rule_revision`、`engine`、`severit
 
 `finding_status` 为 `matched`、`not_matched` 或 `error`。`findings` 接口返回 `{items,total,summary:{matched,not_matched,error,verification_matched,check_matched,discovery_matched}}`，只统计当前执行版本；`purpose` 可筛选列表。Run 的 `finding_count` 保持为全部 matched 的兼容总数，另有 `verification_finding_count`、`check_match_count`、`discovery_match_count` 和 `poc_checked_count`。
 
-规则含 `applies_to:[产品名]`，多个产品为 OR 精确归一匹配；空绑定仅在任务显式选择该规则时执行。新快照持久化 `poc_policy:"fingerprint"`、`explicit_poc_rule_ids` 和 `poc_decisions`；每条决策含 `selection`（auto/explicit/skipped/blocked/deduplicated/conflict/not_selected）、`class`、`execution_risk_flags`、原因及源 source_id/revision/path/sha，去重条目另含 `duplicate_of`。旧快照兼容历史行为。findings 列表和观测详情包含 `matched_products`、`trigger_reason`（`http_technology`、`service_product`、`explicit_unbound_rule` 或历史策略）。
+规则含 `applies_to:[产品名]`，多个产品为 OR 精确归一匹配；空绑定仅在任务显式选择该规则时执行。新快照持久化 `poc_policy:"fingerprint"`、`explicit_poc_rule_ids` 和 `poc_decisions`；每条决策含 `selection`（auto/explicit/skipped/blocked/deduplicated/conflict/not_selected）、`class`、`execution_risk_flags`、`rule_revision`、`rule_source`、原因及源 source_id/revision/path/sha，去重条目另含 `duplicate_of`。旧快照兼容历史行为。findings 列表和观测详情包含 `matched_products`、`trigger_reason`（`http_technology`、`service_product`、`explicit_unbound_rule` 或历史策略）。
 
 规则列表响应的 `purpose_counts` 给出 PoC discovery / verification / check 数量。规则摘要和上游目录条目额外含 `purpose_class`、`purpose_reasons`、`purpose_risk_flags`（分类证据）、`execution_risk_flags`（实际能力风险）和 `auto_run_eligible`；目录统计在 `GET /api/library/sources` 的 `stats.catalog` 中返回用途、协议、风险、完全重复/近似重复和冲突。HTTPx 规则的详情含单个 Wapp app 的原始 `fingerprint`；任务 rules_ref 只传执行所需字段。导出支持 `kind`、`purpose`、`q`、`enabled`、`engine`、`source_id`、`ids`（最多 1000 个）组合。
 

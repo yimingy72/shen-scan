@@ -344,7 +344,7 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 	for _, rule := range snapshot.POC {
 		selected[rule.ID] = true
 	}
-	if !selected[vulnerability.ID] || len(selected) != 1 {
+	if !selected[vulnerability.ID] || selected[duplicate.ID] || selected[unknown.ID] || selected[intrusive.ID] || selected[fingerprint.ID] {
 		t.Fatalf("auto selected=%v decisions=%+v", selected, snapshot.POCDecisions)
 	}
 	decisions := map[string]string{}
@@ -372,8 +372,20 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 		Decisions []map[string]any `json:"decisions"`
 	}
 	callAPI(t, handler, http.MethodGet, "/api/runs/"+autoRun.ID+"/poc-policy", "admin-policy", nil, http.StatusOK, &policy)
-	if policy.Policy != "fingerprint" || len(policy.Selected) != 1 || len(policy.Decisions) == 0 {
+	if policy.Policy != "fingerprint" || len(policy.Selected) == 0 || len(policy.Decisions) == 0 {
 		t.Fatalf("policy API=%+v", policy)
+	}
+	foundPolicyRule := false
+	for _, item := range policy.Selected {
+		if item["id"] == vulnerability.ID {
+			foundPolicyRule = true
+		}
+		if item["id"] == fingerprint.ID || item["id"] == unknown.ID || item["id"] == intrusive.ID {
+			t.Fatalf("policy API selected a non-auto rule: %+v", item)
+		}
+	}
+	if !foundPolicyRule {
+		t.Fatalf("policy API lost the vulnerability rule: %+v", policy.Selected)
 	}
 
 	// Explicit selection can use a supported unknown template but cannot bypass

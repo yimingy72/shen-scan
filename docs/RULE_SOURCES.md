@@ -5,11 +5,11 @@
 | Source ID | 固定官方仓库 | 当前快照 | 发布位置 |
 |---|---|---|---|
 | `wappalyzer` | [`projectdiscovery/wappalyzergo`](https://github.com/projectdiscovery/wappalyzergo)，MIT | 7,642 个完整 app | 进入 HTTP 执行库，由 HTTPx v1.12.0 被动识别 |
-| `nuclei-templates` | [`projectdiscovery/nuclei-templates`](https://github.com/projectdiscovery/nuclei-templates)，MIT | 本机最近离线盘点按 `9aa34110d3bf2700e6078380540c1712b05c2b24` 复核：14,644 个 YAML 中形成 14,569 条目录规则；75 个 YAML 未索引（31 个 invalid_template、44 个 not_template）；用途分类与重复/冲突统计见下表 | 只进入独立“上游原库”，不进入执行库 |
+| `nuclei-templates` | [`projectdiscovery/nuclei-templates`](https://github.com/projectdiscovery/nuclei-templates)，MIT | 本机最近离线盘点按 `9aa34110d3bf2700e6078380540c1712b05c2b24` 复核：14,644 个 YAML 中形成 14,569 条目录规则；75 个 YAML 未索引（31 个 invalid_template、44 个 not_template）；用途分类与重复/冲突统计见下文 | 只进入独立“上游原库”，不进入执行库 |
 
 Nuclei 的有效目录规则保留原始 YAML 字节，不规范化、重写或替换上游签名；SHA-256 按原文件计算。31 个 `invalid_template` 和 44 个 `not_template` 仍作为原始 Files 保存。控制面把目录规则正文和全部非模板 / 辅助文件按路径保存，实际数量以 source revision 的 files API 为准。旧 revision 的 14,075 条是历史快照，不作为固定常量。
 
-本机最近盘点结果（同一 revision）：`fingerprint` 599、`vulnerability` 8,578、`mixed` 513、`unknown` 4,879；完全重复内容 0 组、近似重复 116 组（涉及 307 条）、同 template ID 不同内容 0 组、同一 CVE 多模板 158 个。统计在源更新时写入 `rule_sources.stats.catalog`，定义和筛选行为见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
+本机最近盘点结果（同一 revision）：`fingerprint` 596、`vulnerability` 8,586、`mixed` 512、`unknown` 4,875；完全重复内容 0 组、近似重复 116 组（涉及 307 条）、同 template ID 不同内容 0 组、同一 CVE 多模板 158 个。统计在源更新时写入 `rule_sources.stats.catalog`，定义和筛选行为见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
 
 原文件以 PostgreSQL BYTEA 保存，是原文和导出的权威数据。catalog JSONB 只保存不含 Template 的索引副本；metadata 字符串或键中的 NUL 会递归显示为 `␀`，并在 `catalog_sanitized_fields` 记录位置。规则详情再从 BYTEA 恢复原始 Template，因此索引兼容处理不会改变源字节或 SHA。
 
