@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
@@ -602,5 +603,186 @@ func TestPurposeBackfillConcurrentContentEdit(t *testing.T) {
 				t.Fatalf("current purpose not refreshed after content change: current=%+v assessment=%+v", current, assessment)
 			}
 		})
+	}
+}
+
+func waitPurposeCASBlocked(t *testing.T, s *Server, ctx context.Context, blocker int) {
+	t.Helper()
+	for {
+		var blocked bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE rule_library SET rule=$2%')`, blocker).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("no observed CAS row-lock barrier", ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+func TestPurposeFilterRetryExhaustionReturnsRetryable(t *testing.T) {
+	server, handler := newPolicyTestServer(t, "purpose_retry_exhaust")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	rule, err := rulelib.ParseNucleiOriginal(purposeRaceTemplate("review3-retry", false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule.Enabled = true
+	rule.Nuclei.PurposeClass = "vulnerability"
+	raw, _ := json.Marshal(rule)
+	if _, err = server.db.Exec(ctx, `INSERT INTO rule_library(id,rule,seed_version) VALUES($1,$2,1)`, rule.ID, raw); err != nil {
+		t.Fatal(err)
+	}
+	tx1, err := server.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx1.Rollback(context.Background())
+	var pid1 int
+	if err = tx1.QueryRow(ctx, `SELECT pg_backend_pid() FROM rule_library WHERE id=$1 FOR UPDATE`, rule.ID).Scan(&pid1); err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class=unknown", nil).WithContext(ctx)
+	request.Header.Set("Authorization", "Bearer admin-policy")
+	done := make(chan struct{})
+	go func() { handler.ServeHTTP(recorder, request); close(done) }()
+	waitPurposeCASBlocked(t, server, ctx, pid1)
+	tx2, err := server.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx2.Rollback(context.Background())
+	pid2 := int(tx2.Conn().PgConn().PID())
+	locked := make(chan error, 1)
+	go func() {
+		var id string
+		locked <- tx2.QueryRow(ctx, `SELECT id FROM rule_library WHERE id=$1 FOR UPDATE`, rule.ID).Scan(&id)
+	}()
+	for {
+		var blocked bool
+		if err = server.db.QueryRow(ctx, `SELECT cardinality(pg_blocking_pids($1))>0`, pid2).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("second row lock did not queue")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if _, err = tx1.Exec(ctx, `UPDATE rule_library SET rule=jsonb_set(jsonb_set(rule,'{enabled}','false'),'{revision}','2') WHERE id=$1`, rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx1.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-locked; err != nil {
+		t.Fatal(err)
+	}
+	waitPurposeCASBlocked(t, server, ctx, pid2)
+	if _, err = tx2.Exec(ctx, `UPDATE rule_library SET rule=jsonb_set(jsonb_set(rule,'{enabled}','false'),'{revision}','3') WHERE id=$1`, rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx2.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("backfill did not terminate after bounded misses")
+	}
+	current, err := server.loadLibraryRule(ctx, rule.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Enabled || current.Revision != 3 {
+		t.Fatalf("retry overwrote concurrent disable: enabled=%v revision=%d", current.Enabled, current.Revision)
+	}
+	if recorder.Code != http.StatusServiceUnavailable || recorder.Header().Get("Retry-After") != "1" ||
+		!strings.Contains(recorder.Body.String(), "retry the request") {
+		t.Fatalf("exhausted filter must be retryable, got %d headers=%v body=%s", recorder.Code, recorder.Header(), recorder.Body.String())
+	}
+	var page struct {
+		Items []ruleSummary `json:"items"`
+		Total int           `json:"total"`
+	}
+	callAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class=unknown", "admin-policy", nil, http.StatusOK, &page)
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].PurposeClass != "unknown" {
+		t.Fatalf("quiet read did not recover: %+v", page)
+	}
+}
+
+func TestPurposeCacheTracksTemplateAndSourcePath(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		for _, change := range []string{"content-changed", "source-path-changed"} {
+			t.Run(fmt.Sprintf("legacy=%v/%s", legacy, change), func(t *testing.T) {
+				server, handler := newPolicyTestServer(t, "purpose_dependency")
+				id := fmt.Sprintf("review3-cache-%v-%s", legacy, change)
+				base := purposeRaceTemplate(id, change == "content-changed")
+				var rule rulelib.Rule
+				var err error
+				if legacy {
+					rule, err = rulelib.ParseNuclei(base)
+				} else {
+					rule, err = rulelib.ParseNucleiOriginal(base)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				rule.Enabled = true
+				if err = normalizeNucleiDefinition(&rule); err != nil {
+					t.Fatal(err)
+				}
+				if change == "content-changed" {
+					next := purposeRaceTemplate(id, false)
+					var replacement rulelib.Rule
+					if legacy {
+						replacement, err = rulelib.ParseNuclei(next)
+					} else {
+						replacement, err = rulelib.ParseNucleiOriginal(next)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					rule.Template, rule.Definition, rule.Nuclei = replacement.Template, replacement.Definition, replacement.Nuclei
+				} else {
+					rule.Upstream = &rulelib.Upstream{SourceID: "nuclei-templates", Revision: strings.Repeat("a", 40), Path: "http/technologies/acme.yaml", SHA256: strings.Repeat("b", 64)}
+				}
+				if err = rulelib.Validate(rule); err != nil {
+					t.Fatalf("fixture must be valid: %v", err)
+				}
+				purpose, err := pocpolicy.Classify(rule)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw, _ := json.Marshal(rule)
+				if _, err = server.db.Exec(context.Background(), `INSERT INTO rule_library(id,rule,seed_version) VALUES($1,$2,1)`, rule.ID, raw); err != nil {
+					t.Fatal(err)
+				}
+				var displayed, filtered struct {
+					Items []ruleSummary `json:"items"`
+					Total int           `json:"total"`
+				}
+				callAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID, "admin-policy", nil, http.StatusOK, &displayed)
+				callAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class="+purpose.Class, "admin-policy", nil, http.StatusOK, &filtered)
+				current, err := server.loadLibraryRule(context.Background(), rule.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(displayed.Items) != 1 || displayed.Items[0].PurposeClass != purpose.Class ||
+					filtered.Total != 1 || len(filtered.Items) != 1 || current.PolicyClass != purpose.Class ||
+					!purposeMetadataCurrent(current) {
+					t.Fatalf("classification dependency did not converge: actual=%s displayed=%+v filtered=%+v current=%+v", purpose.Class, displayed, filtered, current)
+				}
+			})
+		}
 	}
 }

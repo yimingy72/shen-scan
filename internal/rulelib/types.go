@@ -13,6 +13,8 @@ type Rule struct {
 	PolicyClass         string          `json:"policy_class,omitempty" yaml:"policy_class,omitempty"`
 	PolicyClassVersion  string          `json:"policy_class_version,omitempty" yaml:"policy_class_version,omitempty"`
 	PolicyContentSHA256 string          `json:"policy_content_sha256,omitempty" yaml:"policy_content_sha256,omitempty"`
+	PolicySourcePath    string          `json:"policy_source_path,omitempty" yaml:"policy_source_path,omitempty"`
+	PolicyInputMD5      string          `json:"policy_input_md5,omitempty" yaml:"policy_input_md5,omitempty"`
 	PolicyReasons       []string        `json:"policy_reasons,omitempty" yaml:"policy_reasons,omitempty"`
 	PolicyRiskFlags     []string        `json:"policy_risk_flags,omitempty" yaml:"policy_risk_flags,omitempty"`
 	Name                string          `json:"name" yaml:"name"`

@@ -492,6 +492,11 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		// Old libraries may predate purpose evidence. Fill it before count and
 		// page so the same filter cannot show a total that excludes its own rows.
 		if err = backfillNucleiPurpose(r.Context(), s.db); err != nil {
+			if errors.Is(err, errPurposeMetadataIncomplete) {
+				w.Header().Set("Retry-After", "1")
+				writeError(w, http.StatusServiceUnavailable, "rule purpose metadata is still refreshing; retry the request")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "prepare rule purpose metadata failed")
 			return
 		}
@@ -644,6 +649,8 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		rule.PolicyClass = assessment.Class
 		rule.PolicyClassVersion = pocpolicy.PurposePolicyVersion
 		rule.PolicyContentSHA256 = purposeContentSHA(*rule)
+		rule.PolicySourcePath = purposeSourcePath(*rule)
+		rule.PolicyInputMD5 = purposeInputMD5(*rule)
 		rule.PolicyReasons = append([]string(nil), rule.Nuclei.PurposeReasons...)
 		rule.PolicyRiskFlags = append([]string(nil), rule.Nuclei.RiskFlags...)
 		if assessment.AutoEligible {
@@ -672,6 +679,8 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		rule.PolicyClass = purpose.Class
 		rule.PolicyClassVersion = pocpolicy.PurposePolicyVersion
 		rule.PolicyContentSHA256 = purposeContentSHA(*rule)
+		rule.PolicySourcePath = purposeSourcePath(*rule)
+		rule.PolicyInputMD5 = purposeInputMD5(*rule)
 		rule.PolicyReasons = append([]string(nil), purpose.Reasons...)
 		rule.PolicyRiskFlags = append([]string(nil), purpose.RiskFlags...)
 	}

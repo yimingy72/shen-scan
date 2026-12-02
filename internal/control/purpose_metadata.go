@@ -2,12 +2,14 @@ package control
 
 import (
 	"context"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -20,7 +22,10 @@ const (
 	purposeBackfillBatch    = 200
 	purposeBackfillMax      = 10_000
 	purposeBackfillAttempts = 2
+	purposeInputMD5Prefix   = "v1:"
 )
+
+var errPurposeMetadataIncomplete = errors.New("purpose metadata refresh incomplete")
 
 func purposeContentSHA(rule rulelib.Rule) string {
 	if rule.Nuclei != nil && rule.Nuclei.ContentSHA256 != "" {
@@ -30,10 +35,28 @@ func purposeContentSHA(rule rulelib.Rule) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func purposeSourcePath(rule rulelib.Rule) string {
+	if rule.Upstream == nil {
+		return ""
+	}
+	return rule.Upstream.Path
+}
+
+// purposeInputMD5 is a SQL-computable freshness digest of the exact classifier
+// inputs: template bytes and upstream path. The SHA remains the content
+// integrity field; MD5 is only a cheap cache key, not a security claim.
+func purposeInputMD5(rule rulelib.Rule) string {
+	template := rule.Template
+	sum := md5.Sum([]byte(strconv.Itoa(len(template)) + ":" + template + ":" + purposeSourcePath(rule)))
+	return purposeInputMD5Prefix + hex.EncodeToString(sum[:])
+}
+
 func purposeMetadataCurrent(rule rulelib.Rule) bool {
 	return rule.PolicyClass != "" &&
 		rule.PolicyClassVersion == pocpolicy.PurposePolicyVersion &&
-		rule.PolicyContentSHA256 == purposeContentSHA(rule)
+		rule.PolicyContentSHA256 == purposeContentSHA(rule) &&
+		rule.PolicySourcePath == purposeSourcePath(rule) &&
+		rule.PolicyInputMD5 == purposeInputMD5(rule)
 }
 
 func equalStringSlices(left, right []string) bool {
@@ -66,6 +89,8 @@ func refreshRulePurpose(rule *rulelib.Rule) (bool, error) {
 		oldTopClass := rule.PolicyClass
 		oldTopVersion := rule.PolicyClassVersion
 		oldTopContent := rule.PolicyContentSHA256
+		oldTopSource := rule.PolicySourcePath
+		oldTopInput := rule.PolicyInputMD5
 		oldTopReasons := append([]string(nil), rule.PolicyReasons...)
 		oldTopRisk := append([]string(nil), rule.PolicyRiskFlags...)
 		assessment := pocpolicy.Annotate(rule)
@@ -80,6 +105,8 @@ func refreshRulePurpose(rule *rulelib.Rule) (bool, error) {
 		rule.PolicyClass = assessment.Class
 		rule.PolicyClassVersion = version
 		rule.PolicyContentSHA256 = contentSHA
+		rule.PolicySourcePath = purposeSourcePath(*rule)
+		rule.PolicyInputMD5 = purposeInputMD5(*rule)
 		rule.PolicyReasons = append([]string(nil), reasons...)
 		rule.PolicyRiskFlags = append([]string(nil), risk...)
 		changed := oldNucleiClass != assessment.Class ||
@@ -88,6 +115,8 @@ func refreshRulePurpose(rule *rulelib.Rule) (bool, error) {
 			oldTopClass != rule.PolicyClass ||
 			oldTopVersion != version ||
 			oldTopContent != contentSHA ||
+			oldTopSource != rule.PolicySourcePath ||
+			oldTopInput != rule.PolicyInputMD5 ||
 			!equalStringSlices(oldTopReasons, reasons) ||
 			!equalStringSlices(oldTopRisk, risk)
 		return changed, nil
@@ -95,6 +124,8 @@ func refreshRulePurpose(rule *rulelib.Rule) (bool, error) {
 	oldClass := rule.PolicyClass
 	oldVersion := rule.PolicyClassVersion
 	oldContent := rule.PolicyContentSHA256
+	oldSource := rule.PolicySourcePath
+	oldInput := rule.PolicyInputMD5
 	oldReasons := append([]string(nil), rule.PolicyReasons...)
 	oldRisk := append([]string(nil), rule.PolicyRiskFlags...)
 	purpose, err := pocpolicy.Classify(*rule)
@@ -104,11 +135,15 @@ func refreshRulePurpose(rule *rulelib.Rule) (bool, error) {
 	rule.PolicyClass = purpose.Class
 	rule.PolicyClassVersion = version
 	rule.PolicyContentSHA256 = contentSHA
+	rule.PolicySourcePath = purposeSourcePath(*rule)
+	rule.PolicyInputMD5 = purposeInputMD5(*rule)
 	rule.PolicyReasons = append([]string(nil), purpose.Reasons...)
 	rule.PolicyRiskFlags = append([]string(nil), purpose.RiskFlags...)
 	changed := oldClass != rule.PolicyClass ||
 		oldVersion != version ||
 		oldContent != contentSHA ||
+		oldSource != rule.PolicySourcePath ||
+		oldInput != rule.PolicyInputMD5 ||
 		!equalStringSlices(oldReasons, rule.PolicyReasons) ||
 		!equalStringSlices(oldRisk, rule.PolicyRiskFlags)
 	return changed, nil
@@ -137,6 +172,12 @@ func applyPurposeJSON(raw []byte, rule rulelib.Rule) ([]byte, error) {
 		return nil, err
 	}
 	if err := setJSONRaw(root, "policy_content_sha256", rule.PolicyContentSHA256); err != nil {
+		return nil, err
+	}
+	if err := setJSONRaw(root, "policy_source_path", rule.PolicySourcePath); err != nil {
+		return nil, err
+	}
+	if err := setJSONRaw(root, "policy_input_md5", rule.PolicyInputMD5); err != nil {
 		return nil, err
 	}
 	if err := setJSONRaw(root, "policy_reasons", rule.PolicyReasons); err != nil {
@@ -206,7 +247,22 @@ func updateRulePurposeCAS(ctx context.Context, db *pgxpool.Pool, id string, raw 
 			return fmt.Errorf("reload rule purpose metadata %s: %w", id, err)
 		}
 	}
-	slog.Debug("skip rule purpose metadata after concurrent changes", "rule_id", id)
+	// The last re-read is the latest committed row. If it is already current
+	// (the concurrent writer refreshed it), the request is ready; otherwise the
+	// caller must not use the stale cached class as an exact filter result.
+	var latest rulelib.Rule
+	if json.Unmarshal(raw, &latest) != nil {
+		slog.Warn("skip malformed rule purpose metadata after retry", "rule_id", id)
+		return nil
+	}
+	changed, err := refreshRulePurpose(&latest)
+	if err != nil {
+		slog.Warn("skip unclassifiable rule purpose metadata after retry", "rule_id", id, "error", err)
+		return nil
+	}
+	if changed {
+		return errPurposeMetadataIncomplete
+	}
 	return nil
 }
 
@@ -225,6 +281,8 @@ func backfillNucleiPurpose(ctx context.Context, db *pgxpool.Pool) error {
 				COALESCE(rule->>'policy_class_version','') <> $1
 				OR COALESCE(rule->>'policy_content_sha256','') = ''
 				OR COALESCE(rule->>'policy_class','') = ''
+				OR COALESCE(rule->>'policy_source_path','') <> COALESCE(rule#>>'{upstream,path}','')
+				OR COALESCE(rule->>'policy_input_md5','') <> ('v1:' || md5(octet_length(rule->>'template')::text || ':' || COALESCE(rule->>'template','') || ':' || COALESCE(rule#>>'{upstream,path}','')))
 				OR (rule ? 'nuclei' AND COALESCE(rule#>>'{nuclei,purpose_class}','') = '')
 				OR (COALESCE(rule#>>'{nuclei,content_sha256}','') <> ''
 					AND COALESCE(rule->>'policy_content_sha256','') <> rule#>>'{nuclei,content_sha256}')

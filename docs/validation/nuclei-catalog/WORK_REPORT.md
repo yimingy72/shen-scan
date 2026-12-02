@@ -36,14 +36,15 @@
 
 `purpose_metadata.go` 不再只处理空分类，而是按派生分类版本和内容身份识别缺失或过期值：
 
-- `Rule` 新增向后兼容字段 `policy_class_version`、`policy_content_sha256`、`policy_reasons`、`policy_risk_flags`；`PolicyClass` 保留；
+- `Rule` 新增向后兼容字段 `policy_class_version`、`policy_content_sha256`、`policy_source_path`、`policy_input_md5`、`policy_reasons`、`policy_risk_flags`；`PolicyClass` 保留；
 - original 规则同时更新 `nuclei.purpose_class` / `purpose_reasons` / `risk_flags`，legacy 使用顶层字段；
 - `PurposePolicyVersion = "r3-response-exposure-v1"`；内容 SHA 对 original 使用已验证的 `nuclei.content_sha256`，legacy 对模板字节计算；
+- 缓存身份还包含 `policy_source_path` 和 `policy_input_md5`；后者是 `v1:` 前缀、模板字节长度+原文+Upstream 路径的 MD5，SQL 可计算并与 Go 新鲜性判断一致；
 - 旧 nonempty `vulnerability` 或 legacy `policy_class=vulnerability` 即使内容未变也会升级为当前 `unknown`；
-- 展示优先使用版本和内容 SHA 均匹配的派生值；过期值按当前 template 重新分类；SQL 筛选优先顶层派生值并在 count/分页前完成回填；
+- 展示优先使用版本、内容 SHA、来源路径和输入摘要均匹配的派生值；过期值按当前 template 和 Upstream.Path 重新分类；SQL 筛选优先顶层派生值并在 count/分页前完成回填；
 - 新建/导入、普通 PUT 和 PATCH 启用都会写入当前版本/内容 SHA 及 reasons/risk evidence。
 
-验证：reviewer `TestReviewerPurposeUpgradeNonemptyMetadata`（original 和 legacy 两类非空旧值）通过；`TestLibraryPurposeBackfillFilterAndEnableRefresh` 覆盖缺失值、启用刷新和筛选/total。
+验证：reviewer `TestReviewerPurposeUpgradeNonemptyMetadata`（original 和 legacy 两类非空旧值）通过；`TestLibraryPurposeBackfillFilterAndEnableRefresh` 覆盖缺失值、启用刷新、当前值不重写和筛选/total；`TestPurposeCacheTracksTemplateAndSourcePath` 覆盖 original/legacy 的 legacy 内容变化及来源路径变化。
 
 ### R6（P1）：回填不能覆盖并发禁用/编辑
 
@@ -51,10 +52,11 @@
 
 - 读取的原始 JSON 作为 CAS 条件 `rule=$old::jsonb`，只在完整行未被并发修改时更新；
 - 新 JSON 只替换派生用途字段，保留 enabled、revision、其他元数据及未知字段；
-- 未命中 CAS 时重新读取最新行并有界重试 2 次；禁止回退 revision、覆盖最新模板或复活已删除规则；
+- 未命中 CAS 时重新读取最新行并最多重试一次（最多两次写尝试）；禁止回退 revision、覆盖最新模板或复活已删除规则；
+- 两次写尝试仍未完成时，`purpose_class` 筛选返回 `503 Service Unavailable` 和 `Retry-After: 1`，不继续用旧分类计算 total；startup 未完成只记录并继续，普通无筛选列表保留计算回退；
 - 普通 PATCH 禁用路径不经过回填写回；回填失败只记录并跳过，不无限排队。
 
-验证：reviewer `TestReviewerPurposeBackfillConcurrentDisable` 用真实 PG 行锁和 `pg_blocking_pids` 固定顺序，提交 enabled=false/revision=2 后回填仍保持该状态；新增 `TestPurposeBackfillConcurrentContentEdit` 对 original/legacy 各跑一次，提交新模板/revision=2 后回填保留新内容并写入新内容的当前分类。
+验证：reviewer `TestReviewerPurposeBackfillConcurrentDisable` 用真实 PG 行锁和 `pg_blocking_pids` 固定顺序，提交 enabled=false/revision=2 后回填仍保持该状态；新增 `TestPurposeBackfillConcurrentContentEdit` 对 original/legacy 各跑一次，提交新模板/revision=2 后回填保留新内容并写入新内容的当前分类；`TestPurposeFilterRetryExhaustionReturnsRetryable` 断言两次 CAS 未命中时返回 503/Retry-After，禁用/revision=3 保留，下一次安静查询恢复 unknown total=1。
 
 ## 2. 目录统计（R3 定稿后复算）
 
@@ -101,10 +103,10 @@ go test ./internal/pocpolicy ./internal/rulelib ./internal/rulesource
 ```sh
 CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25453/postgres?sslmode=disable' \
   go test ./internal/control -run \
-  'TestNormalizeOriginalNuclei|TestPOCSnapshotPurposeDecisions|TestLibraryPurposeBackfill|TestPurposeBackfillConcurrentContentEdit|TestPOCFingerprintPolicy|TestOriginalNucleiCapabilityClaim' -v
+  'TestNormalizeOriginalNuclei|TestPOCSnapshotPurposeDecisions|TestLibraryPurposeBackfill|TestPurposeBackfillConcurrentContentEdit|TestPurposeCacheTracksTemplateAndSourcePath|TestPurposeFilterRetryExhaustionReturnsRetryable|TestPOCFingerprintPolicy|TestOriginalNucleiCapabilityClaim' -v
 ```
 
-覆盖：风险 tags 覆盖、normalize 普通入口、legacy 不同 ID 自动/显式、同 ID 冲突先于资格、A/A/B 去重保留者、旧 original/legacy 回填与筛选、显式能力门控、快照决策和 `poc_policy` API。
+覆盖：风险 tags 覆盖、normalize 普通入口、legacy 不同 ID 自动/显式、同 ID 冲突先于资格、A/A/B 去重保留者、旧 original/legacy 回填与筛选、legacy 内容/来源路径依赖、CAS 耗尽 503/Retry-After、显式能力门控、快照决策和 `poc_policy` API。
 
 第二轮 reviewer 探针（真实 PG）：
 
@@ -115,6 +117,16 @@ CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25453/postgres?sslmode=
 ```
 
 结果：R5 非空旧值 original/legacy 升级、R6 并发禁用、existing 多批/非法单条、旧 metadata unknown 展示/筛选、风险创建/编辑全部通过。新增 `TestPurposeBackfillConcurrentContentEdit` 使用同样的行锁屏障对 original/legacy 并发内容修改各通过一次；旧内容分类没有写回新模板，revision 保持 2。
+
+第三轮 reviewer 探针（真实 PG）：
+
+```sh
+CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25454/postgres?sslmode=disable' \
+  go test -tags=review ./internal/control -run \
+  'TestReviewerRound3CacheDependencyRefresh|TestReviewerRound3RetryExhaustionReadConsistency' -v
+```
+
+结果：`CacheDependencyRefresh` 的 missing-version/old-version/content-changed/source-path-changed × original/legacy 八例全部通过，legacy 内容变化与 source path 变化均被 SQL 选中并回填；`RetryExhaustionReadConsistency` 两次实际锁等待后返回 503/Retry-After，禁用/revision=3 保留，下一次查询返回 unknown/total=1。
 
 真实 Nuclei v3.11.1 闭环（`/tmp/shen-nuclei-review-bin/nuclei`，二进制 SHA-256 `c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251`）在上一轮已独立通过；本轮未改分类器/选择/执行链，未重复运行，也不把旧日志当本轮新验证：
 
@@ -139,6 +151,6 @@ go test ./internal/pocpolicy -run TestAuditOfficialNucleiArchive -v
 - 未在生产数据库执行 14,569 条目录更新的耗时/事务体量验证；未执行线上源更新。
 - 未重新测量现有部署的 907 条执行库；该数字仍是历史部署快照。
 - `headless`/`code`/`OAST` 等模板只做静态拒绝和零请求验证，未实际执行其能力。
-- R3 分类修复仍待独立复审；本轮未重算 14,569 条全目录，也未重新测量生产数据库回填耗时、10,000 上限或真实并发压力。
+- R3 已在第二轮独立复审通过；本轮未重算 14,569 条全目录，也未重新测量生产数据库回填耗时、10,000 上限或真实并发压力。
 - 未在生产数据库执行迁移；并发验证只覆盖本地真实 PG 16.2 的确定性双事务屏障。
 - 未 push、未开 PR、未合并。
