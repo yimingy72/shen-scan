@@ -1,0 +1,20 @@
+=== RUN   TestRound2RetryWarningSanitization
+=== RUN   TestRound2RetryWarningSanitization/client_prefix
+    reviewer_round2_test.go:127: operation_error: code_present=true credential_or_cookie_fragment=false state=unknown
+    reviewer_round2_test.go:127: pool_warning: code_present=true credential_or_cookie_fragment=true state=unknown
+    reviewer_round2_test.go:129: pool_warning exposes synthetic sensitive content after retry aggregation
+=== RUN   TestRound2RetryWarningSanitization/client_suffix
+    reviewer_round2_test.go:127: pool_warning: code_present=true credential_or_cookie_fragment=true state=unknown
+    reviewer_round2_test.go:129: pool_warning exposes synthetic sensitive content after retry aggregation
+    reviewer_round2_test.go:127: operation_error: code_present=true credential_or_cookie_fragment=false state=unknown
+=== RUN   TestRound2RetryWarningSanitization/server_message_cookie
+    reviewer_round2_test.go:127: operation_error: code_present=true credential_or_cookie_fragment=false state=unknown
+    reviewer_round2_test.go:127: pool_warning: code_present=true credential_or_cookie_fragment=true state=unknown
+    reviewer_round2_test.go:129: pool_warning exposes synthetic sensitive content after retry aggregation
+--- FAIL: TestRound2RetryWarningSanitization (0.67s)
+    --- FAIL: TestRound2RetryWarningSanitization/client_prefix (0.04s)
+    --- FAIL: TestRound2RetryWarningSanitization/client_suffix (0.01s)
+    --- FAIL: TestRound2RetryWarningSanitization/server_message_cookie (0.01s)
+FAIL
+FAIL	scanplatform/internal/cloud	0.683s
+FAIL

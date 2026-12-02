@@ -9,13 +9,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/aliyun/alibaba-cloud-sdk-go/sdk"
+	sdkerrors "github.com/aliyun/alibaba-cloud-sdk-go/sdk/errors"
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/cms"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/ecs"
@@ -179,13 +183,14 @@ func cloudError(w http.ResponseWriter, status int, err error) {
 	cloudJSON(w, status, map[string]string{"error": err.Error()})
 }
 func safeAccountError(err error, c config) error {
-	text := shortError(err)
+	text := cloudErrorText(err)
 	for _, v := range []string{c.accessKeySecret, c.accessKeyID, c.securityToken} {
 		if v != "" {
+			text = strings.ReplaceAll(text, url.QueryEscape(v), "[REDACTED]")
 			text = strings.ReplaceAll(text, v, "[REDACTED]")
 		}
 	}
-	return errors.New(text)
+	return errors.New(shortError(errors.New(text)))
 }
 func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	c.cfgMu.RLock()
@@ -244,10 +249,17 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 		cloudError(w, 400, errors.New("只允许一个配置对象"))
 		return
 	}
-	// Reconfiguration and network reconciliation share one lock; a new account
-	// can never replace a client while an instance creation/release is running.
-	c.reconcile.Lock()
-	defer c.reconcile.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	// A read-only verification uses its own clients. Saves must not queue behind
+	// slow cloud operations beyond the browser/proxy timeout, then commit unseen.
+	if r.Method == http.MethodPut {
+		if !c.reconcile.TryLock() {
+			cloudError(w, 409, errors.New("云调度或配置操作正在进行，请稍后重试保存"))
+			return
+		}
+		defer c.reconcile.Unlock()
+	}
 	c.cfgMu.RLock()
 	candidate, oldAccount := c.cfg, c.account
 	c.cfgMu.RUnlock()
@@ -271,11 +283,15 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 		cloudError(w, 409, errors.New("账号配置已变更，请刷新后重试"))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-	defer cancel()
 	accountID, err := verifyAliyun(ctx, candidate)
 	if err != nil {
-		cloudError(w, 422, safeAccountError(err, candidate))
+		if errors.Is(err, context.DeadlineExceeded) {
+			cloudError(w, 504, errors.New("云账号验证超时，请检查控制面网络、代理后重试"))
+		} else if errors.Is(err, context.Canceled) {
+			cloudError(w, 408, errors.New("云账号验证已取消，配置未保存"))
+		} else {
+			cloudError(w, 422, safeAccountError(err, candidate))
+		}
 		return
 	}
 	now := time.Now().UTC()
@@ -308,8 +324,12 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 		cloudError(w, 503, errors.New("无法确认 Worker 池状态"))
 		return
 	}
-	if enabled || active > 0 {
-		cloudError(w, 409, errors.New("请先停止 Worker 池，等待全部实例释放后再保存云账号或地域配置"))
+	// Expired STS credentials cannot release instances. Permit renewal only when
+	// the newly verified identity and resource scope match the saved account.
+	sameScope := oldAccount.AccountID != "" && accountID == oldAccount.AccountID &&
+		candidate.region == previous.region && candidate.zone == previous.zone
+	if (enabled || active > 0) && !sameScope {
+		cloudError(w, 409, errors.New("Worker 池或实例仍在使用中，仅可更新同一账号、地域和可用区的凭据；切换配置前请先停止并等待实例释放"))
 		return
 	}
 	changedScope := candidate.region != previous.region || candidate.zone != previous.zone ||
@@ -365,7 +385,8 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	c.cfg, c.account, c.configErr = candidate, account, configurationErr
 	c.ecs, c.cms, c.vpc = ec, cm, vp
 	c.cfgMu.Unlock()
-	c.server.SetPoolProvider("aliyun", c.configured, c.Reconcile)
+	// Start already registered callbacks on this controller. The pool row was
+	// updated in the transaction; do not repeat that write outside this deadline.
 	account.Encrypted = nil
 	cloudJSON(w, 200, map[string]any{"saved": true, "account": account, "ready": ready, "network_reset": changedScope})
 }
@@ -408,7 +429,15 @@ func applyAccountInput(c *config, in accountRequest) error {
 	return nil
 }
 
-func verifyAliyun(ctx context.Context, c config) (string, error) {
+func verifyAliyun(ctx context.Context, c config) (accountID string, err error) {
+	defer func() {
+		if ctx.Err() != nil {
+			accountID, err = "", ctx.Err()
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	ec, cm, vp, err := newAliyunClients(c)
 	if err != nil {
 		return "", err
@@ -422,22 +451,24 @@ func verifyAliyun(ctx context.Context, c config) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	client.GetConfig().WithScheme("HTTPS")
-	client.SetConnectTimeout(5 * time.Second)
-	client.SetReadTimeout(12 * time.Second)
+	for _, cli := range []*sdk.Client{&client.Client, &ec.Client, &vp.Client, &cm.Client} {
+		cli.GetConfig().WithScheme("HTTPS")
+		cli.SetReadTimeout(12 * time.Second)
+		cli.SetTransport(accountVerificationTransport{ctx: ctx, base: http.DefaultTransport})
+	}
 	identity, err := client.GetCallerIdentity(sts.CreateGetCallerIdentityRequest())
 	if err != nil {
-		return "", fmt.Errorf("账号身份验证失败：%w", err)
+		return "", verificationError("账号身份验证失败", err)
+	}
+	if identity.AccountId == "" {
+		return "", errors.New("账号身份验证失败：云 API 未返回账号 ID")
 	}
 	if err = ctx.Err(); err != nil {
 		return "", err
 	}
-	ec.SetReadTimeout(12 * time.Second)
-	vp.SetReadTimeout(12 * time.Second)
-	cm.SetReadTimeout(12 * time.Second)
 	zones, err := ec.DescribeZones(ecs.CreateDescribeZonesRequest())
 	if err != nil {
-		return "", fmt.Errorf("ECS 查询失败：%w", err)
+		return "", verificationError("ECS 查询失败", err)
 	}
 	found := false
 	for _, z := range zones.Zones.Zone {
@@ -454,7 +485,7 @@ func verifyAliyun(ctx context.Context, c config) (string, error) {
 	vpcRequest := vpc.CreateDescribeVpcsRequest()
 	vpcRequest.PageSize = requests.NewInteger(1)
 	if _, err = vp.DescribeVpcs(vpcRequest); err != nil {
-		return "", fmt.Errorf("VPC 查询失败：%w", err)
+		return "", verificationError("VPC 查询失败", err)
 	}
 	if err = ctx.Err(); err != nil {
 		return "", err
@@ -463,13 +494,64 @@ func verifyAliyun(ctx context.Context, c config) (string, error) {
 	eventRequest.Product = "ECS"
 	eventRequest.Name = "Instance:PreemptibleInstanceInterruption"
 	eventRequest.PageSize = requests.NewInteger(1)
-	if _, err = cm.DescribeSystemEventAttribute(eventRequest); err != nil {
-		return "", fmt.Errorf("系统事件查询失败：%w", err)
+	events, err := cm.DescribeSystemEventAttribute(eventRequest)
+	if err = systemEventError(events, err); err != nil {
+		return "", verificationError("系统事件查询失败", err)
 	}
 	if err = ctx.Err(); err != nil {
 		return "", err
 	}
 	return identity.AccountId, nil
+}
+
+// SDK v1 does not accept a context. Preserve its per-call timeout while also
+// cancelling the HTTP request (including body reads) when verification ends.
+type accountVerificationTransport struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (t accountVerificationTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if err := t.ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	stop := context.AfterFunc(t.ctx, cancel)
+	cleanup := func() { stop(); cancel() }
+	response, err := t.base.RoundTrip(r.WithContext(ctx))
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	response.Body = &verificationBody{ReadCloser: response.Body, cleanup: cleanup}
+	return response, nil
+}
+
+type verificationBody struct {
+	io.ReadCloser
+	cleanup func()
+}
+
+func (b *verificationBody) Close() error {
+	defer b.cleanup()
+	return b.ReadCloser.Close()
+}
+
+func verificationError(stage string, err error) error {
+	// SDK errors may contain signed requests, response headers and cookies.
+	// Codes and request IDs suffice to diagnose authentication/permission errors.
+	var serverErr *sdkerrors.ServerError
+	if errors.As(err, &serverErr) {
+		return fmt.Errorf("%s：%s（RequestId: %s）；请检查凭据、RAM 权限和服务器时间", stage, serverErr.ErrorCode(), serverErr.RequestId())
+	}
+	var networkErr net.Error
+	if errors.As(err, &networkErr) {
+		if networkErr.Timeout() {
+			return fmt.Errorf("%s：云 API 请求超时，请稍后重试", stage)
+		}
+		return fmt.Errorf("%s：云 API 连接失败，请检查控制面网络、代理和 DNS", stage)
+	}
+	return fmt.Errorf("%s：%s", stage, cloudErrorText(err))
 }
 
 func (c *controller) listCloudInstances(w http.ResponseWriter, r *http.Request) {
