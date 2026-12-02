@@ -1,0 +1,61 @@
+{
+  "capability": {
+    "browser_ready": false,
+    "browser_version": "screenshot (obscura): Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)",
+    "browser_unavailable_reason": "JS/DOM (chrome): browser isolation requires root helper with non-root renderer wrapper; screenshot (obscura): ready",
+    "js_dom_runtime": {
+      "engine": "chrome",
+      "ready": false,
+      "unavailable_reason": "browser isolation requires root helper with non-root renderer wrapper"
+    },
+    "screenshot_runtime": {
+      "engine": "obscura",
+      "ready": true,
+      "version": "Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)"
+    }
+  },
+  "http": 1,
+  "observation": {
+    "web_scan_options": {
+      "passive": false,
+      "active": false,
+      "js_dom": false,
+      "screenshot": true
+    },
+    "screenshot": {
+      "state": "partial",
+      "error": "some page resources were blocked or incomplete",
+      "stop_reason": "screenshot-partial",
+      "id": "72f42899-6bc6-4812-b140-2f9ed322c213",
+      "width": 1280,
+      "height": 720,
+      "sha256": "9bc35b4249443838b0455324021321b8f8a0fce2392e1dc494c37d48a16cfbf6",
+      "bytes": 7761
+    },
+    "http_progress": {
+      "reserved_requests": 0,
+      "reserved_segment": 0,
+      "segment_request_limit": 0,
+      "segment_requests_used": 0,
+      "segment": 0,
+      "max_segments": 0,
+      "deadline": "0001-01-01T00:00:00Z",
+      "max_requests": 0,
+      "requests_used": 0,
+      "complete": true
+    },
+    "kind": "http",
+    "target": "127.0.0.1",
+    "ip": "127.0.0.1",
+    "port": 35557,
+    "protocol": "",
+    "url": "http://127.0.0.1:35557/",
+    "status_code": 200,
+    "title": "obscura partial",
+    "work_key": "screenshot-entry",
+    "outcome": "incomplete",
+    "coverage": "partial",
+    "evidence": "{\"browser\":{\"js_dom_enabled\":false,\"js_dom\":{\"state\":\"disabled\"},\"screenshot\":{\"state\":\"partial\",\"error\":\"some page resources were blocked or incomplete\",\"stop_reason\":\"screenshot-partial\",\"width\":1280,\"height\":720,\"sha256\":\"9bc35b4249443838b0455324021321b8f8a0fce2392e1dc494c37d48a16cfbf6\"},\"id\":\"ebc84e8d16a2eb79ad001ea9a3757d37\",\"protocol\":\"shen-web-v1\",\"profile\":\"wapp-browser-v1\",\"identity\":{\"entry_url\":\"http://127.0.0.1:35557/\",\"task_id\":\"dd87db79-e4ea-459e-9eaa-34466642574a\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"},\"parent\":{\"task_id\":\"shot-parent\",\"attempt_no\":1,\"completion_id\":\"parent-completion\",\"observation_id\":\"shot-base\",\"observation_sha256\":\"4eb255f02977a38fcc846818bc8595444bfd6bfaa0ab5eddb7b9f71b565fe95f\",\"identity\":{\"entry_url\":\"http://127.0.0.1:35557/\",\"task_id\":\"shot-parent\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"}},\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"engine\":\"obscura-v0.2.8-shen.2/screenshot/native-render\",\"browser_version\":\"Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)\",\"total_rules\":0,\"evaluated_rules\":0,\"unsupported_rules\":0,\"incomplete_rules\":0,\"attempts\":[{\"url\":\"http://127.0.0.1:35557/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:35557\",\"observed_at\":\"2026-12-02T19:53:44.449026967Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"body_sha256\":\"e9779abac8b0b38bf3c60aa746b317710f6f7c7f8180cbdb352a2cb9b6633199\",\"encoded_bytes\":186,\"decoded_bytes\":186,\"completeness\":\"full\"}],\"blocked\":[{\"url\":\"http://127.0.0.1:35557/\",\"method\":\"\",\"reason\":\"renderer_script_exception: Uncaught: Error: integration synchronous exception\\n    at http://127.0.0.1:35557/:1:7\"}],\"blocked_count\":1,\"requests\":1,\"complete\":false,\"stop_reason\":\"screenshot-partial\"},\"fingerprint\":{\"identity\":{},\"active\":{\"requests\":0,\"complete\":true},\"protocol\":\"\",\"id\":\"\",\"bundle\":\"\"},\"probe\":{\"identity\":{\"entry_url\":\"http://127.0.0.1:35557/\",\"task_id\":\"shot-parent\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"},\"id\":\"\",\"protocol\":\"shen-web-v1\",\"engine\":\"\",\"profile\":\"web-full-v2\",\"response\":{\"url\":\"http://127.0.0.1:35557/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:35557\",\"observed_at\":\"0001-01-01T00:00:00Z\",\"status_code\":200,\"headers\":{\"Content-Type\":[\"text/html\"]},\"encoded_bytes\":0,\"decoded_bytes\":0,\"completeness\":\"full\"},\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"requests\":0}}"
+  },
+  "permits": 1
+}

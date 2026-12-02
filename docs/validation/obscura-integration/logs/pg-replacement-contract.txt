@@ -1,0 +1,18 @@
+waiting for server to start.... done
+server started
+=== RUN   TestReviewRound3CapabilityReplacementContract
+=== RUN   TestReviewRound3CapabilityReplacementContract/both-ready
+    review_round3_contract_test.go:52: same normalized capability, unrelated spec retained: {"label": "review unrelated", "nested": {"list": [1, true, null], "capability": "keep"}, "nullable": null, "browser_ready": true, "js_dom_runtime": {"ready": true, "engine": "chrome", "version": "new Chrome"}, "browser_version": "JS/DOM (chrome): new Chrome; screenshot (obscura): new Obscura", "screenshot_runtime": {"ready": true, "engine": "obscura", "version": "new Obscura"}}
+=== RUN   TestReviewRound3CapabilityReplacementContract/legacy-without-version
+    review_round3_contract_test.go:52: same normalized capability, unrelated spec retained: {"label": "review unrelated", "nested": {"list": [1, true, null], "capability": "keep"}, "nullable": null, "browser_ready": false, "browser_unavailable_reason": "legacy missing"}
+=== RUN   TestReviewRound3CapabilityReplacementContract/empty-present-object
+    review_round3_contract_test.go:52: same normalized capability, unrelated spec retained: {"label": "review unrelated", "nested": {"list": [1, true, null], "capability": "keep"}, "nullable": null, "browser_ready": false, "browser_unavailable_reason": "JS/DOM and screenshot runtime readiness unknown (legacy status)"}
+--- PASS: TestReviewRound3CapabilityReplacementContract (0.30s)
+    --- PASS: TestReviewRound3CapabilityReplacementContract/both-ready (0.00s)
+    --- PASS: TestReviewRound3CapabilityReplacementContract/legacy-without-version (0.00s)
+    --- PASS: TestReviewRound3CapabilityReplacementContract/empty-present-object (0.00s)
+PASS
+ok  	scanplatform/internal/control	0.310s
+waiting for server to shut down.... done
+server stopped
+PG stopped: /tmp/shen-obscura-integration-pg.6CmsFZ

@@ -1,0 +1,1 @@
+go -C cmd/web-probe-worker test -p=1 -overlay=/var/lib/orca/orca/workspaces/shen-scan/obscura-integration/bin/helper-overlay.json -count=1 -v -run \^\(TestReviewCancelledModuleNoLateRequests\|TestScreenshotQueuedCancellation\|TestRendererCapabilityMatrix\)\$ 

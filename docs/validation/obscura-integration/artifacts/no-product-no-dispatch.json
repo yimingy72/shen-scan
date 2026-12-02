@@ -1,0 +1,65 @@
+{
+  "hits": {
+    "/": 1,
+    "/favicon.ico": 1,
+    "/login": 1
+  },
+  "http_observation": {
+    "ip": "127.0.0.1",
+    "url": "http://127.0.0.1:42571/",
+    "kind": "http",
+    "port": 42571,
+    "engine": "httpx-runner-v1.12.0/wappalyzergo-v0.2.96",
+    "target": "http://127.0.0.1:42571",
+    "headers": {
+      "Date": [
+        "Wed, 02 Dec 2026 19:46:11 GMT"
+      ],
+      "Content-Type": [
+        "text/plain"
+      ],
+      "Content-Length": [
+        "35"
+      ]
+    },
+    "outcome": "identified",
+    "coverage": "complete",
+    "evidence": "{\"requests_budget_used\":3,\"probe\":{\"web_scan_options\":{\"passive\":false,\"active\":true,\"js_dom\":false,\"screenshot\":false},\"sdk_result\":{\"timestamp\":\"2026-12-02T19:46:11.03268131Z\",\"hash\":{\"body_md5\":\"086ed13166db974226e6dbeed683a0ab\",\"body_mmh3\":\"594051181\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"body_simhash\":\"11124723816422037413\",\"header_md5\":\"c9791dd5f15897b33e61c32297cc1a59\",\"header_mmh3\":\"-307355402\",\"header_sha256\":\"dce6911c4ed6488058c921d3ea81713d319ef2eeaa212be641ec025aec71ff91\",\"header_simhash\":\"9814104581698456955\"},\"sni\":\"127.0.0.1\",\"port\":\"42571\",\"url\":\"http://127.0.0.1:42571/\",\"input\":\"http://127.0.0.1:42571/\",\"scheme\":\"http\",\"content_type\":\"text/plain\",\"method\":\"GET\",\"host\":\"127.0.0.1\",\"host_ip\":\"127.0.0.1\",\"path\":\"/\",\"time\":\"2.265393ms\",\"a\":[\"127.0.0.1\"],\"words\":2,\"lines\":1,\"status_code\":200,\"content_length\":35,\"failed\":false,\"knowledgebase\":{\"pHash\":0}},\"execution_profile\":\"web-full-v2\",\"identity\":{\"entry_url\":\"http://127.0.0.1:42571\",\"rules_ref\":\"52c5e8bb-4949-4910-a405-ea36066c04cb:http\",\"selection_profile_hash\":\"adbb9092f7f67ab7e1a721ca1d85415804d67d1761c75222e0401ed14dc643bb\",\"manifest_hash\":\"87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b\",\"task_id\":\"3cd73b15-e6a5-4c5e-8bc0-e27f3f5035b2\",\"attempt_no\":1,\"entry_id\":\"integration-entry\",\"segment\":1},\"id\":\"ffe3e633a8d2e73d5d766d544aab0ed3\",\"input_url\":\"http://127.0.0.1:42571/\",\"protocol\":\"shen-web-v1\",\"engine\":\"httpx-runner-v1.12.0/wappalyzergo-v0.2.96\",\"profile\":\"web-full-v2\",\"response\":{\"url\":\"http://127.0.0.1:42571/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:42571\",\"observed_at\":\"2026-12-02T19:46:11.028873646Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:11 GMT\"]},\"request_raw\":\"GET / HTTP/1.1\\r\\nHost: 127.0.0.1:42571\\r\\nUser-Agent: shen-scan/3\\r\\nConnection: close\\r\\nAccept-Charset: utf-8\\r\\nAccept-Encoding: identity\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:11 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"},\"attempts\":[{\"url\":\"http://127.0.0.1:42571/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:42571\",\"observed_at\":\"2026-12-02T19:46:11.028873646Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:11 GMT\"]},\"request_raw\":\"GET / HTTP/1.1\\r\\nHost: 127.0.0.1:42571\\r\\nUser-Agent: shen-scan/3\\r\\nConnection: close\\r\\nAccept-Charset: utf-8\\r\\nAccept-Encoding: identity\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:11 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"},{\"url\":\"http://127.0.0.1:42571/favicon.ico\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:42571\",\"observed_at\":\"2026-12-02T19:46:11.031337939Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:11 GMT\"]},\"request_raw\":\"GET /favicon.ico HTTP/1.1\\r\\nHost: 127.0.0.1:42571\\r\\nUser-Agent: shen-scan/3\\r\\nConnection: close\\r\\nAccept-Charset: utf-8\\r\\nAccept-Encoding: identity\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:11 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"}],\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"requests\":2},\"fingerprint\":{\"execution_profile\":\"web-full-v2\",\"identity\":{\"entry_url\":\"http://127.0.0.1:42571\",\"rules_ref\":\"52c5e8bb-4949-4910-a405-ea36066c04cb:http\",\"selection_profile_hash\":\"adbb9092f7f67ab7e1a721ca1d85415804d67d1761c75222e0401ed14dc643bb\",\"manifest_hash\":\"87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b\",\"task_id\":\"3cd73b15-e6a5-4c5e-8bc0-e27f3f5035b2\",\"attempt_no\":1,\"entry_id\":\"integration-entry\",\"segment\":1},\"active\":{\"rules\":[{\"rule_id\":\"nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\",\"status\":\"not_matched\",\"requests\":1}],\"completed_rule_ids\":[\"nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\"],\"requests\":1,\"complete\":true,\"responses\":[{\"url\":\"http://127.0.0.1:42571/login\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:42571\",\"observed_at\":\"2026-12-02T19:46:11.080802495Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:11 GMT\"]},\"request_raw\":\"GET /login HTTP/1.1\\r\\nHost: 127.0.0.1:42571\\r\\nUser-Agent: Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; Trident/5.0;\\r\\nAccept-Encoding: gzip\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:11 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"}]},\"protocol\":\"shen-web-v1\",\"id\":\"4019e6080f0394c4b94604c517c8e29d\",\"bundle\":\"cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6\"},\"assigned_fingerprint_bundle\":\"cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6\",\"fingerprint_bundle_schema\":\"shen-fingerprint-bundle-v2\"}",
+    "protocol": "http",
+    "work_key": "integration-entry",
+    "request_raw": "GET / HTTP/1.1\r\nHost: 127.0.0.1:42571\r\nUser-Agent: shen-scan/3\r\nConnection: close\r\nAccept-Charset: utf-8\r\nAccept-Encoding: identity\r\n\r\n",
+    "status_code": 200,
+    "body_excerpt": "ready root:x:0:0:root:/root:/bin/sh",
+    "response_raw": "HTTP/1.1 200 OK\r\nContent-Length: 35\r\nContent-Type: text/plain\r\nDate: Wed, 02 Dec 2026 19:46:11 GMT\r\n\r\nready root:x:0:0:root:/root:/bin/sh",
+    "http_progress": {
+      "segment": 1,
+      "complete": true,
+      "deadline": "2026-12-02T20:06:10.740417Z",
+      "entry_url": "http://127.0.0.1:42571",
+      "rules_ref": "52c5e8bb-4949-4910-a405-ea36066c04cb:http",
+      "max_requests": 16384,
+      "max_segments": 32,
+      "manifest_hash": "87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b",
+      "requests_used": 3,
+      "reserved_segment": 1,
+      "reserved_requests": 1024,
+      "completed_rule_ids": [
+        "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+      ],
+      "segment_request_limit": 1024,
+      "segment_requests_used": 0,
+      "selection_profile_hash": "adbb9092f7f67ab7e1a721ca1d85415804d67d1761c75222e0401ed14dc643bb"
+    },
+    "content_sha256": "ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5",
+    "evidence_profile": "bounded-excerpt-v1",
+    "web_scan_options": {
+      "active": true,
+      "js_dom": false,
+      "passive": false,
+      "screenshot": false
+    },
+    "execution_profile": "web-full-v2"
+  },
+  "poc_tasks": 0,
+  "status": "completed"
+}

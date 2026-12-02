@@ -1,0 +1,35 @@
+*   e483cc0 Merge reviewed main into Obscura integration candidate
+|\
+| *   1674420 Merge pull request #2 from yimingy72/yimingy72/http-nuclei-integration
+| |\
+| | * b52d5ef Document fixed HTTP and Nuclei integration evidence and boundaries
+| | * fa37d6b Keep HTTP purpose metadata separate and verify HTTP-to-Nuclei integration
+| | *   f13e083 Merge Nuclei policy candidate with reviewed HTTP fingerprints
+| | |\
+| | | * 4b813c8 Update third-round purpose metadata report baseline
+| | | * 502724d Close purpose cache freshness and retry-exhaustion read consistency
+| | | * a58754f Make purpose metadata backfill CAS-safe and upgrade stale classifications
+| | | * 36d3fbc Update Nuclei converter version reference
+| | | * 1cef14d Fix Nuclei review findings and integrate purpose evidence gate
+| | | * 00792b6 Require response evidence before classifying Nuclei vulnerability purpose
+| | | * b17b4fe Document Nuclei catalog and PoC policy work report
+| | | * f3c52a9 Record Nuclei catalog audit and explainable PoC decisions
+| | | * d06e4b2 Require product identity across Nuclei regex alternatives
+| | | * f645348 Classify Nuclei catalog purpose and gate PoC selection policy
+| | | * 14fff38 Validate supported fingerprint options and fix original regex field lookup
+| | | * ce458c8 Expose Nuclei purpose evidence and validate fingerprint execution profile
+| | | * 104901f Classify Nuclei identification intent separately from compatibility
+| | * |   5b05204 Merge reviewed main cloud fixes into HTTP integration
+| | |\ \
+| | |/ /
+| |/| |
+| * | |   a9039f7 Merge pull request #1 from yimingy72/yimingy72/aliyun-login
+| |\ \ \
+| | |_|/
+| |/| |
+| | * | 88a8e84 Sanitize Aliyun retry errors before aggregation
+| | * | 966a572 Sanitize SDK error contexts and cancel hidden-page verification
+| | * | 3c1879b Fix Aliyun account verification, cancellation, and STS renewal
+| |/ /
+| | * 5c43937 Docs: correct HTTP recovery target guidance
+| | * d531369 Fix HTTP fingerprint protocol boundaries and snapshot upgrade recovery

@@ -1,0 +1,23 @@
+waiting for server to start.... done
+server started
+=== RUN   TestIntegrationRendererAgentControl
+=== RUN   TestIntegrationRendererAgentControl/chrome-complete
+2026/12/02 19:53:28 INFO worker registered worker_id=dfc6ae73-723a-4d47-bdbc-98e621523a28 heartbeat=10s
+2026/12/02 19:53:29 INFO task started task_id=0937613e-1292-46f4-85ac-c1cae7742fb2 type=http attempt=1
+2026/12/02 19:53:29 INFO task completed task_id=0937613e-1292-46f4-85ac-c1cae7742fb2
+    obscura_integration_test.go:240: engine=chrome state=complete HTTP=1 permits=1 Requests=1 PNG=1280x720 SHA=d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d capability=&{Engine:chrome Ready:true Version:Chrome/158.0.8127.107 UnavailableReason:}
+    obscura_integration_test.go:252: UI: {"engine":"chrome","state":"complete","requests":[{"url":"/api/observations/0858b5b3-fe92-47a3-9161-a69e4a583f70/screenshot?thumbnail=true","authorized":true},{"url":"/api/observations/0858b5b3-fe92-47a3-9161-a69e4a583f70/screenshot","authorized":true}],"pageErrors":[],"checks":["actual protected thumbnail and original decoded at 240x135 / 1280x720","complete/partial UI follows persisted metadata","Workers renderer label and actual post-task engine/version preserved"]}
+=== RUN   TestIntegrationRendererAgentControl/obscura-partial
+2026/12/02 19:53:43 INFO worker registered worker_id=550f1506-f171-4343-86f4-193967d5b50a heartbeat=10s
+2026/12/02 19:53:44 INFO task started task_id=dd87db79-e4ea-459e-9eaa-34466642574a type=http attempt=1
+2026/12/02 19:53:44 INFO task completed task_id=dd87db79-e4ea-459e-9eaa-34466642574a
+    obscura_integration_test.go:240: engine=obscura state=partial HTTP=1 permits=1 Requests=1 PNG=1280x720 SHA=9bc35b4249443838b0455324021321b8f8a0fce2392e1dc494c37d48a16cfbf6 capability=&{Engine:obscura Ready:true Version:Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2) UnavailableReason:}
+    obscura_integration_test.go:252: UI: {"engine":"obscura","state":"partial","requests":[{"url":"/api/observations/09f8898e-064f-4f52-8627-14a68ade50d7/screenshot?thumbnail=true","authorized":true},{"url":"/api/observations/09f8898e-064f-4f52-8627-14a68ade50d7/screenshot","authorized":true}],"pageErrors":[],"checks":["actual protected thumbnail and original decoded at 240x135 / 1280x720","complete/partial UI follows persisted metadata","Workers renderer label and actual post-task engine/version preserved"]}
+--- PASS: TestIntegrationRendererAgentControl (29.69s)
+    --- PASS: TestIntegrationRendererAgentControl/chrome-complete (14.99s)
+    --- PASS: TestIntegrationRendererAgentControl/obscura-partial (14.69s)
+PASS
+ok  	scanplatform/internal/control	29.696s
+waiting for server to shut down.... done
+server stopped
+PG stopped: /tmp/shen-obscura-integration-pg.3oDmcR

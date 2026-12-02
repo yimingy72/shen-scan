@@ -1,0 +1,662 @@
+{
+  "automatic": true,
+  "completed_poc_tasks": 1,
+  "decisions": [
+    {
+      "rule_id": "nuclei-review-intrusive-38d5afdc",
+      "rule_revision": 2,
+      "rule_source": "Imported original Nuclei HTTP YAML",
+      "template_id": "review-intrusive",
+      "class": "vulnerability",
+      "execution_risk_flags": [
+        "intrusive"
+      ],
+      "selection": "skipped",
+      "reasons": [
+        "vulnerability intent or classification metadata; request or matcher tests an exploit/exposure marker; positive response exposure evidence required in every HTTP matching branch; product identity is not required in every matching branch; no explicit identification intent; manual selection required"
+      ]
+    },
+    {
+      "rule_id": "nuclei-review-mixed-b99dab1c",
+      "rule_revision": 2,
+      "rule_source": "Imported original Nuclei HTTP YAML",
+      "template_id": "review-mixed",
+      "class": "mixed",
+      "selection": "skipped",
+      "reasons": [
+        "vulnerability intent or classification metadata; risk intent/markers alone do not establish vulnerability behavior; read-only HTTP requests and positive product identity required in every matching branch; manual selection required"
+      ]
+    },
+    {
+      "rule_id": "nuclei-review-negative-9e031285",
+      "rule_revision": 2,
+      "rule_source": "Imported original Nuclei HTTP YAML",
+      "template_id": "review-negative",
+      "class": "vulnerability",
+      "selection": "auto",
+      "reasons": [
+        "vulnerability intent or classification metadata; positive response exposure evidence required in every HTTP matching branch; product identity is not required in every matching branch; no explicit identification intent"
+      ]
+    },
+    {
+      "rule_id": "nuclei-review-positive-f81d4ea6",
+      "rule_revision": 2,
+      "rule_source": "Imported original Nuclei HTTP YAML",
+      "template_id": "review-positive",
+      "class": "vulnerability",
+      "selection": "auto",
+      "reasons": [
+        "vulnerability intent or classification metadata; request or matcher tests an exploit/exposure marker; positive response exposure evidence required in every HTTP matching branch; product identity is not required in every matching branch; no explicit identification intent"
+      ]
+    },
+    {
+      "rule_id": "nuclei-review-unknown-f2680a40",
+      "rule_revision": 2,
+      "rule_source": "Imported original Nuclei HTTP YAML",
+      "template_id": "review-unknown",
+      "class": "unknown",
+      "selection": "skipped",
+      "reasons": [
+        "vulnerability intent or classification metadata; risk intent/markers alone do not establish vulnerability behavior; product identity is not required in every matching branch; no explicit identification intent; manual selection required"
+      ]
+    }
+  ],
+  "declared_target": "http://198.51.100.80/",
+  "derived_poc_payload": {
+    "rules": [
+      {
+        "id": "nuclei-review-negative-9e031285",
+        "kind": "poc",
+        "name": "Review issue",
+        "tags": [
+          "cve-2026-12346"
+        ],
+        "engine": "nuclei",
+        "nuclei": {
+          "info": {
+            "name": "Review issue",
+            "tags": "cve-2026-12346",
+            "author": "reviewer",
+            "metadata": {
+              "product": "acme"
+            },
+            "severity": "info"
+          },
+          "protocols": [
+            "http"
+          ],
+          "risk_flags": [
+            "vulnerability_intent",
+            "response_exposure_evidence"
+          ],
+          "template_id": "review-negative",
+          "purpose_class": "vulnerability",
+          "request_count": 1,
+          "content_sha256": "9e031285372a3f3c462150d91e787874cd1acf19210d613d8dd4fc6422794390",
+          "purpose_reasons": [
+            "vulnerability intent or classification metadata",
+            "positive response exposure evidence required in every HTTP matching branch",
+            "product identity is not required in every matching branch",
+            "no explicit identification intent"
+          ],
+          "execution_profile": "http-basic-v1"
+        },
+        "source": "Imported original Nuclei HTTP YAML",
+        "builtin": false,
+        "enabled": true,
+        "purpose": "check",
+        "revision": 2,
+        "severity": "info",
+        "template": "id: review-negative\ninfo:\n  name: Review issue\n  author: reviewer\n  severity: info\n  tags: cve-2026-12346\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/negative\"]\n    matchers:\n      - type: word\n        part: body\n        words: [\"BEGIN PRIVATE KEY\"]\n",
+        "applies_to": [
+          "acme"
+        ],
+        "definition": {},
+        "policy_class": "vulnerability",
+        "policy_reasons": [
+          "vulnerability intent or classification metadata",
+          "positive response exposure evidence required in every HTTP matching branch",
+          "product identity is not required in every matching branch",
+          "no explicit identification intent"
+        ],
+        "policy_input_md5": "v1:2202a7cb588553918c3eb28666df78b5",
+        "policy_risk_flags": [
+          "vulnerability_intent",
+          "response_exposure_evidence"
+        ],
+        "policy_class_version": "r3-response-exposure-v1",
+        "policy_content_sha256": "9e031285372a3f3c462150d91e787874cd1acf19210d613d8dd4fc6422794390"
+      },
+      {
+        "id": "nuclei-review-positive-f81d4ea6",
+        "kind": "poc",
+        "name": "Review issue",
+        "tags": [
+          "cve-2026-12345"
+        ],
+        "engine": "nuclei",
+        "nuclei": {
+          "info": {
+            "name": "Review issue",
+            "tags": "cve-2026-12345",
+            "author": "reviewer",
+            "metadata": {
+              "product": "acme"
+            },
+            "severity": "info"
+          },
+          "protocols": [
+            "http"
+          ],
+          "risk_flags": [
+            "vulnerability_intent",
+            "exploit_or_exposure_marker",
+            "response_exposure_evidence"
+          ],
+          "template_id": "review-positive",
+          "purpose_class": "vulnerability",
+          "request_count": 1,
+          "content_sha256": "f81d4ea64badb46d2d95e58438f98c587e3c10014cc120156fe96fb0fc4378e3",
+          "purpose_reasons": [
+            "vulnerability intent or classification metadata",
+            "request or matcher tests an exploit/exposure marker",
+            "positive response exposure evidence required in every HTTP matching branch",
+            "product identity is not required in every matching branch",
+            "no explicit identification intent"
+          ],
+          "execution_profile": "http-basic-v1"
+        },
+        "source": "Imported original Nuclei HTTP YAML",
+        "builtin": false,
+        "enabled": true,
+        "purpose": "check",
+        "revision": 2,
+        "severity": "info",
+        "template": "id: review-positive\ninfo:\n  name: Review issue\n  author: reviewer\n  severity: info\n  tags: cve-2026-12345\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/positive\"]\n    matchers:\n      - type: regex\n        part: body\n        regex: [\"root:x:0:0\"]\n",
+        "applies_to": [
+          "acme"
+        ],
+        "definition": {},
+        "policy_class": "vulnerability",
+        "policy_reasons": [
+          "vulnerability intent or classification metadata",
+          "request or matcher tests an exploit/exposure marker",
+          "positive response exposure evidence required in every HTTP matching branch",
+          "product identity is not required in every matching branch",
+          "no explicit identification intent"
+        ],
+        "policy_input_md5": "v1:84d1f2308333433e3f312b5fbfde874c",
+        "policy_risk_flags": [
+          "vulnerability_intent",
+          "exploit_or_exposure_marker",
+          "response_exposure_evidence"
+        ],
+        "policy_class_version": "r3-response-exposure-v1",
+        "policy_content_sha256": "f81d4ea64badb46d2d95e58438f98c587e3c10014cc120156fe96fb0fc4378e3"
+      }
+    ],
+    "endpoint": {
+      "ip": "127.0.0.1",
+      "url": "http://127.0.0.1:35061/",
+      "work_key": "integration-entry"
+    },
+    "rule_triggers": {
+      "nuclei-review-negative-9e031285": {
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      },
+      "nuclei-review-positive-f81d4ea6": {
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      }
+    },
+    "source_task_id": "471be324-3158-415d-9bdc-ec52eafa79ab",
+    "trigger_reason": "http_technology",
+    "matched_products": [
+      "acme"
+    ],
+    "source_attempt_no": 1,
+    "nuclei_batch_profile": "nuclei-3.11.1-single-http-batch-v1",
+    "source_completion_id": "feb249fb-65b0-4ad4-b28d-7cf8e308f869",
+    "execution_timeout_seconds": 90
+  },
+  "edited_library_rule": {
+    "id": "nuclei-review-positive-f81d4ea6",
+    "kind": "poc",
+    "purpose": "check",
+    "policy_class": "vulnerability",
+    "policy_class_version": "r3-response-exposure-v1",
+    "policy_content_sha256": "9b63535c64b8207bc5f93b072bd14cd45dd0089a740d64cfac9631fe640575f5",
+    "policy_input_md5": "v1:8a18397e59ea0fbe257f3cad6626a186",
+    "policy_reasons": [
+      "vulnerability intent or classification metadata",
+      "request or matcher tests an exploit/exposure marker",
+      "positive response exposure evidence required in every HTTP matching branch",
+      "product identity is not required in every matching branch",
+      "no explicit identification intent"
+    ],
+    "policy_risk_flags": [
+      "vulnerability_intent",
+      "exploit_or_exposure_marker",
+      "response_exposure_evidence"
+    ],
+    "name": "Review issue",
+    "description": "edited after run freeze",
+    "engine": "nuclei",
+    "severity": "info",
+    "enabled": true,
+    "builtin": false,
+    "revision": 3,
+    "tags": [
+      "cve-2026-12345"
+    ],
+    "applies_to": [
+      "acme"
+    ],
+    "nuclei": {
+      "purpose_class": "vulnerability",
+      "purpose_reasons": [
+        "vulnerability intent or classification metadata",
+        "request or matcher tests an exploit/exposure marker",
+        "positive response exposure evidence required in every HTTP matching branch",
+        "product identity is not required in every matching branch",
+        "no explicit identification intent"
+      ],
+      "risk_flags": [
+        "vulnerability_intent",
+        "exploit_or_exposure_marker",
+        "response_exposure_evidence"
+      ],
+      "template_id": "review-positive",
+      "execution_profile": "http-basic-v1",
+      "content_sha256": "9b63535c64b8207bc5f93b072bd14cd45dd0089a740d64cfac9631fe640575f5",
+      "protocols": [
+        "http"
+      ],
+      "info": {
+        "name": "Review issue",
+        "tags": "cve-2026-12345",
+        "author": "reviewer",
+        "metadata": {
+          "product": "acme"
+        },
+        "severity": "info"
+      },
+      "request_count": 1
+    },
+    "source": "Imported original Nuclei HTTP YAML",
+    "definition": {},
+    "template": "id: review-positive\ninfo:\n  name: Review issue\n  author: reviewer\n  severity: info\n  tags: cve-2026-12345\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/changed-after-freeze\"]\n    matchers:\n      - type: regex\n        part: body\n        regex: [\"root:x:0:0\"]\n"
+  },
+  "findings": {
+    "total": 2,
+    "items": [
+      {
+        "kind": "poc",
+        "target": "http://127.0.0.1:35061/",
+        "ip": "127.0.0.1",
+        "port": 35061,
+        "protocol": "http",
+        "url": "http://127.0.0.1:35061/positive",
+        "request_raw": "GET /positive HTTP/1.1\r\nHost: 127.0.0.1:35061\r\nUser-Agent: Moz111a/5.0 (1Pad; CPU 0S 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1\r\nAccept: */*\r\nAccept-Language: en\r\nAccept-Encoding: gzip\r\n\r\n",
+        "response_raw": "HTTP/1.1 200 OK\r\nContent-Length: 35\r\nContent-Type: text/plain\r\nDate: Wed, 02 Dec 2026 19:46:09 GMT\r\n\r\nready root:x:0:0:root:/root:/bin/sh",
+        "rule_id": "nuclei-review-positive-f81d4ea6",
+        "rule_name": "Review issue",
+        "rule_revision": 2,
+        "template_id": "review-positive",
+        "execution_profile": "http-basic-v1",
+        "content_sha256": "f81d4ea64badb46d2d95e58438f98c587e3c10014cc120156fe96fb0fc4378e3",
+        "engine": "nuclei",
+        "severity": "info",
+        "finding_status": "matched",
+        "engine_version": "3.11.1",
+        "evidence_profile": "nuclei-3.11.1-single-http-response-v1",
+        "evidence": "nuclei matcher status matched; JSONL: {\"template\":\"01.yaml\",\"template-id\":\"review-positive\",\"template-path\":\"/tmp/scanplatform-nuclei-batch-2633426155/templates/01.yaml\",\"template-encoded\":\"aWQ6IHJldmlldy1wb3NpdGl2ZQppbmZvOgogIG5hbWU6IFJldmlldyBpc3N1ZQogIGF1dGhvcjogcmV2aWV3ZXIKICBzZXZlcml0eTogaW5mbwogIHRhZ3M6IGN2ZS0yMDI2LTEyMzQ1CiAgbWV0YWRhdGE6CiAgICBwcm9kdWN0OiBhY21lCmh0dHA6CiAgLSBtZXRob2Q6IEdFVAogICAgcGF0aDogWyJ7e0Jhc2VVUkx9fS9wb3NpdGl2ZSJdCiAgICBtYXRjaGVyczoKICAgICAgLSB0eXBlOiByZWdleAogICAgICAgIHBhcnQ6IGJvZHkKICAgICAgICByZWdleDogWyJyb290Ong6MDowIl0K\",\"info\":{\"name\":\"Review issue\",\"author\":[\"reviewer\"],\"tags\":[\"cve-2026-12345\"],\"severity\":\"info\",\"metadata\":{\"product\":\"acme\"}},\"type\":\"http\",\"host\":\"127.0.0.1\",\"port\":\"35061\",\"scheme\":\"http\",\"url\":\"http://127.0.0.1:35061\",\"matched-at\":\"http://127.0.0.1:35061/positive\",\"request\":\"GET /positive HTTP/1.1\\r\\nHost: 127.0.0.1:35061\\r\\nUser-Agent: Moz111a/5.0 (1Pad; CPU 0S 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1\\r\\nAccept: */*\\r\\nAccept-Language: en\\r\\nAccept-Encoding: gzip\\r\\n\\r\\n\",\"response\":\"HTTP/1.1 200 OK\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:09 GMT\\r\\n\\r\\nready root:x:0:0:root:/root:/bin/sh\",\"ip\":\"127.0.0.1\",\"timestamp\":\"2026-12-02T19:46:09.340400922Z\",\"curl-command\":\"curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'User-Agent: Moz111a/5.0 (1Pad; CPU 0S 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1' 'http://127.0.0.1:35061/positive'\",\"matcher-status\":true}",
+        "purpose": "check",
+        "id": "420e768b-bde8-4c2f-8435-981d474f24d4",
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      },
+      {
+        "kind": "poc",
+        "target": "http://127.0.0.1:35061/",
+        "ip": "127.0.0.1",
+        "port": 35061,
+        "protocol": "http",
+        "url": "http://127.0.0.1:35061/negative",
+        "request_raw": "GET /negative HTTP/1.1\r\nHost: 127.0.0.1:35061\r\nUser-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 15) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15\r\nAccept: */*\r\nAccept-Language: en\r\nAccept-Encoding: gzip\r\n\r\n",
+        "response_raw": "HTTP/1.1 200 OK\r\nContent-Length: 35\r\nContent-Type: text/plain\r\nDate: Wed, 02 Dec 2026 19:46:09 GMT\r\n\r\nready root:x:0:0:root:/root:/bin/sh",
+        "rule_id": "nuclei-review-negative-9e031285",
+        "rule_name": "Review issue",
+        "rule_revision": 2,
+        "template_id": "review-negative",
+        "execution_profile": "http-basic-v1",
+        "content_sha256": "9e031285372a3f3c462150d91e787874cd1acf19210d613d8dd4fc6422794390",
+        "engine": "nuclei",
+        "severity": "info",
+        "finding_status": "not_matched",
+        "engine_version": "3.11.1",
+        "evidence_profile": "nuclei-3.11.1-single-http-response-v1",
+        "can_prove_no_match": true,
+        "evidence": "nuclei completed the scoped read-only request; matchers did not match; JSONL: {\"template\":\"00.yaml\",\"template-id\":\"review-negative\",\"template-path\":\"/tmp/scanplatform-nuclei-batch-2633426155/templates/00.yaml\",\"info\":{\"name\":\"Review issue\",\"author\":[\"reviewer\"],\"tags\":[\"cve-2026-12346\"],\"severity\":\"info\",\"metadata\":{\"product\":\"acme\"}},\"type\":\"http\",\"host\":\"127.0.0.1\",\"port\":\"35061\",\"scheme\":\"http\",\"url\":\"http://127.0.0.1:35061\",\"request\":\"GET /negative HTTP/1.1\\r\\nHost: 127.0.0.1:35061\\r\\nUser-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 15) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15\\r\\nAccept: */*\\r\\nAccept-Language: en\\r\\nAccept-Encoding: gzip\\r\\n\\r\\n\",\"response\":\"HTTP/1.1 200 OK\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:09 GMT\\r\\n\\r\\nready root:x:0:0:root:/root:/bin/sh\",\"ip\":\"127.0.0.1\",\"timestamp\":\"2026-12-02T19:46:09.330979417Z\",\"matcher-status\":false}",
+        "purpose": "check",
+        "id": "9ed143be-4ba7-4739-a208-18a632d0a7c8",
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      }
+    ]
+  },
+  "fixture_permit_requests": 5,
+  "fixture_task_payload": {
+    "endpoints": [
+      {
+        "work_key": "integration-entry",
+        "ip": "127.0.0.1",
+        "url": "http://127.0.0.1:35061"
+      }
+    ],
+    "execution_timeout_seconds": 1260,
+    "fingerprint_bundle": "cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6",
+    "fingerprint_bundle_schema": "shen-fingerprint-bundle-v2",
+    "max_body_bytes": 2097152,
+    "max_icons": 2,
+    "max_requests": 16384,
+    "timeout_seconds": 8,
+    "web_browser_profile": "wapp-browser-v1",
+    "web_enrichment_profile": "bounded-enrichment-v1",
+    "web_execution_profile": "web-full-v2",
+    "web_profile": "bounded-passive-v1",
+    "web_scan_options": {
+      "active": true,
+      "js_dom": false,
+      "passive": false,
+      "screenshot": false
+    }
+  },
+  "frozen_rules": [
+    {
+      "id": "nuclei-review-negative-9e031285",
+      "kind": "poc",
+      "purpose": "check",
+      "policy_class": "vulnerability",
+      "policy_class_version": "r3-response-exposure-v1",
+      "policy_content_sha256": "9e031285372a3f3c462150d91e787874cd1acf19210d613d8dd4fc6422794390",
+      "policy_input_md5": "v1:2202a7cb588553918c3eb28666df78b5",
+      "policy_reasons": [
+        "vulnerability intent or classification metadata",
+        "positive response exposure evidence required in every HTTP matching branch",
+        "product identity is not required in every matching branch",
+        "no explicit identification intent"
+      ],
+      "policy_risk_flags": [
+        "vulnerability_intent",
+        "response_exposure_evidence"
+      ],
+      "name": "Review issue",
+      "engine": "nuclei",
+      "severity": "info",
+      "enabled": true,
+      "builtin": false,
+      "revision": 2,
+      "tags": [
+        "cve-2026-12346"
+      ],
+      "applies_to": [
+        "acme"
+      ],
+      "nuclei": {
+        "purpose_class": "vulnerability",
+        "purpose_reasons": [
+          "vulnerability intent or classification metadata",
+          "positive response exposure evidence required in every HTTP matching branch",
+          "product identity is not required in every matching branch",
+          "no explicit identification intent"
+        ],
+        "risk_flags": [
+          "vulnerability_intent",
+          "response_exposure_evidence"
+        ],
+        "template_id": "review-negative",
+        "execution_profile": "http-basic-v1",
+        "content_sha256": "9e031285372a3f3c462150d91e787874cd1acf19210d613d8dd4fc6422794390",
+        "protocols": [
+          "http"
+        ],
+        "info": {
+          "name": "Review issue",
+          "tags": "cve-2026-12346",
+          "author": "reviewer",
+          "metadata": {
+            "product": "acme"
+          },
+          "severity": "info"
+        },
+        "request_count": 1
+      },
+      "source": "Imported original Nuclei HTTP YAML",
+      "definition": {},
+      "template": "id: review-negative\ninfo:\n  name: Review issue\n  author: reviewer\n  severity: info\n  tags: cve-2026-12346\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/negative\"]\n    matchers:\n      - type: word\n        part: body\n        words: [\"BEGIN PRIVATE KEY\"]\n"
+    },
+    {
+      "id": "nuclei-review-positive-f81d4ea6",
+      "kind": "poc",
+      "purpose": "check",
+      "policy_class": "vulnerability",
+      "policy_class_version": "r3-response-exposure-v1",
+      "policy_content_sha256": "f81d4ea64badb46d2d95e58438f98c587e3c10014cc120156fe96fb0fc4378e3",
+      "policy_input_md5": "v1:84d1f2308333433e3f312b5fbfde874c",
+      "policy_reasons": [
+        "vulnerability intent or classification metadata",
+        "request or matcher tests an exploit/exposure marker",
+        "positive response exposure evidence required in every HTTP matching branch",
+        "product identity is not required in every matching branch",
+        "no explicit identification intent"
+      ],
+      "policy_risk_flags": [
+        "vulnerability_intent",
+        "exploit_or_exposure_marker",
+        "response_exposure_evidence"
+      ],
+      "name": "Review issue",
+      "engine": "nuclei",
+      "severity": "info",
+      "enabled": true,
+      "builtin": false,
+      "revision": 2,
+      "tags": [
+        "cve-2026-12345"
+      ],
+      "applies_to": [
+        "acme"
+      ],
+      "nuclei": {
+        "purpose_class": "vulnerability",
+        "purpose_reasons": [
+          "vulnerability intent or classification metadata",
+          "request or matcher tests an exploit/exposure marker",
+          "positive response exposure evidence required in every HTTP matching branch",
+          "product identity is not required in every matching branch",
+          "no explicit identification intent"
+        ],
+        "risk_flags": [
+          "vulnerability_intent",
+          "exploit_or_exposure_marker",
+          "response_exposure_evidence"
+        ],
+        "template_id": "review-positive",
+        "execution_profile": "http-basic-v1",
+        "content_sha256": "f81d4ea64badb46d2d95e58438f98c587e3c10014cc120156fe96fb0fc4378e3",
+        "protocols": [
+          "http"
+        ],
+        "info": {
+          "name": "Review issue",
+          "tags": "cve-2026-12345",
+          "author": "reviewer",
+          "metadata": {
+            "product": "acme"
+          },
+          "severity": "info"
+        },
+        "request_count": 1
+      },
+      "source": "Imported original Nuclei HTTP YAML",
+      "definition": {},
+      "template": "id: review-positive\ninfo:\n  name: Review issue\n  author: reviewer\n  severity: info\n  tags: cve-2026-12345\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/positive\"]\n    matchers:\n      - type: regex\n        part: body\n        regex: [\"root:x:0:0\"]\n"
+    }
+  ],
+  "hits": {
+    "/": 1,
+    "/favicon.ico": 1,
+    "/login": 1,
+    "/negative": 1,
+    "/positive": 1
+  },
+  "http_observation": {
+    "web_scan_options": {
+      "passive": false,
+      "active": true,
+      "js_dom": false,
+      "screenshot": false
+    },
+    "http_progress": {
+      "entry_url": "http://127.0.0.1:35061",
+      "rules_ref": "aef9c271-c0fb-4140-9124-6c9207a3d8fe:http",
+      "selection_profile_hash": "adbb9092f7f67ab7e1a721ca1d85415804d67d1761c75222e0401ed14dc643bb",
+      "manifest_hash": "87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b",
+      "reserved_requests": 1024,
+      "reserved_segment": 1,
+      "segment_request_limit": 1024,
+      "segment_requests_used": 0,
+      "segment": 1,
+      "max_segments": 32,
+      "deadline": "2026-12-02T20:06:08.704172Z",
+      "max_requests": 16384,
+      "requests_used": 3,
+      "completed_rule_ids": [
+        "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+      ],
+      "matches": [
+        {
+          "rule_id": "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af",
+          "source": "https://github.com/projectdiscovery/nuclei-templates",
+          "name": "acme",
+          "engine": "nuclei",
+          "evidence": {
+            "name": "acme",
+            "tags": [
+              "fingerprinthub"
+            ],
+            "froms": {
+              "7": true
+            },
+            "matcher": {
+              "matcher_type": "template",
+              "matcher_value": "acme-detect: "
+            },
+            "attributes": {
+              "part": "a",
+              "product": "acme"
+            }
+          }
+        }
+      ],
+      "complete": true
+    },
+    "kind": "http",
+    "target": "http://127.0.0.1:35061",
+    "ip": "127.0.0.1",
+    "port": 35061,
+    "protocol": "http",
+    "url": "http://127.0.0.1:35061/",
+    "status_code": 200,
+    "technologies": [
+      {
+        "rule_ids": [
+          "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+        ],
+        "name": "acme",
+        "evidence": "{\"name\":\"acme\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"template\",\"matcher_value\":\"acme-detect: \"},\"attributes\":{\"part\":\"a\",\"product\":\"acme\"}}",
+        "rule_id": "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+      }
+    ],
+    "headers": {
+      "Content-Length": [
+        "35"
+      ],
+      "Content-Type": [
+        "text/plain"
+      ],
+      "Date": [
+        "Wed, 02 Dec 2026 19:46:09 GMT"
+      ]
+    },
+    "body_excerpt": "ready root:x:0:0:root:/root:/bin/sh",
+    "request_raw": "GET / HTTP/1.1\r\nHost: 127.0.0.1:35061\r\nUser-Agent: shen-scan/3\r\nConnection: close\r\nAccept-Charset: utf-8\r\nAccept-Encoding: identity\r\n\r\n",
+    "response_raw": "HTTP/1.1 200 OK\r\nContent-Length: 35\r\nContent-Type: text/plain\r\nDate: Wed, 02 Dec 2026 19:46:09 GMT\r\n\r\nready root:x:0:0:root:/root:/bin/sh",
+    "execution_profile": "web-full-v2",
+    "content_sha256": "ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5",
+    "engine": "httpx-runner-v1.12.0/wappalyzergo-v0.2.96",
+    "work_key": "integration-entry",
+    "outcome": "identified",
+    "coverage": "complete",
+    "evidence_profile": "bounded-excerpt-v1",
+    "evidence": "{\"requests_budget_used\":3,\"probe\":{\"web_scan_options\":{\"passive\":false,\"active\":true,\"js_dom\":false,\"screenshot\":false},\"sdk_result\":{\"timestamp\":\"2026-12-02T19:46:09.005637822Z\",\"hash\":{\"body_md5\":\"086ed13166db974226e6dbeed683a0ab\",\"body_mmh3\":\"594051181\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"body_simhash\":\"11124723816422037413\",\"header_md5\":\"2a0b9b2982fdb1571dc56e6c64b62d01\",\"header_mmh3\":\"1946586116\",\"header_sha256\":\"208a4ba32a0ff9465f1591803cfadb9bb9ee75ef326b6e99d2a61fd2d87130e7\",\"header_simhash\":\"9814104581698456959\"},\"sni\":\"127.0.0.1\",\"port\":\"35061\",\"url\":\"http://127.0.0.1:35061/\",\"input\":\"http://127.0.0.1:35061/\",\"scheme\":\"http\",\"content_type\":\"text/plain\",\"method\":\"GET\",\"host\":\"127.0.0.1\",\"host_ip\":\"127.0.0.1\",\"path\":\"/\",\"time\":\"2.237525ms\",\"a\":[\"127.0.0.1\"],\"words\":2,\"lines\":1,\"status_code\":200,\"content_length\":35,\"failed\":false,\"knowledgebase\":{\"pHash\":0}},\"execution_profile\":\"web-full-v2\",\"identity\":{\"entry_url\":\"http://127.0.0.1:35061\",\"rules_ref\":\"aef9c271-c0fb-4140-9124-6c9207a3d8fe:http\",\"selection_profile_hash\":\"adbb9092f7f67ab7e1a721ca1d85415804d67d1761c75222e0401ed14dc643bb\",\"manifest_hash\":\"87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b\",\"task_id\":\"471be324-3158-415d-9bdc-ec52eafa79ab\",\"attempt_no\":1,\"entry_id\":\"integration-entry\",\"segment\":1},\"id\":\"303b139cec1f37fcaaa112038994db2a\",\"input_url\":\"http://127.0.0.1:35061/\",\"protocol\":\"shen-web-v1\",\"engine\":\"httpx-runner-v1.12.0/wappalyzergo-v0.2.96\",\"profile\":\"web-full-v2\",\"response\":{\"url\":\"http://127.0.0.1:35061/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:35061\",\"observed_at\":\"2026-12-02T19:46:09.001854674Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:09 GMT\"]},\"request_raw\":\"GET / HTTP/1.1\\r\\nHost: 127.0.0.1:35061\\r\\nUser-Agent: shen-scan/3\\r\\nConnection: close\\r\\nAccept-Charset: utf-8\\r\\nAccept-Encoding: identity\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:09 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"},\"attempts\":[{\"url\":\"http://127.0.0.1:35061/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:35061\",\"observed_at\":\"2026-12-02T19:46:09.001854674Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:09 GMT\"]},\"request_raw\":\"GET / HTTP/1.1\\r\\nHost: 127.0.0.1:35061\\r\\nUser-Agent: shen-scan/3\\r\\nConnection: close\\r\\nAccept-Charset: utf-8\\r\\nAccept-Encoding: identity\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:09 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"},{\"url\":\"http://127.0.0.1:35061/favicon.ico\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:35061\",\"observed_at\":\"2026-12-02T19:46:09.004331527Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"35\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:09 GMT\"]},\"request_raw\":\"GET /favicon.ico HTTP/1.1\\r\\nHost: 127.0.0.1:35061\\r\\nUser-Agent: shen-scan/3\\r\\nConnection: close\\r\\nAccept-Charset: utf-8\\r\\nAccept-Encoding: identity\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 35\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:09 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"ccd172b8a93d2592f52c5cf3077f58f28a7789a1076bb471e4eb62d0ad2e11c5\",\"encoded_bytes\":35,\"decoded_bytes\":35,\"completeness\":\"full\"}],\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"requests\":2},\"fingerprint\":{\"execution_profile\":\"web-full-v2\",\"identity\":{\"entry_url\":\"http://127.0.0.1:35061\",\"rules_ref\":\"aef9c271-c0fb-4140-9124-6c9207a3d8fe:http\",\"selection_profile_hash\":\"adbb9092f7f67ab7e1a721ca1d85415804d67d1761c75222e0401ed14dc643bb\",\"manifest_hash\":\"87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b\",\"task_id\":\"471be324-3158-415d-9bdc-ec52eafa79ab\",\"attempt_no\":1,\"entry_id\":\"integration-entry\",\"segment\":1},\"active\":{\"rules\":[{\"rule_id\":\"nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\",\"status\":\"matched\",\"requests\":1}],\"completed_rule_ids\":[\"nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\"],\"requests\":1,\"complete\":true,\"responses\":[{\"url\":\"http://127.0.0.1:35061/login\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:35061\",\"observed_at\":\"2026-12-02T19:46:09.054345093Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"headers\":{\"Content-Length\":[\"11\"],\"Content-Type\":[\"text/plain\"],\"Date\":[\"Wed, 02 Dec 2026 19:46:09 GMT\"]},\"request_raw\":\"GET /login HTTP/1.1\\r\\nHost: 127.0.0.1:35061\\r\\nUser-Agent: Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; Trident/5.0;\\r\\nAccept-Encoding: gzip\\r\\n\\r\\n\",\"header_raw\":\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 11\\r\\nContent-Type: text/plain\\r\\nDate: Wed, 02 Dec 2026 19:46:09 GMT\\r\\n\\r\\n\",\"body_storage\":\"hash_only\",\"body_sha256\":\"a23af0261a6d1b675af0cd86a59c5f250c42792c33e7ba938f787924510fb3d9\",\"encoded_bytes\":11,\"decoded_bytes\":11,\"completeness\":\"full\"}]},\"protocol\":\"shen-web-v1\",\"id\":\"53a3a06b5e48a52cd0dac611fb49602a\",\"bundle\":\"cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6\",\"matches\":[{\"rule_id\":\"nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\",\"source\":\"https://github.com/projectdiscovery/nuclei-templates\",\"name\":\"acme\",\"engine\":\"nuclei\",\"evidence\":{\"name\":\"acme\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"template\",\"matcher_value\":\"acme-detect: \"},\"attributes\":{\"part\":\"a\",\"product\":\"acme\"}}}]},\"assigned_fingerprint_bundle\":\"cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6\",\"fingerprint_bundle_schema\":\"shen-fingerprint-bundle-v2\"}"
+  },
+  "http_snapshot": [
+    {
+      "id": "nt-acme-detect-8115d6b638806cf4",
+      "kind": "http",
+      "purpose": "discovery",
+      "name": "Acme detector",
+      "engine": "nuclei",
+      "severity": "info",
+      "enabled": true,
+      "builtin": false,
+      "revision": 2,
+      "tags": [
+        "tech"
+      ],
+      "upstream": {
+        "source_id": "nuclei-templates",
+        "revision": "9aa34110d3bf2700e6078380540c1712b05c2b24",
+        "path": "http/technologies/acme.yaml",
+        "sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+      },
+      "nuclei": {
+        "purpose_class": "fingerprint",
+        "purpose_reasons": [
+          "read-only HTTP requests and positive product identity required in every matching branch"
+        ],
+        "template_id": "acme-detect",
+        "execution_profile": "fingerprint-http-v1",
+        "content_sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af",
+        "protocols": [
+          "http"
+        ],
+        "info": {
+          "name": "Acme detector",
+          "tags": "tech",
+          "author": "fixture",
+          "metadata": {
+            "product": "acme"
+          },
+          "severity": "info"
+        },
+        "request_count": 1
+      },
+      "source": "https://github.com/projectdiscovery/nuclei-templates",
+      "definition": {},
+      "template": "id: acme-detect\ninfo:\n  name: Acme detector\n  author: fixture\n  tags: tech\n  severity: info\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/login\"]\n    matchers:\n      - type: word\n        words: [\"Acme Portal\"]\n"
+    }
+  ],
+  "status": "completed"
+}

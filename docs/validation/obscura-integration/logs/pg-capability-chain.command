@@ -1,0 +1,1 @@
+bash docs/validation/obscura-integration/scripts/pg-segment.sh -run \^\(TestPostgresRuntimeCapabilityHeartbeat\|TestIntegrationHTTPToNucleiClosure\|TestPostgresHTTPFullCheckpointClaimBudgetAndFence\|TestPostgresScreenshotArtifactServing\|TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation\)\$ 

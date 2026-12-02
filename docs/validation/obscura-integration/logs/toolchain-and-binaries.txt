@@ -1,0 +1,12 @@
+go version go1.26.0 linux/amd64
+v22.23.5
+10.9.9
+Google Chrome 158.0.8127.107 
+obscura 0.2.8-shen.2
+pg_ctl (PostgreSQL) 16.2
+5fddeee5bcdc7e30f689c856516feae6de6c9c2c94bc53f84e4eabe8c2f29702  bin/server
+6fe559d1d3ff170bc87fd9dae24a216b821c04bde28a496508f3e673a74934c7  bin/agent
+69a3a99d8359627d8281de55d677a3dda468748ab8b397af342ab24111accb66  bin/web-probe-worker
+b4cf6a6405d194543e81317b056f6355ceafa10be6604980fdd0a059dab18f82  bin/fingerprint-worker
+006fdafdde6bf23d37ae500c2ebab93923d0d11efba896cf7d8fa6b5b16b0774  bin/browser-integration.test
+c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251  /tmp/shen-nuclei-review-bin/nuclei

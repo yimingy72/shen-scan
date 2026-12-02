@@ -1,0 +1,210 @@
+{
+  "source_block_sha256": "ec7d50585809e35c2d20d36da683b2efa170498efb7916c4f3ea3b2ea7b6cb47",
+  "full_release_executed": false,
+  "variants": {
+    "False": {
+      "browser/README.md": {
+        "sha256": "873e102c5825c1dd528c4c56a53328d0a762d4259ec07147d90fcac6e0fc96d1",
+        "mode": "0o600",
+        "bytes": 3533
+      },
+      "browser/chrome.sh": {
+        "sha256": "bbb66e8013afb0d83680942cdb5494435378b2069da5f3b39f04ec6584955d05",
+        "mode": "0o755",
+        "bytes": 2421
+      },
+      "browser/install.sh": {
+        "sha256": "1ad2d99d3995c77bb2065acf1aa2558d2748bc825281dc8d0d78dd6b1e454596",
+        "mode": "0o755",
+        "bytes": 7161
+      },
+      "browser/network.sh": {
+        "sha256": "a1cbca04def14a136648e486695c6d260ae78f864e9f16fdbc97a5c5ad565ed6",
+        "mode": "0o755",
+        "bytes": 2617
+      },
+      "browser/runtime.json": {
+        "sha256": "ea774bcb17100c1a89e2bea1e11cf12bfd7a96d5b48c4f6f1698789cd19b6ed2",
+        "mode": "0o600",
+        "bytes": 401
+      },
+      "fingerprint-worker": {
+        "sha256": "b4cf6a6405d194543e81317b056f6355ceafa10be6604980fdd0a059dab18f82",
+        "mode": "0o700",
+        "bytes": 20170901
+      },
+      "obscura/LICENSE.obscura": {
+        "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a",
+        "mode": "0o600",
+        "bytes": 11324
+      },
+      "obscura/README.md": {
+        "sha256": "a2beb68d9c4c690cf6fad3cb6bbb0a3aea8576852f86705dd547d10ee72f2199",
+        "mode": "0o600",
+        "bytes": 12881
+      },
+      "obscura/build.sh": {
+        "sha256": "45776d15ce2c02c530fa3a8eed54f26faee6b851c998436e995c262b8d54ff35",
+        "mode": "0o755",
+        "bytes": 1822
+      },
+      "obscura/download-upstream.sh": {
+        "sha256": "b0c98e7b18ddf68adc841f91aae19eb834cbe8a933d6b2e48bfe89bfc7e4031a",
+        "mode": "0o755",
+        "bytes": 976
+      },
+      "obscura/fetch-stylesheets.patch": {
+        "sha256": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c",
+        "mode": "0o600",
+        "bytes": 23700
+      },
+      "obscura/install.sh": {
+        "sha256": "e618c5a9bb8e22bac92d4c734ef3c32ad22271ede6300a420e602215e489a075",
+        "mode": "0o755",
+        "bytes": 2564
+      },
+      "obscura/launch.py": {
+        "sha256": "53522ae30c6d530e36c384a737099c9ae59a4d9c91762e1a3c74908032a936a5",
+        "mode": "0o700",
+        "bytes": 2395
+      },
+      "obscura/obscura.sh": {
+        "sha256": "4a3c64f834bf2bfc18941e1f1d7183335e7e9faa515b5f30a0963b0656220b42",
+        "mode": "0o755",
+        "bytes": 1307
+      },
+      "obscura/runtime.json": {
+        "sha256": "91b9f57f7763edc6d65c8d54ecc0330ab6eaf662eee2638560ac72938d7af759",
+        "mode": "0o600",
+        "bytes": 628
+      },
+      "obscura/verify-isolation.py": {
+        "sha256": "911a0729f7c7365d448018f154dff1e730810fcbf5af7cd594b69ed85367bada",
+        "mode": "0o600",
+        "bytes": 12221
+      },
+      "obscura/verify.sh": {
+        "sha256": "6ac1f0b8471ace024cc53424a71f953f849f95f2eeb53dae5b55861252c6d5c7",
+        "mode": "0o755",
+        "bytes": 482
+      },
+      "scan-agent": {
+        "sha256": "6fe559d1d3ff170bc87fd9dae24a216b821c04bde28a496508f3e673a74934c7",
+        "mode": "0o700",
+        "bytes": 13122319
+      },
+      "web-probe-worker": {
+        "sha256": "69a3a99d8359627d8281de55d677a3dda468748ab8b397af342ab24111accb66",
+        "mode": "0o700",
+        "bytes": 61136004
+      }
+    },
+    "True": {
+      "browser/README.md": {
+        "sha256": "873e102c5825c1dd528c4c56a53328d0a762d4259ec07147d90fcac6e0fc96d1",
+        "mode": "0o600",
+        "bytes": 3533
+      },
+      "browser/chrome.sh": {
+        "sha256": "bbb66e8013afb0d83680942cdb5494435378b2069da5f3b39f04ec6584955d05",
+        "mode": "0o755",
+        "bytes": 2421
+      },
+      "browser/install.sh": {
+        "sha256": "1ad2d99d3995c77bb2065acf1aa2558d2748bc825281dc8d0d78dd6b1e454596",
+        "mode": "0o755",
+        "bytes": 7161
+      },
+      "browser/network.sh": {
+        "sha256": "a1cbca04def14a136648e486695c6d260ae78f864e9f16fdbc97a5c5ad565ed6",
+        "mode": "0o755",
+        "bytes": 2617
+      },
+      "browser/runtime.json": {
+        "sha256": "ea774bcb17100c1a89e2bea1e11cf12bfd7a96d5b48c4f6f1698789cd19b6ed2",
+        "mode": "0o600",
+        "bytes": 401
+      },
+      "fingerprint-worker": {
+        "sha256": "b4cf6a6405d194543e81317b056f6355ceafa10be6604980fdd0a059dab18f82",
+        "mode": "0o700",
+        "bytes": 20170901
+      },
+      "obscura/LICENSE.obscura": {
+        "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a",
+        "mode": "0o600",
+        "bytes": 11324
+      },
+      "obscura/README.md": {
+        "sha256": "a2beb68d9c4c690cf6fad3cb6bbb0a3aea8576852f86705dd547d10ee72f2199",
+        "mode": "0o600",
+        "bytes": 12881
+      },
+      "obscura/build.sh": {
+        "sha256": "45776d15ce2c02c530fa3a8eed54f26faee6b851c998436e995c262b8d54ff35",
+        "mode": "0o755",
+        "bytes": 1822
+      },
+      "obscura/download-upstream.sh": {
+        "sha256": "b0c98e7b18ddf68adc841f91aae19eb834cbe8a933d6b2e48bfe89bfc7e4031a",
+        "mode": "0o755",
+        "bytes": 976
+      },
+      "obscura/fetch-stylesheets.patch": {
+        "sha256": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c",
+        "mode": "0o600",
+        "bytes": 23700
+      },
+      "obscura/install.sh": {
+        "sha256": "e618c5a9bb8e22bac92d4c734ef3c32ad22271ede6300a420e602215e489a075",
+        "mode": "0o755",
+        "bytes": 2564
+      },
+      "obscura/launch.py": {
+        "sha256": "53522ae30c6d530e36c384a737099c9ae59a4d9c91762e1a3c74908032a936a5",
+        "mode": "0o700",
+        "bytes": 2395
+      },
+      "obscura/obscura": {
+        "sha256": "bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5",
+        "mode": "0o700",
+        "bytes": 124640464
+      },
+      "obscura/obscura.sh": {
+        "sha256": "4a3c64f834bf2bfc18941e1f1d7183335e7e9faa515b5f30a0963b0656220b42",
+        "mode": "0o755",
+        "bytes": 1307
+      },
+      "obscura/obscura.sha256": {
+        "sha256": "db9d3416da24c23d10a4c20248660bbf10a849ab19ad372d1a1d57852aa16ac7",
+        "mode": "0o600",
+        "bytes": 74
+      },
+      "obscura/runtime.json": {
+        "sha256": "91b9f57f7763edc6d65c8d54ecc0330ab6eaf662eee2638560ac72938d7af759",
+        "mode": "0o600",
+        "bytes": 628
+      },
+      "obscura/verify-isolation.py": {
+        "sha256": "911a0729f7c7365d448018f154dff1e730810fcbf5af7cd594b69ed85367bada",
+        "mode": "0o600",
+        "bytes": 12221
+      },
+      "obscura/verify.sh": {
+        "sha256": "6ac1f0b8471ace024cc53424a71f953f849f95f2eeb53dae5b55861252c6d5c7",
+        "mode": "0o755",
+        "bytes": 482
+      },
+      "scan-agent": {
+        "sha256": "6fe559d1d3ff170bc87fd9dae24a216b821c04bde28a496508f3e673a74934c7",
+        "mode": "0o700",
+        "bytes": 13122319
+      },
+      "web-probe-worker": {
+        "sha256": "69a3a99d8359627d8281de55d677a3dda468748ab8b397af342ab24111accb66",
+        "mode": "0o700",
+        "bytes": 61136004
+      }
+    }
+  }
+}

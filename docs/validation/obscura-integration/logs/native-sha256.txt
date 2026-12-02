@@ -1,0 +1,4 @@
+bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5  bin/obscura/obscura
+46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c  deploy/obscura/fetch-stylesheets.patch
+91b9f57f7763edc6d65c8d54ecc0330ab6eaf662eee2638560ac72938d7af759  bin/obscura/runtime.json
+53522ae30c6d530e36c384a737099c9ae59a4d9c91762e1a3c74908032a936a5  bin/obscura/launch.py

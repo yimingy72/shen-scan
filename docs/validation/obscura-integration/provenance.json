@@ -1,0 +1,136 @@
+{
+  "workspace": "/var/lib/orca/orca/workspaces/shen-scan/obscura-integration",
+  "branch": "yimingy72/obscura-integration",
+  "initial_clean": true,
+  "applicable_AGENTS": [],
+  "refs": {
+    "dac907d358bc257844a9cecb5c853157168bf159": {
+      "tree": "424a8c8b98a919022098287570651232c0488437",
+      "parents": [
+        "7c28d156ccb6a770d742b288fdac27105c8a9fef"
+      ]
+    },
+    "1674420060e01fd071c30ac70f444e2850f3fa53": {
+      "tree": "61007b4b005ba17ad1e78b512c8b9bcbb566ed3c",
+      "parents": [
+        "a9039f7cafdbb313c38e18e42fbb63446eded63d",
+        "b52d5efd3e4e65295602653f1d8e76268fa19abd"
+      ]
+    },
+    "e483cc04dd85ddb63449377a888ca9afa80384a0": {
+      "tree": "62492efa275baf309ab96e4e6bd589a5a8907325",
+      "parents": [
+        "dac907d358bc257844a9cecb5c853157168bf159",
+        "1674420060e01fd071c30ac70f444e2850f3fa53"
+      ]
+    },
+    "02179b5ac964b2adf8936238200cb9ef8a378ce5": {
+      "tree": "ca7adcaa50e0f0157b822f6b7784906e36aa04dd",
+      "parents": [
+        "e483cc04dd85ddb63449377a888ca9afa80384a0"
+      ]
+    }
+  },
+  "binary_source_head": "e483cc04dd85ddb63449377a888ca9afa80384a0",
+  "final_code_and_test_head": "02179b5ac964b2adf8936238200cb9ef8a378ce5",
+  "product_diff_from_merge": [
+    "cmd/web-probe-worker/integration_browser_test.go",
+    "internal/control/obscura_integration_test.go"
+  ],
+  "reports": {
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/docs/validation/obscura/REPORT.md": "711f51ffb1a29c26aa7b8ce915d5c4066688a540cc90be41f1b37e67f307124f",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/docs/validation/obscura/REPORT-shen2-before-round2.md": "8adcb53ef58b1eb451bf89be5ebfb476adca0b82f337fe644a3c424f42352ae4",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura-review/review-evidence/OBSCURA_REVIEW-ROUND3.md": "cd9422db8b93ae98061de971432bbd0ffa16013994145144f6a57cec7cf784bd",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura-review/review-evidence/OBSCURA_REVIEW-ROUND2.md": "954b88d627702af9dfeccedc6f72c98c661d9626269e2330e0b186cc45da073b",
+    "/var/lib/orca/orca/workspaces/shen-scan/http-review/review-evidence/HTTP_NUCLEI_INTEGRATION_REVIEW.md": "6a71eac1d75be64725816b120e24bec1d6483416479b4c13fdff93af20ea9fff"
+  },
+  "binaries": {
+    "server": {
+      "sha256": "5fddeee5bcdc7e30f689c856516feae6de6c9c2c94bc53f84e4eabe8c2f29702",
+      "bytes": 22561802
+    },
+    "agent": {
+      "sha256": "6fe559d1d3ff170bc87fd9dae24a216b821c04bde28a496508f3e673a74934c7",
+      "bytes": 13122319
+    },
+    "web-probe-worker": {
+      "sha256": "69a3a99d8359627d8281de55d677a3dda468748ab8b397af342ab24111accb66",
+      "bytes": 61136004
+    },
+    "fingerprint-worker": {
+      "sha256": "b4cf6a6405d194543e81317b056f6355ceafa10be6604980fdd0a059dab18f82",
+      "bytes": 20170901
+    },
+    "browser-integration.test": {
+      "sha256": "006fdafdde6bf23d37ae500c2ebab93923d0d11efba896cf7d8fa6b5b16b0774",
+      "bytes": 62940521
+    },
+    "nuclei": {
+      "path": "/tmp/shen-nuclei-review-bin/nuclei",
+      "sha256": "c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251"
+    }
+  },
+  "native": {
+    "bin/obscura/obscura": "bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5",
+    "bin/obscura/runtime.json": "91b9f57f7763edc6d65c8d54ecc0330ab6eaf662eee2638560ac72938d7af759",
+    "bin/obscura/launch.py": "53522ae30c6d530e36c384a737099c9ae59a4d9c91762e1a3c74908032a936a5",
+    "bin/obscura/obscura.sha256": "db9d3416da24c23d10a4c20248660bbf10a849ab19ad372d1a1d57852aa16ac7",
+    "deploy/obscura/fetch-stylesheets.patch": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c"
+  },
+  "test_sources": {
+    "cmd/web-probe-worker/integration_browser_test.go": "03b3c7f63526e6e023e500bbc97092394203dfedf5165a0f74fda6071c87e583",
+    "internal/control/obscura_integration_test.go": "30ce48a4354cde0183554da384e94e0d2651cc1ff8ab6ff74466c74f60650b67",
+    "docs/validation/obscura-integration/probes/control-contract_test.go.txt": "9e4ebd708b4745f5b8b73e7a5bff18dbc83aa9b4830c25da28989e0b64b634e6",
+    "docs/validation/obscura/round2-fixes/helper-review_test.go.txt": "e7ef7bfe2b8db09e8d7abf56660ace21e949c4c5902b1507489b337e6177e2a2"
+  },
+  "web_dist": {
+    "web/dist/assets/Library-JChgE27i.js": "6a0b3b189730114b3607ba25065db8e2e718c591c3445752cb197adb89dcbf1e",
+    "web/dist/assets/Library-JChgE27i.js.gz": "bffe117022829d916cfcf45bec54b4bd00caa878169e83e88d6deed82724bbe0",
+    "web/dist/assets/Results-CmcYUtte.js": "0a68698dff99108c0072b21e7e32475df0dbad3a99239b59337d040562143398",
+    "web/dist/assets/Results-CmcYUtte.js.gz": "6a2a61873685b5630f7781c590c26dd449835e37c313706ce650bc9841e19cec",
+    "web/dist/assets/Workers-WumiH6L3.js": "54244a7989aad610dbd25f30fb03bd7eca258ac687709805fcff5dc8e57e2043",
+    "web/dist/assets/Workers-WumiH6L3.js.gz": "cb884c7a10a4aa02d0145f196b84ef80e16d9486747f7267368fa6cf9557ba1e",
+    "web/dist/assets/descriptions-Tw4C2WmC.js": "572be9a8bb88891fa7a755079fe0964638048d6b482533af09836ff95b5854d7",
+    "web/dist/assets/descriptions-Tw4C2WmC.js.gz": "3cd1ef438073b5fbae90e6c33be0889b551980ebb20e93441387f7a2b39139fd",
+    "web/dist/assets/index-9gxJCKpm.js": "f5f0346fefb5891c4a5c3ef21c1b52e3784198ecaa1d84a8a24c3cab08de8081",
+    "web/dist/assets/index-9gxJCKpm.js.gz": "18ee3f689d3936b7f6775848cd8c0411694b0aa8f89f706fcb7355e86819686c",
+    "web/dist/assets/index-CVqsDOWX.css": "278555f52f4649f1e9b2ebf2017c9d056da1bb05766e5d331ad0bc52f07311aa",
+    "web/dist/assets/index-CVqsDOWX.css.gz": "18c2896e947caf12e14463eab6a841fdfd45f560312031de8b6505ac0fec3e74",
+    "web/dist/assets/react-vendor-DcLrkILy.js": "28e7724121823fda01b88917bbdd4c6c1167580e5c17ea52e5756eeccfbd0a45",
+    "web/dist/assets/react-vendor-DcLrkILy.js.gz": "cc715a2413180f58644d342ba43cfe9e8ead4eec75ed5c6812ef182c379bd373",
+    "web/dist/assets/rolldown-runtime-XKyaHtl9.js": "548d1dbf321e7d2ae804fcc158b588706a7c52f8ca175de1490c6ccb4dbe55b7",
+    "web/dist/assets/rolldown-runtime-XKyaHtl9.js.gz": "da84751b6d9029f881b24ff714317ebfb042896e58dac67240cb4af3aa808a32",
+    "web/dist/assets/typography-C9khZIVb.js": "97e4bd14fd0331f89bc0c640f83308d0aa96cf6e344587348b3eda6cd5806b69",
+    "web/dist/assets/typography-C9khZIVb.js.gz": "10aa8800a92b29e1342f47b489fe9cf4768fd5231da977013b75cefb65df6e75",
+    "web/dist/assets/ui--Q8d8tvb.js": "0985339244105de46ee822f6f3eae99ffb4463989b05bca687562240047e61d9",
+    "web/dist/assets/ui--Q8d8tvb.js.gz": "0b7992073210cb828bca88de5fcae47da1678d634bbed5b9df9d65f5dbcd3e02",
+    "web/dist/favicon.svg": "2264982efb737d5bd4241033f54db445f3d30aa73a082d570ead006371c6de5d",
+    "web/dist/index.html": "b90c4b046e4342ed6cd46d77c9f4c4f3483f65ebfcc8617309c0d22c4d87aa2d"
+  },
+  "pg_clusters": {
+    "/tmp/shen-obscura-integration-pg.ARCn7y": {
+      "postmaster_pid_absent": true,
+      "server_log_sha256": "121f7bd6b8d630c6db855ee6d9752073674b6743cf8abe393ca636da6ca8a819"
+    },
+    "/tmp/shen-obscura-integration-pg.6CmsFZ": {
+      "postmaster_pid_absent": true,
+      "server_log_sha256": "9163b8cd39a78b11f27cc87b42ee1995d02343c926a71bc76310facc0f53100e"
+    },
+    "/tmp/shen-obscura-integration-pg.ymjtLC": {
+      "postmaster_pid_absent": true,
+      "server_log_sha256": "2f129ffa71a1afb8d8a3b86b3eb6c80a39aad930c35ba83e56b7b0b8461eeec9"
+    },
+    "/tmp/shen-obscura-integration-pg.hjIsyi": {
+      "postmaster_pid_absent": true,
+      "server_log_sha256": "7040eee78f9b2954f473b578233fc735cf3e49f845e8d4fc56ef908c28baba78"
+    },
+    "/tmp/shen-obscura-integration-pg.8rDber": {
+      "postmaster_pid_absent": true,
+      "server_log_sha256": "ad5994cdc9cd01b7481537a3401ae27a0c1ae943c95613071494ac485d3b7afb"
+    },
+    "/tmp/shen-obscura-integration-pg.3oDmcR": {
+      "postmaster_pid_absent": true,
+      "server_log_sha256": "7fc23e6e2ea21bbfdafeb3385ef835ce890a11d139c640697c8bb4a0de6a2bb8"
+    }
+  }
+}

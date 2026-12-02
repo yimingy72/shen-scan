@@ -1,0 +1,32 @@
+=== RUN   TestObscuraModuleGate
+=== RUN   TestObscuraModuleGate/chrome
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=887.2 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=803.1 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=875.5 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=830.5 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=586.0 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=568.7 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=573.9 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=561.5 error=<nil>
+--- PASS: TestObscuraModuleGate (8.01s)
+    --- PASS: TestObscuraModuleGate/chrome (4.65s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/ready (0.89s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/budget (0.80s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/ready (0.88s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/budget (0.83s)
+    --- PASS: TestObscuraModuleGate/obscura (3.36s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/ready (0.59s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/budget (0.57s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/ready (0.57s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/budget (0.56s)
+PASS
+ok  	scanplatform/webprobe	8.151s

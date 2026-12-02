@@ -1,0 +1,1 @@
+PASS syntax, native pins, optional absent/present staging, archive bytes/modes, current Agent + two helpers; no full release or installation
