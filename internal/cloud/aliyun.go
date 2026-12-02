@@ -472,7 +472,7 @@ func (c *controller) reconcileCreateOperations(ctx context.Context, pool control
 			continue
 		}
 		if err := c.runCreateOperation(ctx, op, details); err != nil {
-			errs = append(errs, err)
+			errs = append(errs, fmt.Errorf("retry create operation %s: %s", op.Key, shortError(err)))
 		}
 	}
 	if len(errs) > 0 {
@@ -710,11 +710,25 @@ func operationKey(poolID, operation string, generation int64, sequence int) stri
 
 var sensitiveCloudValue = regexp.MustCompile(`(?i)(accesskeyid|accesskeysecret|signature|securitytoken|sts[_-]?token|authorization)(%3[dD]|["']?\s*[:=]\s*["']?)[^&\s"',}]+`)
 
+func cloudErrorText(err error) string {
+	// SDK parsers may already have clipped a credential into an unrecognizable
+	// fragment. Never format their Message/OriginError or raw response context.
+	var clientErr *sdkerrors.ClientError
+	if errors.As(err, &clientErr) {
+		return "SDK.ClientError: " + clientErr.ErrorCode()
+	}
+	var serverErr *sdkerrors.ServerError
+	if errors.As(err, &serverErr) {
+		return fmt.Sprintf("SDK.ServerError: %s (HTTP %d; RequestId: %s)", serverErr.ErrorCode(), serverErr.HttpStatus(), serverErr.RequestId())
+	}
+	return err.Error()
+}
+
 func shortError(err error) string {
 	if err == nil {
 		return ""
 	}
-	text := strings.ReplaceAll(err.Error(), "\n", " ")
+	text := strings.ReplaceAll(cloudErrorText(err), "\n", " ")
 	text = sensitiveCloudValue.ReplaceAllString(text, "$1$2[REDACTED]")
 	if len(text) > 1000 {
 		return text[:1000]

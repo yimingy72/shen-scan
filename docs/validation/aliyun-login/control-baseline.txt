@@ -1,0 +1,17 @@
+--- FAIL: TestPostgresHTTPEnrichmentSnapshotAndCapabilities (0.46s)
+    http_enrichment_test.go:216: current agent got no new task: <nil>
+--- FAIL: TestRuleLibraryAndPOCClosure (0.39s)
+    library_integration_test.go:180: expected HTTP task
+--- FAIL: TestBinaryObservationBatchRoundTrip (0.44s)
+    observation_storage_integration_test.go:58: no http task
+--- FAIL: TestP0CorePipelineAndQuotaRecovery (1.58s)
+    p0_pipeline_test.go:182: Web stage not derived
+--- FAIL: TestP0IndependentWebEntriesShareTwoTargetSlots (0.35s)
+    p0_pipeline_test.go:343: slow entry not claimed: <nil>
+--- FAIL: TestPostgresSchedulingInvariants (1.23s)
+    scheduling_integration_test.go:382: expected receipt test task
+--- FAIL: TestWappalyzerFingerprintIsFrozenInHTTPRuleSet (0.37s)
+    source_integration_test.go:404: HTTPx-capable worker did not claim the mixed HTTP snapshot
+FAIL
+FAIL	scanplatform/internal/control	4.841s
+FAIL

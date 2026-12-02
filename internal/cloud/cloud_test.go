@@ -1,13 +1,35 @@
 package cloud
 
 import (
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	sdkerrors "github.com/aliyun/alibaba-cloud-sdk-go/sdk/errors"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/ecs"
 )
+
+func TestJoinErrorsPreservesEachSafeDiagnostic(t *testing.T) {
+	clientErr := sdkerrors.NewClientError(sdkerrors.JsonUnmarshalErrorCode, "fixture-private-message", errors.New("fixture-private-origin"))
+	serverErr := sdkerrors.NewServerError(500, `{"Code":"InternalError","RequestId":"fixture-request-1","Message":"fixture-private-message"}`, "fixture-private-comment")
+	secondServerErr := sdkerrors.NewServerError(503, `{"Code":"ServiceUnavailable","RequestId":"fixture-request-2","Message":"fixture-private-message"}`, "")
+	localErr := fmt.Errorf("decode create operation fixture-local: %w", errors.New("invalid details"))
+	text := joinErrors(nil, clientErr, serverErr, secondServerErr, localErr)
+	for _, diagnostic := range []string{"SDK.ClientError", sdkerrors.JsonUnmarshalErrorCode, "SDK.ServerError", "InternalError", "HTTP 500", "fixture-request-1", "ServiceUnavailable", "HTTP 503", "fixture-request-2", localErr.Error()} {
+		if !strings.Contains(text, diagnostic) {
+			t.Fatalf("aggregate lost safe diagnostic %s", diagnostic)
+		}
+	}
+	if strings.Contains(text, "fixture-private-") {
+		t.Fatal("aggregate exposed SDK message, origin or response context")
+	}
+	if joinErrors(nil, nil) != "" {
+		t.Fatal("nil errors should not create a warning")
+	}
+}
 
 func TestBootstrapScript(t *testing.T) {
 	script, err := BootstrapScript(BootstrapConfig{
