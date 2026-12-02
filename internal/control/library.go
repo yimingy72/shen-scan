@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/rulesource"
 	"scanplatform/internal/webevidence"
@@ -55,6 +56,11 @@ type ruleSummary struct {
 	TemplateID             string                  `json:"template_id,omitempty"`
 	ContentSHA256          string                  `json:"content_sha256,omitempty"`
 	ExecutionAvailable     bool                    `json:"execution_available"`
+	PurposeClass           string                  `json:"purpose_class,omitempty"`
+	PurposeReasons         []string                `json:"purpose_reasons,omitempty"`
+	PurposeRiskFlags       []string                `json:"purpose_risk_flags,omitempty"`
+	ExecutionRiskFlags     []string                `json:"execution_risk_flags,omitempty"`
+	AutoRunEligible        bool                    `json:"auto_run_eligible"`
 	CatalogSanitizedFields []string                `json:"catalog_sanitized_fields,omitempty"`
 	Upstream               *rulelib.Upstream       `json:"upstream,omitempty"`
 	Collection             *rulelib.HTTPCollection `json:"collection,omitempty"`
@@ -95,6 +101,7 @@ type ruleSnapshot struct {
 	POC                     []rulelib.Rule              `json:"poc"`
 	POCPolicy               string                      `json:"poc_policy,omitempty"`
 	ExplicitPOCRuleIDs      []string                    `json:"explicit_poc_rule_ids,omitempty"`
+	POCDecisions            []pocpolicy.Decision        `json:"poc_decisions,omitempty"`
 }
 
 type executionRule struct {
@@ -126,19 +133,17 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 		return ruleSnapshot{}, err
 	}
 	defer rows.Close()
-	wanted := make(map[string]bool, len(selected))
 	explicit := make([]string, 0, len(selected))
-	selectAllPOC := len(selected) == 0
 	for _, id := range selected {
 		id = strings.TrimSpace(id)
-		if id == "" || wanted[id] {
+		if id == "" {
 			return ruleSnapshot{}, errors.New("poc_rule_ids must contain unique non-empty ids")
 		}
-		wanted[id] = true
 		explicit = append(explicit, id)
 	}
 	snapshot := ruleSnapshot{HTTP: []rulelib.Rule{}, Port: []rulelib.Rule{}, POC: []rulelib.Rule{},
 		POCPolicy: "fingerprint", ExplicitPOCRuleIDs: explicit}
+	pocCandidates := make([]rulelib.Rule, 0, 64)
 	for rows.Next() {
 		var raw []byte
 		var rule rulelib.Rule
@@ -156,17 +161,23 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 		case "port":
 			snapshot.Port = append(snapshot.Port, rule)
 		case "poc":
-			if pocEnabled && ((selectAllPOC && len(rule.AppliesTo) != 0) || wanted[rule.ID]) {
-				snapshot.POC = append(snapshot.POC, rule)
-				delete(wanted, rule.ID)
+			if pocEnabled {
+				pocCandidates = append(pocCandidates, rule)
 			}
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return ruleSnapshot{}, err
 	}
-	if len(wanted) != 0 {
-		return ruleSnapshot{}, errors.New("poc_rule_ids contains a missing or disabled PoC rule")
+	if pocEnabled {
+		selection, err := pocpolicy.Select(pocCandidates, explicit)
+		if err != nil {
+			return ruleSnapshot{}, err
+		}
+		snapshot.POC = selection.Rules
+		snapshot.POCDecisions = selection.Decisions
+	} else if len(explicit) != 0 {
+		return ruleSnapshot{}, errors.New("poc_rule_ids requires poc_enabled")
 	}
 	return snapshot, nil
 }
@@ -285,6 +296,20 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		item.ExecutionProfile = rule.Nuclei.ExecutionProfile
 		item.TemplateID = rule.Nuclei.TemplateID
 		item.ContentSHA256 = rule.Nuclei.ContentSHA256
+		item.PurposeClass = rule.Nuclei.PurposeClass
+		item.PurposeReasons = rule.Nuclei.PurposeReasons
+		item.PurposeRiskFlags = rule.Nuclei.RiskFlags
+		if item.PurposeClass == "" && rule.Template != "" {
+			if purpose, err := pocpolicy.Classify(rule); err == nil {
+				item.PurposeClass = purpose.Class
+				item.PurposeReasons = purpose.Reasons
+				item.PurposeRiskFlags = purpose.RiskFlags
+			}
+		}
+		item.ExecutionRiskFlags = pocpolicy.ExecutionRiskFlags(rule)
+		if rule.Engine == "nuclei" && rule.Kind == "poc" && !rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == "" {
+			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
+		}
 		item.ExecutionAvailable = !rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == ""
 		// Discovery templates have no execution binding; display their upstream
 		// product metadata in the isolated catalog without changing stored rules.
@@ -569,6 +594,15 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		}
 		if len(rule.Tags) == 0 {
 			rule.Tags = parsed.Tags
+		}
+		assessment := pocpolicy.Annotate(rule)
+		if assessment.Blocked {
+			return errors.New(assessment.BlockReason)
+		}
+		if assessment.AutoEligible {
+			rule.Nuclei.DefaultDisabledReason = ""
+		} else {
+			rule.Nuclei.DefaultDisabledReason = pocpolicy.PolicyNote(assessment)
 		}
 		return nil
 	}

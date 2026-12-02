@@ -57,3 +57,37 @@ func TestValidateOriginalPOCObservation(t *testing.T) {
 		t.Fatal("mismatched original template id was accepted")
 	}
 }
+
+func TestNormalizeOriginalNucleiPurposePolicy(t *testing.T) {
+	template := func(name, tags string) string {
+		return "id: fixture-policy\ninfo:\n  name: " + name + "\n  author: shen\n  severity: info\n  tags: " + tags + "\n  metadata:\n    product: FixtureApp\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"FixtureApp\"]\n      - type: status\n        status: [200]\n"
+	}
+	build := func(name, tags string) rulelib.Rule {
+		return rulelib.Rule{ID: "nuclei-fixture-policy", Kind: "poc", Engine: "nuclei", Severity: "info",
+			Nuclei: &rulelib.NucleiMetadata{ExecutionProfile: rulelib.NucleiExecutionProfileHTTPBasic}, Template: template(name, tags)}
+	}
+	if err := normalizeNewRule(func() *rulelib.Rule { r := build("Fixture detector", "tech"); return &r }()); err == nil || !strings.Contains(err.Error(), "fingerprint") {
+		t.Fatalf("fingerprint template was accepted as a PoC: %v", err)
+	}
+	unknown := build("Fixture panel", "misconfig")
+	if err := normalizeNewRule(&unknown); err != nil {
+		t.Fatal(err)
+	}
+	if unknown.Nuclei.PurposeClass != "unknown" || !strings.Contains(unknown.Nuclei.DefaultDisabledReason, "purpose=unknown") {
+		t.Fatalf("unknown policy=%+v", unknown.Nuclei)
+	}
+	vulnerability := build("Fixture issue", "cve-2026-12345")
+	if err := normalizeNewRule(&vulnerability); err != nil {
+		t.Fatal(err)
+	}
+	if vulnerability.Nuclei.PurposeClass != "vulnerability" || vulnerability.Nuclei.DefaultDisabledReason != "" {
+		t.Fatalf("vulnerability policy=%+v", vulnerability.Nuclei)
+	}
+	intrusive := build("Fixture issue", "cve-2026-12345,intrusive")
+	if err := normalizeNewRule(&intrusive); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(intrusive.Nuclei.DefaultDisabledReason, "execution risk=intrusive") {
+		t.Fatalf("intrusive policy=%+v", intrusive.Nuclei)
+	}
+}

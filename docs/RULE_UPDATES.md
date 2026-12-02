@@ -16,10 +16,10 @@ SHEN 支持管理员从两个固定官方仓库一键跟随最新 HEAD：
 5. 转换 Wapp app 或建立 Nuclei 原始目录，保存 revision、文件 SHA-256、归档摘要、完整许可证和统计。
 6. 在一个 PostgreSQL 事务中发布；任何下载、解析、校验或写入失败都保留上一成功版本。
 
-当前为 `ConverterVersion=4`。版本变化会使相同 commit 重新转换。本版本的两条发布路径不同：
+当前为 `ConverterVersion=5`。版本变化会使相同 commit 重新转换。本版本的两条发布路径不同：
 
 - Wappalyzer 的 7,642 个原始 app 进入 HTTP 执行库，供 HTTPx v1.12.0 被动识别。
-- Nuclei 的 14,075 条可解析规则和全部原始文件进入独立 source catalog / files，不进入执行库。
+- Nuclei 的可解析规则（本机最近盘点 14,569 条）和全部原始文件进入独立 source catalog / files，不进入执行库。
 
 压缩归档上限 128 MiB，展开上限 256 MiB，更新总预算 10 分钟。GET 连接错误最多重试 3 次；HTTP 4xx、坏许可、坏 tar 和转换错误不盲目重试。可选 `GITHUB_TOKEN` 只发送给 `api.github.com`，不会进入 codeload、Worker、UI 或 source 状态。
 
@@ -35,6 +35,9 @@ SHEN 支持管理员从两个固定官方仓库一键跟随最新 HEAD：
 | `added` / `updated` / `unchanged` | 与当前执行库来源内容比较 | 与上一 catalog revision 比较 |
 | `preserved` | 因用户编辑、删除、启停 override 或 ID 冲突保留 | 不适用；catalog 按 revision 不可变保存 |
 | `retired` | 上游移除且未本地改写的规则会在执行库停用 | 仅表示目录版本差异，不会停用任何 PoC 执行规则 |
+| `catalog.purpose` | 不适用 | `fingerprint` / `vulnerability` / `mixed` / `unknown` / `invalid` 计数 |
+| `catalog.protocols` / `catalog.risks` | 不适用 | 协议和实际能力风险计数，用于目录筛选 |
+| `catalog.duplicates` / `catalog.conflicts` | 不适用 | 完全重复、近似重复、同 template ID 不同内容、共享 CVE 统计 |
 
 发布要求 `total = accepted + skipped` 且至少有可用规则。空目录或统计不完整会使整次更新失败。
 
@@ -46,9 +49,9 @@ Wapp 规则遵循现有本地修改保护：用户禁用不会被重新开启，
 
 ### Nuclei 上游原库
 
-从官方源同步的 Nuclei 规则以 `catalog_only` 保存，初始 `enabled:false` 并带运行能力原因；原库条目可查看或导出，但不会自动进入执行快照。需要执行时，管理员可通过 `POST /api/library/import` 使用 `execution_profile:"http-basic-v1"` 导入受支持的原始 YAML，导入后仍需显式启用、绑定产品并在任务中开启 PoC。
+从官方源同步的 Nuclei 规则以 `catalog_only` 保存，初始 `enabled:false` 并带运行能力原因和 `purpose_class` / `purpose_reasons` / `risk_flags`；原库条目可查看或导出，但不会自动进入执行快照。需要执行时，管理员可通过 `POST /api/library/import` 使用 `execution_profile:"http-basic-v1"` 导入受支持的原始 YAML，导入后仍需显式启用、绑定产品并在任务中开启 PoC。指纹用途模板不能作为 PoC 导入；mixed/unknown/风险模板只能显式选择，且不能绕过执行能力检查。
 
-Nuclei 源更新不会写入、覆盖、退役或重新启用当前执行库中的 PoC；也不会把全量目录自动转为执行规则。`http-basic-v1` 只覆盖静态 GET / HEAD 子集，DSL、extractor、raw、payload、fuzz、race、flow、重定向和其他协议仍不执行。
+Nuclei 源更新不会写入、覆盖、退役或重新启用当前执行库中的 PoC；也不会把全量目录自动转为执行规则。`http-basic-v1` 只覆盖静态 GET / HEAD 子集，DSL、extractor、raw、payload、fuzz、race、flow、重定向和其他协议仍不执行。用途分类、去重和任务选择策略见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
 
 ## 原库 API 与导出
 

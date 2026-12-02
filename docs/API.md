@@ -11,6 +11,7 @@ API 前缀为 `/api`，请求及响应使用 JSON。除健康检查外，管理�
 | `POST /api/runs` | 创建扫描任务 |
 | `GET /api/runs?summary=true` | 列表摘要，仅含前 2 条输入和真实 `input_count` |
 | `GET /api/runs/{id}` | 完整任务与原始输入 |
+| `GET /api/runs/{id}/poc-policy` | 冻结的 PoC 选择策略、显式规则 ID、选中规则和逐条 `decisions`（用途、风险、来源、去重/冲突原因） |
 | `GET /api/runs/{id}/export?format=csv&kind=targets` | 全量结果快照导出；format为csv/json，kind为targets/ports/http/findings |
 | `DELETE /api/runs/{id}` | 管理员显式删除终态任务及关联结果，有活跃或未确认停止执行时拒绝 |
 | `GET /api/storage/status` | 数据库大小、表估算体量及采样时点；缓存60秒，磁盘剩余未知 |
@@ -37,7 +38,7 @@ API 前缀为 `/api`，请求及响应使用 JSON。除健康检查外，管理�
 | `GET /api/library/fingerprint-bundles/{digest}` | 下载固定摘要的完整被动执行包 |
 | `POST /api/library/sources/{id}/update` | 后台检查并原子更新一个官方源 |
 | `GET /api/library/sources/{id}/license` | 来源许可证全文和成功版本 |
-| `GET /api/library/sources/{id}/catalog` | 上游原库分页；支持 `revision/kind/purpose/engine/enabled/runtime/q` |
+| `GET /api/library/sources/{id}/catalog` | 上游原库分页；支持 `revision/kind/purpose/purpose_class/engine/enabled/runtime/q` |
 | `GET /api/library/sources/{id}/catalog/{ruleID}` | 上游完整 Rule、原始模板和 metadata |
 | `GET /api/library/sources/{id}/files` | revision 文件分页，返回 path / SHA-256 / size / is_template |
 | `GET /api/library/sources/{id}/files/raw?path=...` | 原始文件字节；可带 `revision` |
@@ -120,21 +121,21 @@ P1新增 `supports_http_request_budget:true`，HTTP/PoC认领及历史claim重�
 
 ## 规则与 PoC 数据
 
-创建任务可设置 `poc_enabled:true`（必须包含 HTTP 模式）及 `poc_rule_ids:["poc-security-txt"]`。省略或空数组表示按端点指纹自动筛选已启用的产品型 PoC；默认 `poc_enabled:false` 不创建 PoC 任务。创建时保存 HTTP / 端口 / 所选 PoC 的规则快照。
+创建任务可设置 `poc_enabled:true`（必须包含 HTTP 模式）及 `poc_rule_ids:["poc-security-txt"]`。省略或空数组表示自动选择：只纳入 `vulnerability` 用途且无执行风险、带产品绑定的 Nuclei 规则，以及有产品绑定的 native 规则；`fingerprint`、catalog-only、不支持的 profile、`mixed`、`unknown`、`invalid` 和带 intrusive/fuzz/headless/code/OAST 等执行风险的模板不会自动进入快照。显式 `poc_rule_ids` 可以选中支持范围内的 mixed/unknown/风险模板，但不能绕过执行能力检查；选中 fingerprint、catalog-only 或不支持的能力会在创建任务时返回具体错误。默认 `poc_enabled:false` 不创建 PoC 任务。创建时保存 HTTP / 端口 / 所选 PoC 的规则快照及 `poc_decisions` 审计记录。
 
 规则更新采用 `expected_revision` 乐观并发控制，冲突返回 409；详情和列表都有 `revision`。列表包含精简的 `match_summary`；完整定义从详情或导出接口获取。导入提交 `{ "format": "json" | "nuclei", "content": "原始文件内容" }`，JSON 一次最多 10,000 条。Nuclei 导入可增加 `execution_profile:"http-basic-v1"`，保存原始 YAML 字节并执行受支持的静态 HTTP 子集；省略该字段或传 `legacy` 保持旧版规范化导入。只有 `/api/library/import` 的请求体上限为 32 MiB，以容纳完整 Wapp 导出包经过外层 JSON 字符串转义后的膨胀；其他 JSON API 仍为 8 MiB。导出包可携带 `licenses` / `notices` 备份元数据。
 
-执行型原始规则的 `nuclei` metadata 含 `template_id`、`execution_profile:"http-basic-v1"`、`content_sha256`、`request_count` 和原始 `info` / `classification`。平台规则 ID 与模板 ID 分开；导入、导出及 Agent 临时文件都保留原文字节。此类规则必须是 `poc`、`purpose:"check"`、有 `applies_to` 产品绑定且 `catalog_only:false`。Agent 认领时声明 `supports_nuclei_http_original:true`；旧 Agent 不会领取新格式任务。
+执行型原始规则的 `nuclei` metadata 含 `template_id`、`execution_profile:"http-basic-v1"`、`content_sha256`、`request_count`、`purpose_class`、`purpose_reasons`、`risk_flags` 和原始 `info` / `classification`。平台规则 ID 与模板 ID 分开；导入、导出及 Agent 临时文件都保留原文字节。此类规则必须是 `poc`、`purpose:"check"`、有 `applies_to` 产品绑定且 `catalog_only:false`。Agent 认领时声明 `supports_nuclei_http_original:true`；旧 Agent 不会领取新格式任务。
 
 PoC 观测包含 `rule_id`、`rule_name`、`rule_revision`、`engine`、`severity`、`finding_status`、`evidence` 和 `purpose`；原始 YAML 执行另含 `template_id`、`execution_profile`、`content_sha256`。详情包含 `request_raw`、`response_raw`、`error`、`truncated`。verification 另含只读的 CVE / 类别 / 证据等级 / source pin metadata，以及按定义顺序排列的 `checks:[{request_raw,response_raw}]`。分类和 metadata 由控制面从冻结任务规则写入，不信任 Worker 自行上报。
 
 `finding_status` 为 `matched`、`not_matched` 或 `error`。`findings` 接口返回 `{items,total,summary:{matched,not_matched,error,verification_matched,check_matched,discovery_matched}}`，只统计当前执行版本；`purpose` 可筛选列表。Run 的 `finding_count` 保持为全部 matched 的兼容总数，另有 `verification_finding_count`、`check_match_count`、`discovery_match_count` 和 `poc_checked_count`。
 
-规则含 `applies_to:[产品名]`，多个产品为 OR 精确归一匹配；空绑定仅在任务显式选择该规则时执行。新快照持久化 `poc_policy:"fingerprint"` 及 `explicit_poc_rule_ids`，旧快照兼容历史行为。findings 列表和观测详情包含 `matched_products`、`trigger_reason`（`http_technology`、`service_product`、`explicit_unbound_rule` 或历史策略）。
+规则含 `applies_to:[产品名]`，多个产品为 OR 精确归一匹配；空绑定仅在任务显式选择该规则时执行。新快照持久化 `poc_policy:"fingerprint"`、`explicit_poc_rule_ids` 和 `poc_decisions`；每条决策含 `selection`（auto/explicit/skipped/blocked/deduplicated/conflict/not_selected）、`class`、`execution_risk_flags`、原因及源 source_id/revision/path/sha，去重条目另含 `duplicate_of`。旧快照兼容历史行为。findings 列表和观测详情包含 `matched_products`、`trigger_reason`（`http_technology`、`service_product`、`explicit_unbound_rule` 或历史策略）。
 
-规则列表响应的 `purpose_counts` 给出 PoC discovery / verification / check 数量。HTTPx 规则的详情含单个 Wapp app 的原始 `fingerprint`；任务 rules_ref 只传执行所需字段。导出支持 `kind`、`purpose`、`q`、`enabled`、`engine`、`source_id`、`ids`（最多 1000 个）组合。
+规则列表响应的 `purpose_counts` 给出 PoC discovery / verification / check 数量。规则摘要和上游目录条目额外含 `purpose_class`、`purpose_reasons`、`purpose_risk_flags`（分类证据）、`execution_risk_flags`（实际能力风险）和 `auto_run_eligible`；目录统计在 `GET /api/library/sources` 的 `stats.catalog` 中返回用途、协议、风险、完全重复/近似重复和冲突。HTTPx 规则的详情含单个 Wapp app 的原始 `fingerprint`；任务 rules_ref 只传执行所需字段。导出支持 `kind`、`purpose`、`q`、`enabled`、`engine`、`source_id`、`ids`（最多 1000 个）组合。
 
-`catalog` 响应为 `{items,total,revision,converter_version}`。目录摘要含 `upstream`、`capabilities`、`default_disabled_reason`、`runtime_reason`、`catalog_only` 和 `execution_available`；Nuclei 原始条目的 `execution_available` 为 false。若索引 metadata 含 PostgreSQL JSONB 不能保存的 NUL，摘要和详情增加 `catalog_sanitized_fields`，并用可见的 `␀` 展示索引值。
+`catalog` 响应为 `{items,total,revision,converter_version}`。目录摘要含 `upstream`、`capabilities`、`purpose_class`、`purpose_reasons`、`purpose_risk_flags`、`execution_risk_flags`、`auto_run_eligible`、`default_disabled_reason`、`runtime_reason`、`catalog_only` 和 `execution_available`；Nuclei 原始条目的 `execution_available` 为 false。若索引 metadata 含 PostgreSQL JSONB 不能保存的 NUL，摘要和详情增加 `catalog_sanitized_fields`，并用可见的 `␀` 展示索引值。
 
 完整详情的 `template` 会按 Upstream revision / path 从 BYTEA 恢复，不取自 JSONB 索引副本。files 响应为 `{items:[{path,sha256,size,is_template}],total,revision}`；raw 响应带 `X-Content-SHA256`。raw 和 ZIP 始终返回未修改的源文件字节；ZIP 包含 `.shen-source-manifest.json`，不经过 JSON 导入端点。
 

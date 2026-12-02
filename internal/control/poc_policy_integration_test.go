@@ -300,3 +300,97 @@ func TestLibrarySoftDeleteRestoreAndBatchAtomicity(t *testing.T) {
 		t.Fatalf("selected export=%+v", selected.Items)
 	}
 }
+
+func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
+	server, handler := newPolicyTestServer(t, "poc_snapshot_policy")
+	ctx := context.Background()
+	template := func(id, name, tags string) string {
+		return "id: " + id + "\ninfo:\n  name: " + name + "\n  author: shen\n  severity: info\n  tags: " + tags + "\n  metadata:\n    product: PolicyFixture\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"PolicyFixture\"]\n      - type: status\n        status: [200]\n"
+	}
+	insert := func(id, upstreamPath, content string) rulelib.Rule {
+		t.Helper()
+		rule, err := rulelib.ParseNucleiOriginal(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rule.ID = id
+		rule.Enabled = true
+		rule.Upstream = &rulelib.Upstream{SourceID: "nuclei-templates", Revision: strings.Repeat("c", 40), Path: upstreamPath, SHA256: strings.Repeat("d", 64)}
+		raw, _ := json.Marshal(rule)
+		if _, err = server.db.Exec(ctx, `INSERT INTO rule_library(id,rule,seed_version) VALUES($1,$2,1)`, id, raw); err != nil {
+			t.Fatal(err)
+		}
+		return rule
+	}
+	vulnerability := insert("poc-snapshot-vulnerability", "http/cves/2026/fixture.yaml", template("fixture-vulnerability", "Fixture issue", "cve-2026-12345"))
+	duplicate := insert("poc-snapshot-zzz-duplicate", "http/cves/2026/duplicate.yaml", template("fixture-vulnerability", "Fixture issue", "cve-2026-12345"))
+	unknown := insert("poc-snapshot-unknown", "http/misconfiguration/fixture.yaml", template("fixture-unknown", "Fixture panel", "misconfig"))
+	intrusive := insert("poc-snapshot-intrusive", "http/intrusive/fixture.yaml", template("fixture-intrusive", "Fixture issue", "cve-2026-12345,intrusive"))
+	fingerprint := insert("poc-snapshot-fingerprint", "http/technologies/fixture.yaml", template("fixture-fingerprint", "Fixture detector", "tech"))
+
+	var autoRun Run
+	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+		"name": "auto purpose policy", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
+	}, http.StatusCreated, &autoRun)
+	var raw []byte
+	if err := server.db.QueryRow(ctx, `SELECT rules_snapshot FROM runs WHERE id=$1`, autoRun.ID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var snapshot ruleSnapshot
+	if json.Unmarshal(raw, &snapshot) != nil {
+		t.Fatal("decode snapshot")
+	}
+	selected := map[string]bool{}
+	for _, rule := range snapshot.POC {
+		selected[rule.ID] = true
+	}
+	if !selected[vulnerability.ID] || len(selected) != 1 {
+		t.Fatalf("auto selected=%v decisions=%+v", selected, snapshot.POCDecisions)
+	}
+	decisions := map[string]string{}
+	executionRisks := map[string][]string{}
+	for _, decision := range snapshot.POCDecisions {
+		decisions[decision.RuleID] = decision.Selection
+		executionRisks[decision.RuleID] = decision.ExecutionRiskFlags
+	}
+	if decisions[fingerprint.ID] != "blocked" || decisions[unknown.ID] != "skipped" || decisions[intrusive.ID] != "skipped" {
+		t.Fatalf("auto decisions=%+v", snapshot.POCDecisions)
+	}
+	if decisions[duplicate.ID] != "deduplicated" {
+		t.Fatalf("duplicate decision=%+v", snapshot.POCDecisions)
+	}
+	foundRisk := false
+	for _, risk := range executionRisks[intrusive.ID] {
+		foundRisk = foundRisk || risk == "intrusive"
+	}
+	if !foundRisk {
+		t.Fatalf("intrusive decision lost risk: %+v", executionRisks[intrusive.ID])
+	}
+	var policy struct {
+		Policy    string           `json:"policy"`
+		Selected  []map[string]any `json:"selected_rules"`
+		Decisions []map[string]any `json:"decisions"`
+	}
+	callAPI(t, handler, http.MethodGet, "/api/runs/"+autoRun.ID+"/poc-policy", "admin-policy", nil, http.StatusOK, &policy)
+	if policy.Policy != "fingerprint" || len(policy.Selected) != 1 || len(policy.Decisions) == 0 {
+		t.Fatalf("policy API=%+v", policy)
+	}
+
+	// Explicit selection can use a supported unknown template but cannot bypass
+	// the fingerprint purpose or capability checks.
+	var explicitRun Run
+	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+		"name": "explicit unknown", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
+		"poc_rule_ids": []string{unknown.ID},
+	}, http.StatusCreated, &explicitRun)
+	if err := server.db.QueryRow(ctx, `SELECT rules_snapshot FROM runs WHERE id=$1`, explicitRun.ID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if json.Unmarshal(raw, &snapshot) != nil || len(snapshot.POC) != 1 || snapshot.POC[0].ID != unknown.ID {
+		t.Fatalf("explicit unknown snapshot=%+v", snapshot.POC)
+	}
+	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+		"name": "explicit fingerprint", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
+		"poc_rule_ids": []string{fingerprint.ID},
+	}, http.StatusBadRequest, nil)
+}

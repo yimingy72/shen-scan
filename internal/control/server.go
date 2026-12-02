@@ -132,6 +132,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/runs", s.admin(s.createRun))
 	mux.HandleFunc("GET /api/runs", s.admin(s.listRuns))
 	mux.HandleFunc("GET /api/runs/{id}", s.admin(s.getRun))
+	mux.HandleFunc("GET /api/runs/{id}/poc-policy", s.admin(s.getRunPOCPolicy))
 	mux.HandleFunc("DELETE /api/runs/{id}", s.admin(s.deleteRun))
 	mux.HandleFunc("POST /api/runs/{id}/cancel", s.admin(s.cancelRun))
 	mux.HandleFunc("POST /api/runs/{id}/pause", s.admin(s.pauseRun))
