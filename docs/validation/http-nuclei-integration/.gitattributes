@@ -1,0 +1,2 @@
+# Preserve verbatim tool output, including diagnostic indentation and whitespace.
+logs/*.log -whitespace

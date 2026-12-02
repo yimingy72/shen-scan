@@ -1,0 +1,76 @@
+=== RUN   TestNucleiIdentificationSnapshotRetainsOriginalAndSource
+--- PASS: TestNucleiIdentificationSnapshotRetainsOriginalAndSource (0.00s)
+=== RUN   TestFingerprintNucleiCatalogImportKeepsSource
+--- PASS: TestFingerprintNucleiCatalogImportKeepsSource (0.31s)
+=== RUN   TestFingerprintExportFrozenNuclei
+    fingerprint_review_test.go:56: frozen enabled rule nuclei-acme-detect-a0abd6f1 exact YAML bytes=240
+--- PASS: TestFingerprintExportFrozenNuclei (0.29s)
+=== RUN   TestFingerprintEditorTemplateChange
+    fingerprint_review_test.go:91: comment edit saved revision=2 current_sha=3fecb344b972e9cbef63f310401b04720f4dfda56e729a94cb86b6b4df9301c9 unchanged_source_sha=a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af; stale edit and unsupported YAML rejected
+--- PASS: TestFingerprintEditorTemplateChange (0.32s)
+=== RUN   TestFingerprintReimportBaselineManifest
+    fingerprint_review_test.go:133: reimport digest unchanged=true stored manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b current helper manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b
+    fingerprint_review_test.go:139: reimport -> new task -> real helper: digest=cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6 frozen_manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1
+--- PASS: TestFingerprintReimportBaselineManifest (0.39s)
+=== RUN   TestFingerprintReimportChangedPublicSemantics
+    fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY
+--- SKIP: TestFingerprintReimportChangedPublicSemantics (0.00s)
+=== RUN   TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest
+    fingerprint_review_test.go:325: reimport -> new task -> real helper: digest=ec53ca5869008a3673445f775f6061d5376c45196244ac62bc8f2837991ffb18 frozen_manifest=6815f370666ac13d5b68df6a6ba530fa07411762dd9f608402f3d09d82ddc07f matches=1
+    fingerprint_review_test.go:333: stored derived hash=747b1300f299b2608e8c0c41012e7354fd88172cc9857d0a8982e0651d04b1ad preserved; new task freezes verified projection=6815f370666ac13d5b68df6a6ba530fa07411762dd9f608402f3d09d82ddc07f
+--- PASS: TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest (0.33s)
+=== RUN   TestPostgresHTTPFullCheckpointClaimBudgetAndFence
+    http_full_test.go:213: PASS full capability claim fence, fixed deadline, cumulative grants=2, checkpoint replay, one entry asset=1, paused/stale fences, completion receipt
+--- PASS: TestPostgresHTTPFullCheckpointClaimBudgetAndFence (0.55s)
+=== RUN   TestIntegrationCatalogAndLibraryPurpose
+    http_nuclei_integration_test.go:381: query purpose_class=unknown&limit=50&offset=0: {Items:[] Total:0 Revision:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Converter:6}
+--- FAIL: TestIntegrationCatalogAndLibraryPurpose (0.29s)
+=== RUN   TestOriginalNucleiCapabilityClaim
+--- PASS: TestOriginalNucleiCapabilityClaim (0.36s)
+=== RUN   TestNormalizeOriginalNucleiRule
+--- PASS: TestNormalizeOriginalNucleiRule (0.00s)
+=== RUN   TestNormalizeOriginalNucleiPurposePolicy
+--- PASS: TestNormalizeOriginalNucleiPurposePolicy (0.01s)
+=== RUN   TestNormalizeOriginalNucleiRiskTagsCannotBeHidden
+--- PASS: TestNormalizeOriginalNucleiRiskTagsCannotBeHidden (0.00s)
+=== RUN   TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate
+--- PASS: TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate (0.34s)
+=== RUN   TestLibraryPurposeBackfillFilterAndEnableRefresh
+--- PASS: TestLibraryPurposeBackfillFilterAndEnableRefresh (0.35s)
+=== RUN   TestPurposeBackfillConcurrentContentEdit
+=== RUN   TestPurposeBackfillConcurrentContentEdit/legacy=false
+=== RUN   TestPurposeBackfillConcurrentContentEdit/legacy=true
+--- PASS: TestPurposeBackfillConcurrentContentEdit (0.61s)
+    --- PASS: TestPurposeBackfillConcurrentContentEdit/legacy=false (0.31s)
+    --- PASS: TestPurposeBackfillConcurrentContentEdit/legacy=true (0.29s)
+=== RUN   TestPurposeFilterRetryExhaustionReturnsRetryable
+--- PASS: TestPurposeFilterRetryExhaustionReturnsRetryable (0.33s)
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/content-changed
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/source-path-changed
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/content-changed
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/source-path-changed
+--- PASS: TestPurposeCacheTracksTemplateAndSourcePath (1.28s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/content-changed (0.32s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/source-path-changed (0.32s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/content-changed (0.33s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/source-path-changed (0.31s)
+=== RUN   TestNucleiCatalogDoesNotReplaceExecutableLibrary
+--- PASS: TestNucleiCatalogDoesNotReplaceExecutableLibrary (0.32s)
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/screenshot-only
+    web_scan_options_test.go:277: PASS screenshot-only: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-partial-image-complete
+    web_scan_options_test.go:277: PASS js-partial-image-complete: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-invalid-image
+    web_scan_options_test.go:277: PASS js-complete-invalid-image: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-partial-image
+    web_scan_options_test.go:277: PASS js-complete-partial-image: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+--- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation (2.19s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/screenshot-only (0.59s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-partial-image-complete (0.54s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-invalid-image (0.47s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-partial-image (0.59s)
+FAIL
+FAIL	scanplatform/internal/control	8.270s
+FAIL

@@ -1,0 +1,1 @@
+env GOMAXPROCS=2 /tmp/shen-go-toolchain/go/bin/go test -p=1 -count=1 -timeout=120s -v . -run Test\(Active\|Hub\|FrozenBaseline\|NucleiFingerprintConsumption\|NucleiRedirects\|StrictSource\|MatchesRetain\|Passive\|ExplicitScanOptions\)

@@ -1,0 +1,5 @@
+=== RUN   TestIntegrationBrowserAPI
+    http_nuclei_integration_test.go:581: UI: {"checks":["Real API source statistics rendered: fingerprint=1, unknown=1","Unknown filter/count, original YAML visible, unavailable import action absent","Catalog JSON import disabled, enabled, disabled, YAML edit revision 4; upstream unchanged/current SHA changed","Unsupported edit error from real API shown and revision preserved; injected 503 shown with working retry"],"browserErrors":[]}
+--- PASS: TestIntegrationBrowserAPI (18.33s)
+PASS
+ok  	scanplatform/internal/control	18.344s

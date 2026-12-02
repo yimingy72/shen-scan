@@ -1,0 +1,17 @@
+=== RUN   TestFrozenBaselinePackagesAndManifestGuard
+=== RUN   TestFrozenBaselinePackagesAndManifestGuard/v1
+    review_regression_test.go:249: frozen=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1 error=""
+    review_regression_test.go:249: frozen=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1 error=""
+=== RUN   TestFrozenBaselinePackagesAndManifestGuard/v2
+    review_regression_test.go:249: frozen=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1 error=""
+    review_regression_test.go:249: frozen=68a2513ab509491ac9b20d0d856c5fba213d6eee6436853bcba730cef5cf2058 matches=1 error=""
+    review_regression_test.go:249: frozen=0000000000000000000000000000000000000000000000000000000000000000 matches=0 error="fingerprint manifest mismatch; cancel this run, re-import its retained package if external, and create a new run; frozen progress cannot be rewritten"
+=== NAME  TestFrozenBaselinePackagesAndManifestGuard
+    review_regression_test.go:278: embedded case=0 error="fingerprint manifest mismatch; cancel this run, re-import its retained package if external, and create a new run; frozen progress cannot be rewritten"
+    review_regression_test.go:278: embedded case=1 error=""
+    review_regression_test.go:278: embedded case=2 error=""
+--- PASS: TestFrozenBaselinePackagesAndManifestGuard (5.77s)
+    --- PASS: TestFrozenBaselinePackagesAndManifestGuard/v1 (0.05s)
+    --- PASS: TestFrozenBaselinePackagesAndManifestGuard/v2 (0.05s)
+PASS
+ok  	scanplatform/fingerprintworker	5.793s

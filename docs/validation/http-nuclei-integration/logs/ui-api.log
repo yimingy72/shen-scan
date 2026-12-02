@@ -1,0 +1,27 @@
+=== RUN   TestIntegrationBrowserAPI
+    http_nuclei_integration_test.go:529: UI: locator.click: Timeout 12000ms exceeded.
+        Call log:
+        [2m  - waiting for locator('.ant-drawer-content:visible').getByRole('button', { name: 'Close', exact: true })[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:25:98 {
+          name: 'TimeoutError'
+        }
+        undefined
+        node:internal/modules/run_main:123
+            triggerUncaughtException(
+            ^
+        
+        locator.click: Timeout 12000ms exceeded.
+        Call log:
+        [2m  - waiting for locator('.ant-drawer-content:visible').getByRole('button', { name: 'Close', exact: true })[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:25:98 {
+          name: 'TimeoutError'
+        }
+        
+        Node.js v22.23.5
+    http_nuclei_integration_test.go:531: exit status 1
+--- FAIL: TestIntegrationBrowserAPI (14.94s)
+FAIL
+FAIL	scanplatform/internal/control	14.951s
+FAIL

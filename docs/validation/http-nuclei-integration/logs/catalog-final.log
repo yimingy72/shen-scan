@@ -1,0 +1,4 @@
+=== RUN   TestIntegrationCatalogAndLibraryPurpose
+--- PASS: TestIntegrationCatalogAndLibraryPurpose (0.37s)
+PASS
+ok  	scanplatform/internal/control	0.378s

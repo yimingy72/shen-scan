@@ -1,0 +1,162 @@
+{
+  "checks": [
+    "Real API source statistics rendered: fingerprint=1, unknown=1",
+    "Unknown filter/count, original YAML visible, unavailable import action absent",
+    "Catalog JSON import disabled, enabled, disabled, YAML edit revision 4; upstream unchanged/current SHA changed",
+    "Unsupported edit error from real API shown and revision preserved; injected 503 shown with working retry"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/library/sources",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/http-fingerprints?kind=http&q=&enabled=&source_id=&capability=&purpose=&engine=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog?q=&purpose=&purpose_class=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog?q=&purpose=&purpose_class=unknown&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog/nt-acme-issue-c96c60731e6b73ac?revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog?q=&purpose=&purpose_class=fingerprint&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog/nt-acme-detect-8115d6b638806cf4?revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/library/import",
+      "body": "{\"format\":\"json\",\"content\":\"{\\\"id\\\":\\\"nt-acme-detect-8115d6b638806cf4\\\",\\\"kind\\\":\\\"http\\\",\\\"purpose\\\":\\\"discovery\\\",\\\"name\\\":\\\"Acme detector\\\",\\\"engine\\\":\\\"nuclei\\\",\\\"severity\\\":\\\"info\\\",\\\"enabled\\\":false,\\\"builtin\\\":false,\\\"revision\\\":1,\\\"tags\\\":[\\\"tech\\\"],\\\"upstream\\\":{\\\"source_id\\\":\\\"nuclei-templates\\\",\\\"revision\\\":\\\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\\",\\\"path\\\":\\\"http/technologies/acme.yaml\\\",\\\"sha256\\\":\\\"a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\\\"},\\\"nuclei\\\":{\\\"purpose_class\\\":\\\"fingerprint\\\",\\\"purpose_reasons\\\":[\\\"read-only HTTP requests and positive product identity required in every matching branch\\\"],\\\"template_id\\\":\\\"acme-detect\\\",\\\"execution_profile\\\":\\\"fingerprint-http-v1\\\",\\\"content_sha256\\\":\\\"a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\\\",\\\"protocols\\\":[\\\"http\\\"],\\\"info\\\":{\\\"name\\\":\\\"Acme detector\\\",\\\"tags\\\":\\\"tech\\\",\\\"author\\\":\\\"fixture\\\",\\\"metadata\\\":{\\\"product\\\":\\\"acme\\\"},\\\"severity\\\":\\\"info\\\"},\\\"request_count\\\":1},\\\"source\\\":\\\"https://github.com/projectdiscovery/nuclei-templates\\\",\\\"definition\\\":{},\\\"template\\\":\\\"id: acme-detect\\\\ninfo:\\\\n  name: Acme detector\\\\n  author: fixture\\\\n  tags: tech\\\\n  severity: info\\\\n  metadata:\\\\n    product: acme\\\\nhttp:\\\\n  - method: GET\\\\n    path: [\\\\\\\"{{BaseURL}}/login\\\\\\\"]\\\\n    matchers:\\\\n      - type: word\\\\n        words: [\\\\\\\"Acme Portal\\\\\\\"]\\\\n\\\"}\"}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/http-fingerprints?kind=http&q=&enabled=&source_id=&capability=&purpose=&engine=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/http-fingerprints?kind=http&q=nt-acme-detect-8115d6b638806cf4&enabled=&source_id=&capability=&purpose=&engine=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/library/nt-acme-detect-8115d6b638806cf4",
+      "body": "{\"enabled\":true,\"expected_revision\":1}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/http-fingerprints?kind=http&q=nt-acme-detect-8115d6b638806cf4&enabled=&source_id=&capability=&purpose=&engine=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/library/nt-acme-detect-8115d6b638806cf4",
+      "body": "{\"enabled\":false,\"expected_revision\":2}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/http-fingerprints?kind=http&q=nt-acme-detect-8115d6b638806cf4&enabled=&source_id=&capability=&purpose=&engine=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/nt-acme-detect-8115d6b638806cf4",
+      "body": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/library/nt-acme-detect-8115d6b638806cf4",
+      "body": "{\"id\":\"nt-acme-detect-8115d6b638806cf4\",\"kind\":\"http\",\"purpose\":\"discovery\",\"name\":\"Acme detector\",\"engine\":\"nuclei\",\"severity\":\"info\",\"enabled\":false,\"builtin\":false,\"revision\":3,\"tags\":[\"tech\"],\"upstream\":{\"source_id\":\"nuclei-templates\",\"revision\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"path\":\"http/technologies/acme.yaml\",\"sha256\":\"a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\"},\"nuclei\":{\"purpose_class\":\"fingerprint\",\"purpose_reasons\":[\"read-only HTTP requests and positive product identity required in every matching branch\"],\"template_id\":\"acme-detect\",\"execution_profile\":\"fingerprint-http-v1\",\"content_sha256\":\"a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\",\"protocols\":[\"http\"],\"info\":{\"name\":\"Acme detector\",\"tags\":\"tech\",\"author\":\"fixture\",\"metadata\":{\"product\":\"acme\"},\"severity\":\"info\"},\"request_count\":1},\"source\":\"https://github.com/projectdiscovery/nuclei-templates\",\"definition\":{},\"template\":\"id: acme-detect\\ninfo:\\n  name: Acme detector\\n  author: fixture\\n  tags: tech\\n  severity: info\\n  metadata:\\n    product: acme\\nhttp:\\n  - method: GET\\n    path: [\\\"{{BaseURL}}/login\\\"]\\n    matchers:\\n      - type: word\\n        words: [\\\"Acme Portal\\\"]\\n# edited in actual browser\\n\",\"description\":\"\",\"applies_to\":[],\"expected_revision\":3}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/http-fingerprints?kind=http&q=nt-acme-detect-8115d6b638806cf4&enabled=&source_id=&capability=&purpose=&engine=&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/nt-acme-detect-8115d6b638806cf4",
+      "body": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/library/nt-acme-detect-8115d6b638806cf4",
+      "body": "{\"id\":\"nt-acme-detect-8115d6b638806cf4\",\"kind\":\"http\",\"purpose\":\"discovery\",\"name\":\"Acme detector\",\"engine\":\"nuclei\",\"severity\":\"info\",\"enabled\":false,\"builtin\":false,\"revision\":4,\"tags\":[\"tech\"],\"upstream\":{\"source_id\":\"nuclei-templates\",\"revision\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"path\":\"http/technologies/acme.yaml\",\"sha256\":\"a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af\"},\"nuclei\":{\"purpose_class\":\"fingerprint\",\"purpose_reasons\":[\"read-only HTTP requests and positive product identity required in every matching branch\"],\"template_id\":\"acme-detect\",\"execution_profile\":\"fingerprint-http-v1\",\"content_sha256\":\"d50dcdd2d2bea07d3480336d8cf102a622dadd4cf5db138f1f2b8c788a45bb76\",\"protocols\":[\"http\"],\"info\":{\"name\":\"Acme detector\",\"tags\":\"tech\",\"author\":\"fixture\",\"metadata\":{\"product\":\"acme\"},\"severity\":\"info\"},\"request_count\":1},\"source\":\"https://github.com/projectdiscovery/nuclei-templates\",\"definition\":{},\"template\":\"id: acme-detect\\ninfo:\\n  name: Acme detector\\n  author: fixture\\n  tags: tech\\n  severity: info\\n  metadata:\\n    product: acme\\nhttp:\\n  - method: POST\\n    path: [\\\"{{BaseURL}}/login\\\"]\\n    matchers:\\n      - type: word\\n        words: [\\\"Acme Portal\\\"]\\n# edited in actual browser\\n\",\"description\":\"\",\"applies_to\":[],\"expected_revision\":4}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog?q=&purpose=&purpose_class=fingerprint&limit=50&offset=0",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/library/sources/nuclei-templates/catalog?q=&purpose=&purpose_class=fingerprint&limit=50&offset=0",
+      "body": null
+    }
+  ],
+  "browserErrors": [],
+  "unsupportedError": "Nuclei purpose unknown: request behavior is outside read-only static HTTP identification",
+  "editedRule": {
+    "id": "nt-acme-detect-8115d6b638806cf4",
+    "kind": "http",
+    "purpose": "discovery",
+    "name": "Acme detector",
+    "engine": "nuclei",
+    "severity": "info",
+    "enabled": false,
+    "builtin": false,
+    "revision": 4,
+    "tags": [
+      "tech"
+    ],
+    "upstream": {
+      "source_id": "nuclei-templates",
+      "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "path": "http/technologies/acme.yaml",
+      "sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+    },
+    "nuclei": {
+      "purpose_class": "fingerprint",
+      "purpose_reasons": [
+        "read-only HTTP requests and positive product identity required in every matching branch"
+      ],
+      "template_id": "acme-detect",
+      "execution_profile": "fingerprint-http-v1",
+      "content_sha256": "d50dcdd2d2bea07d3480336d8cf102a622dadd4cf5db138f1f2b8c788a45bb76",
+      "protocols": [
+        "http"
+      ],
+      "info": {
+        "name": "Acme detector",
+        "tags": "tech",
+        "author": "fixture",
+        "metadata": {
+          "product": "acme"
+        },
+        "severity": "info"
+      },
+      "request_count": 1
+    },
+    "source": "https://github.com/projectdiscovery/nuclei-templates",
+    "definition": {},
+    "template": "id: acme-detect\ninfo:\n  name: Acme detector\n  author: fixture\n  tags: tech\n  severity: info\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/login\"]\n    matchers:\n      - type: word\n        words: [\"Acme Portal\"]\n# edited in actual browser\n"
+  }
+}
