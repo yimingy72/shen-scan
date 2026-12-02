@@ -5,6 +5,21 @@ set -eu
 uid=$(id -u shen-browser)
 test "$uid" -gt 0
 chain=SHEN_BROWSER
+if [ "${1:-}" = --check ]; then
+  for firewall in /usr/sbin/iptables /usr/sbin/ip6tables; do
+    first=$("$firewall" -w 5 -S OUTPUT | sed -n '/^-A /{p;q;}')
+    test "$first" = "-A OUTPUT -m owner --uid-owner $uid -j SHEN_BROWSER"
+    "$firewall" -w 5 -C SHEN_BROWSER -j REJECT >/dev/null 2>&1
+    count=$("$firewall" -w 5 -S SHEN_BROWSER | sed -n '/^-A /p' | wc -l)
+    if [ "$firewall" = /usr/sbin/iptables ]; then
+      test "$count" -eq 2
+      "$firewall" -w 5 -C SHEN_BROWSER -o lo -s 127.0.0.1/32 -d 127.0.0.1/32 -p tcp --sport 19222 -m conntrack --ctstate ESTABLISHED --ctdir REPLY -j ACCEPT >/dev/null 2>&1
+    else
+      test "$count" -eq 1
+    fi
+  done
+  exit 0
+fi
 for firewall in /usr/sbin/iptables /usr/sbin/ip6tables; do
   test -x "$firewall"
   # Keep direct browser traffic denied while replacing old rules. Any failed

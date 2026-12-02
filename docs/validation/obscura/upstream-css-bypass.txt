@@ -1,0 +1,24 @@
+=== RUN   TestObscuraLocalScreenshot
+=== RUN   TestObscuraLocalScreenshot/obscura
+=== RUN   TestObscuraLocalScreenshot/obscura//static
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:89: fixture HTTP GET /static UA="shen-scan/3"
+    obscura_screenshot_test.go:89: fixture HTTP GET /style.css UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+    obscura_screenshot_test.go:89: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//static
+    obscura_screenshot_test.go:200: accounted HTTP http://127.0.0.1:38767/static
+    obscura_screenshot_test.go:200: accounted HTTP http://127.0.0.1:38767/logo.png
+=== RUN   TestObscuraLocalScreenshot/obscura/budget
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:89: fixture HTTP GET /static UA="shen-scan/3"
+    obscura_screenshot_test.go:89: fixture HTTP GET /style.css UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+=== RUN   TestObscuraLocalScreenshot/obscura/cancel-cleanup
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:89: fixture HTTP GET /slow UA="shen-scan/3"
+--- PASS: TestObscuraLocalScreenshot (2.33s)
+    --- PASS: TestObscuraLocalScreenshot/obscura (2.33s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//static (0.60s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/budget (0.56s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/cancel-cleanup (1.09s)
+PASS
+ok  	scanplatform/webprobe	2.479s

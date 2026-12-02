@@ -1,0 +1,20 @@
+waiting for server to start.... done
+server started
+=== RUN   TestScreenshotEngineReachesHelperAndCapabilityQuery
+--- PASS: TestScreenshotEngineReachesHelperAndCapabilityQuery (0.00s)
+PASS
+ok  	scanplatform/internal/agent	0.020s
+=== RUN   TestScreenshotRendererArtifacts
+=== RUN   TestScreenshotRendererArtifacts/chrome-static
+=== RUN   TestScreenshotRendererArtifacts/chrome-js
+=== RUN   TestScreenshotRendererArtifacts/obscura-static
+=== RUN   TestScreenshotRendererArtifacts/obscura-js
+--- PASS: TestScreenshotRendererArtifacts (0.06s)
+    --- PASS: TestScreenshotRendererArtifacts/chrome-static (0.02s)
+    --- PASS: TestScreenshotRendererArtifacts/chrome-js (0.01s)
+    --- PASS: TestScreenshotRendererArtifacts/obscura-static (0.01s)
+    --- PASS: TestScreenshotRendererArtifacts/obscura-js (0.01s)
+=== RUN   TestPostgresScreenshotArtifactServing
+--- PASS: TestPostgresScreenshotArtifactServing (0.36s)
+PASS
+ok  	scanplatform/internal/control	0.427s

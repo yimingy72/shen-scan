@@ -26,6 +26,7 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 			cmd := exec.CommandContext(ctx, binary, "--capabilities")
 			setProcessGroup(cmd)
 			cmd.Env = []string{"NO_COLOR=1", "PATH=/usr/local/bin:/usr/bin:/bin"}
+			cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
 			if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 				cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
 			}
@@ -46,7 +47,7 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 				if status.Ready {
 					status.UnavailableReason = ""
 				} else if status.UnavailableReason == "" {
-					status.UnavailableReason = "system Chrome unavailable"
+					status.UnavailableReason = "configured renderer unavailable"
 				}
 			}
 		}
@@ -78,6 +79,6 @@ func (a *Agent) recordBrowserAvailability(result webevidence.BrowserResult) {
 	}
 	if result.StopReason == "browser-unavailable" {
 		a.browserCapability.Ready = false
-		a.browserCapability.UnavailableReason = "browser helper reported system Chrome unavailable"
+		a.browserCapability.UnavailableReason = "browser helper reported configured renderer unavailable"
 	}
 }

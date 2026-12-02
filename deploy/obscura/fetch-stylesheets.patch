@@ -1,0 +1,189 @@
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index 73c5515..4706be7 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -1891,8 +1891,8 @@ impl Page {
+         Ok(Some(response))
+     }
+ 
+-    async fn fetch_intercepted_script(
+-        &self, url: &Url, initiator: &Url, request_id: &str,
++    async fn fetch_intercepted_subresource(
++        &self, url: &Url, initiator: &Url, request_id: &str, resource_type: ResourceType,
+     ) -> Result<(String, Response), ObscuraNetError> {
+         use obscura_js::ops::{InterceptedRequest, InterceptResolution};
+         let headers = self.http_client.extra_headers.read().await.clone();
+@@ -1900,16 +1900,16 @@ impl Page {
+         let tx = self.intercept_tx.as_ref().ok_or_else(|| ObscuraNetError::Network("net::ERR_ABORTED".into()))?;
+         tx.send(InterceptedRequest { request_id: request_id.into(), page_id: self.id.clone(),
+             url: url.to_string(), method: "GET".into(), headers: headers.clone(),
+-            resource_type: "Script".into(), resolver })
++            resource_type: format!("{resource_type:?}"), resolver })
+             .map_err(|_| ObscuraNetError::Network("net::ERR_ABORTED".into()))?;
+-        let request = ResourceRequest::subresource(ResourceType::Script, initiator);
++        let request = ResourceRequest::subresource(resource_type, initiator);
+         match resolution.await {
+             Ok(InterceptResolution::Fulfill { status, headers: supplied, body, body_base64 }) => {
+                 let bytes = if body_base64.is_empty() { body.into_bytes() } else {
+                     BASE64.decode(body_base64).map_err(|error| ObscuraNetError::Network(error.to_string()))?
+                 };
+                 if bytes.len() > request.max_response_bytes {
+-                    return Err(ObscuraNetError::Network("Fulfilled script exceeds the response body limit".into()));
++                    return Err(ObscuraNetError::Network("Fulfilled subresource exceeds the response body limit".into()));
+                 }
+                 let mut response_headers = std::collections::HashMap::new();
+                 for (name, value) in supplied {
+@@ -1926,7 +1926,7 @@ impl Page {
+                 let response = Response { url: url.clone(), status, headers: response_headers,
+                     body: bytes, redirected_from: Vec::new() };
+                 let info = obscura_net::RequestInfo { url: url.clone(), method: "GET".into(),
+-                    headers, resource_type: ResourceType::Script };
++                    headers, resource_type };
+                 self.callbacks.fire_request(&info).await;
+                 self.callbacks.fire_response(&info, &response).await;
+                 Ok(("GET".into(), response))
+@@ -1936,7 +1936,7 @@ impl Page {
+                     .map_err(|error| ObscuraNetError::Network(error.to_string()))?
+                     .unwrap_or_else(|| url.clone());
+                 if !subresource_allowed(self.url.as_ref(), target.as_str()) {
+-                    return Err(ObscuraNetError::Network("Blocked script URL scheme".into()));
++                    return Err(ObscuraNetError::Network("Blocked subresource URL scheme".into()));
+                 }
+                 let method = method.unwrap_or_else(|| "GET".into());
+                 #[cfg(feature = "stealth")]
+@@ -2219,6 +2219,7 @@ impl Page {
+             let callbacks = self.callbacks.clone();
+             let initiator = document_url.clone();
+             use futures::StreamExt as _;
++            let page = &*self;
+             let results: Vec<_> =
+                 futures::stream::iter(batch.into_iter().map(|(key, requested_url, depth)| {
+                     let client = client.clone();
+@@ -2227,6 +2228,23 @@ impl Page {
+                     let callbacks = callbacks.clone();
+                     let initiator = initiator.clone();
+                     async move {
++                        // Match parser scripts: CDP must resolve each stylesheet
++                        // (including @import) before any native HTTP socket opens.
++                        if page.intercept_enabled && page.intercept_tx.is_some()
++                            && matches!(requested_url.scheme(), "http" | "https")
++                            && (page.intercept_block_patterns.is_empty()
++                                || page.intercept_block_patterns.iter()
++                                    .any(|pattern| url_matches_cdp_pattern(pattern, requested_url.as_str())))
++                        {
++                            static NEXT_STYLESHEET_REQUEST: std::sync::atomic::AtomicU64 =
++                                std::sync::atomic::AtomicU64::new(1);
++                            let id = format!("stylesheet-{}", NEXT_STYLESHEET_REQUEST.fetch_add(1,
++                                std::sync::atomic::Ordering::Relaxed));
++                            let result = page.fetch_intercepted_subresource(&requested_url,
++                                &initiator, &id, ResourceType::Stylesheet).await
++                                .map(|(_, response)| response);
++                            return (key, requested_url, depth, result, Some(id));
++                        }
+                         let request =
+                             ResourceRequest::subresource(ResourceType::Stylesheet, &initiator);
+                         #[cfg(feature = "stealth")]
+@@ -2255,14 +2273,30 @@ impl Page {
+                                 Some(&callbacks),
+                             )
+                             .await;
+-                        (key, requested_url, depth, result)
++                        (key, requested_url, depth, result, None)
+                     }
+                 }))
+                 .buffered(16)
+                 .collect()
+                 .await;
+ 
+-            for (key, requested_url, depth, result) in results {
++            for (key, requested_url, depth, result, intercepted_id) in results {
++                let intercepted = intercepted_id.is_some();
++                if let Some(id) = intercepted_id {
++                    let timestamp = std::time::SystemTime::now()
++                        .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
++                    let (status, response_headers, body_size, error_text) = match &result {
++                        Ok(response) => {
++                            self.store_response_body(id.clone(), &response.body, false);
++                            (response.status, response.headers.clone(), response.body.len(), None)
++                        }
++                        Err(error) => (0, Default::default(), 0, Some(error.to_string())),
++                    };
++                    self.network_events.push(NetworkEvent { request_id: id, intercepted: true,
++                        url: requested_url.to_string(), method: "GET".into(), resource_type: "Stylesheet".into(),
++                        status, headers: Default::default(), response_headers: Arc::new(response_headers),
++                        body_size, timestamp, error_text });
++                }
+                 let response = match result {
+                     Ok(response) => response,
+                     Err(error) => {
+@@ -2271,7 +2305,7 @@ impl Page {
+                     }
+                 };
+                 let response_url = response.url.clone();
+-                self.record_network_event_with_body(
++                if !intercepted { self.record_network_event_with_body(
+                     response_url.as_str(),
+                     "GET",
+                     "Stylesheet",
+@@ -2279,7 +2313,7 @@ impl Page {
+                     &response.headers,
+                     &response.body,
+                     false,
+-                );
++                ); }
+ 
+                 let (response_key, response_url) = canonical_stylesheet_url(response_url);
+                 if let Some(existing) = aliases.get(&response_key).cloned() {
+@@ -2691,7 +2725,7 @@ impl Page {
+                             std::sync::atomic::AtomicU64::new(1);
+                         let id = format!("parser-{}", NEXT_PARSER_REQUEST.fetch_add(1,
+                             std::sync::atomic::Ordering::Relaxed));
+-                        let result = page.fetch_intercepted_script(&parsed, &initiator, &id).await
++                        let result = page.fetch_intercepted_subresource(&parsed, &initiator, &id, ResourceType::Script).await
+                             .map(|(method, response)| (Some(method), response));
+                         return Some((idx, url, result, Some(id)));
+                     }
+@@ -5515,6 +5549,43 @@ mod tests {
+     }
+ 
+ 
++    #[tokio::test(flavor = "current_thread")]
++    async fn stylesheet_interception_fulfills_imports_and_fails_before_transport() {
++        use obscura_js::ops::InterceptResolution;
++        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let context = Arc::new(BrowserContext::with_storage_and_network(
++            "stylesheet-interception".into(), None, false, None, None, true));
++        let mut page = Page::new("stylesheet-interception".into(), context);
++        page.url = Some(url::Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap());
++        page.dom = Some(parse_html("<link rel=stylesheet href=/root.css><link rel=stylesheet href=/denied.css>"));
++        page.init_js();
++        let mut requests = page.enable_interception();
++        let (sheets, ()) = tokio::join!(page.fetch_stylesheets(), async {
++            for _ in 0..3 {
++                let request = tokio::time::timeout(std::time::Duration::from_secs(2), requests.recv()).await.unwrap().unwrap();
++                assert_eq!(request.resource_type, "Stylesheet");
++                let resolution = if request.url.ends_with("/denied.css") {
++                    InterceptResolution::Fail { reason: "BlockedByClient".into() }
++                } else {
++                    let body = if request.url.ends_with("/root.css") {
++                        "@import 'nested.css'; body { color: red }"
++                    } else { assert!(request.url.ends_with("/nested.css")); "p { color: blue }" };
++                    InterceptResolution::Fulfill { status: 200,
++                        headers: [("content-type".into(), "text/css".into())].into(),
++                        body: body.into(), body_base64: String::new() }
++                };
++                request.resolver.send(resolution).ok().unwrap();
++            }
++        });
++        assert_eq!(sheets.len(), 1);
++        assert!(sheets[0].1.contains("color: blue"));
++        assert_eq!(page.network_events.len(), 3);
++        assert!(page.network_events.iter().all(|event| event.intercepted));
++        assert!(page.network_events.iter().any(|event| event.error_text.is_some()));
++        assert!(tokio::time::timeout(std::time::Duration::from_millis(30), listener.accept()).await.is_err(),
++            "Fulfill and Fail must not open a native stylesheet socket");
++    }
++
+     #[tokio::test(flavor = "current_thread")]
+     async fn navigation_interception_fulfills_before_transport_and_preserves_bytes() {
+         use obscura_js::ops::InterceptResolution;

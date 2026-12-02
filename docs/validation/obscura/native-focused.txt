@@ -1,0 +1,72 @@
+ Downloading crates ...
+  Downloaded allocator-api2 v0.2.21
+  Downloaded btls v0.5.6
+  Downloaded cmake v0.1.58
+  Downloaded deranged v0.5.8
+  Downloaded btls-sys v0.5.6
+  Downloaded foldhash v0.2.0
+  Downloaded fnv v1.0.7
+  Downloaded foreign-types-macros v0.2.3
+  Downloaded foreign-types v0.5.0
+  Downloaded fs_extra v1.3.0
+  Downloaded foreign-types-shared v0.3.1
+  Downloaded http2 v0.5.18
+  Downloaded jobserver v0.1.34
+  Downloaded lru v0.18.2
+  Downloaded num-conv v0.2.2
+  Downloaded openssl-macros v0.1.1
+  Downloaded pem v3.0.6
+  Downloaded pkg-config v0.3.33
+  Downloaded powerfmt v0.2.0
+  Downloaded rcgen v0.13.2
+  Downloaded thiserror v1.0.69
+  Downloaded thiserror-impl v1.0.69
+  Downloaded time v0.3.54
+  Downloaded time-core v0.1.9
+  Downloaded tokio-btls v0.5.6
+  Downloaded tokio-socks v0.5.3
+  Downloaded typed-builder v0.23.2
+  Downloaded typed-builder-macro v0.23.2
+  Downloaded webpki-root-certs v1.0.10
+  Downloaded wreq-proto v0.2.5
+  Downloaded wreq-rt v0.2.2-rc.4
+  Downloaded yasna v0.5.2
+  Downloaded wreq v6.0.0-rc.29
+  Downloaded zstd-safe v8.2.0
+  Downloaded zstd v0.14.3
+  Downloaded zstd-sys v2.1.2+zstd.1.5.7
+   Compiling tokio v1.53.3
+   Compiling futures-util v0.3.32
+   Compiling tracing-core v0.1.36
+   Compiling tracing v0.1.44
+   Compiling hyper v1.10.1
+   Compiling deno_error v0.7.1
+   Compiling hyper-util v0.1.20
+   Compiling tower v0.5.3
+   Compiling async-compression v0.4.42
+   Compiling tokio-rustls v0.26.4
+   Compiling tokio-util v0.7.18
+   Compiling tower-http v0.6.11
+   Compiling hyper-rustls v0.27.9
+   Compiling futures-executor v0.3.32
+   Compiling futures v0.3.32
+   Compiling deno_path_util v0.6.4
+   Compiling serde_v8 v0.321.0
+   Compiling obscura-dom v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-dom)
+   Compiling reqwest v0.12.28
+   Compiling wasm_dep_analyzer v0.4.0
+   Compiling deno_unsync v0.4.4
+   Compiling deno_core v0.412.0
+   Compiling obscura-net v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-net)
+   Compiling obscura-render v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-render)
+   Compiling obscura-js v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-js)
+   Compiling obscura-browser v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-browser)
+    Finished `release` profile [optimized] target(s) in 9m 20s
+────────────
+ Nextest run ID 81f115dd-ee63-4a8b-ae89-34cec9d4d588 with nextest profile: default
+    Starting 3 tests across 5 binaries (225 tests skipped)
+        PASS [   0.123s] (1/3) obscura-browser page::tests::fetch_interception_patterns_do_not_block_parser_scripts
+        PASS [   0.039s] (2/3) obscura-browser page::tests::parser_scripts_execute_fulfilled_bodies_before_transport
+        PASS [   0.055s] (3/3) obscura-browser page::tests::stylesheet_interception_fulfills_imports_and_fails_before_transport
+────────────
+     Summary [   0.223s] 3 tests run: 3 passed, 225 skipped

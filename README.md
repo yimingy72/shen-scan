@@ -41,16 +41,18 @@
 |---|---|---|
 | 被动指纹 | 开启 | WappalyzerGo 与 fingers 匹配已采集的响应头、HTML、图标等证据 |
 | 主动指纹 | 开启 | fingers 执行原始主动规则，请求相应路径并匹配；无需先被动命中 |
-| JS / DOM | 关闭 | 系统 Chrome 执行页面，采集 Wapp 的运行时 JS 属性和 DOM 条件 |
-| 首页截图 | 关闭 | 使用 httpx 原生截图实现保存首屏；列表显示缩略图，点击放大 |
+| JS / DOM | 关闭 | 单独启用时使用系统 Chrome；与截图同时启用时复用所选渲染器，采集 Wapp 的运行时 JS 属性和 DOM 条件 |
+| 首页截图 | 关闭 | 使用受控浏览器保存首屏；列表显示缩略图，点击放大 |
 
 基础 **httpx Runner** 采集始终执行，四项均关闭时仅收集网站基本信息。被动匹配复用采集结果，基础采集本身仍包含网络请求。仅开启截图时浏览器会执行页面 JS 以完成渲染，但不会执行 JS/DOM 指纹匹配。
 
-JS/DOM 与截图同时开启时复用一次浏览器加载，各自记录完成或异常状态。每 Worker 最多一个浏览器执行槽，空闲 **60 秒**后释放 Chrome。首屏为 **1280×720 PNG**；图片有大小上限，资源加载受限时保留有效图片并标记不完整。图片单独存储、鉴权读取，列表按需加载缩略图。
+JS/DOM 与截图同时开启时复用一次浏览器加载，各自记录完成或异常状态。每 Worker 最多一个浏览器执行槽，空闲 **60 秒**后释放渲染器。首屏为 **1280×720 PNG**；图片有大小上限，资源加载受限时保留有效图片并标记不完整。图片单独存储、鉴权读取，列表按需加载缩略图。
 
 **Chrome 不包含在 Agent 发布包中。** 安装脚本配置 Google 官方签名软件源，检查版本；满足要求则跳过下载，缺少或过旧时再安装。浏览器安装失败会显示能力不可用，普通扫描仍可运行。
 
-详见 [HTTP 选项与截图](docs/HTTP_BROWSER.md)、[Chrome 安装说明](deploy/browser/README.md) 和 [验证记录](docs/HTTP_BROWSER_VALIDATION.md)。
+截图默认使用 Chrome；可在 Agent 上配置 `WEB_SCREENSHOT_ENGINE=obscura` 使用固定 v0.2.8 加样式表拦截补丁的独立渲染器。选择与限制、实测结果见 [Obscura 验证报告](docs/validation/obscura/REPORT.md)。
+
+详见 [HTTP 选项与截图](docs/HTTP_BROWSER.md)、[Chrome 安装说明](deploy/browser/README.md)、[Obscura 安装与兼容边界](deploy/obscura/README.md) 和 [验证记录](docs/HTTP_BROWSER_VALIDATION.md)。
 
 ### 输入与 PoC
 
@@ -77,7 +79,7 @@ flowchart LR
     U[域名 / URL / HTTP 模式输入] --> H
     H --> F[按选择执行 Wapp / fingers 被动与主动识别]
     F --> R[HTTP 结果]
-    R -->|可选| B[系统 Chrome：JS/DOM 与截图]
+    R -->|可选| B[隔离渲染器：JS/DOM 与截图]
     B --> R2[补全入口结果]
     R -->|任务开启且指纹匹配| P[PoC / Nuclei]
     R2 -->|任务开启且指纹匹配| P
@@ -91,7 +93,7 @@ flowchart LR
 | Masscan / Nmap | 独立进程执行端口发现与服务识别；Nmap 只探测已发现端口 |
 | web-probe-worker | 调用完整 httpx Runner；Wapp 响应匹配，以及独立可选的浏览器采集 |
 | fingerprint-worker | 加载 fingers HTTP 规则包，执行原生被动、主动及 favicon 等 matcher |
-| 系统 Chrome | 专用非 root 用户运行，保留沙箱；截图复用 httpx SDK 捕获路径 |
+| 系统 Chrome | 专用非 root 用户运行，保留沙箱；默认截图引擎；可显式切换受限的 Obscura 原生渲染 |
 | Nuclei | 按已匹配产品运行支持的模板，单独限制并发和请求预算 |
 
 Agent 封装并调度工具。HTTP 采集、图标、主动规则、浏览器及支持的 PoC 请求共用许可和限速；规则和工具不能自行扩大固定连接 IP、Host、SNI 的范围。普通 HTTP 结果先显示，浏览器结果随后补全。
@@ -209,7 +211,7 @@ Worker 是平台共享容量，按存活节点和空闲资源认领可重派任�
 | Agent 任务槽 | 上限默认 17，仍受阶段、CPU、内存、连接及上传积压约束 |
 | HTTP 共享许可 | 按实际连接 IP 共享 10 次/秒，集群 250 次/秒 |
 | 完整 HTTP 执行 | 每段最多 1024 个请求许可；入口累计最多 16384、32 段、20 分钟；达到限制明确标记 partial |
-| 浏览器 | 每 Worker 1 个槽；入口最多 32 次请求，JS/DOM 5 秒、含截图时 10 秒；空闲 60 秒回收 Chrome |
+| 浏览器 | 每 Worker 1 个槽；入口最多 32 次请求，JS/DOM 5 秒、含截图时 10 秒；空闲 60 秒回收渲染器 |
 | PoC | 默认关闭；每 Worker 最多 1 个执行任务 |
 | 高开放率目标 | 完整保留原始端口，单 IP 下游指纹默认最多 1024 个端口 |
 | 抢占式回收 | ECS `Instance:PreemptibleInstanceInterruption`、metadata 与租约三层信号；排空或重派 |

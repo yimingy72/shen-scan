@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
-	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/shirou/gopsutil/v4/process"
@@ -60,6 +59,7 @@ type browserRuntime struct {
 	profile        string
 	uses           int
 	version        string
+	backend        string
 	proxyDenied    atomic.Int64
 	idleTimer      *time.Timer
 	idleGeneration uint64
@@ -113,7 +113,11 @@ func (b *browserRuntime) close() {
 	b.engine, b.launcher, b.proxy, b.profile, b.uses = nil, nil, nil, "", 0
 }
 func (b *browserRuntime) start(ctx context.Context) error {
-	if b.engine != nil && b.uses < 64 {
+	return b.startBackend(ctx, "chrome")
+}
+
+func (b *browserRuntime) startBackend(ctx context.Context, backend string) error {
+	if b.engine != nil && b.backend == backend && b.uses < 64 {
 		if rss, memoryErr := browserTreeRSS(b.launcher.PID()); memoryErr == nil && rss < 768<<20 {
 			return nil
 		}
@@ -143,7 +147,7 @@ func (b *browserRuntime) start(ctx context.Context) error {
 		b.close()
 		return err
 	}
-	bin, err := browserIsolatedLauncher(ctx, b.profile)
+	bin, err := browserIsolatedLauncherFor(ctx, b.profile, backend)
 	if err != nil {
 		b.close()
 		return err
@@ -176,9 +180,9 @@ func (b *browserRuntime) start(ctx context.Context) error {
 	}
 	if result.err != nil {
 		b.close()
-		return fmt.Errorf("launch isolated Chromium: %w", result.err)
+		return fmt.Errorf("launch isolated renderer: %w", result.err)
 	}
-	client, err := cdp.StartWithURL(launchCtx, result.url, nil)
+	client, err := connectBrowserCDP(launchCtx, result.url)
 	if err != nil {
 		b.close()
 		return err
@@ -194,7 +198,12 @@ func (b *browserRuntime) start(ctx context.Context) error {
 		b.close()
 		return err
 	}
+	b.backend = backend
 	b.version = version.Product
+	if backend == "obscura" {
+		// Upstream CDP impersonates Chrome/145; record the pinned real engine.
+		b.version = obscuraVersion
+	}
 	return nil
 }
 
@@ -225,12 +234,24 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	}
 	defer controlledBrowser.mu.Unlock()
 	defer func() {
+		if ctx.Err() != nil {
+			err = context.Cause(ctx)
+		}
 		if err != nil {
 			output.Partial = true
 			output.Error = err.Error()
+			if output.Screenshot != nil && output.Screenshot.State == "complete" {
+				output.Screenshot.State = "partial"
+				output.Screenshot.Error = err.Error()
+				output.Screenshot.StopReason = "screenshot-incomplete"
+			}
 		}
 	}()
-	if err = controlledBrowser.start(ctx); err != nil {
+	backend, configErr := screenshotBackend(input.Screenshot)
+	if configErr != nil {
+		return output, configErr
+	}
+	if err = controlledBrowser.startBackend(ctx, backend); err != nil {
 		return output, err
 	}
 	b := &controlledBrowser
@@ -280,8 +301,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			return output, err
 		}
 	}
-	if err = (proto.NetworkSetBypassServiceWorker{Bypass: true}).Call(page); err != nil {
-		return output, err
+	// Obscura 0.2.8 has only a no-op ServiceWorkerContainer stub and rejects
+	// this CDP method. Chrome needs the explicit bypass for seeded responses.
+	if backend != "obscura" {
+		if err = (proto.NetworkSetBypassServiceWorker{Bypass: true}).Call(page); err != nil {
+			return output, err
+		}
 	}
 	if err = (proto.BrowserSetDownloadBehavior{Behavior: proto.BrowserSetDownloadBehaviorBehaviorDeny, BrowserContextID: isolated.BrowserContextID}).Call(isolated); err != nil {
 		return output, err
@@ -342,6 +367,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 || (!input.Screenshot && input.Seed.StatusCode >= 300) {
 			return output, errors.New("browser primary recollection incomplete or unsupported status")
 		}
+	}
+	// Obscura 0.2.8 renders fulfilled 3xx bodies without issuing a new Document
+	// Fetch event. Never mislabel that redirect body as the requested screenshot.
+	// The HTTP parent resolves redirects; the browser lane binds one fixed URL.
+	if input.Screenshot && input.Seed.StatusCode >= 300 && input.Seed.StatusCode < 400 && input.Seed.Headers.Get("Location") != "" {
+		return output, errors.New("screenshot redirect requires a resolved fixed document URL")
 	}
 	contentType := strings.ToLower(input.Seed.Headers.Get("Content-Type"))
 	if !input.Screenshot && !strings.Contains(contentType, "text/html") && !strings.Contains(contentType, "application/xhtml+xml") {
@@ -463,6 +494,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				return
 			}
 			defer response.Body.Close()
+			// The pinned Obscura engine does not follow fulfilled subresource
+			// redirects. Fail before handing it a redirect body as a valid asset.
+			if backend == "obscura" && response.StatusCode >= 300 && response.StatusCode < 400 && response.Header.Get("Location") != "" {
+				fail(e, "obscura_subresource_redirect_unsupported")
+				return
+			}
 			body, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
 			if readErr != nil || len(body) > webevidence.MaxBody {
 				fail(e, "incomplete_resource")

@@ -14,6 +14,7 @@ import (
 
 func webProbeCapabilities(ctx context.Context) map[string]any {
 	capabilities := map[string]any{"web_scan_options_profile": webevidence.WebScanOptionsProfile, "protocol": webevidence.Protocol, "profile": webevidence.Profile, "engine": "httpx-sdk-v1.12.0/bounded-transport+wappalyzergo-v0.2.96", "request_admission": "loopback-v2", "stream_protocol": "jsonl-item-v1", "enrichment_profile": webevidence.EnrichmentProfile, "full_profile": webevidence.FullProfile, "browser_profile": webevidence.BrowserProfile, "browser_engine": browserEngine, "browser_stream_protocol": "jsonl-item-v1", "full_engine": fullEngine, "full_capabilities": "runner,title,headers,tls,redirects,hashes,wappalyzer,favicon", "full_capability_gaps": "wappalyzer-browser-js-dom (when selected CFF requires it)"}
+	capabilities["screenshot_engine"] = selectedScreenshotEngine()
 	status := browserCapabilityStatus(ctx)
 	capabilities["browser_ready"] = status.Ready
 	capabilities["browser_version"] = status.Version
@@ -30,7 +31,7 @@ func browserCapabilityStatus(parent context.Context) webevidence.BrowserCapabili
 		return status
 	}
 	if os.Geteuid() != 0 {
-		status.UnavailableReason = "browser isolation requires root helper with non-root Chrome wrapper"
+		status.UnavailableReason = "browser isolation requires root helper with non-root renderer wrapper"
 		return status
 	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
@@ -43,8 +44,17 @@ func browserCapabilityStatus(parent context.Context) webevidence.BrowserCapabili
 	defer os.RemoveAll(profile)
 	// Reuse the exact startup preflight: root-owned wrapper verifies ready marker,
 	// installed minimum version and both real UID firewall chains before its proof.
-	if _, err = browserIsolatedLauncher(ctx, profile); err != nil {
+	backend, err := screenshotBackend(true)
+	if err != nil {
 		status.UnavailableReason = err.Error()
+		return status
+	}
+	if _, err = browserIsolatedLauncherFor(ctx, profile, backend); err != nil {
+		status.UnavailableReason = err.Error()
+		return status
+	}
+	if backend == "obscura" {
+		status.Ready, status.Version = true, obscuraVersion
 		return status
 	}
 	raw, err := exec.CommandContext(ctx, "/usr/bin/google-chrome-stable", "--version").Output()

@@ -229,6 +229,7 @@ func (p *browserProcess) start(binary string, resources *resourceSampler) (err e
 	}
 	setProcessGroup(cmd)
 	cmd.Env = append(httpxEnvironment(dir), "PATH=/usr/local/bin:/usr/bin:/bin")
+	cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 		cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
 	}

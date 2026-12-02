@@ -22,6 +22,13 @@ const browserMacSandbox = `(version 1)(allow default)(deny network-outbound)(all
 // Go owns permitted HTTP sockets. The browser and all its descendants have an
 // independent OS-enforced outbound denial; the CDP controller connects inbound.
 func browserIsolatedLauncher(ctx context.Context, profile string) (string, error) {
+	return browserIsolatedLauncherFor(ctx, profile, "chrome")
+}
+
+func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (string, error) {
+	if backend == "obscura" && runtime.GOOS != "linux" {
+		return "", errors.New("Obscura isolation is available on Linux only")
+	}
 	switch runtime.GOOS {
 	case "linux":
 		wrapper := os.Getenv("WEB_BROWSER_EXECUTABLE")
@@ -30,6 +37,9 @@ func browserIsolatedLauncher(ctx context.Context, profile string) (string, error
 		}
 		if wrapper == "" {
 			wrapper = "/usr/local/libexec/shen-browser-chrome"
+		}
+		if backend == "obscura" {
+			wrapper = "/usr/local/libexec/shen-obscura"
 		}
 		if !filepath.IsAbs(wrapper) {
 			return "", errors.New("browser isolation launcher must have an absolute path")
