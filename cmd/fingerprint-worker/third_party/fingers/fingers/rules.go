@@ -9,6 +9,7 @@ import (
 )
 
 type Regexps struct {
+	Favicon               *Favicons        `yaml:"favicon,omitempty" json:"favicon,omitempty"`
 	Body                  []string         `yaml:"body,omitempty" json:"body,omitempty" jsonschema:"title=Body Patterns,description=String patterns to match in HTTP response body,nullable,example=<title>nginx</title>"`
 	MD5                   []string         `yaml:"md5,omitempty" json:"md5,omitempty" jsonschema:"title=MD5 Hashes,description=MD5 hashes of response bodies to match,nullable,pattern=^[a-f0-9]{32}$,example=d41d8cd98f00b204e9800998ecf8427e"`
 	MMH3                  []string         `yaml:"mmh3,omitempty" json:"mmh3,omitempty" jsonschema:"title=MMH3 Hashes,description=MurmurHash3 hashes for favicon matching,nullable,example=116323821"`
@@ -63,6 +64,7 @@ func (r *Regexps) Compile(caseSensitive bool) error {
 }
 
 type Favicons struct {
+	Path string   `yaml:"path,omitempty" json:"path,omitempty"`
 	Mmh3 []string `yaml:"mmh3,omitempty" json:"mmh3,omitempty" jsonschema:"title=MMH3 Hashes,description=MurmurHash3 hashes of favicon content,nullable,example=116323821"`
 	Md5  []string `yaml:"md5,omitempty" json:"md5,omitempty" jsonschema:"title=MD5 Hashes,description=MD5 hashes of favicon content,nullable,pattern=^[a-f0-9]{32}$,example=d41d8cd98f00b204e9800998ecf8427e"`
 }
@@ -81,6 +83,9 @@ type Rule struct {
 }
 
 func (r *Rule) Compile(name string, caseSensitive bool) error {
+	if r.Favicon == nil && r.Regexps != nil {
+		r.Favicon = r.Regexps.Favicon
+	}
 	if r.Version == "" {
 		r.Version = "_"
 	}
@@ -116,6 +121,9 @@ func (r *Rule) ActiveSendDataList(level int, fingerSendData senddata) []senddata
 	}
 
 	var payloads []senddata
+	if r.Favicon != nil && r.Favicon.Path != "" {
+		payloads = append(payloads, senddata(r.Favicon.Path))
+	}
 	if level >= 1 && !fingerSendData.IsNull() {
 		payloads = append(payloads, fingerSendData)
 	}
@@ -144,7 +152,7 @@ func (r *Rule) ActiveSendDataStr(fingerSendDataStr string) string {
 
 // RefreshActive recomputes whether the rule is active based on send_data presence.
 func (r *Rule) RefreshActive() {
-	r.IsActive = r.SendDataStr != ""
+	r.IsActive = r.SendDataStr != "" || r.Favicon != nil && r.Favicon.Path != ""
 }
 
 type Rules []*Rule

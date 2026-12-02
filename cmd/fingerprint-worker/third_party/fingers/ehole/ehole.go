@@ -1,7 +1,7 @@
 package ehole
 
 import (
-	"bytes"
+	"encoding/json"
 	"fmt"
 	"github.com/chainreactors/fingers/common"
 	"github.com/chainreactors/fingers/resources"
@@ -29,6 +29,15 @@ func NewEHoleEngine(data []byte) (*EHoleEngine, error) {
 	err := resources.UnmarshalData(data, &engine)
 	if err != nil {
 		return nil, err
+	}
+	var original struct {
+		Fingerprint []json.RawMessage `json:"fingerprint"`
+	}
+	if err = resources.UnmarshalData(data, &original); err != nil {
+		return nil, err
+	}
+	for i, f := range engine.Fingerprints {
+		f.SourceHash = common.SourceRecordHash(original.Fingerprint[i])
 	}
 	err = engine.Compile()
 	if err != nil {
@@ -59,12 +68,8 @@ func (engine *EHoleEngine) Compile() error {
 		if finger.Method == RegularMethod {
 			finger.compiledRegexp = make([]*regexp.Regexp, len(finger.Keyword))
 			for i, reg := range finger.Keyword {
-				/** Fix bug
-				 * 使用 append 会导致数组前面有 len(finger.Keyword) 个 nil，在 `reg.Match` 时导致 panic（144行）
-				 * 匹配引擎会将内容全部转小写，正则表达式也需要转小写
-				 */
-				//finger.compiledRegexp = append(finger.compiledRegexp, regexp.MustCompile(reg))
-				compiled, err := regexp.Compile(strings.ToLower(reg))
+				// Fold matching case without rewriting regex escapes such as \D.
+				compiled, err := regexp.Compile("(?i)" + reg)
 				if err != nil {
 					return fmt.Errorf("EHole %s: %w", finger.Cms, err)
 				}
@@ -88,7 +93,6 @@ func (engine *EHoleEngine) Compile() error {
 // WebMatch 实现Web指纹匹配
 func (engine *EHoleEngine) WebMatch(content []byte) common.Frameworks {
 	var header, body string
-	content = bytes.ToLower(content)
 	bodyBytes, headerBytes, ok := httputils.SplitHttpRaw(content)
 	if ok {
 		header = string(headerBytes)
@@ -132,6 +136,7 @@ func (engine *EHoleEngine) MatchWithHeaderAndBody(header, body string) common.Fr
 }
 
 type Fingerprint struct {
+	SourceHash     string   `json:"-"`
 	Cms            string   `json:"cms"`
 	Method         string   `json:"method"`
 	Location       string   `json:"location"`
@@ -184,6 +189,7 @@ func (finger *Fingerprint) MatchMethod(content string) bool {
 }
 
 func (finger *Fingerprint) MatchKeyword(content string) bool {
+	content = strings.ToLower(content)
 	// Fix bug: 匹配引擎会将内容全部转小写，这里需要使用 LowerKeyword 检测
 	//for _, k := range finger.Keyword {
 	for _, k := range finger.LowerKeyword {

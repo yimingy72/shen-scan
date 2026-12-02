@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/webevidence"
 )
 
@@ -484,6 +485,47 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, run)
+}
+
+func (s *Server) getRunPOCPolicy(w http.ResponseWriter, r *http.Request) {
+	var enabled bool
+	var raw []byte
+	err := s.db.QueryRow(r.Context(), `SELECT poc_enabled,COALESCE(rules_snapshot,'{}'::jsonb) FROM runs WHERE id=$1`, r.PathValue("id")).Scan(&enabled, &raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "run not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "load PoC policy failed")
+		return
+	}
+	var snapshot ruleSnapshot
+	if json.Unmarshal(raw, &snapshot) != nil {
+		writeError(w, http.StatusInternalServerError, "decode PoC policy failed")
+		return
+	}
+	type selectedRule struct {
+		ID                 string   `json:"id"`
+		TemplateID         string   `json:"template_id,omitempty"`
+		PurposeClass       string   `json:"purpose_class,omitempty"`
+		ExecutionRiskFlags []string `json:"execution_risk_flags,omitempty"`
+		SourcePath         string   `json:"source_path,omitempty"`
+	}
+	selected := make([]selectedRule, 0, len(snapshot.POC))
+	for _, rule := range snapshot.POC {
+		item := selectedRule{ID: rule.ID}
+		if rule.Nuclei != nil {
+			item.TemplateID = rule.Nuclei.TemplateID
+			item.PurposeClass = rule.Nuclei.PurposeClass
+			item.ExecutionRiskFlags = pocpolicy.ExecutionRiskFlags(rule)
+		}
+		if rule.Upstream != nil {
+			item.SourcePath = rule.Upstream.Path
+		}
+		selected = append(selected, item)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"poc_enabled": enabled, "policy": snapshot.POCPolicy,
+		"explicit_rule_ids": snapshot.ExplicitPOCRuleIDs, "selected_rules": selected, "decisions": snapshot.POCDecisions})
 }
 
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {

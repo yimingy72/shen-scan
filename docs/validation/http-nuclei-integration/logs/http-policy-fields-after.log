@@ -1,0 +1,74 @@
+=== RUN   TestFingerprintEditorTemplateChange
+    fingerprint_review_test.go:91: comment edit saved revision=2 current_sha=3fecb344b972e9cbef63f310401b04720f4dfda56e729a94cb86b6b4df9301c9 unchanged_source_sha=a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af; stale edit and unsupported YAML rejected
+--- PASS: TestFingerprintEditorTemplateChange (0.33s)
+=== RUN   TestIntegrationHTTPToNucleiClosure
+=== RUN   TestIntegrationHTTPToNucleiClosure/explicit_unknown
+2026/12/02 19:06:58 INFO worker registered worker_id=1d3c52f0-5469-435c-a917-b599211f3619 heartbeat=10s
+2026/12/02 19:06:59 INFO task started task_id=eddf9c38-65f9-4428-a297-3af6dee53ad8 type=http attempt=1
+2026/12/02 19:06:59 INFO task completed task_id=eddf9c38-65f9-4428-a297-3af6dee53ad8
+2026/12/02 19:06:59 INFO task started task_id=4928ec8c-21aa-4334-a063-f4e7ba0ba2c1 type=poc attempt=1
+2026/12/02 19:06:59 INFO task completed task_id=4928ec8c-21aa-4334-a063-f4e7ba0ba2c1
+    http_nuclei_integration_test.go:296: run status=completed hits=map[/:1 /favicon.ico:1 /login:1 /negative:1 /positive:1] findings=2
+=== RUN   TestIntegrationHTTPToNucleiClosure/automatic_exposure
+2026/12/02 19:07:00 INFO worker registered worker_id=1968184a-7f4f-4a50-92e5-53a802d34a56 heartbeat=10s
+2026/12/02 19:07:01 INFO task started task_id=efc4851b-874e-48c1-a85c-03ea3a57fe7f type=http attempt=1
+2026/12/02 19:07:01 INFO task completed task_id=efc4851b-874e-48c1-a85c-03ea3a57fe7f
+2026/12/02 19:07:01 INFO task started task_id=610227e6-3c3b-4df6-8b19-b78f05a8e46b type=poc attempt=1
+2026/12/02 19:07:01 INFO task completed task_id=610227e6-3c3b-4df6-8b19-b78f05a8e46b
+    http_nuclei_integration_test.go:296: run status=completed hits=map[/:1 /favicon.ico:1 /login:1 /negative:1 /positive:1] findings=2
+=== RUN   TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch
+2026/12/02 19:07:02 INFO worker registered worker_id=641c3ac2-8370-4eff-b839-a52d4890c35c heartbeat=10s
+2026/12/02 19:07:03 INFO task started task_id=49ef961a-17a3-4cda-bb18-5a0ac778e333 type=http attempt=1
+2026/12/02 19:07:03 INFO task completed task_id=49ef961a-17a3-4cda-bb18-5a0ac778e333
+    http_nuclei_integration_test.go:296: run status=completed hits=map[/:1 /favicon.ico:1 /login:1] findings=0
+--- PASS: TestIntegrationHTTPToNucleiClosure (5.96s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/explicit_unknown (2.05s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/automatic_exposure (2.06s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch (1.84s)
+=== RUN   TestIntegrationCatalogAndLibraryPurpose
+    http_nuclei_integration_test.go:538: HTTP retained PoC cache: {ID:nt-acme-detect-8115d6b638806cf4 Kind:http Purpose:discovery PolicyClass:vulnerability PolicyClassVersion:r3-response-exposure-v1 PolicyContentSHA256:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af PolicySourcePath:http/technologies/acme.yaml PolicyInputMD5:v1:06cda108ba6bb864915b1675923a7d2d PolicyReasons:[stale PoC classification] PolicyRiskFlags:[intrusive] Name:Acme detector Description: Engine:nuclei Severity:info Enabled:false Builtin:false Revision:4 Tags:[tech] AppliesTo:[] Verification:<nil> Upstream:0xc000407a00 Nuclei:0xc000360ea0 Fingerprint:[] Collection:<nil> Source:https://github.com/projectdiscovery/nuclei-templates Definition:{Service: Product: VersionRegex: VersionPart: UseDetectedVersion:false Condition: Matchers:[] Requests:[]} Template:id: acme-detect
+        info:
+          name: Acme detector
+          author: fixture
+          tags: tech
+          severity: info
+          metadata:
+            product: acme
+        http:
+          - method: GET
+            path: ["{{BaseURL}}/login"]
+            matchers:
+              - type: word
+                words: ["Acme Portal"]
+        # local legitimate edit
+        }
+--- FAIL: TestIntegrationCatalogAndLibraryPurpose (0.32s)
+=== RUN   TestNormalizeOriginalNucleiRule
+--- PASS: TestNormalizeOriginalNucleiRule (0.00s)
+=== RUN   TestNormalizeOriginalNucleiPurposePolicy
+--- PASS: TestNormalizeOriginalNucleiPurposePolicy (0.01s)
+=== RUN   TestNormalizeOriginalNucleiRiskTagsCannotBeHidden
+--- PASS: TestNormalizeOriginalNucleiRiskTagsCannotBeHidden (0.00s)
+=== RUN   TestLibraryPurposeBackfillFilterAndEnableRefresh
+--- PASS: TestLibraryPurposeBackfillFilterAndEnableRefresh (0.30s)
+=== RUN   TestPurposeBackfillConcurrentContentEdit
+=== RUN   TestPurposeBackfillConcurrentContentEdit/legacy=false
+=== RUN   TestPurposeBackfillConcurrentContentEdit/legacy=true
+--- PASS: TestPurposeBackfillConcurrentContentEdit (0.71s)
+    --- PASS: TestPurposeBackfillConcurrentContentEdit/legacy=false (0.33s)
+    --- PASS: TestPurposeBackfillConcurrentContentEdit/legacy=true (0.37s)
+=== RUN   TestPurposeFilterRetryExhaustionReturnsRetryable
+--- PASS: TestPurposeFilterRetryExhaustionReturnsRetryable (0.36s)
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/content-changed
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/source-path-changed
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/content-changed
+=== RUN   TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/source-path-changed
+--- PASS: TestPurposeCacheTracksTemplateAndSourcePath (1.22s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/content-changed (0.28s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=false/source-path-changed (0.30s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/content-changed (0.32s)
+    --- PASS: TestPurposeCacheTracksTemplateAndSourcePath/legacy=true/source-path-changed (0.32s)
+FAIL
+FAIL	scanplatform/internal/control	9.220s
+FAIL

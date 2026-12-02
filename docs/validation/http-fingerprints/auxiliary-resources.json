@@ -1,0 +1,55 @@
+[
+  {
+    "path": "cmd/fingerprint-worker/third_party/fingers/resources/wappalyzer.json.gz",
+    "reference": "https://github.com/chainreactors/fingers/blob/e870395e898422e43e271ec08f47ff2ccb4003ee/resources/wappalyzer.json.gz",
+    "raw_sha256": "18b47fc3deec61c8260f1f1da9efe8301d292cc0f14f0f57885181482eed71b9",
+    "decoded_sha256": "45ced999ee790cf390738d24bdb6e958e081ba369ff9e8b4eb665e144efd7a78",
+    "count": 7226,
+    "unit": "apps",
+    "enabled_in_http_worker": false
+  },
+  {
+    "path": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_socket.json.gz",
+    "reference": "https://github.com/chainreactors/fingers/blob/e870395e898422e43e271ec08f47ff2ccb4003ee/resources/fingers_socket.json.gz",
+    "raw_sha256": "86f5c54831e27c9d0ba420eebbbc6d8fc3bfc74e8b2b36f1cac8041db4836291",
+    "decoded_sha256": "db464a39121a4e7e8ca6fd649c2a9f2fb6cd659286b2efe3b49fd5190b2c3d8f",
+    "count": 54,
+    "unit": "records",
+    "enabled_in_http_worker": false
+  },
+  {
+    "path": "cmd/fingerprint-worker/third_party/fingers/resources/fingerprinthub_service.json.gz",
+    "reference": "https://github.com/chainreactors/fingers/blob/e870395e898422e43e271ec08f47ff2ccb4003ee/resources/fingerprinthub_service.json.gz",
+    "raw_sha256": "e3fb34224478ef32601bd08a0eff255a9c02fe7e34058b2ea9cbad0070b9f18d",
+    "decoded_sha256": "7a307d13bf0acb7a6614c3574d5de547cb4c10c7c2f8b498061f5e295a987ca5",
+    "count": 11938,
+    "unit": "templates",
+    "enabled_in_http_worker": false
+  },
+  {
+    "path": "cmd/fingerprint-worker/third_party/fingers/resources/nmap-service-probes.json.gz",
+    "reference": "https://github.com/chainreactors/fingers/blob/e870395e898422e43e271ec08f47ff2ccb4003ee/resources/nmap-service-probes.json.gz",
+    "raw_sha256": "c3e84ec29c917bd450bede318817cddc85cc7f1ccb8632fed6897636d0355c60",
+    "decoded_sha256": "02cdf2f8809e0e48f3344703f9434cd91ccf290c10b56d2435b7aa2bd4c33e24",
+    "count": 187,
+    "unit": "probes",
+    "enabled_in_http_worker": false
+  },
+  {
+    "path": "cmd/fingerprint-worker/third_party/fingers/resources/nmap-services.json.gz",
+    "reference": "https://github.com/chainreactors/fingers/blob/e870395e898422e43e271ec08f47ff2ccb4003ee/resources/nmap-services.json.gz",
+    "raw_sha256": "cd95759b81681fbc9d5983c5075ea57b926bb42dc7739a57b5934bd8d697f0e9",
+    "decoded_sha256": "9577ec29f1900a679d4103e07f38ef6c6dd6efcc5b544febe5a93662969bc1b7",
+    "count": 27454,
+    "unit": "services",
+    "enabled_in_http_worker": false
+  },
+  {
+    "path": "github.com/projectdiscovery/wappalyzergo@v0.2.96/fingerprints_data.json",
+    "reference": "https://github.com/projectdiscovery/wappalyzergo/blob/v0.2.96/fingerprints_data.json",
+    "raw_sha256": "349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc",
+    "count": 7607,
+    "unit": "apps",
+    "loading": "module inventory only; web-probe-worker evaluates the task CFF snapshot"
+  }
+]

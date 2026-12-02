@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/rulesource"
 	"scanplatform/internal/webevidence"
@@ -55,6 +56,11 @@ type ruleSummary struct {
 	TemplateID             string                  `json:"template_id,omitempty"`
 	ContentSHA256          string                  `json:"content_sha256,omitempty"`
 	ExecutionAvailable     bool                    `json:"execution_available"`
+	PurposeClass           string                  `json:"purpose_class,omitempty"`
+	PurposeReasons         []string                `json:"purpose_reasons,omitempty"`
+	PurposeRiskFlags       []string                `json:"purpose_risk_flags,omitempty"`
+	ExecutionRiskFlags     []string                `json:"execution_risk_flags,omitempty"`
+	AutoRunEligible        bool                    `json:"auto_run_eligible"`
 	CatalogSanitizedFields []string                `json:"catalog_sanitized_fields,omitempty"`
 	Upstream               *rulelib.Upstream       `json:"upstream,omitempty"`
 	Collection             *rulelib.HTTPCollection `json:"collection,omitempty"`
@@ -95,9 +101,16 @@ type ruleSnapshot struct {
 	POC                     []rulelib.Rule              `json:"poc"`
 	POCPolicy               string                      `json:"poc_policy,omitempty"`
 	ExplicitPOCRuleIDs      []string                    `json:"explicit_poc_rule_ids,omitempty"`
+	POCDecisions            []pocpolicy.Decision        `json:"poc_decisions,omitempty"`
 }
 
 type executionRule struct {
+	Source   string                  `json:"source,omitempty"`
+	Nuclei   *rulelib.NucleiMetadata `json:"nuclei,omitempty"`
+	Template string                  `json:"template,omitempty"`
+	Purpose  string                  `json:"purpose,omitempty"`
+	Upstream *rulelib.Upstream       `json:"upstream,omitempty"`
+
 	ID          string                  `json:"id"`
 	Kind        string                  `json:"kind"`
 	Name        string                  `json:"name"`
@@ -115,7 +128,7 @@ func executionRules(rules []rulelib.Rule) []executionRule {
 	for _, rule := range rules {
 		result = append(result, executionRule{ID: rule.ID, Kind: rule.Kind, Name: rule.Name, Engine: rule.Engine,
 			Severity: rule.Severity, Enabled: rule.Enabled, Revision: rule.Revision, Definition: rule.Definition,
-			Fingerprint: rule.Fingerprint, Collection: rule.Collection})
+			Fingerprint: rule.Fingerprint, Collection: rule.Collection, Nuclei: rule.Nuclei, Source: rule.Source, Template: rule.Template, Purpose: rule.Purpose, Upstream: rule.Upstream})
 	}
 	return result
 }
@@ -126,19 +139,17 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 		return ruleSnapshot{}, err
 	}
 	defer rows.Close()
-	wanted := make(map[string]bool, len(selected))
 	explicit := make([]string, 0, len(selected))
-	selectAllPOC := len(selected) == 0
 	for _, id := range selected {
 		id = strings.TrimSpace(id)
-		if id == "" || wanted[id] {
+		if id == "" {
 			return ruleSnapshot{}, errors.New("poc_rule_ids must contain unique non-empty ids")
 		}
-		wanted[id] = true
 		explicit = append(explicit, id)
 	}
 	snapshot := ruleSnapshot{HTTP: []rulelib.Rule{}, Port: []rulelib.Rule{}, POC: []rulelib.Rule{},
 		POCPolicy: "fingerprint", ExplicitPOCRuleIDs: explicit}
+	pocCandidates := make([]rulelib.Rule, 0, 64)
 	for rows.Next() {
 		var raw []byte
 		var rule rulelib.Rule
@@ -146,27 +157,38 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 			return ruleSnapshot{}, errors.New("invalid stored rule")
 		}
 		if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "") {
+			// Keep PoC entries available for an explicit, explainable rejection
+			// instead of reporting them as a generic missing/disabled rule.
+			if rule.Kind == "poc" && pocEnabled {
+				pocCandidates = append(pocCandidates, rule)
+			}
 			continue
 		}
 		switch rule.Kind {
 		case "http":
-			if rule.Engine != "nuclei" {
+			if rule.Engine != "nuclei" || rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint {
 				snapshot.HTTP = append(snapshot.HTTP, rule)
 			}
 		case "port":
 			snapshot.Port = append(snapshot.Port, rule)
 		case "poc":
-			if pocEnabled && ((selectAllPOC && len(rule.AppliesTo) != 0) || wanted[rule.ID]) {
-				snapshot.POC = append(snapshot.POC, rule)
-				delete(wanted, rule.ID)
+			if pocEnabled {
+				pocCandidates = append(pocCandidates, rule)
 			}
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return ruleSnapshot{}, err
 	}
-	if len(wanted) != 0 {
-		return ruleSnapshot{}, errors.New("poc_rule_ids contains a missing or disabled PoC rule")
+	if pocEnabled {
+		selection, err := pocpolicy.Select(pocCandidates, explicit)
+		if err != nil {
+			return ruleSnapshot{}, err
+		}
+		snapshot.POC = selection.Rules
+		snapshot.POCDecisions = selection.Decisions
+	} else if len(explicit) != 0 {
+		return ruleSnapshot{}, errors.New("poc_rule_ids requires poc_enabled")
 	}
 	return snapshot, nil
 }
@@ -277,6 +299,9 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		item.EvidenceLevel = rule.Verification.EvidenceLevel
 	}
 	item.Upstream = rule.Upstream
+	if rule.Engine == "nuclei" && rule.Kind == "poc" {
+		item.ExecutionRiskFlags = pocpolicy.ExecutionRiskFlags(rule)
+	}
 	if rule.Nuclei != nil {
 		item.Capabilities = rule.Nuclei.Capabilities
 		item.DefaultDisabledReason = rule.Nuclei.DefaultDisabledReason
@@ -285,6 +310,12 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		item.ExecutionProfile = rule.Nuclei.ExecutionProfile
 		item.TemplateID = rule.Nuclei.TemplateID
 		item.ContentSHA256 = rule.Nuclei.ContentSHA256
+		item.PurposeClass = rule.Nuclei.PurposeClass
+		item.PurposeReasons = rule.Nuclei.PurposeReasons
+		item.PurposeRiskFlags = rule.Nuclei.RiskFlags
+		if rule.Engine == "nuclei" && rule.Kind == "poc" && !rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == "" {
+			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
+		}
 		item.ExecutionAvailable = !rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == ""
 		// Discovery templates have no execution binding; display their upstream
 		// product metadata in the isolated catalog without changing stored rules.
@@ -308,6 +339,34 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 					}
 				}
 			}
+		}
+	}
+	if rule.Engine == "nuclei" && rule.Kind == "poc" {
+		switch {
+		case purposeMetadataCurrent(rule):
+			item.PurposeClass = rule.PolicyClass
+			item.PurposeReasons = rule.PolicyReasons
+			item.PurposeRiskFlags = rule.PolicyRiskFlags
+		case rule.Template != "":
+			// Old nonempty labels can be stale after a classifier upgrade.
+			// Display the current derivation until the bounded backfill persists it.
+			if purpose, err := pocpolicy.Classify(rule); err == nil {
+				item.PurposeClass = purpose.Class
+				item.PurposeReasons = purpose.Reasons
+				item.PurposeRiskFlags = purpose.RiskFlags
+			} else if item.PurposeClass == "" {
+				item.PurposeClass = rule.PolicyClass
+				item.PurposeReasons = rule.PolicyReasons
+				item.PurposeRiskFlags = rule.PolicyRiskFlags
+			}
+		case item.PurposeClass == "":
+			item.PurposeClass = rule.PolicyClass
+			item.PurposeReasons = rule.PolicyReasons
+			item.PurposeRiskFlags = rule.PolicyRiskFlags
+		}
+		if rule.Nuclei == nil {
+			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
+			item.ExecutionAvailable = true
 		}
 	}
 	return item
@@ -430,15 +489,34 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	purposeClass, err := libraryFilter(r.URL.Query().Get("purpose_class"), "purpose_class", "fingerprint", "vulnerability", "mixed", "unknown", "invalid")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if purposeClass != "" {
+		// Old libraries may predate purpose evidence. Fill it before count and
+		// page so the same filter cannot show a total that excludes its own rows.
+		if err = backfillNucleiPurpose(r.Context(), s.db); err != nil {
+			if errors.Is(err, errPurposeMetadataIncomplete) {
+				w.Header().Set("Retry-After", "1")
+				writeError(w, http.StatusServiceUnavailable, "rule purpose metadata is still refreshing; retry the request")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "prepare rule purpose metadata failed")
+			return
+		}
+	}
 	const filtered = ` FROM rule_library WHERE deleted_at IS NULL AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2)
 	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%') AND ($5='' OR source_id=$5)
-	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)`
+	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
+	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)`
 	var total int64
-	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose).Scan(&total); err != nil {
+	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $7 OFFSET $8`, kind, engine, enabled, query, sourceID, purpose, limit, offset)
+	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $8 OFFSET $9`, kind, engine, enabled, query, sourceID, purpose, purposeClass, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
@@ -546,6 +624,33 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 	if rule.Engine != "nuclei" {
 		return nil
 	}
+	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint {
+		if rule.Kind != "http" {
+			return errors.New("fingerprint-http-v1 rules must use http kind")
+		}
+		parsed, err := rulelib.ParseNucleiFingerprint(rule.Template)
+		if err != nil {
+			return err
+		}
+		// Like http-basic-v1 edits, rederive execution metadata from the new
+		// original bytes. Upstream still identifies the unmodified source record;
+		// updateLibraryRule records the local revision without altering that source.
+		rule.Purpose = parsed.Purpose
+		rule.Nuclei = parsed.Nuclei
+		// PoC caches are not HTTP fingerprint metadata. In particular, an old
+		// policy_class must not shadow the freshly parsed class in library filters.
+		rule.PolicyClass = ""
+		rule.PolicyClassVersion = ""
+		rule.PolicyContentSHA256 = ""
+		rule.PolicySourcePath = ""
+		rule.PolicyInputMD5 = ""
+		rule.PolicyReasons = nil
+		rule.PolicyRiskFlags = nil
+		if strings.TrimSpace(rule.Name) == "" {
+			rule.Name = parsed.Name
+		}
+		return nil
+	}
 	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic {
 		if rule.Kind != "poc" {
 			return errors.New("http-basic-v1 rules must use poc kind")
@@ -570,6 +675,22 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		if len(rule.Tags) == 0 {
 			rule.Tags = parsed.Tags
 		}
+		assessment := pocpolicy.Annotate(rule)
+		if assessment.Blocked {
+			return errors.New(assessment.BlockReason)
+		}
+		rule.PolicyClass = assessment.Class
+		rule.PolicyClassVersion = pocpolicy.PurposePolicyVersion
+		rule.PolicyContentSHA256 = purposeContentSHA(*rule)
+		rule.PolicySourcePath = purposeSourcePath(*rule)
+		rule.PolicyInputMD5 = purposeInputMD5(*rule)
+		rule.PolicyReasons = append([]string(nil), rule.Nuclei.PurposeReasons...)
+		rule.PolicyRiskFlags = append([]string(nil), rule.Nuclei.RiskFlags...)
+		if assessment.AutoEligible {
+			rule.Nuclei.DefaultDisabledReason = ""
+		} else {
+			rule.Nuclei.DefaultDisabledReason = pocpolicy.PolicyNote(assessment)
+		}
 		return nil
 	}
 	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile != "" {
@@ -587,6 +708,15 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 	}
 	rule.Definition = parsed.Definition
 	rule.Template = parsed.Template
+	if purpose, err := pocpolicy.Classify(*rule); err == nil {
+		rule.PolicyClass = purpose.Class
+		rule.PolicyClassVersion = pocpolicy.PurposePolicyVersion
+		rule.PolicyContentSHA256 = purposeContentSHA(*rule)
+		rule.PolicySourcePath = purposeSourcePath(*rule)
+		rule.PolicyInputMD5 = purposeInputMD5(*rule)
+		rule.PolicyReasons = append([]string(nil), purpose.Reasons...)
+		rule.PolicyRiskFlags = append([]string(nil), purpose.RiskFlags...)
+	}
 	return nil
 }
 
@@ -695,6 +825,7 @@ func (s *Server) patchLibraryRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "enabled and positive expected_revision are required")
 		return
 	}
+	var rowsAffected int64
 	if *request.Enabled {
 		rule, err := s.loadLibraryRule(r.Context(), r.PathValue("id"))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -710,15 +841,35 @@ func (s *Server) patchLibraryRule(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
+		if _, err = refreshRulePurpose(&rule); err != nil {
+			writeError(w, http.StatusConflict, "refresh rule purpose metadata: "+err.Error())
+			return
+		}
+		rule.Revision = request.ExpectedRevision + 1
+		raw, err := json.Marshal(rule)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "encode rule failed")
+			return
+		}
+		result, err := s.db.Exec(r.Context(), `UPDATE rule_library SET rule=$1,
+		 enabled_override=CASE WHEN source_id<>'' THEN true ELSE enabled_override END,updated_at=now()
+		 WHERE id=$2 AND deleted_at IS NULL AND (rule->>'revision')::int=$3`, raw, r.PathValue("id"), request.ExpectedRevision)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "update rule failed")
+			return
+		}
+		rowsAffected = result.RowsAffected()
+	} else {
+		result, err := s.db.Exec(r.Context(), `UPDATE rule_library SET rule=jsonb_set(jsonb_set(rule,'{enabled}',to_jsonb($1::boolean)),'{revision}',to_jsonb($2::int)),
+		 enabled_override=CASE WHEN source_id<>'' THEN $1 ELSE enabled_override END,updated_at=now()
+		 WHERE id=$3 AND deleted_at IS NULL AND (rule->>'revision')::int=$4`, false, request.ExpectedRevision+1, r.PathValue("id"), request.ExpectedRevision)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "update rule failed")
+			return
+		}
+		rowsAffected = result.RowsAffected()
 	}
-	result, err := s.db.Exec(r.Context(), `UPDATE rule_library SET rule=jsonb_set(jsonb_set(rule,'{enabled}',to_jsonb($1::boolean)),'{revision}',to_jsonb($2::int)),
-	 enabled_override=CASE WHEN source_id<>'' THEN $1 ELSE enabled_override END,updated_at=now()
-	 WHERE id=$3 AND deleted_at IS NULL AND (rule->>'revision')::int=$4`, *request.Enabled, request.ExpectedRevision+1, r.PathValue("id"), request.ExpectedRevision)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "update rule failed")
-		return
-	}
-	if result.RowsAffected() == 0 {
+	if rowsAffected == 0 {
 		var exists bool
 		_ = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM rule_library WHERE id=$1 AND deleted_at IS NULL)`, r.PathValue("id")).Scan(&exists)
 		if !exists {
@@ -900,8 +1051,10 @@ func (s *Server) importLibrary(w http.ResponseWriter, r *http.Request) {
 			rule, err = rulelib.ParseNuclei(request.Content)
 		case rulelib.NucleiExecutionProfileHTTPBasic:
 			rule, err = rulelib.ParseNucleiOriginal(request.Content)
+		case rulelib.NucleiExecutionProfileFingerprint:
+			rule, err = rulelib.ParseNucleiFingerprint(request.Content)
 		default:
-			err = fmt.Errorf("execution_profile must be http-basic-v1 or legacy")
+			err = fmt.Errorf("execution_profile must be fingerprint-http-v1, http-basic-v1 or legacy")
 		}
 		rules = []rulelib.Rule{rule}
 	default:

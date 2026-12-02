@@ -48,7 +48,12 @@ func initializeHTTPProgress(ctx context.Context, tx pgx.Tx, taskID string, paylo
 		}
 		manifestHash := webevidence.EmbeddedManifestHash
 		if p.Bundle != fb.EmbeddedBundle {
-			if err = tx.QueryRow(ctx, `SELECT manifest_hash FROM fingerprint_bundles WHERE digest=$1`, p.Bundle).Scan(&manifestHash); err != nil {
+			// A refreshed default carries the projection verified at publication.
+			// Historical runs on other digests retain the immutable stored identity;
+			// existing progress never enters this branch.
+			if err = tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(d.manifest_hash,''),b.manifest_hash)
+				FROM fingerprint_bundles b LEFT JOIN fingerprint_bundle_default d ON d.digest=b.digest AND d.singleton
+				WHERE b.digest=$1`, p.Bundle).Scan(&manifestHash); err != nil {
 				return nil, err
 			}
 			if len(manifestHash) != 64 {

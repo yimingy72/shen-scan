@@ -134,6 +134,8 @@ func cloneRule(rule Rule) Rule {
 	cloned := rule
 	cloned.Tags = append([]string(nil), rule.Tags...)
 	cloned.AppliesTo = append([]string(nil), rule.AppliesTo...)
+	cloned.PolicyReasons = append([]string(nil), rule.PolicyReasons...)
+	cloned.PolicyRiskFlags = append([]string(nil), rule.PolicyRiskFlags...)
 	cloned.Definition.Matchers = cloneMatchers(rule.Definition.Matchers)
 	cloned.Definition.Requests = make([]Request, len(rule.Definition.Requests))
 	for index, request := range rule.Definition.Requests {

@@ -1,0 +1,18 @@
+=== RUN   TestFingerprintCheckerFailureAndOutputLimit
+--- PASS: TestFingerprintCheckerFailureAndOutputLimit (0.01s)
+=== RUN   TestFingerprintCheckerBuildsAndValidates
+--- PASS: TestFingerprintCheckerBuildsAndValidates (0.05s)
+=== RUN   TestFingerprintBundlePublicationIsAtomicAndImmutable
+--- PASS: TestFingerprintBundlePublicationIsAtomicAndImmutable (0.25s)
+=== RUN   TestNucleiIdentificationSnapshotRetainsOriginalAndSource
+--- PASS: TestNucleiIdentificationSnapshotRetainsOriginalAndSource (0.00s)
+=== RUN   TestFingerprintNucleiCatalogImportKeepsSource
+--- PASS: TestFingerprintNucleiCatalogImportKeepsSource (0.32s)
+=== RUN   TestFingerprintTaskSnapshotAndLeaseDownload
+    fingerprint_task_test.go:228: PASS: runA=4572970c-420c-4216-a920-b94878aec83e bundleA=ec53ca5869008a3673445f775f6061d5376c45196244ac62bc8f2837991ffb18; runB=1f57ad17-00df-4e51-9761-295b7cb73003 bundleB=4519b3c0cf870d683b83aa435d9cf92a160eb115337382785075548ab536e6f1; embedded claim blocked; schema claims+downloads exact; downgraded replay/session/attempt/other worker/expired lease rejected; all exact raw resources+manifest exported
+--- PASS: TestFingerprintTaskSnapshotAndLeaseDownload (0.57s)
+=== RUN   TestPostgresHTTPFullCheckpointClaimBudgetAndFence
+    http_full_test.go:203: PASS full capability claim fence, fixed deadline, cumulative grants=2, checkpoint replay, one entry asset=1, paused/stale fences, completion receipt
+--- PASS: TestPostgresHTTPFullCheckpointClaimBudgetAndFence (0.64s)
+PASS
+ok  	scanplatform/internal/control	1.849s

@@ -2,6 +2,7 @@ package goby
 
 import (
 	"bytes"
+	"encoding/json"
 	"github.com/chainreactors/fingers/common"
 	"github.com/chainreactors/fingers/resources"
 	"github.com/chainreactors/words/logic"
@@ -13,6 +14,13 @@ func NewGobyEngine(data []byte) (*GobyEngine, error) {
 	err := resources.UnmarshalData(data, &fingers)
 	if err != nil {
 		return nil, err
+	}
+	var raw []json.RawMessage
+	if err = resources.UnmarshalData(data, &raw); err != nil {
+		return nil, err
+	}
+	for i, f := range fingers {
+		f.SourceHash = common.SourceRecordHash(raw[i])
 	}
 	engine := &GobyEngine{
 		Fingers: fingers,
@@ -87,10 +95,11 @@ type gobyRule struct {
 }
 
 type GobyFinger struct {
-	Logic     string `json:"logic"`
-	logicExpr *logic.Program
-	Name      string     `json:"name"`
-	Rule      []gobyRule `json:"rule"`
+	SourceHash string `json:"-"`
+	Logic      string `json:"logic"`
+	logicExpr  *logic.Program
+	Name       string     `json:"name"`
+	Rule       []gobyRule `json:"rule"`
 }
 
 func (finger *GobyFinger) Compile() error {

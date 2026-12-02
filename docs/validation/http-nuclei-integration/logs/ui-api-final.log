@@ -1,0 +1,114 @@
+=== RUN   TestIntegrationBrowserAPI
+    http_nuclei_integration_test.go:581: UI: locator.waitFor: Error: strict mode violation: getByRole('button', { name: 'Acme detector', exact: true }) resolved to 2 elements:
+            1) <button class="text-link strong">Acme detector</button> aka locator('#root').getByRole('button', { name: 'Acme detector', exact: true })
+            2) <button class="text-link strong">Acme detector</button> aka getByLabel('Nuclei 上游原库').getByRole('button', { name: 'Acme detector' })
+        
+        Call log:
+        [2m  - waiting for getByRole('button', { name: 'Acme detector', exact: true }) to be visible[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:97:67
+        SHEN
+        扫描任务
+        扫描结果
+        Workers
+        指纹库
+        控制面在线
+        扫描器源码 · AGPLv3
+        AD
+        管理员
+        指纹库
+        HTTP 指纹 1
+        端口指纹 22
+        PoC 库 43
+        刷新
+        一键更新
+        上游原库
+        来源与更新
+        导入
+        新建规则
+        全部状态
+        全部来源
+        全部引擎
+        全部方式
+        导出
+        	规则名称	匹配规则	执行方式	来源	启用	
+        
+        	
+        规则名称
+        	
+        匹配规则
+        	
+        执行方式
+        	
+        来源
+        	
+        启用
+        	
+         
+        
+        
+        	
+        Acme detector
+        nt-acme-detect-8115d6b638806cf4 · v4
+        	
+        Nuclei · http
+        	
+        响应匹配
+        	自定义	
+        	
+        编辑
+        删除
+        1 条规则
+        1
+        Nuclei 上游原库
+        全部用途
+        产品识别
+        下载原库 ZIP
+        此处保留已同步的上游原文。兼容的产品识别模板可在原文详情中导入指纹库，默认禁用；漏洞与其他检查按各自执行范围处理。
+        原始规则	用途 / 级别	关联产品	来源路径	状态	
+        
+        原始规则
+        	
+        用途 / 级别
+        	
+        关联产品
+        	
+        来源路径
+        	
+        状态
+        	
+         
+        
+        
+        Acme detector
+        nt-acme-detect-8115d6b638806cf4
+        	
+        识别
+        info
+        	
+        未声明
+        	
+        http/technologies/acme.yaml
+        	可导入识别库	
+        原文
+        1 条原始规则 bbbbbbbbbbbb
+        1
+        node:internal/modules/run_main:123
+            triggerUncaughtException(
+            ^
+        
+        locator.waitFor: Error: strict mode violation: getByRole('button', { name: 'Acme detector', exact: true }) resolved to 2 elements:
+            1) <button class="text-link strong">Acme detector</button> aka locator('#root').getByRole('button', { name: 'Acme detector', exact: true })
+            2) <button class="text-link strong">Acme detector</button> aka getByLabel('Nuclei 上游原库').getByRole('button', { name: 'Acme detector' })
+        
+        Call log:
+        [2m  - waiting for getByRole('button', { name: 'Acme detector', exact: true }) to be visible[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:97:67
+        
+        Node.js v22.23.5
+    http_nuclei_integration_test.go:583: exit status 1
+--- FAIL: TestIntegrationBrowserAPI (18.39s)
+FAIL
+FAIL	scanplatform/internal/control	18.403s
+FAIL

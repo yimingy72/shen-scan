@@ -64,12 +64,32 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 		return rulelib.Rule{}, err
 	}
 	tags := sourceListValue(info["tags"])
-	purpose, kind := nucleiPurpose(filePath, metadata.Classification, tags)
+	assessment, err := rulelib.ClassifyNucleiPurpose(filePath, data)
+	if err != nil {
+		return rulelib.Rule{}, err
+	}
+	purpose, kind := "check", "poc"
+	if assessment.Class == "fingerprint" {
+		purpose, kind = "discovery", "http"
+	}
+	if assessment.Class == "vulnerability" {
+		purpose = "verification"
+	}
 	runtimeReason := nucleiRuntimeReason(metadata)
 	riskReason := nucleiRiskReason(filePath, tags, metadata.Capabilities)
 	metadata.CatalogOnly = true
-	metadata.RuntimeReason = runtimeReason
+	metadata.RuntimeReason = runtimeReason + "; purpose=" + assessment.Class + ": " + strings.Join(assessment.Reasons, "; ")
 	metadata.DefaultDisabledReason = riskReason
+	if assessment.Class == "fingerprint" {
+		if analysis, e := rulelib.AnalyzeNucleiFingerprint(data); e == nil {
+			metadata = analysis.Metadata
+		} else {
+			metadata.RuntimeReason = e.Error()
+		}
+	}
+	metadata.PurposeClass = assessment.Class
+	metadata.PurposeReasons = assessment.Reasons
+	metadata.RiskFlags = assessment.RiskFlags
 	name := sourceStringValue(info["name"])
 	if name == "" {
 		name = metadata.TemplateID
@@ -93,18 +113,6 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 		return rulelib.Rule{}, err
 	}
 	return rule, nil
-}
-
-func nucleiPurpose(filePath string, classification json.RawMessage, tags []string) (string, string) {
-	clean := strings.ToLower(path.Clean(filePath))
-	if strings.HasPrefix(clean, "http/technologies/") || strings.HasPrefix(clean, "http/exposed-panels/") {
-		return "discovery", "http"
-	}
-	if strings.Contains(clean, "/cves/") || strings.HasPrefix(clean, "http/cves/") ||
-		strings.Contains(strings.ToLower(string(classification)), "cve-") || hasSourceTag(tags, "cve") {
-		return "verification", "poc"
-	}
-	return "check", "poc"
 }
 
 func nucleiRuntimeReason(metadata rulelib.NucleiMetadata) string {

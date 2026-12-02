@@ -1,0 +1,71 @@
+=== RUN   TestHubRejectsNonHTTPFields
+--- PASS: TestHubRejectsNonHTTPFields (0.00s)
+=== RUN   TestHubMixedProtocolCannotLeaveHTTPBoundary
+    review_regression_test.go:97: preflight: resources/fingerprinthub_web.json.gz: imported=1 rejected=1; record[0]: non-HTTP protocol field "network" is forbidden in HTTP resources
+    review_regression_test.go:143: real helper budget=1: err=exit status 1 stdout_bytes=0 stderr=resources/fingerprinthub_web.json.gz: imported=1 rejected=1; record[0]: non-HTTP protocol field "network" is forbidden in HTTP resources
+    review_regression_test.go:150: rejection before requests: HTTP=0 TCP=0
+--- PASS: TestHubMixedProtocolCannotLeaveHTTPBoundary (0.03s)
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/sensitive_word
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/content_length_retained
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/sensitive_negative
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/negative_wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/insensitive
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_CRLF
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/negative_regex
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_explicit_flag
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/multiple_values
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:38.33
+    review_regression_test.go:194: passive=1 active=1 requests=1
+--- PASS: TestHubHeaderRepresentationMatchesActiveResponse (0.07s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/sensitive_word (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/content_length_retained (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/sensitive_negative (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/wrong_case (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/negative_wrong_case (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/insensitive (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_CRLF (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/negative_regex (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_wrong_case (0.00s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_explicit_flag (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/multiple_values (0.00s)
+=== RUN   TestFrozenBaselinePackagesAndManifestGuard
+=== RUN   TestFrozenBaselinePackagesAndManifestGuard/v1
+    review_regression_test.go:249: frozen=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1 error=""
+    review_regression_test.go:249: frozen=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1 error=""
+=== RUN   TestFrozenBaselinePackagesAndManifestGuard/v2
+    review_regression_test.go:249: frozen=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1 error=""
+    review_regression_test.go:249: frozen=68a2513ab509491ac9b20d0d856c5fba213d6eee6436853bcba730cef5cf2058 matches=1 error=""
+    review_regression_test.go:249: frozen=0000000000000000000000000000000000000000000000000000000000000000 matches=0 error="fingerprint manifest mismatch; cancel this run, re-import its retained package if external, and create a new run; frozen progress cannot be rewritten"
+=== NAME  TestFrozenBaselinePackagesAndManifestGuard
+    review_regression_test.go:278: embedded case=0 error="fingerprint manifest mismatch; cancel this run, re-import its retained package if external, and create a new run; frozen progress cannot be rewritten"
+    review_regression_test.go:278: embedded case=1 error=""
+    review_regression_test.go:278: embedded case=2 error=""
+    review_regression_test.go:285: old public package rejected: effective resources or validation differ from current semantic validation; cancel the old run, re-import the retained original package, and create a new run with the new digest; frozen progress cannot be rewritten
+--- PASS: TestFrozenBaselinePackagesAndManifestGuard (9.38s)
+    --- PASS: TestFrozenBaselinePackagesAndManifestGuard/v1 (0.05s)
+    --- PASS: TestFrozenBaselinePackagesAndManifestGuard/v2 (0.05s)
+PASS
+ok  	scanplatform/fingerprintworker	9.499s

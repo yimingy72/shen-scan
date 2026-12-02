@@ -1,0 +1,19 @@
+=== RUN   TestIntegrationHTTPToNucleiClosure
+=== RUN   TestIntegrationHTTPToNucleiClosure/explicit_unknown
+2026/12/02 18:56:08 INFO worker registered worker_id=61ca1fcf-8367-492c-bf5a-ed3806914a57 heartbeat=10s
+2026/12/02 18:56:09 INFO task started task_id=70cf8961-3a44-4fed-8b4a-5180a324be5b type=http attempt=1
+2026/12/02 18:56:11 INFO task completed task_id=70cf8961-3a44-4fed-8b4a-5180a324be5b
+    http_nuclei_integration_test.go:230: run status=partial hits=map[] findings={Total:0 Items:[]}
+    http_nuclei_integration_test.go:232: real closure mismatch
+=== RUN   TestIntegrationHTTPToNucleiClosure/automatic_exposure
+2026/12/02 18:56:11 INFO worker registered worker_id=f5afb068-5225-443c-a6df-dc72aa256602 heartbeat=10s
+2026/12/02 18:56:12 INFO task started task_id=99949c6e-6f8f-4e92-b61e-415d0514769b type=http attempt=1
+2026/12/02 18:56:14 INFO task completed task_id=99949c6e-6f8f-4e92-b61e-415d0514769b
+    http_nuclei_integration_test.go:230: run status=partial hits=map[] findings={Total:0 Items:[]}
+    http_nuclei_integration_test.go:232: real closure mismatch
+--- FAIL: TestIntegrationHTTPToNucleiClosure (5.92s)
+    --- FAIL: TestIntegrationHTTPToNucleiClosure/explicit_unknown (3.10s)
+    --- FAIL: TestIntegrationHTTPToNucleiClosure/automatic_exposure (2.81s)
+FAIL
+FAIL	scanplatform/internal/control	5.925s
+FAIL

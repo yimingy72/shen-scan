@@ -1,0 +1,4 @@
+ok  	scanplatform/internal/rulelib	0.045s
+ok  	scanplatform/internal/rulesource	0.078s
+ok  	scanplatform/internal/fingerprintbundle	0.004s
+ok  	scanplatform/internal/pocpolicy	0.078s

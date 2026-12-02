@@ -28,6 +28,7 @@ export interface Run {
 }
 
 export interface Technology {
+  rule_id?: string; rule_ids?: string[]
   candidate?: boolean; candidate_reason?: string
   name: string
   version?: string
@@ -204,15 +205,18 @@ export type RuleKind = 'http' | 'port' | 'poc'
 export interface NucleiMetadata {
   template_id: string; execution_profile?: string; content_sha256?: string; catalog_only?: boolean
   protocols?: string[]; raw?: boolean; capabilities?: string[]; request_count?: number
+  purpose_class?: 'fingerprint' | 'vulnerability' | 'mixed' | 'unknown' | 'invalid'
+  purpose_reasons?: string[]; risk_flags?: string[]
   default_disabled_reason?: string; runtime_reason?: string; info?: unknown; classification?: unknown
 }
 export interface LibraryRule {
   source_managed?: boolean; bundle?: string; capabilities?: string[]
-  record?: { engine: string; source: string; source_revision: string; original_id: string; path: string; index: number; content_hash: string; capabilities: string[]; load_status: string; original_reference: string }
+  record?: { stable_id?: string; duplicate_of?: string; similar_to?: string; engine: string; source: string; source_revision: string; original_id: string; path: string; index: number; content_hash: string; capabilities: string[]; load_status: string; original_reference: string }
   original?: unknown
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
   purpose?: string; verification?: Verification
   nuclei?: NucleiMetadata; execution_profile?: string; template_id?: string; content_sha256?: string
+  purpose_class?: string; purpose_reasons?: string[]; purpose_risk_flags?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean
   fingerprint?: Record<string, unknown>; execution_available?: boolean; runtime_reason?: string
   id: string; kind: RuleKind; name: string; description?: string; engine: 'native' | 'nuclei' | 'httpx-cff' | 'fingers' | 'fingerprinthub' | 'ehole' | 'goby'
   severity: string; enabled: boolean; builtin: boolean; revision: number; tags?: string[]; source?: string

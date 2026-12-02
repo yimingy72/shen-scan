@@ -1,0 +1,5 @@
+=== RUN   TestNucleiCorpusInventory
+    inventory_test.go:78: revision=9aa34110d3bf2700e6078380540c1712b05c2b24 YAML=14644 classes=map[fingerprint:596 invalid:75 mixed:512 unknown:4875 vulnerability:8586] compatible=543 rejected_fingerprints=53 duplicates=0
+--- PASS: TestNucleiCorpusInventory (26.18s)
+PASS
+ok  	scanplatform/fingerprintworker	26.201s

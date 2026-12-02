@@ -2,7 +2,9 @@ package fingerprinthub
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -13,13 +15,18 @@ import (
 )
 
 type passiveTemplate struct {
-	id       string
-	name     string
-	metadata map[string]interface{}
-	requests []*passiveRequest
+	id         string
+	sourceHash string
+	name       string
+	metadata   map[string]interface{}
+	requests   []*passiveRequest
 }
 
 type passiveRequest struct {
+	Method      string   `yaml:"method"`
+	Path        []string `yaml:"path"`
+	independent bool
+
 	Matchers          []*operators.Matcher   `yaml:"matchers"`
 	MatchersCondition string                 `yaml:"matchers-condition"`
 	Extractors        []*operators.Extractor `yaml:"extractors"`
@@ -27,7 +34,14 @@ type passiveRequest struct {
 }
 
 func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) {
-	pt := &passiveTemplate{}
+	for field := range raw {
+		switch strings.ToLower(field) {
+		case "network", "tcp", "udp", "ssl", "tls":
+			return nil, fmt.Errorf("non-HTTP protocol field %q in HTTP template", field)
+		}
+	}
+	canonical, _ := json.Marshal(raw)
+	pt := &passiveTemplate{sourceHash: common.SourceRecordHash(canonical)}
 
 	if id, ok := raw["id"].(string); ok {
 		pt.id = id
@@ -58,7 +72,14 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 			continue
 		}
 
-		pr := &passiveRequest{}
+		pr := &passiveRequest{independent: true}
+		for key := range reqMap {
+			switch key {
+			case "method", "path", "matchers", "matchers-condition":
+			default:
+				pr.independent = false
+			}
+		}
 		if err := yaml.Unmarshal(yamlBytes, pr); err != nil {
 			continue
 		}
@@ -108,7 +129,7 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 	}
 
 	// Parse headers
-	var headerBuilder strings.Builder
+	headers := make(map[string][]string)
 	for _, line := range lines[1:] {
 		lineStr := string(bytes.TrimRight(line, "\r"))
 		if lineStr == "" {
@@ -118,15 +139,17 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 		if colonIdx < 0 {
 			continue
 		}
-		key := strings.ToLower(strings.TrimSpace(lineStr[:colonIdx]))
+		key := strings.TrimSpace(lineStr[:colonIdx])
 		value := strings.TrimSpace(lineStr[colonIdx+1:])
 		if caseInsensitive {
+			key = strings.ToLower(key)
 			value = strings.ToLower(value)
 		}
-		headerBuilder.WriteString(key)
-		headerBuilder.WriteString(": ")
-		headerBuilder.WriteString(value)
-		headerBuilder.WriteString("\n")
+		headers[key] = append(headers[key], value)
+	}
+	headerBlock := protocols.HTTPHeaderBlock(headers)
+	if caseInsensitive {
+		headerBlock = strings.ReplaceAll(headerBlock, "\r\n", "\n")
 	}
 
 	bodyStr := string(body)
@@ -137,9 +160,11 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 	event := make(protocols.InternalEvent)
 	event["body"] = bodyStr
 	event["status_code"] = statusCode
-	event["content_length"] = len(content)
-	event["all_headers"] = headerBuilder.String()
-	event["header"] = headerBuilder.String()
+	event["content_length"] = len(body)
+	event["raw"] = string(content)
+	event["response"] = string(content)
+	event["all_headers"] = headerBlock
+	event["header"] = headerBlock
 
 	return event, true
 }
@@ -187,4 +212,39 @@ func matchPassiveRequestDetail(req *passiveRequest, event protocols.InternalEven
 	}
 
 	return false, nil
+}
+
+func (r *passiveRequest) matchesURL(entry, response string) bool {
+	if !r.independent || (r.Method != "" && r.Method != "GET") {
+		return false
+	}
+	if entry == "" || response == "" {
+		return len(r.Path) == 1 && r.Path[0] == "{{BaseURL}}/"
+	}
+	base, err := url.Parse(entry)
+	if err != nil || base.Host == "" {
+		return false
+	}
+	root := base.Scheme + "://" + base.Host
+	for _, p := range r.Path {
+		p = strings.ReplaceAll(p, "{{RootURL}}", root)
+		p = strings.ReplaceAll(p, "{{BaseURL}}", strings.TrimRight(entry, "/"))
+		if strings.Contains(p, "{{") {
+			continue
+		}
+		wanted, e := url.Parse(p)
+		actual, a := url.Parse(response)
+		if e == nil && a == nil {
+			if wanted.Path == "" {
+				wanted.Path = "/"
+			}
+			if actual.Path == "" {
+				actual.Path = "/"
+			}
+			if wanted.String() == actual.String() {
+				return true
+			}
+		}
+	}
+	return false
 }

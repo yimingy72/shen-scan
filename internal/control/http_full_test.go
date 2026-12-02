@@ -80,13 +80,23 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 		Token string `json:"worker_token"`
 	}
 	_ = json.Unmarshal(call("register", "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "http-full", "hostname": "local", "session_id": "full-session"}, 200), &worker)
-	ep := taskEndpoint{IP: "192.0.2.99", URL: "http://192.0.2.99/start", WorkKey: "stable-entry"}
-	payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "fingerprint_bundle": strings.Repeat("a", 64), "fingerprint_bundle_schema": fb.Schema, "web_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile})
-	if _, err := s.db.Exec(ctx, `INSERT INTO fingerprint_bundles(digest,source_revision,engine_revision,package,stats,source_notice,manifest_hash)VALUES($1,$2,$3,$4,'{}','local scheduler fixture',$5)`, strings.Repeat("a", 64), strings.Repeat("b", 40), fb.EngineRevision, []byte("{}"), strings.Repeat("c", 64)); err != nil {
+	_, packageBytes := fingerprintStorageFixture(t, strings.Repeat("b", 40))
+	packageDigest := fb.Digest(packageBytes)
+	packageValue, err := fb.Decode(packageBytes)
+	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, _ := json.Marshal(ruleSnapshot{FingerprintBundle: strings.Repeat("a", 64), FingerprintBundleSchema: fb.Schema, WebExecutionProfile: webevidence.FullProfile, WebProfile: webevidence.Profile, WebEnrichmentProfile: webevidence.EnrichmentProfile})
-	_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot)VALUES('full-run','full','["192.0.2.99"]','{http}','running',$1);`, snapshot)
+	packageManifest, err := packageValue.ManifestHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := taskEndpoint{IP: "192.0.2.99", URL: "http://192.0.2.99/start", WorkKey: "stable-entry"}
+	payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "fingerprint_bundle": packageDigest, "fingerprint_bundle_schema": fb.Schema, "web_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile})
+	if _, err := s.db.Exec(ctx, `INSERT INTO fingerprint_bundles(digest,source_revision,engine_revision,package,stats,source_notice,manifest_hash)VALUES($1,$2,$3,$4,'{}','local scheduler fixture',$5)`, packageDigest, strings.Repeat("b", 40), fb.EngineRevision, packageBytes, packageManifest); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, _ := json.Marshal(ruleSnapshot{FingerprintBundle: packageDigest, FingerprintBundleSchema: fb.Schema, WebExecutionProfile: webevidence.FullProfile, WebProfile: webevidence.Profile, WebEnrichmentProfile: webevidence.EnrichmentProfile})
+	_, err = s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot)VALUES('full-run','full','["192.0.2.99"]','{http}','running',$1);`, snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,13 +138,13 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	checkpoint := func(p webevidence.EntryProgress) Observation {
 		identity := webevidence.ExecutionIdentity{EntryURL: p.EntryURL, RulesRef: p.RulesRef, ManifestHash: p.ManifestHash, SelectionProfileHash: p.SelectionProfileHash, TaskID: task.ID, AttemptNo: task.AttemptNo, EntryID: ep.WorkKey, Segment: p.Segment}
 		probe := webevidence.ProbeResult{ID: "probe", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, InputURL: ep.URL, Response: response, Attempts: []webevidence.Response{response}, Requests: 1}
-		match := webevidence.MatchResult{ID: "match", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Identity: identity, Bundle: strings.Repeat("a", 64), Active: &webevidence.ActiveResult{Complete: p.Complete, CompletedRuleIDs: p.CompletedRuleIDs, RemainingRuleIDs: p.RemainingRuleIDs}}
+		match := webevidence.MatchResult{ID: "match", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Identity: identity, Bundle: packageDigest, Active: &webevidence.ActiveResult{Complete: p.Complete, CompletedRuleIDs: p.CompletedRuleIDs, RemainingRuleIDs: p.RemainingRuleIDs}}
 		e, _ := json.Marshal(map[string]any{"probe": probe, "fingerprint": match})
 		coverage, outcome := "partial", "incomplete"
 		if p.Complete {
 			coverage, outcome = "complete", "identified"
 		}
-		return Observation{Kind: "http", Target: ep.IP, IP: ep.IP, Port: 80, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: coverage, Outcome: outcome, ExecutionProfile: webevidence.FullProfile, Evidence: string(e), HTTPProgress: &p}
+		return Observation{Technologies: []Technology{{Name: "preserved-positive", RuleID: "source-one", RuleIDs: []string{"source-one", "source-two"}}}, Kind: "http", Target: ep.IP, IP: ep.IP, Port: 80, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: coverage, Outcome: outcome, ExecutionProfile: webevidence.FullProfile, Evidence: string(e), HTTPProgress: &p}
 	}
 	batch := func(seq int, o Observation, want int) {
 		call("checkpoint", "POST", "/api/tasks/full-task/batches", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "batch_seq": seq, "items": []Observation{o}}, want)
@@ -175,6 +185,10 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	permit(3, 3, 409)
 	if err = s.db.QueryRow(ctx, `SELECT count(*) FROM assets WHERE task_id='full-task'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("segmentation duplicated asset: %d %v", count, err)
+	}
+	var sourceIDs []string
+	if err = s.db.QueryRow(ctx, `SELECT ARRAY(SELECT jsonb_array_elements_text(observation->'technologies'->0->'rule_ids')) FROM assets WHERE task_id='full-task'`).Scan(&sourceIDs); err != nil || len(sourceIDs) != 2 {
+		t.Fatalf("ingestion lost merged source IDs: %v %v", sourceIDs, err)
 	}
 	if _, err = s.db.Exec(ctx, `UPDATE runs SET status='paused' WHERE id='full-run'`); err != nil {
 		t.Fatal(err)

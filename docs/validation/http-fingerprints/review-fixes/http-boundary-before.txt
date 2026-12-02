@@ -1,0 +1,85 @@
+=== RUN   TestHubRejectsNonHTTPFields
+    review_regression_test.go:52: accepted non-HTTP field network=[]
+    review_regression_test.go:52: accepted non-HTTP field network=null
+    review_regression_test.go:52: accepted non-HTTP field network=[{}]
+    review_regression_test.go:52: accepted non-HTTP field tcp=[]
+    review_regression_test.go:52: accepted non-HTTP field tcp=null
+    review_regression_test.go:52: accepted non-HTTP field tcp=[{}]
+    review_regression_test.go:52: accepted non-HTTP field udp=[]
+    review_regression_test.go:52: accepted non-HTTP field udp=null
+    review_regression_test.go:52: accepted non-HTTP field udp=[{}]
+    review_regression_test.go:52: accepted non-HTTP field ssl=[]
+    review_regression_test.go:52: accepted non-HTTP field ssl=null
+    review_regression_test.go:52: accepted non-HTTP field ssl=[{}]
+    review_regression_test.go:52: accepted non-HTTP field tls=[]
+    review_regression_test.go:52: accepted non-HTTP field tls=null
+    review_regression_test.go:52: accepted non-HTTP field tls=[{}]
+    review_regression_test.go:52: accepted non-HTTP field Network=[]
+    review_regression_test.go:52: accepted non-HTTP field Network=null
+    review_regression_test.go:52: accepted non-HTTP field Network=[{}]
+--- FAIL: TestHubRejectsNonHTTPFields (0.00s)
+=== RUN   TestHubMixedProtocolCannotLeaveHTTPBoundary
+    review_regression_test.go:94: preflight accepted mixed protocol
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.11
+    review_regression_test.go:99: preparer accepted mixed protocol
+    review_regression_test.go:111: runtime accepted mixed units: result=&{Result:{TemplateID: TemplateName: Severity: Tags:[] Matched:true Extracted:false Events:[] DynamicValues:map[]} Target: Request: Response: PayloadValues:map[]} err=<nil>
+    review_regression_test.go:135: helper did not reject whole template before output: err=<nil> stdout={"execution_profile":"web-full-v2","identity":{"manifest_hash":"0cb58484db3239c46dffe6e50631c20420440ffeb85ecc232586b97f558ad80b"},"active":{"rules":[{"rule_id":"fingerprinthub:601715e6a13d8dbd59df00c8d3461ddfd6a770d4aeb167e4bd1b50f8255f8d41","status":"matched","requests":1}],"completed_rule_ids":["fingerprinthub:601715e6a13d8dbd59df00c8d3461ddfd6a770d4aeb167e4bd1b50f8255f8d41"],"requests":1,"complete":true,"responses":[{"url":"http://127.0.0.1:35449/","connect_ip":"127.0.0.1","host":"127.0.0.1:35449","observed_at":"2026-12-02T17:30:12.905736837Z","status_code":200,"proto":"HTTP/1.1","headers":{"Content-Length":["8"],"Content-Type":["text/plain; charset=utf-8"],"Date":["Wed, 02 Dec 2026 17:30:12 GMT"]},"request_raw":"GET / HTTP/1.1\r\nHost: 127.0.0.1:35449\r\nUser-Agent: Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; Trident/5.0;\r\nAccept-Encoding: gzip\r\n\r\n","header_raw":"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 8\r\nContent-Type: text/plain; charset=utf-8\r\nDate: Wed, 02 Dec 2026 17:30:12 GMT\r\n\r\n","body":"b3JkaW5hcnk=","body_sha256":"03822375f2aca5e53d66838a3e803183e0c1a7921da8e4056d3341ea95777cd9","encoded_bytes":8,"decoded_bytes":8,"completeness":"full"}]},"protocol":"shen-web-v1","id":"synthetic-active","bundle":"27e1678dbbcea1a820cbbf86a6ff94a4033e5f67da57106916b551525da0938f","matches":[{"rule_id":"fingerprinthub:19ea2ca03cb7fe7925384fc329013c223ca0b0599d45ecec9e15f5ec0fad12b2","source":"https://github.com/chainreactors/fingers","name":"mixed-http-network","engine":"fingerprinthub","evidence":{"name":"mixed-http-network","froms":{"7":true},"tags":["fingerprinthub"],"matcher":{"matcher_type":"template","matcher_value":"mixed-http-network"},"attributes":{"part":"a","product":"mixed-http-network"}}}]}
+         stderr=[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.12
+        [+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.12
+    review_regression_test.go:137: real helper budget=1: err=<nil> stdout_bytes=1763 stderr=[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.12
+        [+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.12
+    review_regression_test.go:142: unsafe template made HTTP=2 TCP=2 requests
+    review_regression_test.go:144: rejection before requests: HTTP=2 TCP=2
+--- FAIL: TestHubMixedProtocolCannotLeaveHTTPBoundary (2.04s)
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/sensitive_word
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=1 requests=1
+    review_regression_test.go:189: want 1 passive=[] active=[{RuleID:fingerprinthub:f99a82efa7219b5f07cd44af84ca905247308b97c8bea1dd9903a55019823e11 Source:https://github.com/chainreactors/fingers Candidate:false CandidateReason: Name:acme-header Version: Engine:fingerprinthub Evidence:[123 34 110 97 109 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 44 34 102 114 111 109 115 34 58 123 34 55 34 58 116 114 117 101 125 44 34 116 97 103 115 34 58 91 34 102 105 110 103 101 114 112 114 105 110 116 104 117 98 34 93 44 34 109 97 116 99 104 101 114 34 58 123 34 109 97 116 99 104 101 114 95 116 121 112 101 34 58 34 116 101 109 112 108 97 116 101 34 44 34 109 97 116 99 104 101 114 95 118 97 108 117 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 44 34 97 116 116 114 105 98 117 116 101 115 34 58 123 34 112 97 114 116 34 58 34 97 34 44 34 112 114 111 100 117 99 116 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 125]}] err=<nil> requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/sensitive_negative
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=1 active=0 requests=1
+    review_regression_test.go:189: want 0 passive=[{RuleID:fingerprinthub:08afa87e1f30df55d691b60b2918d810d11b0a922559a950e749f5d0785795fc Source:https://github.com/chainreactors/fingers Candidate:false CandidateReason: Name:acme-header Version: Engine:fingerprinthub Evidence:[123 34 110 97 109 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 44 34 102 114 111 109 115 34 58 123 34 55 34 58 116 114 117 101 125 44 34 116 97 103 115 34 58 91 34 102 105 110 103 101 114 112 114 105 110 116 104 117 98 34 93 44 34 97 116 116 114 105 98 117 116 101 115 34 58 123 34 112 97 114 116 34 58 34 97 34 44 34 112 114 111 100 117 99 116 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 125]}] active=[] err=<nil> requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/negative_wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/insensitive
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=1 requests=1
+    review_regression_test.go:189: want 1 passive=[] active=[{RuleID:fingerprinthub:aef6dbadcc022b7f34f6a307bd7c667f26efbab7a96f8aa0f0140994fc1778df Source:https://github.com/chainreactors/fingers Candidate:false CandidateReason: Name:acme-header Version: Engine:fingerprinthub Evidence:[123 34 110 97 109 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 44 34 102 114 111 109 115 34 58 123 34 55 34 58 116 114 117 101 125 44 34 116 97 103 115 34 58 91 34 102 105 110 103 101 114 112 114 105 110 116 104 117 98 34 93 44 34 109 97 116 99 104 101 114 34 58 123 34 109 97 116 99 104 101 114 95 116 121 112 101 34 58 34 116 101 109 112 108 97 116 101 34 44 34 109 97 116 99 104 101 114 95 118 97 108 117 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 44 34 97 116 116 114 105 98 117 116 101 115 34 58 123 34 112 97 114 116 34 58 34 97 34 44 34 112 114 111 100 117 99 116 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 125]}] err=<nil> requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_CRLF
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=1 requests=1
+    review_regression_test.go:189: want 1 passive=[] active=[{RuleID:fingerprinthub:740101259e25b91a54c6f2a55ea869198d5eb185c55aa468e3958cb72cddadf5 Source:https://github.com/chainreactors/fingers Candidate:false CandidateReason: Name:acme-header Version: Engine:fingerprinthub Evidence:[123 34 110 97 109 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 44 34 102 114 111 109 115 34 58 123 34 55 34 58 116 114 117 101 125 44 34 116 97 103 115 34 58 91 34 102 105 110 103 101 114 112 114 105 110 116 104 117 98 34 93 44 34 109 97 116 99 104 101 114 34 58 123 34 109 97 116 99 104 101 114 95 116 121 112 101 34 58 34 116 101 109 112 108 97 116 101 34 44 34 109 97 116 99 104 101 114 95 118 97 108 117 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 44 34 97 116 116 114 105 98 117 116 101 115 34 58 123 34 112 97 114 116 34 58 34 97 34 44 34 112 114 111 100 117 99 116 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 125]}] err=<nil> requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/negative_regex
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=1 active=0 requests=1
+    review_regression_test.go:189: want 0 passive=[{RuleID:fingerprinthub:56b0fca84b04a8e8ef1c6e9b17c6ba7ee85ac9fa162023ce6b1ea5ff9c79b4d4 Source:https://github.com/chainreactors/fingers Candidate:false CandidateReason: Name:acme-header Version: Engine:fingerprinthub Evidence:[123 34 110 97 109 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 44 34 102 114 111 109 115 34 58 123 34 55 34 58 116 114 117 101 125 44 34 116 97 103 115 34 58 91 34 102 105 110 103 101 114 112 114 105 110 116 104 117 98 34 93 44 34 97 116 116 114 105 98 117 116 101 115 34 58 123 34 112 97 114 116 34 58 34 97 34 44 34 112 114 111 100 117 99 116 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 125]}] active=[] err=<nil> requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_explicit_flag
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=1 requests=1
+    review_regression_test.go:189: want 1 passive=[] active=[{RuleID:fingerprinthub:753b14850771fdf910d6f115170f5f7fd9b072b5e1d6931e6113fa165e295e5a Source:https://github.com/chainreactors/fingers Candidate:false CandidateReason: Name:acme-header Version: Engine:fingerprinthub Evidence:[123 34 110 97 109 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 44 34 102 114 111 109 115 34 58 123 34 55 34 58 116 114 117 101 125 44 34 116 97 103 115 34 58 91 34 102 105 110 103 101 114 112 114 105 110 116 104 117 98 34 93 44 34 109 97 116 99 104 101 114 34 58 123 34 109 97 116 99 104 101 114 95 116 121 112 101 34 58 34 116 101 109 112 108 97 116 101 34 44 34 109 97 116 99 104 101 114 95 118 97 108 117 101 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 44 34 97 116 116 114 105 98 117 116 101 115 34 58 123 34 112 97 114 116 34 58 34 97 34 44 34 112 114 111 100 117 99 116 34 58 34 97 99 109 101 45 104 101 97 100 101 114 34 125 125]}] err=<nil> requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/multiple_values
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:30.13
+    review_regression_test.go:187: passive=0 active=0 requests=1
+    review_regression_test.go:189: want 1 passive=[] active=[] err=<nil> requests=1
+--- FAIL: TestHubHeaderRepresentationMatchesActiveResponse (0.06s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/sensitive_word (0.01s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/sensitive_negative (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/wrong_case (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/negative_wrong_case (0.01s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/insensitive (0.00s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/regex_CRLF (0.01s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/negative_regex (0.00s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_wrong_case (0.01s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/regex_explicit_flag (0.00s)
+    --- FAIL: TestHubHeaderRepresentationMatchesActiveResponse/multiple_values (0.01s)
+FAIL
+exit status 1
+FAIL	scanplatform/fingerprintworker	2.120s

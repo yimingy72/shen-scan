@@ -19,6 +19,26 @@ Copyright (c) ProjectDiscovery
 Permission is hereby granted, free of charge, to any person obtaining a copy.
 `
 
+func TestConvertNucleiDoesNotPromoteMetadataOnlyCVE(t *testing.T) {
+	data, err := os.ReadFile("../rulelib/testdata/nuclei-metadata-only.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := ConvertNuclei(map[string][]byte{
+		"LICENSE.md": []byte(testMITLicense), "http/cves/2026/CVE-2026-12345.yaml": data,
+	})
+	if err != nil || len(catalog.Rules) != 1 {
+		t.Fatalf("%+v %v", catalog, err)
+	}
+	rule := catalog.Rules[0]
+	if rule.Purpose != "check" || rule.Nuclei.PurposeClass != "unknown" || rule.Enabled || !rule.Nuclei.CatalogOnly || rule.Template != string(data) {
+		t.Fatalf("metadata promoted to verification or source changed: %+v", rule)
+	}
+	if len(rule.Nuclei.RiskFlags) == 0 || len(rule.Nuclei.PurposeReasons) == 0 || rule.Upstream == nil {
+		t.Fatalf("classification/provenance evidence lost: %+v", rule)
+	}
+}
+
 func TestConvertNucleiPreservesOriginalTemplateAsCatalogOnly(t *testing.T) {
 	template := []byte(`# retained signature and attribution
 id: example-panel
@@ -55,7 +75,7 @@ http:
 		t.Fatalf("unexpected catalog: total=%d rules=%d files=%d skipped=%v", catalog.Total, len(catalog.Rules), len(catalog.Files), catalog.Skipped)
 	}
 	rule := catalog.Rules[0]
-	if rule.Engine != "nuclei" || rule.Kind != "http" || rule.Purpose != "discovery" || rule.Enabled || rule.Nuclei == nil ||
+	if rule.Engine != "nuclei" || rule.Kind != "poc" || rule.Purpose != "check" || rule.Nuclei.PurposeClass != "unknown" || rule.Enabled || rule.Nuclei == nil ||
 		!rule.Nuclei.CatalogOnly || rule.Nuclei.TemplateID != "example-panel" || rule.Nuclei.RuntimeReason == "" || rule.Upstream == nil {
 		t.Fatalf("invalid raw catalog rule: %+v", rule)
 	}
@@ -133,7 +153,7 @@ workflows:
 		}
 	}
 	dns := byTemplate["CVE-2025-9999"]
-	if dns.Purpose != "verification" || dns.Kind != "poc" || !strings.Contains(dns.Nuclei.RuntimeReason, "dns") ||
+	if dns.Purpose != "check" || dns.Nuclei.PurposeClass != "unknown" || dns.Kind != "poc" || !strings.Contains(dns.Nuclei.RuntimeReason, "dns") ||
 		!strings.Contains(dns.Nuclei.DefaultDisabledReason, "dos") {
 		t.Fatalf("DNS risk/runtime index=%+v", dns)
 	}

@@ -1,13 +1,15 @@
 # 指纹规则与上游原库来源
 
-核对日期：2026-10-17。SHEN 从两个固定的 ProjectDiscovery 官方仓库跟随最新 HEAD，同步时记录实际 commit、文件 SHA-256、归档摘要和 MIT 许可证全文。revision 和 hash 用于来源追溯、更新幂等及任务快照一致性，不是人工批准列表，也不会把 Nuclei 原始模板自动变成可执行规则。
+核对日期：2026-12-02。SHEN 从两个固定的 ProjectDiscovery 官方仓库跟随最新 HEAD，同步时记录实际 commit、文件 SHA-256、归档摘要和 MIT 许可证全文。revision 和 hash 用于来源追溯、更新幂等及任务快照一致性，不是人工批准列表，也不会把 Nuclei 原始模板自动变成可执行规则。
 
 | Source ID | 固定官方仓库 | 当前快照 | 发布位置 |
 |---|---|---|---|
 | `wappalyzer` | [`projectdiscovery/wappalyzergo`](https://github.com/projectdiscovery/wappalyzergo)，MIT | 7,642 个完整 app | 进入 HTTP 执行库，由 HTTPx v1.12.0 被动识别 |
-| `nuclei-templates` | [`projectdiscovery/nuclei-templates`](https://github.com/projectdiscovery/nuclei-templates)，MIT | revision `17f5725dc10ced09f464dd2d255c19957aad51e7`；14,119 个 YAML 中形成 14,075 条目录规则；377 个 Files 中含 44 个非模板 YAML | 只进入独立“上游原库”，不进入执行库 |
+| `nuclei-templates` | [`projectdiscovery/nuclei-templates`](https://github.com/projectdiscovery/nuclei-templates)，MIT | 本机最近离线盘点按 `9aa34110d3bf2700e6078380540c1712b05c2b24` 复核：14,644 个 YAML 中形成 14,569 条目录规则；75 个 YAML 未索引（31 个 invalid_template、44 个 not_template）；用途分类与重复/冲突统计见下文 | 只进入独立“上游原库”，不进入执行库 |
 
-Nuclei 的有效目录规则保留原始 YAML 字节，不规范化、重写或替换上游签名；SHA-256 按原文件计算。44 个无法作为模板解析的 YAML 仍包含在 377 个 Files 中。控制面把目录规则的模板正文和这 377 个非模板 / 辅助文件按路径保存，当前快照在文件表约为 14,452 项，实际数量以 source revision 的 files API 为准。
+Nuclei 的有效目录规则保留原始 YAML 字节，不规范化、重写或替换上游签名；SHA-256 按原文件计算。31 个 `invalid_template` 和 44 个 `not_template` 仍作为原始 Files 保存。控制面把目录规则正文和全部非模板 / 辅助文件按路径保存，实际数量以 source revision 的 files API 为准。旧 revision 的 14,075 条是历史快照，不作为固定常量。
+
+本机最近盘点结果（同一 revision）：`fingerprint` 593、`vulnerability` 519、`mixed` 512、`unknown` 12,945；完全重复内容 0 组、近似重复 116 组（涉及 307 条）、同 template ID 不同内容 0 组、同一 CVE 多模板 158 个。统计在源更新时写入 `rule_sources.stats.catalog`，定义和筛选行为见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
 
 原文件以 PostgreSQL BYTEA 保存，是原文和导出的权威数据。catalog JSONB 只保存不含 Template 的索引副本；metadata 字符串或键中的 NUL 会递归显示为 `␀`，并在 `catalog_sanitized_fields` 记录位置。规则详情再从 BYTEA 恢复原始 Template，因此索引兼容处理不会改变源字节或 SHA。
 
@@ -26,13 +28,15 @@ HTTPx 安装、固定版本和运行参数见 [HTTPx 引擎说明](../deploy/htt
 Nuclei HEAD 同步后的所有可解析模板都写入独立 source catalog，并统一带有：
 
 - 原始 template ID、protocols、capabilities、info、classification 和请求数估计；
+- `purpose_class`（fingerprint / vulnerability / mixed / unknown / invalid）、`purpose_reasons` 和分类证据 `risk_flags`；
 - `Upstream{source_id,revision,path,sha256}` 来源信息；
 - 目录条目使用 `catalog_only:true`、`enabled:false` 初始状态，并保留运行能力原因；需要执行时单独走 `http-basic-v1` 导入；
-- 对 DoS、破坏性、fuzz、爆破、默认口令或密码喷洒等模板的额外默认关闭原因。
+- 对 DoS、破坏性、fuzz、爆破、默认口令或密码喷洒等模板的额外默认关闭原因；
+- 目录级统计：用途、协议、实际能力风险、完全重复/近似重复和冲突。
 
 “上游原库”支持分页、筛选、查看完整 YAML、读取任意原始文件和下载整个 revision 的 ZIP。ZIP 包含路径、大小和 SHA-256 manifest。目录的 enabled 值是管理元数据，不代表具备运行能力；catalog-only 条目不会进入任务快照或派发给现有 Agent。
 
-全量原库已同步，但不会自动生成可执行规则；`http-basic-v1` 仅支持经过检查的静态 HTTP 子集，不能把“14,075 条模板可同步”表述成“14,075 条模板可执行”。原始目录中的 DSL、extractor、raw、payload、fuzz、race、flow、重定向和其他协议仍不在执行范围。
+全量原库已同步，但不会自动生成可执行规则；`http-basic-v1` 仅支持经过检查的静态 HTTP 子集，不能把“14,569 条模板可同步”表述成“14,569 条模板可执行”。原始目录中的 DSL、extractor、raw、payload、fuzz、race、flow、重定向和其他协议仍不在执行范围。用途分类只描述模板意图，不授予执行许可；`fingerprint` 模板由指纹执行路径消费，不进入 PoC。
 
 现有 PoC 执行库保持 **907 条**：原有 896 条 discovery 加 11 条 native verification。Nuclei 原库更新不会新增、覆盖、退役或重新启用这 907 条规则；历史任务仍使用其创建时冻结的规则数据。
 
@@ -44,7 +48,7 @@ Nuclei HEAD 同步后的所有可解析模板都写入独立 source catalog，�
 
 ## 更新与许可
 
-控制面只访问固定 GitHub API、codeload 仓库和 commit，不接受任意 URL。下载后校验归档边界、文件路径、大小和 MIT 许可，并在一个数据库事务中发布；失败保留上一成功版本。同一 HEAD 且 ConverterVersion 未变化时不重复下载，当前转换版本为 **4**。
+控制面只访问固定 GitHub API、codeload 仓库和 commit，不接受任意 URL。下载后校验归档边界、文件路径、大小和 MIT 许可，并在一个数据库事务中发布；失败保留上一成功版本。同一 HEAD 且 ConverterVersion 未变化时不重复下载；本次增加用途/风险字段后转换版本为 **6**。
 
 完整 MIT 文本可在工作台查看，也随规则或上游原库导出。更新、失败保护和 API 见 [规则源更新](RULE_UPDATES.md)，PoC 执行库边界见 [PoC 来源](POC_SOURCES.md)。
 

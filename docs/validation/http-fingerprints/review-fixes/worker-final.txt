@@ -1,0 +1,1 @@
+ok  	scanplatform/fingerprintworker	22.732s

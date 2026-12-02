@@ -1,0 +1,154 @@
+{
+  "false": {
+    "status": "completed",
+    "hits": {
+      "/": 1,
+      "/favicon.ico": 1,
+      "/login": 1,
+      "/negative": 1,
+      "/positive": 1
+    },
+    "fixture_permit_requests": 5,
+    "technologies": [
+      {
+        "rule_ids": [
+          "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+        ],
+        "name": "acme",
+        "evidence": "{\"name\":\"acme\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"template\",\"matcher_value\":\"acme-detect: \"},\"attributes\":{\"part\":\"a\",\"product\":\"acme\"}}",
+        "rule_id": "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+      }
+    ],
+    "decisions": [
+      {
+        "template_id": "review-intrusive",
+        "class": "vulnerability",
+        "execution_risk_flags": [
+          "intrusive"
+        ],
+        "selection": "not_selected"
+      },
+      {
+        "template_id": "review-mixed",
+        "class": "mixed",
+        "selection": "not_selected"
+      },
+      {
+        "template_id": "review-negative",
+        "class": "unknown",
+        "selection": "explicit"
+      },
+      {
+        "template_id": "review-positive",
+        "class": "unknown",
+        "selection": "explicit"
+      },
+      {
+        "template_id": "review-unknown",
+        "class": "unknown",
+        "selection": "not_selected"
+      }
+    ],
+    "findings": [
+      {
+        "rule_revision": 2,
+        "template_id": "review-positive",
+        "content_sha256": "2be0d1e99087a5bd71af2388a03b623792ce82edc198d881416f24158668c597",
+        "finding_status": "matched",
+        "engine_version": "3.11.1",
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      },
+      {
+        "rule_revision": 2,
+        "template_id": "review-negative",
+        "content_sha256": "51ce1a1c6081c20fdf8d2977dd9e047122faae756f45ab2c003ba27ae7584266",
+        "finding_status": "not_matched",
+        "engine_version": "3.11.1",
+        "can_prove_no_match": true,
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      }
+    ]
+  },
+  "true": {
+    "status": "completed",
+    "hits": {
+      "/": 1,
+      "/favicon.ico": 1,
+      "/login": 1,
+      "/negative": 1,
+      "/positive": 1
+    },
+    "fixture_permit_requests": 5,
+    "technologies": [
+      {
+        "rule_ids": [
+          "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+        ],
+        "name": "acme",
+        "evidence": "{\"name\":\"acme\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"template\",\"matcher_value\":\"acme-detect: \"},\"attributes\":{\"part\":\"a\",\"product\":\"acme\"}}",
+        "rule_id": "nuclei:nt-acme-detect-8115d6b638806cf4:a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+      }
+    ],
+    "decisions": [
+      {
+        "template_id": "review-intrusive",
+        "class": "vulnerability",
+        "execution_risk_flags": [
+          "intrusive"
+        ],
+        "selection": "skipped"
+      },
+      {
+        "template_id": "review-mixed",
+        "class": "mixed",
+        "selection": "skipped"
+      },
+      {
+        "template_id": "review-negative",
+        "class": "vulnerability",
+        "selection": "auto"
+      },
+      {
+        "template_id": "review-positive",
+        "class": "vulnerability",
+        "selection": "auto"
+      },
+      {
+        "template_id": "review-unknown",
+        "class": "unknown",
+        "selection": "skipped"
+      }
+    ],
+    "findings": [
+      {
+        "rule_revision": 2,
+        "template_id": "review-positive",
+        "content_sha256": "f81d4ea64badb46d2d95e58438f98c587e3c10014cc120156fe96fb0fc4378e3",
+        "finding_status": "matched",
+        "engine_version": "3.11.1",
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      },
+      {
+        "rule_revision": 2,
+        "template_id": "review-negative",
+        "content_sha256": "9e031285372a3f3c462150d91e787874cd1acf19210d613d8dd4fc6422794390",
+        "finding_status": "not_matched",
+        "engine_version": "3.11.1",
+        "can_prove_no_match": true,
+        "trigger_reason": "http_technology",
+        "matched_products": [
+          "acme"
+        ]
+      }
+    ]
+  }
+}
