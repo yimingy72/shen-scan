@@ -57,6 +57,21 @@ func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "spec must be a JSON object")
 		return
 	}
+	// Registration and heartbeat use the same optional runtime diagnostics.
+	// Preserve unrelated spec fields, and do not infer new readiness from legacy
+	// browser_ready alone.
+	var browserStatus webevidence.BrowserCapability
+	if json.Unmarshal(request.Spec, &browserStatus) != nil || !validBrowserCapability(&browserStatus) {
+		writeError(w, http.StatusBadRequest, "invalid browser runtime status")
+		return
+	}
+	if object != nil {
+		browserStatus.Summarize()
+		object["browser_ready"] = browserStatus.Ready
+		object["browser_version"] = browserStatus.Version
+		object["browser_unavailable_reason"] = browserStatus.UnavailableReason
+		request.Spec, _ = json.Marshal(object)
+	}
 	workerToken, proposedID := newToken(), newID()
 	tokenHash := sha256.Sum256([]byte(workerToken))
 	var workerID string
@@ -105,10 +120,11 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	metricsJSON, _ := json.Marshal(metrics)
 	var browserStatusJSON []byte
 	if request.BrowserStatus != nil {
-		if len(request.BrowserStatus.Version) > 128 || len(request.BrowserStatus.UnavailableReason) > 512 {
+		if !validBrowserCapability(request.BrowserStatus) {
 			writeError(w, 400, "browser status exceeds bounds")
 			return
 		}
+		request.BrowserStatus.Summarize()
 		browserStatusJSON, _ = json.Marshal(request.BrowserStatus)
 	}
 	pool, err := s.loadPool(r.Context())
@@ -167,7 +183,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 			stopTaskIDs = append(stopTaskIDs, request.CurrentTaskID)
 		}
 	}
-	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN spec ELSE spec||$6::jsonb END
+	// A present status replaces the entire capability group, including optional
+	// diagnostics omitted by JSON encoding when a runtime recovers.
+	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN spec ELSE (spec-'browser_ready'-'browser_version'-'browser_unavailable_reason'-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END
 		WHERE id=$3 AND session_id=$4`, status, request.CurrentTaskID, request.WorkerID, request.SessionID, metricsJSON, browserStatusJSON)
 	if err != nil || result.RowsAffected() != 1 {
 		writeError(w, http.StatusInternalServerError, "record heartbeat failed")
@@ -188,6 +206,27 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func validBrowserCapability(status *webevidence.BrowserCapability) bool {
+	if len(status.Version) > 128 || len(status.UnavailableReason) > 512 {
+		return false
+	}
+	for _, item := range []*webevidence.RendererCapability{status.JSDOM, status.Screenshot} {
+		if item == nil {
+			continue
+		} // Old Agents do not provide separate runtimes.
+		if item.Engine != "chrome" && item.Engine != "obscura" && item.Engine != "invalid" {
+			return false
+		}
+		if item.Engine == "invalid" && item.Ready {
+			return false
+		}
+		if len(item.Version) > 128 || len(item.UnavailableReason) > 512 {
+			return false
+		}
+	}
+	return true
 }
 
 var workerMetricLimits = map[string]float64{

@@ -1,0 +1,140 @@
+=== RUN   TestObscuraModuleGate
+=== RUN   TestObscuraModuleGate/chrome
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=1097.7 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/root-eof
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=829.7 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/dependency-eof
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=partial screenshot=partial matches=0 elapsed_ms=810.5 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/cross-root
+    obscura_modules_test.go:206: HTTP=1 permits=1 Requests=1 js=partial screenshot=partial matches=0 elapsed_ms=804.5 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/cross-dependency
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=797.8 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/redirect
+    obscura_modules_test.go:206: HTTP=4 permits=4 Requests=4 js=complete screenshot=complete matches=1 elapsed_ms=822.7 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/redirect-outside
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=808.0 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=855.9 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/mime
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=897.2 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/cancel-dependency
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=failed screenshot=failed matches=0 elapsed_ms=1438.6 error=context canceled
+=== RUN   TestObscuraModuleGate/chrome/dynamic=false/reuse-after-failure
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=875.8 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=895.7 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/root-eof
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=879.8 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/dependency-eof
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=partial screenshot=partial matches=0 elapsed_ms=853.6 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/cross-root
+    obscura_modules_test.go:206: HTTP=1 permits=1 Requests=1 js=partial screenshot=partial matches=0 elapsed_ms=854.3 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/cross-dependency
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=856.0 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/redirect
+    obscura_modules_test.go:206: HTTP=4 permits=4 Requests=4 js=complete screenshot=complete matches=1 elapsed_ms=885.5 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/redirect-outside
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=896.8 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=899.6 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/mime
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=943.4 error=<nil>
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/cancel-dependency
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=failed screenshot=failed matches=0 elapsed_ms=1438.2 error=context canceled
+=== RUN   TestObscuraModuleGate/chrome/dynamic=true/reuse-after-failure
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=917.1 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=583.0 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/root-eof
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=561.6 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/dependency-eof
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=partial screenshot=partial matches=0 elapsed_ms=560.8 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/cross-root
+    obscura_modules_test.go:206: HTTP=1 permits=1 Requests=1 js=partial screenshot=partial matches=0 elapsed_ms=560.8 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/cross-dependency
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=567.6 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/redirect
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=565.2 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/redirect-outside
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=588.4 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=564.7 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/mime
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=563.8 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/cancel-dependency
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=failed screenshot=failed matches=0 elapsed_ms=1120.6 error=context canceled
+=== RUN   TestObscuraModuleGate/obscura/dynamic=false/reuse-after-failure
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=578.4 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/ready
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=576.5 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/root-eof
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=573.2 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/dependency-eof
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=partial screenshot=partial matches=0 elapsed_ms=560.6 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/cross-root
+    obscura_modules_test.go:206: HTTP=1 permits=1 Requests=1 js=partial screenshot=partial matches=0 elapsed_ms=564.6 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/cross-dependency
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=566.4 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/redirect
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=555.9 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/redirect-outside
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=566.0 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/budget
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=565.4 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/mime
+    obscura_modules_test.go:206: HTTP=2 permits=2 Requests=2 js=partial screenshot=partial matches=0 elapsed_ms=582.4 error=<nil>
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/cancel-dependency
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=failed screenshot=failed matches=0 elapsed_ms=1127.0 error=context canceled
+=== RUN   TestObscuraModuleGate/obscura/dynamic=true/reuse-after-failure
+    obscura_modules_test.go:206: HTTP=3 permits=3 Requests=3 js=complete screenshot=complete matches=1 elapsed_ms=575.0 error=<nil>
+--- PASS: TestObscuraModuleGate (60.07s)
+    --- PASS: TestObscuraModuleGate/chrome (34.55s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/ready (1.10s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/root-eof (0.83s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/dependency-eof (0.81s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/cross-root (0.80s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/cross-dependency (0.80s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/redirect (0.82s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/redirect-outside (0.81s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/budget (0.86s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/mime (0.90s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/cancel-dependency (1.44s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=false/reuse-after-failure (2.11s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/ready (2.14s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/root-eof (2.15s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/dependency-eof (2.07s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/cross-root (2.10s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/cross-dependency (2.10s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/redirect (2.12s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/redirect-outside (2.16s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/budget (2.14s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/mime (2.21s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/cancel-dependency (1.67s)
+        --- PASS: TestObscuraModuleGate/chrome/dynamic=true/reuse-after-failure (2.16s)
+    --- PASS: TestObscuraModuleGate/obscura (25.52s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/ready (0.58s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/root-eof (0.56s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/dependency-eof (0.56s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/cross-root (0.56s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/cross-dependency (0.57s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/redirect (0.57s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/redirect-outside (0.59s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/budget (0.56s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/mime (0.56s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/cancel-dependency (1.12s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=false/reuse-after-failure (1.66s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/ready (1.65s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/root-eof (1.64s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/dependency-eof (1.62s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/cross-root (1.63s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/cross-dependency (1.63s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/redirect (1.62s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/redirect-outside (1.64s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/budget (1.63s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/mime (1.68s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/cancel-dependency (1.19s)
+        --- PASS: TestObscuraModuleGate/obscura/dynamic=true/reuse-after-failure (1.64s)
+PASS
+ok  	scanplatform/webprobe	60.214s

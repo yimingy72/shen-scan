@@ -1,0 +1,6 @@
+waiting for server to start.... done
+server started
+=== RUN   TestPostgresRuntimeCapabilityHeartbeat
+--- PASS: TestPostgresRuntimeCapabilityHeartbeat (0.33s)
+PASS
+ok  	scanplatform/internal/control	0.342s

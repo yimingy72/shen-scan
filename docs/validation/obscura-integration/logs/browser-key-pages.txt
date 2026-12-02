@@ -1,0 +1,44 @@
+=== RUN   TestObscuraLocalScreenshot
+=== RUN   TestObscuraLocalScreenshot/chrome
+=== RUN   TestObscuraLocalScreenshot/chrome//static
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /static UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/logo.png
+=== RUN   TestObscuraLocalScreenshot/chrome//css-redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-redirect UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-redirect
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/css-redirect
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/case/redirect.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/style.css
+=== RUN   TestObscuraLocalScreenshot/obscura
+=== RUN   TestObscuraLocalScreenshot/obscura//static
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /static UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:38701/logo.png
+=== RUN   TestObscuraLocalScreenshot/obscura//css-redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-redirect UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-redirect
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-redirect error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+--- PASS: TestObscuraLocalScreenshot (4.97s)
+    --- PASS: TestObscuraLocalScreenshot/chrome (2.87s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//static (0.83s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-redirect (0.81s)
+    --- PASS: TestObscuraLocalScreenshot/obscura (2.10s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//static (0.52s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-redirect (0.51s)
+PASS
+ok  	scanplatform/webprobe	5.101s

@@ -1,0 +1,112 @@
+=== RUN   TestScreenshotEngineComparison
+    obscura_screenshot_test.go:485: chrome /static cold #0 1210.0ms complete=true png=10619 rss=576.6MiB error=
+    obscura_screenshot_test.go:485: chrome /static cold #1 1103.0ms complete=true png=10619 rss=575.5MiB error=
+    obscura_screenshot_test.go:485: chrome /static cold #2 1106.2ms complete=true png=10619 rss=580.5MiB error=
+    obscura_screenshot_test.go:485: chrome /static warm #0 822.7ms complete=true png=10619 rss=576.5MiB error=
+    obscura_screenshot_test.go:485: chrome /static warm #1 835.0ms complete=true png=10619 rss=576.9MiB error=
+    obscura_screenshot_test.go:485: chrome /static warm #2 777.4ms complete=true png=10619 rss=577.0MiB error=
+    obscura_screenshot_test.go:485: obscura /static cold #0 596.7ms complete=true png=11628 rss=51.6MiB error=
+    obscura_screenshot_test.go:485: obscura /static cold #1 581.1ms complete=true png=11628 rss=51.7MiB error=
+    obscura_screenshot_test.go:485: obscura /static cold #2 573.0ms complete=true png=11628 rss=51.9MiB error=
+    obscura_screenshot_test.go:485: obscura /static warm #0 505.1ms complete=true png=11628 rss=51.6MiB error=
+    obscura_screenshot_test.go:485: obscura /static warm #1 496.9ms complete=true png=11628 rss=51.6MiB error=
+    obscura_screenshot_test.go:485: obscura /static warm #2 498.3ms complete=true png=11628 rss=51.5MiB error=
+    obscura_screenshot_test.go:485: obscura /js cold #0 598.3ms complete=true png=11512 rss=52.8MiB error=
+    obscura_screenshot_test.go:485: obscura /js cold #1 590.9ms complete=true png=11512 rss=52.0MiB error=
+    obscura_screenshot_test.go:485: obscura /js cold #2 591.8ms complete=true png=11512 rss=52.8MiB error=
+    obscura_screenshot_test.go:485: obscura /js warm #0 514.9ms complete=true png=11512 rss=52.6MiB error=
+    obscura_screenshot_test.go:485: obscura /js warm #1 511.6ms complete=true png=11512 rss=52.6MiB error=
+    obscura_screenshot_test.go:485: obscura /js warm #2 510.7ms complete=true png=11512 rss=52.9MiB error=
+    obscura_screenshot_test.go:485: chrome /js cold #0 1149.5ms complete=true png=10491 rss=576.2MiB error=
+    obscura_screenshot_test.go:485: chrome /js cold #1 1163.5ms complete=true png=10491 rss=575.9MiB error=
+    obscura_screenshot_test.go:485: chrome /js cold #2 1136.0ms complete=true png=10491 rss=579.0MiB error=
+    obscura_screenshot_test.go:485: chrome /js warm #0 850.8ms complete=true png=10491 rss=581.6MiB error=
+    obscura_screenshot_test.go:485: chrome /js warm #1 806.8ms complete=true png=10491 rss=581.6MiB error=
+    obscura_screenshot_test.go:485: chrome /js warm #2 828.4ms complete=true png=10491 rss=581.8MiB error=
+    obscura_screenshot_test.go:485: chrome /external-css cold #0 1065.1ms complete=true png=10619 rss=573.0MiB error=
+    obscura_screenshot_test.go:485: chrome /external-css cold #1 1125.0ms complete=true png=10619 rss=571.5MiB error=
+    obscura_screenshot_test.go:485: chrome /external-css cold #2 1070.0ms complete=true png=10619 rss=574.8MiB error=
+    obscura_screenshot_test.go:485: chrome /external-css warm #0 798.6ms complete=true png=10619 rss=579.7MiB error=
+    obscura_screenshot_test.go:485: chrome /external-css warm #1 800.0ms complete=true png=10619 rss=579.9MiB error=
+    obscura_screenshot_test.go:485: chrome /external-css warm #2 817.7ms complete=true png=10619 rss=579.9MiB error=
+    obscura_screenshot_test.go:485: obscura /external-css cold #0 594.6ms complete=true png=11628 rss=52.3MiB error=
+    obscura_screenshot_test.go:485: obscura /external-css cold #1 575.7ms complete=true png=11628 rss=52.6MiB error=
+    obscura_screenshot_test.go:485: obscura /external-css cold #2 701.3ms complete=true png=11628 rss=52.3MiB error=
+    obscura_screenshot_test.go:485: obscura /external-css warm #0 503.7ms complete=true png=11628 rss=51.6MiB error=
+    obscura_screenshot_test.go:485: obscura /external-css warm #1 500.7ms complete=true png=11628 rss=51.5MiB error=
+    obscura_screenshot_test.go:485: obscura /external-css warm #2 498.1ms complete=true png=11628 rss=51.8MiB error=
+    obscura_screenshot_test.go:485: obscura /css-nested cold #0 576.7ms complete=true png=11630 rss=52.8MiB error=
+    obscura_screenshot_test.go:485: obscura /css-nested cold #1 589.7ms complete=true png=11630 rss=52.0MiB error=
+    obscura_screenshot_test.go:485: obscura /css-nested cold #2 577.3ms complete=true png=11630 rss=52.5MiB error=
+    obscura_screenshot_test.go:485: obscura /css-nested warm #0 504.2ms complete=true png=11630 rss=51.9MiB error=
+    obscura_screenshot_test.go:485: obscura /css-nested warm #1 512.3ms complete=true png=11630 rss=52.1MiB error=
+    obscura_screenshot_test.go:485: obscura /css-nested warm #2 550.1ms complete=true png=11630 rss=52.1MiB error=
+    obscura_screenshot_test.go:485: chrome /css-nested cold #0 1082.1ms complete=true png=10623 rss=575.2MiB error=
+    obscura_screenshot_test.go:485: chrome /css-nested cold #1 1070.8ms complete=true png=10623 rss=578.8MiB error=
+    obscura_screenshot_test.go:485: chrome /css-nested cold #2 1106.0ms complete=true png=10623 rss=574.4MiB error=
+    obscura_screenshot_test.go:485: chrome /css-nested warm #0 812.7ms complete=true png=10623 rss=574.9MiB error=
+    obscura_screenshot_test.go:485: chrome /css-nested warm #1 970.7ms complete=true png=10623 rss=575.4MiB error=
+    obscura_screenshot_test.go:485: chrome /css-nested warm #2 846.0ms complete=true png=10623 rss=575.5MiB error=
+    obscura_screenshot_test.go:485: chrome /css-dynamic cold #0 1150.4ms complete=true png=10623 rss=578.7MiB error=
+    obscura_screenshot_test.go:485: chrome /css-dynamic cold #1 1131.3ms complete=true png=10623 rss=575.4MiB error=
+    obscura_screenshot_test.go:485: chrome /css-dynamic cold #2 1077.8ms complete=true png=10623 rss=574.7MiB error=
+    obscura_screenshot_test.go:485: chrome /css-dynamic warm #0 764.7ms complete=true png=10623 rss=576.8MiB error=
+    obscura_screenshot_test.go:485: chrome /css-dynamic warm #1 792.0ms complete=true png=10623 rss=577.1MiB error=
+    obscura_screenshot_test.go:485: chrome /css-dynamic warm #2 760.4ms complete=true png=10623 rss=577.6MiB error=
+    obscura_screenshot_test.go:485: obscura /css-dynamic cold #0 572.8ms complete=true png=11630 rss=52.9MiB error=
+    obscura_screenshot_test.go:485: obscura /css-dynamic cold #1 566.4ms complete=true png=11630 rss=52.7MiB error=
+    obscura_screenshot_test.go:485: obscura /css-dynamic cold #2 608.3ms complete=true png=11630 rss=52.2MiB error=
+    obscura_screenshot_test.go:485: obscura /css-dynamic warm #0 498.1ms complete=true png=11630 rss=52.1MiB error=
+    obscura_screenshot_test.go:485: obscura /css-dynamic warm #1 506.7ms complete=true png=11630 rss=52.3MiB error=
+    obscura_screenshot_test.go:485: obscura /css-dynamic warm #2 501.9ms complete=true png=11630 rss=52.3MiB error=
+    obscura_screenshot_test.go:485: obscura /css-redirect cold #0 573.3ms complete=false png=10597 rss=52.1MiB error=some page resources were blocked or incomplete
+    obscura_screenshot_test.go:485: obscura /css-redirect cold #1 590.3ms complete=false png=10597 rss=51.1MiB error=some page resources were blocked or incomplete
+    obscura_screenshot_test.go:485: obscura /css-redirect cold #2 682.6ms complete=false png=10597 rss=51.6MiB error=some page resources were blocked or incomplete
+    obscura_screenshot_test.go:485: obscura /css-redirect warm #0 505.8ms complete=false png=10597 rss=51.1MiB error=some page resources were blocked or incomplete
+    obscura_screenshot_test.go:485: obscura /css-redirect warm #1 529.6ms complete=false png=10597 rss=50.9MiB error=some page resources were blocked or incomplete
+    obscura_screenshot_test.go:485: obscura /css-redirect warm #2 511.6ms complete=false png=10597 rss=51.1MiB error=some page resources were blocked or incomplete
+    obscura_screenshot_test.go:485: chrome /css-redirect cold #0 1148.7ms complete=true png=10619 rss=578.0MiB error=
+    obscura_screenshot_test.go:485: chrome /css-redirect cold #1 1217.9ms complete=true png=10619 rss=575.1MiB error=
+    obscura_screenshot_test.go:485: chrome /css-redirect cold #2 1075.3ms complete=true png=10619 rss=571.7MiB error=
+    obscura_screenshot_test.go:485: chrome /css-redirect warm #0 792.5ms complete=true png=10619 rss=581.8MiB error=
+    obscura_screenshot_test.go:485: chrome /css-redirect warm #1 791.6ms complete=true png=10619 rss=582.3MiB error=
+    obscura_screenshot_test.go:485: chrome /css-redirect warm #2 758.2ms complete=true png=10619 rss=582.4MiB error=
+    obscura_screenshot_test.go:485: chrome /redirect cold #0 606.0ms complete=false png=0 rss=564.3MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: chrome /redirect cold #1 581.8ms complete=false png=0 rss=562.6MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: chrome /redirect cold #2 561.8ms complete=false png=0 rss=564.3MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: chrome /redirect warm #0 255.4ms complete=false png=0 rss=570.3MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: chrome /redirect warm #1 260.6ms complete=false png=0 rss=570.6MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: chrome /redirect warm #2 244.3ms complete=false png=0 rss=571.0MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /redirect cold #0 122.9ms complete=false png=0 rss=41.0MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /redirect cold #1 106.4ms complete=false png=0 rss=40.1MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /redirect cold #2 162.1ms complete=false png=0 rss=40.7MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /redirect warm #0 44.2ms complete=false png=0 rss=41.1MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /redirect warm #1 42.7ms complete=false png=0 rss=40.9MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /redirect warm #2 43.3ms complete=false png=0 rss=40.9MiB error=screenshot redirect requires a resolved fixed document URL
+    obscura_screenshot_test.go:485: obscura /slow cold #0 2069.0ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: obscura /slow cold #1 2068.8ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: obscura /slow cold #2 2098.3ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: obscura /slow warm #0 2119.6ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: obscura /slow warm #1 2108.7ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: obscura /slow warm #2 2236.4ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /slow cold #0 2300.0ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /slow cold #1 2260.7ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /slow cold #2 2290.1ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /slow warm #0 2366.1ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /slow warm #1 2308.0ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /slow warm #2 2381.3ms complete=false png=0 rss=-1.0MiB error=context deadline exceeded
+    obscura_screenshot_test.go:485: chrome /failed cold #0 668.0ms complete=false png=0 rss=560.0MiB error=EOF
+    obscura_screenshot_test.go:485: chrome /failed cold #1 625.4ms complete=false png=0 rss=564.2MiB error=EOF
+    obscura_screenshot_test.go:485: chrome /failed cold #2 617.1ms complete=false png=0 rss=566.1MiB error=EOF
+    obscura_screenshot_test.go:485: chrome /failed warm #0 314.1ms complete=false png=0 rss=564.3MiB error=EOF
+    obscura_screenshot_test.go:485: chrome /failed warm #1 289.6ms complete=false png=0 rss=564.7MiB error=EOF
+    obscura_screenshot_test.go:485: chrome /failed warm #2 273.9ms complete=false png=0 rss=565.2MiB error=EOF
+    obscura_screenshot_test.go:485: obscura /failed cold #0 125.0ms complete=false png=0 rss=40.0MiB error=EOF
+    obscura_screenshot_test.go:485: obscura /failed cold #1 117.7ms complete=false png=0 rss=40.3MiB error=EOF
+    obscura_screenshot_test.go:485: obscura /failed cold #2 125.9ms complete=false png=0 rss=40.2MiB error=EOF
+    obscura_screenshot_test.go:485: obscura /failed warm #0 35.6ms complete=false png=0 rss=40.9MiB error=EOF
+    obscura_screenshot_test.go:485: obscura /failed warm #1 44.8ms complete=false png=0 rss=40.8MiB error=EOF
+    obscura_screenshot_test.go:485: obscura /failed warm #2 42.1ms complete=false png=0 rss=40.8MiB error=EOF
+--- PASS: TestScreenshotEngineComparison (218.99s)
+PASS
+ok  	scanplatform/webprobe	219.149s

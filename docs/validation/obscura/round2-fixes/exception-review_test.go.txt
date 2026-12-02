@@ -1,0 +1,40 @@
+package main
+import (
+ "context"
+ "fmt"
+ "net/http"
+ "net/http/httptest"
+ "strings"
+ "testing"
+)
+
+func TestReviewSynchronousExceptionNotification(t *testing.T) {
+ target:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ if strings.HasSuffix(r.URL.Path,".js") {
+  w.Header().Set("Content-Type","text/javascript")
+  if r.URL.Path=="/root-dep.js" {fmt.Fprint(w,`import '/throw.js'; globalThis.ModuleReady='ready';`)} else {fmt.Fprint(w,`throw new Error('review fixture exception');globalThis.ModuleReady='ready';`)}
+  return
+ }
+ w.Header().Set("Content-Type","text/html")
+ fmt.Fprint(w,`<!doctype html><link rel="icon" href="data:,"><body><div>before initialization</div>`)
+ switch r.URL.Path {
+ case "/inline":fmt.Fprint(w,`<script>throw new Error('review inline');globalThis.ModuleReady='ready';</script>`)
+ case "/classic":fmt.Fprint(w,`<script src="/throw.js"></script>`)
+ case "/root-module":fmt.Fprint(w,`<script type="module" src="/throw.js"></script>`)
+ case "/dependency":fmt.Fprint(w,`<script type="module" src="/root-dep.js"></script>`)
+ case "/clean":fmt.Fprint(w,`<script>globalThis.ModuleReady='ready';</script>`)
+ }
+ fmt.Fprint(w,`</body>`)
+ }));defer target.Close()
+ permit:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,`{"valid_for_ms":475,"waited_ms":0}`)}));defer permit.Close()
+ for _,engine:=range []string{"chrome","obscura"} {t.Run(engine,func(t *testing.T){
+ t.Setenv("WEB_SCREENSHOT_ENGINE",engine);localScreenshotRuntime(t,engine)
+ for _,path:=range []string{"/inline","/classic","/root-module","/dependency","/clean"} {
+ input:=screenshotInput(target.URL,permit.URL,path); input.CFF=[]byte(`{"apps":{"ModuleFixture":{"js":{"ModuleReady":"^ready$"}}}}`)
+ result,err:=probeBrowser(context.Background(),input)
+ t.Logf("path=%s complete=%v js=%s shot=%s requests=%d matches=%d blocked=%+v err=%v",path,result.Complete,result.JSDOM.State,result.Screenshot.State,result.Requests,len(result.Matches),result.Blocked,err)
+ if err!=nil || result.Complete!=(path=="/clean") {t.Errorf("incorrect initialization completeness for %s",path)}
+ if (len(result.Matches)==1)!=(path=="/clean") {t.Errorf("unexpected initialization/matcher result for %s",path)}
+ }
+ })}
+}

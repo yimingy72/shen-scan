@@ -1,0 +1,12 @@
+waiting for server to start.... done
+server started
+=== RUN   TestReviewRuntimeRecoveryClearsPersistedDiagnostics
+    review_runtime_test.go:25: stored recovery={"browser_ready": true, "js_dom_runtime": {"ready": true, "engine": "chrome", "version": "Chrome fixture"}, "browser_version": "JS/DOM (chrome): Chrome fixture; screenshot (obscura): Obscura restored", "screenshot_runtime": {"ready": true, "engine": "obscura", "version": "Obscura restored"}, "browser_unavailable_reason": "JS/DOM (chrome): ready; screenshot (obscura): Obscura not installed"}
+    review_runtime_test.go:26: recovered heartbeat retained stale failure diagnostic: ready=true reason="JS/DOM (chrome): ready; screenshot (obscura): Obscura not installed"
+    review_runtime_test.go:34: unknown legacy heartbeat retained newer runtime version: "JS/DOM (chrome): Chrome fixture; screenshot (obscura): Obscura restored"
+--- FAIL: TestReviewRuntimeRecoveryClearsPersistedDiagnostics (0.30s)
+FAIL
+FAIL	scanplatform/internal/control	0.304s
+FAIL
+waiting for server to shut down.... done
+server stopped

@@ -1,0 +1,7 @@
+   Compiling obscura-js v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-js)
+   Compiling obscura-browser v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-browser)
+   Compiling obscura-cdp v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-cdp)
+   Compiling obscura-mcp v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-mcp)
+   Compiling obscura-cli v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-cli)
+    Finished `release` profile [optimized] target(s) in 6m 23s
+Built pinned Obscura. Keep obscura, obscura.sha256 and runtime.json together.

@@ -16,7 +16,10 @@ import (
 // the cached diagnostic; heartbeat never spawns Chrome or a version subprocess.
 func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 	a.browserCapabilityOnce.Do(func() {
-		status := webevidence.BrowserCapability{UnavailableReason: "browser readiness not advertised by helper"}
+		status := webevidence.BrowserCapability{
+			JSDOM:      &webevidence.RendererCapability{Engine: "chrome", UnavailableReason: "per-runtime readiness not advertised by helper"},
+			Screenshot: &webevidence.RendererCapability{Engine: browserTaskEngine(true), UnavailableReason: "per-runtime readiness not advertised by helper"},
+		}
 		binary, ok := webProbeBinary()
 		if !ok {
 			status.UnavailableReason = "web browser helper is not installed"
@@ -26,58 +29,105 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 			cmd := exec.CommandContext(ctx, binary, "--capabilities")
 			setProcessGroup(cmd)
 			cmd.Env = []string{"NO_COLOR=1", "PATH=/usr/local/bin:/usr/bin:/bin"}
+			cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
 			if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 				cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
 			}
 			var out cappedWebBuffer
 			cmd.Stdout = &out
 			cmd.Stderr = &stderrTail{limit: 4096}
-			var cap struct {
-				Ready   *bool  `json:"browser_ready"`
-				Version string `json:"browser_version"`
-				Reason  string `json:"browser_unavailable_reason"`
-			}
+			var cap webevidence.BrowserCapability
 			if err := cmd.Run(); err != nil {
 				status.UnavailableReason = "browser helper capability check failed"
-			} else if !out.overflow && json.Unmarshal(out.Bytes(), &cap) == nil && cap.Ready != nil {
-				status.Ready = *cap.Ready
-				status.Version = boundedBrowserDiagnostic(cap.Version, 128)
-				status.UnavailableReason = boundedBrowserDiagnostic(cap.Reason, 512)
-				if status.Ready {
-					status.UnavailableReason = ""
-				} else if status.UnavailableReason == "" {
-					status.UnavailableReason = "system Chrome unavailable"
+			} else if !out.overflow && json.Unmarshal(out.Bytes(), &cap) == nil {
+				for i, item := range []*webevidence.RendererCapability{cap.JSDOM, cap.Screenshot} {
+					target := status.JSDOM
+					if i == 1 {
+						target = status.Screenshot
+					}
+					if item == nil || item.Engine != target.Engine {
+						continue
+					}
+					target.Ready = item.Ready
+					target.Version = boundedBrowserDiagnostic(item.Version, 128)
+					target.UnavailableReason = boundedBrowserDiagnostic(item.UnavailableReason, 512)
+					if target.Ready {
+						target.UnavailableReason = ""
+					}
 				}
 			}
 		}
+		if status.UnavailableReason != "" {
+			status.JSDOM.UnavailableReason = status.UnavailableReason
+			status.Screenshot.UnavailableReason = status.UnavailableReason
+		}
+		status.Summarize()
 		a.browserCapabilityMu.Lock()
 		a.browserCapability = status
 		a.browserCapabilityMu.Unlock()
 	})
 	a.browserCapabilityMu.Lock()
 	defer a.browserCapabilityMu.Unlock()
-	return a.browserCapability
+	// Callers serialize snapshots outside the mutex; do not share mutable pointers.
+	status := a.browserCapability
+	if status.JSDOM != nil {
+		value := *status.JSDOM
+		status.JSDOM = &value
+	}
+	if status.Screenshot != nil {
+		value := *status.Screenshot
+		status.Screenshot = &value
+	}
+	return status
 }
 
 func boundedBrowserDiagnostic(value string, limit int) string {
 	value = strings.Join(strings.Fields(value), " ")
 	if len(value) > limit {
-		return value[:limit]
+		return strings.ToValidUTF8(value[:limit], "")
 	}
 	return value
 }
 
-func (a *Agent) recordBrowserAvailability(result webevidence.BrowserResult) {
+// Selection uses the frozen task option, exactly as the helper does. A bad
+// screenshot setting does not affect Chrome-only JS/DOM tasks.
+func browserTaskEngine(screenshot bool) string {
+	if !screenshot {
+		return "chrome"
+	}
+	switch os.Getenv("WEB_SCREENSHOT_ENGINE") {
+	case "", "chrome":
+		return "chrome"
+	case "obscura":
+		return "obscura"
+	default:
+		return "invalid"
+	}
+}
+
+func (a *Agent) recordBrowserAvailability(result webevidence.BrowserResult, screenshot bool) {
 	_ = a.browserAvailability()
+	engine := browserTaskEngine(screenshot)
+	if engine == "invalid" {
+		return
+	}
 	a.browserCapabilityMu.Lock()
 	defer a.browserCapabilityMu.Unlock()
-	if result.BrowserVersion != "" {
-		a.browserCapability.Ready = true
-		a.browserCapability.Version = boundedBrowserDiagnostic(result.BrowserVersion, 128)
-		a.browserCapability.UnavailableReason = ""
+	for _, status := range []*webevidence.RendererCapability{a.browserCapability.JSDOM, a.browserCapability.Screenshot} {
+		if status == nil || status.Engine != engine {
+			continue
+		}
+		if result.StopReason == "browser-unavailable" {
+			status.Ready = false
+			status.UnavailableReason = boundedBrowserDiagnostic(result.Error, 512)
+			if status.UnavailableReason == "" {
+				status.UnavailableReason = "browser helper reported runtime unavailable"
+			}
+		} else if result.BrowserVersion != "" {
+			status.Ready = true
+			status.Version = boundedBrowserDiagnostic(result.BrowserVersion, 128)
+			status.UnavailableReason = ""
+		}
 	}
-	if result.StopReason == "browser-unavailable" {
-		a.browserCapability.Ready = false
-		a.browserCapability.UnavailableReason = "browser helper reported system Chrome unavailable"
-	}
+	a.browserCapability.Summarize()
 }

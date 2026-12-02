@@ -1,0 +1,34 @@
+=== RUN   TestReviewModuleGate
+=== RUN   TestReviewModuleGate/chrome
+    review_extra_test.go:34: path=/module error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=3 blocked=[] matches=1 HTTP=[/module UA=shen-scan/3 /module.js UA=shen-scan/3 /dep.js UA=shen-scan/3]
+    review_extra_test.go:34: path=/dynamic error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=3 blocked=[] matches=1 HTTP=[/dynamic UA=shen-scan/3 /module.js UA=shen-scan/3 /dep.js UA=shen-scan/3]
+=== RUN   TestReviewModuleGate/obscura
+    review_extra_test.go:34: path=/module error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=3 blocked=[] matches=1 HTTP=[/module UA=shen-scan/3 /module.js UA=shen-scan/3 /dep.js UA=shen-scan/3]
+    review_extra_test.go:34: path=/dynamic error=<nil> complete=true js=&{State:complete Error: StopReason:} screenshot={State:complete Error: StopReason:} requests=3 blocked=[] matches=1 HTTP=[/dynamic UA=shen-scan/3 /module.js UA=shen-scan/3 /dep.js UA=shen-scan/3]
+--- PASS: TestReviewModuleGate (6.00s)
+    --- PASS: TestReviewModuleGate/chrome (3.72s)
+    --- PASS: TestReviewModuleGate/obscura (2.28s)
+=== RUN   TestReviewReuseAndCSSFailure
+=== RUN   TestReviewReuseAndCSSFailure/chrome
+    review_extra_test.go:55: path=/set error=<nil> partial=false screenshot={State:complete Error: StopReason:} attempts=1 blocked=[] observation={"cookie":"polluted=yes","global":"yes","storage":"yes"}
+    review_extra_test.go:55: path=/get error=<nil> partial=false screenshot={State:complete Error: StopReason:} attempts=1 blocked=[] observation={"cookie":"","global":"","storage":""}
+    review_extra_test.go:55: path=/fail error=<nil> partial=true screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:} attempts=2 blocked=[{URL:http://127.0.0.1:40035/fail.css Method:GET Reason:controlled_fetch_failed: EOF}] observation={"cookie":"","global":"","storage":""}
+    review_extra_test.go:55: path=/slow error=context deadline exceeded partial=true screenshot={State:failed Error:context deadline exceeded StopReason:screenshot-capture-error} attempts=2 blocked=[{URL:http://127.0.0.1:40035/slow.css Method:GET Reason:controlled_fetch_failed: read tcp 127.0.0.1:55076->127.0.0.1:40035: use of closed network connection} {URL:browser://request-drain Method: Reason:controlled request drain deadline exceeded}] observation=
+=== RUN   TestReviewReuseAndCSSFailure/obscura
+    review_extra_test.go:55: path=/set error=<nil> partial=false screenshot={State:complete Error: StopReason:} attempts=1 blocked=[] observation={"cookie":"polluted=yes","global":"yes","storage":"yes"}
+    review_extra_test.go:55: path=/get error=<nil> partial=false screenshot={State:complete Error: StopReason:} attempts=1 blocked=[] observation={"cookie":"","global":"","storage":""}
+    review_extra_test.go:55: path=/fail error=<nil> partial=true screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:} attempts=2 blocked=[{URL:http://127.0.0.1:40035/fail.css Method:GET Reason:controlled_fetch_failed: EOF}] observation={"cookie":"","global":"","storage":""}
+    review_extra_test.go:55: path=/slow error=context deadline exceeded partial=true screenshot={State: Error: StopReason:} attempts=2 blocked=[{URL:browser://request-drain Method: Reason:controlled request drain deadline exceeded} {URL:http://127.0.0.1:40035/slow.css Method:GET Reason:controlled_fetch_failed: context deadline exceeded}] observation=
+--- PASS: TestReviewReuseAndCSSFailure (8.32s)
+    --- PASS: TestReviewReuseAndCSSFailure/chrome (4.73s)
+    --- PASS: TestReviewReuseAndCSSFailure/obscura (3.59s)
+=== RUN   TestReviewModuleFailure
+=== RUN   TestReviewModuleFailure/chrome
+    review_extra_test.go:73: error=<nil> complete=false js=&{State:partial Error:some selected rules or page resources were incomplete StopReason:} screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:} requests=2 blocked=[{URL:http://127.0.0.1:42315/module.js Method:GET Reason:controlled_fetch_failed: EOF} {URL: Method:GET Reason:renderer_script_failed: net::ERR_BLOCKED_BY_CLIENT.Inspector} {URL:http://127.0.0.1:42315/module.js Method: Reason:script_load_or_execution_failed}] matches=0
+=== RUN   TestReviewModuleFailure/obscura
+    review_extra_test.go:73: error=<nil> complete=false js=&{State:partial Error:some selected rules or page resources were incomplete StopReason:} screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:} requests=2 blocked=[{URL:http://127.0.0.1:42315/module.js Method:GET Reason:controlled_fetch_failed: EOF} {URL: Method:GET Reason:renderer_script_failed: net::ERR_BLOCKED_BY_CLIENT} {URL: Method:GET Reason:renderer_script_failed: net::ERR_FAILED}] matches=0
+--- PASS: TestReviewModuleFailure (3.62s)
+    --- PASS: TestReviewModuleFailure/chrome (2.06s)
+    --- PASS: TestReviewModuleFailure/obscura (1.57s)
+PASS
+ok  	scanplatform/webprobe	18.085s

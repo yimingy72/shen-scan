@@ -1,0 +1,58 @@
+{
+  "capability": {
+    "browser_ready": true,
+    "browser_version": "JS/DOM (chrome): Chrome/158.0.8127.107; screenshot (chrome): Chrome/158.0.8127.107",
+    "js_dom_runtime": {
+      "engine": "chrome",
+      "ready": true,
+      "version": "Chrome/158.0.8127.107"
+    },
+    "screenshot_runtime": {
+      "engine": "chrome",
+      "ready": true,
+      "version": "Chrome/158.0.8127.107"
+    }
+  },
+  "http": 1,
+  "observation": {
+    "web_scan_options": {
+      "passive": false,
+      "active": false,
+      "js_dom": false,
+      "screenshot": true
+    },
+    "screenshot": {
+      "state": "complete",
+      "id": "f7476201-70da-465c-8991-357236d88e60",
+      "width": 1280,
+      "height": 720,
+      "sha256": "d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d",
+      "bytes": 6401
+    },
+    "http_progress": {
+      "reserved_requests": 0,
+      "reserved_segment": 0,
+      "segment_request_limit": 0,
+      "segment_requests_used": 0,
+      "segment": 0,
+      "max_segments": 0,
+      "deadline": "0001-01-01T00:00:00Z",
+      "max_requests": 0,
+      "requests_used": 0,
+      "complete": true
+    },
+    "kind": "http",
+    "target": "127.0.0.1",
+    "ip": "127.0.0.1",
+    "port": 40423,
+    "protocol": "",
+    "url": "http://127.0.0.1:40423/",
+    "status_code": 200,
+    "title": "chrome complete",
+    "work_key": "screenshot-entry",
+    "outcome": "identified",
+    "coverage": "complete",
+    "evidence": "{\"browser\":{\"js_dom_enabled\":false,\"js_dom\":{\"state\":\"disabled\"},\"screenshot\":{\"state\":\"complete\",\"width\":1280,\"height\":720,\"sha256\":\"d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d\"},\"id\":\"37c1f6a81b0bf543fc38cb65ee56cd39\",\"protocol\":\"shen-web-v1\",\"profile\":\"wapp-browser-v1\",\"identity\":{\"entry_url\":\"http://127.0.0.1:40423/\",\"task_id\":\"0937613e-1292-46f4-85ac-c1cae7742fb2\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"},\"parent\":{\"task_id\":\"shot-parent\",\"attempt_no\":1,\"completion_id\":\"parent-completion\",\"observation_id\":\"shot-base\",\"observation_sha256\":\"ff7a8d91205a3992f4cecb6310c9c22313b3adfcdfe4492b915a54244c7fd8b6\",\"identity\":{\"entry_url\":\"http://127.0.0.1:40423/\",\"task_id\":\"shot-parent\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"}},\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"engine\":\"rod-v0.116.2/screenshot/system-chrome\",\"browser_version\":\"Chrome/158.0.8127.107\",\"total_rules\":0,\"evaluated_rules\":0,\"unsupported_rules\":0,\"incomplete_rules\":0,\"attempts\":[{\"url\":\"http://127.0.0.1:40423/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:40423\",\"observed_at\":\"2026-12-02T19:53:29.789630301Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"body_sha256\":\"dfb80999739e410a3df7dc03340f53b00361d655ccf725f882950ec92c2772ed\",\"encoded_bytes\":117,\"decoded_bytes\":117,\"completeness\":\"full\"}],\"requests\":1,\"complete\":true,\"stop_reason\":\"sample-window-complete\"},\"fingerprint\":{\"identity\":{},\"active\":{\"requests\":0,\"complete\":true},\"protocol\":\"\",\"id\":\"\",\"bundle\":\"\"},\"probe\":{\"identity\":{\"entry_url\":\"http://127.0.0.1:40423/\",\"task_id\":\"shot-parent\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"},\"id\":\"\",\"protocol\":\"shen-web-v1\",\"engine\":\"\",\"profile\":\"web-full-v2\",\"response\":{\"url\":\"http://127.0.0.1:40423/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:40423\",\"observed_at\":\"0001-01-01T00:00:00Z\",\"status_code\":200,\"headers\":{\"Content-Type\":[\"text/html\"]},\"encoded_bytes\":0,\"decoded_bytes\":0,\"completeness\":\"full\"},\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"requests\":0}}"
+  },
+  "permits": 1
+}

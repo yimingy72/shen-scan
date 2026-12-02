@@ -1,0 +1,54 @@
+waiting for server to start.... done
+server started
+=== RUN   TestPostgresRuntimeCapabilityHeartbeat
+    browser_runtime_test.go:81: recovered capability: {"worker_label": "keep unrelated spec", "browser_ready": true, "js_dom_runtime": {"ready": true, "engine": "chrome", "version": "Chrome fixture"}, "browser_version": "JS/DOM (chrome): Chrome fixture; screenshot (obscura): Obscura fixture", "screenshot_runtime": {"ready": true, "engine": "obscura", "version": "Obscura fixture"}}
+    browser_runtime_test.go:108: legacy replacement: {"worker_label": "keep unrelated spec", "browser_ready": false, "browser_unavailable_reason": "system Chrome missing"}
+--- PASS: TestPostgresRuntimeCapabilityHeartbeat (0.31s)
+=== RUN   TestPostgresHTTPFullCheckpointClaimBudgetAndFence
+    http_full_test.go:213: PASS full capability claim fence, fixed deadline, cumulative grants=2, checkpoint replay, one entry asset=1, paused/stale fences, completion receipt
+--- PASS: TestPostgresHTTPFullCheckpointClaimBudgetAndFence (0.51s)
+=== RUN   TestIntegrationHTTPToNucleiClosure
+=== RUN   TestIntegrationHTTPToNucleiClosure/explicit_unknown
+2026/12/02 19:46:05 INFO worker registered worker_id=c3741e9d-913c-4950-93d8-e70ff2344e34 heartbeat=10s
+2026/12/02 19:46:06 INFO task started task_id=21302f52-4550-43eb-805b-7a22d391a7d2 type=http attempt=1
+2026/12/02 19:46:07 INFO task completed task_id=21302f52-4550-43eb-805b-7a22d391a7d2
+2026/12/02 19:46:07 INFO task started task_id=a36c2b76-c660-4f83-af2f-e25b915ce6be type=poc attempt=1
+2026/12/02 19:46:07 INFO task completed task_id=a36c2b76-c660-4f83-af2f-e25b915ce6be
+    http_nuclei_integration_test.go:296: run status=completed hits=map[/:1 /favicon.ico:1 /login:1 /negative:1 /positive:1] findings=2
+=== RUN   TestIntegrationHTTPToNucleiClosure/automatic_exposure
+2026/12/02 19:46:07 INFO worker registered worker_id=98cb0836-115d-4e65-b81b-8a6a2f0a09f3 heartbeat=10s
+2026/12/02 19:46:08 INFO task started task_id=471be324-3158-415d-9bdc-ec52eafa79ab type=http attempt=1
+2026/12/02 19:46:09 INFO task completed task_id=471be324-3158-415d-9bdc-ec52eafa79ab
+2026/12/02 19:46:09 INFO task started task_id=333c26f3-8b04-480c-a591-5f676df57c5d type=poc attempt=1
+2026/12/02 19:46:09 INFO task completed task_id=333c26f3-8b04-480c-a591-5f676df57c5d
+    http_nuclei_integration_test.go:296: run status=completed hits=map[/:1 /favicon.ico:1 /login:1 /negative:1 /positive:1] findings=2
+=== RUN   TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch
+2026/12/02 19:46:10 INFO worker registered worker_id=99cccb70-c2ad-4741-867c-85c46fdf2a99 heartbeat=10s
+2026/12/02 19:46:10 INFO task started task_id=3cd73b15-e6a5-4c5e-8bc0-e27f3f5035b2 type=http attempt=1
+2026/12/02 19:46:11 INFO task completed task_id=3cd73b15-e6a5-4c5e-8bc0-e27f3f5035b2
+    http_nuclei_integration_test.go:296: run status=completed hits=map[/:1 /favicon.ico:1 /login:1] findings=0
+--- PASS: TestIntegrationHTTPToNucleiClosure (6.17s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/explicit_unknown (2.46s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/automatic_exposure (2.07s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch (1.65s)
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/screenshot-only
+    web_scan_options_test.go:277: PASS screenshot-only: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-partial-image-complete
+    web_scan_options_test.go:277: PASS js-partial-image-complete: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-invalid-image
+    web_scan_options_test.go:277: PASS js-complete-invalid-image: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+=== RUN   TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-partial-image
+    web_scan_options_test.go:277: PASS js-complete-partial-image: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup
+--- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation (2.05s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/screenshot-only (0.53s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-partial-image-complete (0.55s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-invalid-image (0.43s)
+    --- PASS: TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation/js-complete-partial-image (0.55s)
+=== RUN   TestPostgresScreenshotArtifactServing
+--- PASS: TestPostgresScreenshotArtifactServing (0.33s)
+PASS
+ok  	scanplatform/internal/control	9.388s
+waiting for server to shut down.... done
+server stopped
+PG stopped: /tmp/shen-obscura-integration-pg.ARCn7y

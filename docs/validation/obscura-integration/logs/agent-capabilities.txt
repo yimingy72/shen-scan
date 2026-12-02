@@ -1,0 +1,21 @@
+=== RUN   TestRuntimeCapabilityUpdatesAreScoped
+--- PASS: TestRuntimeCapabilityUpdatesAreScoped (0.00s)
+=== RUN   TestChromeTasksUpdateTheSharedChromeRuntime
+--- PASS: TestChromeTasksUpdateTheSharedChromeRuntime (0.00s)
+=== RUN   TestLegacyHelperDoesNotProveBothRuntimes
+--- PASS: TestLegacyHelperDoesNotProveBothRuntimes (0.00s)
+=== RUN   TestRuntimeCapabilityRegisterAndHeartbeatAgree
+--- PASS: TestRuntimeCapabilityRegisterAndHeartbeatAgree (0.00s)
+=== RUN   TestFrozenNucleiRealHelperSwitches
+    fingerprint_review_test.go:26: open /var/lib/orca/orca/workspaces/shen-scan/obscura-integration/docs/validation/obscura-integration/artifacts/frozen-http-rules.json: no such file or directory
+--- FAIL: TestFrozenNucleiRealHelperSwitches (0.00s)
+=== RUN   TestBrowserSlotPreservesOrdinaryCapacity
+--- PASS: TestBrowserSlotPreservesOrdinaryCapacity (0.00s)
+=== RUN   TestBrowserEvidencePreservesIndependentPNG
+--- PASS: TestBrowserEvidencePreservesIndependentPNG (0.00s)
+=== RUN   TestScreenshotEngineReachesHelperAndCapabilityQuery
+--- PASS: TestScreenshotEngineReachesHelperAndCapabilityQuery (0.00s)
+FAIL
+FAIL	scanplatform/internal/agent	0.016s
+?   	scanplatform/internal/webevidence	[no test files]
+FAIL

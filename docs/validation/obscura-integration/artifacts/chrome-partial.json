@@ -1,0 +1,60 @@
+{
+  "capability": {
+    "browser_ready": true,
+    "browser_version": "JS/DOM (chrome): Chrome/158.0.8127.107; screenshot (chrome): Chrome/158.0.8127.107",
+    "js_dom_runtime": {
+      "engine": "chrome",
+      "ready": true,
+      "version": "Chrome/158.0.8127.107"
+    },
+    "screenshot_runtime": {
+      "engine": "chrome",
+      "ready": true,
+      "version": "Chrome/158.0.8127.107"
+    }
+  },
+  "http": 1,
+  "observation": {
+    "web_scan_options": {
+      "passive": false,
+      "active": false,
+      "js_dom": false,
+      "screenshot": true
+    },
+    "screenshot": {
+      "state": "partial",
+      "error": "some page resources were blocked or incomplete",
+      "stop_reason": "screenshot-partial",
+      "id": "c8b8414d-18bd-4dc8-8aa4-ef0741b80bc6",
+      "width": 1280,
+      "height": 720,
+      "sha256": "d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d",
+      "bytes": 6401
+    },
+    "http_progress": {
+      "reserved_requests": 0,
+      "reserved_segment": 0,
+      "segment_request_limit": 0,
+      "segment_requests_used": 0,
+      "segment": 0,
+      "max_segments": 0,
+      "deadline": "0001-01-01T00:00:00Z",
+      "max_requests": 0,
+      "requests_used": 0,
+      "complete": true
+    },
+    "kind": "http",
+    "target": "127.0.0.1",
+    "ip": "127.0.0.1",
+    "port": 42901,
+    "protocol": "",
+    "url": "http://127.0.0.1:42901/",
+    "status_code": 200,
+    "title": "chrome partial",
+    "work_key": "screenshot-entry",
+    "outcome": "incomplete",
+    "coverage": "partial",
+    "evidence": "{\"browser\":{\"js_dom_enabled\":false,\"js_dom\":{\"state\":\"disabled\"},\"screenshot\":{\"state\":\"partial\",\"error\":\"some page resources were blocked or incomplete\",\"stop_reason\":\"screenshot-partial\",\"width\":1280,\"height\":720,\"sha256\":\"d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d\"},\"id\":\"455c77a2cdd98276424f49350b096f25\",\"protocol\":\"shen-web-v1\",\"profile\":\"wapp-browser-v1\",\"identity\":{\"entry_url\":\"http://127.0.0.1:42901/\",\"task_id\":\"c72fc0de-51e2-4e98-91f4-00a6efcefd4d\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"},\"parent\":{\"task_id\":\"shot-parent\",\"attempt_no\":1,\"completion_id\":\"parent-completion\",\"observation_id\":\"shot-base\",\"observation_sha256\":\"d8dead3d0d3451e6c19df215d4800899233204e5ae8f4620269a422a085be48b\",\"identity\":{\"entry_url\":\"http://127.0.0.1:42901/\",\"task_id\":\"shot-parent\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"}},\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"engine\":\"rod-v0.116.2/screenshot/system-chrome\",\"browser_version\":\"Chrome/158.0.8127.107\",\"total_rules\":0,\"evaluated_rules\":0,\"unsupported_rules\":0,\"incomplete_rules\":0,\"attempts\":[{\"url\":\"http://127.0.0.1:42901/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:42901\",\"observed_at\":\"2026-12-02T19:51:41.412560975Z\",\"status_code\":200,\"proto\":\"HTTP/1.1\",\"body_sha256\":\"e9779abac8b0b38bf3c60aa746b317710f6f7c7f8180cbdb352a2cb9b6633199\",\"encoded_bytes\":186,\"decoded_bytes\":186,\"completeness\":\"full\"}],\"blocked\":[{\"url\":\"http://127.0.0.1:42901/\",\"method\":\"\",\"reason\":\"script_load_or_execution_failed\"},{\"url\":\"http://127.0.0.1:42901/\",\"method\":\"\",\"reason\":\"renderer_script_exception: Uncaught: Error: integration synchronous exception\\n    at http://127.0.0.1:42901/:1:132\"}],\"blocked_count\":2,\"requests\":1,\"complete\":false,\"stop_reason\":\"screenshot-partial\"},\"fingerprint\":{\"identity\":{},\"active\":{\"requests\":0,\"complete\":true},\"protocol\":\"\",\"id\":\"\",\"bundle\":\"\"},\"probe\":{\"identity\":{\"entry_url\":\"http://127.0.0.1:42901/\",\"task_id\":\"shot-parent\",\"attempt_no\":1,\"entry_id\":\"screenshot-entry\"},\"id\":\"\",\"protocol\":\"shen-web-v1\",\"engine\":\"\",\"profile\":\"web-full-v2\",\"response\":{\"url\":\"http://127.0.0.1:42901/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"127.0.0.1:42901\",\"observed_at\":\"0001-01-01T00:00:00Z\",\"status_code\":200,\"headers\":{\"Content-Type\":[\"text/html\"]},\"encoded_bytes\":0,\"decoded_bytes\":0,\"completeness\":\"full\"},\"cff_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"requests\":0}}"
+  },
+  "permits": 1
+}

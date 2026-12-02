@@ -264,6 +264,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	spec["capabilities"] = a.capabilities()
 	availability := a.browserAvailability()
 	spec["browser_ready"], spec["browser_version"], spec["browser_unavailable_reason"] = availability.Ready, availability.Version, availability.UnavailableReason
+	spec["js_dom_runtime"], spec["screenshot_runtime"] = availability.JSDOM, availability.Screenshot
 	spec["port_cost_profile"] = a.portCostProfile()
 	spec["stage_capacity"] = map[string]int{"port": 1, "service": 1, "http": a.cfg.HTTPXMaxProcesses, "browser": 1, "poc": 1}
 	specJSON, _ := json.Marshal(spec)

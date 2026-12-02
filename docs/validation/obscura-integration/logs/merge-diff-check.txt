@@ -1,0 +1,26 @@
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:5: trailing whitespace.
++	"encoding/json"
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:18: trailing whitespace.
++	var raw []json.RawMessage
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:19: trailing whitespace.
++	if err = resources.UnmarshalData(data, &raw); err != nil {
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:20: trailing whitespace.
++		return nil, err
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:21: trailing whitespace.
++	}
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:22: trailing whitespace.
++	for i, f := range fingers {
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:23: trailing whitespace.
++		f.SourceHash = common.SourceRecordHash(raw[i])
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:24: trailing whitespace.
++	}
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:98: trailing whitespace.
++	SourceHash string `json:"-"`
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:99: trailing whitespace.
++	Logic      string `json:"logic"`
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:100: trailing whitespace.
++	logicExpr  *logic.Program
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:101: trailing whitespace.
++	Name       string     `json:"name"`
+cmd/fingerprint-worker/third_party/fingers/goby/goby.go:102: trailing whitespace.
++	Rule       []gobyRule `json:"rule"`

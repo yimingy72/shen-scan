@@ -1,0 +1,407 @@
+diff --git a/README.md b/README.md
+index e90861c..f9ca46b 100644
+--- a/README.md
++++ b/README.md
+@@ -41,16 +41,18 @@
+ |---|---|---|
+ | 被动指纹 | 开启 | WappalyzerGo 与 fingers 匹配已采集的响应头、HTML、图标等证据 |
+ | 主动指纹 | 开启 | fingers 执行原始主动规则，请求相应路径并匹配；无需先被动命中 |
+-| JS / DOM | 关闭 | 系统 Chrome 执行页面，采集 Wapp 的运行时 JS 属性和 DOM 条件 |
+-| 首页截图 | 关闭 | 使用 httpx 原生截图实现保存首屏；列表显示缩略图，点击放大 |
++| JS / DOM | 关闭 | 单独启用时使用系统 Chrome；与截图同时启用时复用所选渲染器，采集 Wapp 的运行时 JS 属性和 DOM 条件 |
++| 首页截图 | 关闭 | 使用受控浏览器保存首屏；列表显示缩略图，点击放大 |
+ 
+ 基础 **httpx Runner** 采集始终执行，四项均关闭时仅收集网站基本信息。被动匹配复用采集结果，基础采集本身仍包含网络请求。仅开启截图时浏览器会执行页面 JS 以完成渲染，但不会执行 JS/DOM 指纹匹配。
+ 
+-JS/DOM 与截图同时开启时复用一次浏览器加载，各自记录完成或异常状态。每 Worker 最多一个浏览器执行槽，空闲 **60 秒**后释放 Chrome。首屏为 **1280×720 PNG**；图片有大小上限，资源加载受限时保留有效图片并标记不完整。图片单独存储、鉴权读取，列表按需加载缩略图。
++JS/DOM 与截图同时开启时复用一次浏览器加载，各自记录完成或异常状态。每 Worker 最多一个浏览器执行槽，空闲 **60 秒**后释放渲染器。首屏为 **1280×720 PNG**；图片有大小上限，资源加载受限时保留有效图片并标记不完整。图片单独存储、鉴权读取，列表按需加载缩略图。
+ 
+ **Chrome 不包含在 Agent 发布包中。** 安装脚本配置 Google 官方签名软件源，检查版本；满足要求则跳过下载，缺少或过旧时再安装。浏览器安装失败会显示能力不可用，普通扫描仍可运行。
+ 
+-详见 [HTTP 选项与截图](docs/HTTP_BROWSER.md)、[Chrome 安装说明](deploy/browser/README.md) 和 [验证记录](docs/HTTP_BROWSER_VALIDATION.md)。
++截图默认使用 Chrome；可在 Agent 上配置 `WEB_SCREENSHOT_ENGINE=obscura` 使用固定 v0.2.8-shen.2（样式表与 ES module 请求前拦截补丁）的独立渲染器；生产启用前必须通过专用 UID/firewall 的无代理 socket 验收。选择与限制、实测结果见 [Obscura 验证报告](docs/validation/obscura/REPORT.md)。
++
++详见 [HTTP 选项与截图](docs/HTTP_BROWSER.md)、[Chrome 安装说明](deploy/browser/README.md)、[Obscura 安装与兼容边界](deploy/obscura/README.md) 和 [验证记录](docs/HTTP_BROWSER_VALIDATION.md)。
+ 
+ ### 输入与 PoC
+ 
+@@ -77,7 +79,7 @@ flowchart LR
+     U[域名 / URL / HTTP 模式输入] --> H
+     H --> F[按选择执行 Wapp / fingers 被动与主动识别]
+     F --> R[HTTP 结果]
+-    R -->|可选| B[系统 Chrome：JS/DOM 与截图]
++    R -->|可选| B[隔离渲染器：JS/DOM 与截图]
+     B --> R2[补全入口结果]
+     R -->|任务开启且指纹匹配| P[PoC / Nuclei]
+     R2 -->|任务开启且指纹匹配| P
+@@ -91,7 +93,7 @@ flowchart LR
+ | Masscan / Nmap | 独立进程执行端口发现与服务识别；Nmap 只探测已发现端口 |
+ | web-probe-worker | 调用完整 httpx Runner；Wapp 响应匹配，以及独立可选的浏览器采集 |
+ | fingerprint-worker | 加载 fingers HTTP 规则包，执行原生被动、主动及 favicon 等 matcher |
+-| 系统 Chrome | 专用非 root 用户运行，保留沙箱；截图复用 httpx SDK 捕获路径 |
++| 系统 Chrome | 专用非 root 用户运行，保留沙箱；默认截图引擎；可显式切换受限的 Obscura 原生渲染 |
+ | Nuclei | 按已匹配产品运行支持的模板，单独限制并发和请求预算 |
+ 
+ Agent 封装并调度工具。HTTP 采集、图标、主动规则、浏览器及支持的 PoC 请求共用许可和限速；规则和工具不能自行扩大固定连接 IP、Host、SNI 的范围。普通 HTTP 结果先显示，浏览器结果随后补全。
+@@ -209,7 +211,7 @@ Worker 是平台共享容量，按存活节点和空闲资源认领可重派任
+ | Agent 任务槽 | 上限默认 17，仍受阶段、CPU、内存、连接及上传积压约束 |
+ | HTTP 共享许可 | 按实际连接 IP 共享 10 次/秒，集群 250 次/秒 |
+ | 完整 HTTP 执行 | 每段最多 1024 个请求许可；入口累计最多 16384、32 段、20 分钟；达到限制明确标记 partial |
+-| 浏览器 | 每 Worker 1 个槽；入口最多 32 次请求，JS/DOM 5 秒、含截图时 10 秒；空闲 60 秒回收 Chrome |
++| 浏览器 | 每 Worker 1 个槽；入口最多 32 次请求，JS/DOM 5 秒、含截图时 10 秒；空闲 60 秒回收渲染器 |
+ | PoC | 默认关闭；每 Worker 最多 1 个执行任务 |
+ | 高开放率目标 | 完整保留原始端口，单 IP 下游指纹默认最多 1024 个端口 |
+ | 抢占式回收 | ECS `Instance:PreemptibleInstanceInterruption`、metadata 与租约三层信号；排空或重派 |
+diff --git a/deploy/WEB_HELPERS.md b/deploy/WEB_HELPERS.md
+index 110c78b..164e063 100644
+--- a/deploy/WEB_HELPERS.md
++++ b/deploy/WEB_HELPERS.md
+@@ -7,9 +7,9 @@ P0 packages two Go subprocesses separately from the Agent so scanner SDK depende
+ (cd cmd/fingerprint-worker && go build -o ../../bin/fingerprint-worker .)
+ ```
+ 
+-`deploy/build-release.sh` cross-compiles both for Linux amd64. The bootstrap installs the helpers and the distribution's complete Nmap package/data. Optional Chrome is installed separately from Google's signed apt source by the [browser installer](browser/README.md); the release contains no browser package, and browser setup failure does not prevent ordinary scanning. For prebuilt Worker images, install these at image-build time and retain the version/data records. Nmap is not bundled by copying a lone executable; see [Nmap adapter](nmap/README.md).
++`deploy/build-release.sh` cross-compiles both for Linux amd64. The bootstrap installs the helpers and the distribution's complete Nmap package/data. Optional Chrome is installed separately from Google's signed apt source by the [browser installer](browser/README.md); the release contains no Chrome package, and browser setup failure does not prevent ordinary scanning. A verified [Obscura runtime](obscura/README.md) can be included and installed separately for screenshot-bearing work. For prebuilt Worker images, install these at image-build time and retain the version/data records. Nmap is not bundled by copying a lone executable; see [Nmap adapter](nmap/README.md).
+ 
+-- `web-probe-worker`: full profile 使用 httpx v1.12.0 完整官方 Runner（New/RunEnumeration/Close）和 WappalyzerGo v0.2.96。窄范围源码适配在 `third_party/httpx/SHEN_PATCHES.md`，加入官方传输包装、父 context、固定连接 IP 与 favicon 身份透传。普通采集默认不启用浏览器、unsafe、ZTLS 或 HTTP2 探针。任务可单独选择 JS/DOM 与截图，由系统 Chrome 子任务采集；截图复用 httpx SDK 原生截图实现，未选择与不完整执行分别记录。
++- `web-probe-worker`: full profile 使用 httpx v1.12.0 完整官方 Runner（New/RunEnumeration/Close）和 WappalyzerGo v0.2.96。窄范围源码适配在 `third_party/httpx/SHEN_PATCHES.md`，加入官方传输包装、父 context、固定连接 IP 与 favicon 身份透传。普通采集默认不启用浏览器、unsafe、ZTLS 或 HTTP2 探针。任务可单独选择 JS/DOM 与截图，由隔离渲染子任务采集；截图默认使用 Chrome，复用 Rod 的受控页面捕获，保留 httpx 原有 load/idle 等待条件并验证完整 PNG，未选择与不完整执行分别记录。可在 Agent 上设置 `WEB_SCREENSHOT_ENGINE=obscura` 使用固定的独立渲染器；固定 v0.2.8-shen.2 加补丁让外链 CSS、嵌套样式与 ES module/static dependency/dynamic import 经过同一受控请求通道，资源重定向仍明确标记不完整；JS/DOM-only 与截图的运行时能力分别报告；生产启用还需无代理 UID/firewall 验收，安装、基准及范围见 [Obscura](obscura/README.md)。
+ - `fingerprint-worker`: fingers commit `e870395e8984`，新构建不带 `passive_only`。完整 HTTP 资源覆盖 Fingers/FPHub/EHole/Goby/favicon；主动执行原 finger/template，不改写为平台 native 规则。旧 v1 外部包与 `--legacy-embedded` 保持旧被动范围。来源数据更新采用实际编译检查，失败保留旧包。
+ - `internal/webevidence` defines bounded JSONL/envelope identities. Large responses are capped during reads/decoding; missing and partial evidence remain explicit. The Agent terminates subprocess groups on cancellation.
+ 
+diff --git a/deploy/build-release.sh b/deploy/build-release.sh
+index 18fd9f8..040e0e3 100755
+--- a/deploy/build-release.sh
++++ b/deploy/build-release.sh
+@@ -63,6 +63,18 @@ cp deploy/agent-bootstrap.sh deploy/cloud-fixture.sh "$staging_dir/"
+ mkdir -p "$staging_dir/browser"
+ cp deploy/browser/runtime.json deploy/browser/install.sh deploy/browser/network.sh deploy/browser/chrome.sh deploy/browser/README.md "$staging_dir/browser/"
+ chmod 0755 "$staging_dir/browser/"*.sh
++# The Obscura runtime is opt-in. Ship the installer/pin even when no binary was
++# built; an offline package can include the verified, patched render build.
++mkdir -p "$staging_dir/obscura"
++cp deploy/obscura/*.sh deploy/obscura/*.patch deploy/obscura/launch.py deploy/obscura/verify-isolation.py deploy/obscura/runtime.json deploy/obscura/LICENSE.obscura deploy/obscura/README.md "$staging_dir/obscura/"
++obscura_binary=${OBSCURA_BINARY:-"$project_dir/bin/obscura/obscura"}
++if [ -f "$obscura_binary" ]; then
++  test "$(basename -- "$obscura_binary")" = obscura
++  sh deploy/obscura/verify.sh "$(dirname -- "$obscura_binary")"
++  cp "$obscura_binary" "$staging_dir/obscura/obscura"
++  cp "$(dirname -- "$obscura_binary")/obscura.sha256" "$staging_dir/obscura/"
++fi
++chmod 0755 "$staging_dir/obscura/"*.sh
+ cp "$masscan_binary" "$staging_dir/masscan"
+ cp "$nuclei_binary" "$staging_dir/nuclei"
+ cp "$httpx_binary" "$staging_dir/httpx"
+diff --git a/internal/agent/agent.go b/internal/agent/agent.go
+index 024bcab..1c3946d 100644
+--- a/internal/agent/agent.go
++++ b/internal/agent/agent.go
+@@ -264,6 +264,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
+ 	spec["capabilities"] = a.capabilities()
+ 	availability := a.browserAvailability()
+ 	spec["browser_ready"], spec["browser_version"], spec["browser_unavailable_reason"] = availability.Ready, availability.Version, availability.UnavailableReason
++	spec["js_dom_runtime"], spec["screenshot_runtime"] = availability.JSDOM, availability.Screenshot
+ 	spec["port_cost_profile"] = a.portCostProfile()
+ 	spec["stage_capacity"] = map[string]int{"port": 1, "service": 1, "http": a.cfg.HTTPXMaxProcesses, "browser": 1, "poc": 1}
+ 	specJSON, _ := json.Marshal(spec)
+diff --git a/internal/agent/browser_capability.go b/internal/agent/browser_capability.go
+index dc123c7..50b5d8d 100644
+--- a/internal/agent/browser_capability.go
++++ b/internal/agent/browser_capability.go
+@@ -16,7 +16,10 @@ import (
+ // the cached diagnostic; heartbeat never spawns Chrome or a version subprocess.
+ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
+ 	a.browserCapabilityOnce.Do(func() {
+-		status := webevidence.BrowserCapability{UnavailableReason: "browser readiness not advertised by helper"}
++		status := webevidence.BrowserCapability{
++			JSDOM:      &webevidence.RendererCapability{Engine: "chrome", UnavailableReason: "per-runtime readiness not advertised by helper"},
++			Screenshot: &webevidence.RendererCapability{Engine: browserTaskEngine(true), UnavailableReason: "per-runtime readiness not advertised by helper"},
++		}
+ 		binary, ok := webProbeBinary()
+ 		if !ok {
+ 			status.UnavailableReason = "web browser helper is not installed"
+@@ -26,58 +29,105 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
+ 			cmd := exec.CommandContext(ctx, binary, "--capabilities")
+ 			setProcessGroup(cmd)
+ 			cmd.Env = []string{"NO_COLOR=1", "PATH=/usr/local/bin:/usr/bin:/bin"}
++			cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
+ 			if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+ 				cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
+ 			}
+ 			var out cappedWebBuffer
+ 			cmd.Stdout = &out
+ 			cmd.Stderr = &stderrTail{limit: 4096}
+-			var cap struct {
+-				Ready   *bool  `json:"browser_ready"`
+-				Version string `json:"browser_version"`
+-				Reason  string `json:"browser_unavailable_reason"`
+-			}
++			var cap webevidence.BrowserCapability
+ 			if err := cmd.Run(); err != nil {
+ 				status.UnavailableReason = "browser helper capability check failed"
+-			} else if !out.overflow && json.Unmarshal(out.Bytes(), &cap) == nil && cap.Ready != nil {
+-				status.Ready = *cap.Ready
+-				status.Version = boundedBrowserDiagnostic(cap.Version, 128)
+-				status.UnavailableReason = boundedBrowserDiagnostic(cap.Reason, 512)
+-				if status.Ready {
+-					status.UnavailableReason = ""
+-				} else if status.UnavailableReason == "" {
+-					status.UnavailableReason = "system Chrome unavailable"
++			} else if !out.overflow && json.Unmarshal(out.Bytes(), &cap) == nil {
++				for i, item := range []*webevidence.RendererCapability{cap.JSDOM, cap.Screenshot} {
++					target := status.JSDOM
++					if i == 1 {
++						target = status.Screenshot
++					}
++					if item == nil || item.Engine != target.Engine {
++						continue
++					}
++					target.Ready = item.Ready
++					target.Version = boundedBrowserDiagnostic(item.Version, 128)
++					target.UnavailableReason = boundedBrowserDiagnostic(item.UnavailableReason, 512)
++					if target.Ready {
++						target.UnavailableReason = ""
++					}
+ 				}
+ 			}
+ 		}
++		if status.UnavailableReason != "" {
++			status.JSDOM.UnavailableReason = status.UnavailableReason
++			status.Screenshot.UnavailableReason = status.UnavailableReason
++		}
++		status.Summarize()
+ 		a.browserCapabilityMu.Lock()
+ 		a.browserCapability = status
+ 		a.browserCapabilityMu.Unlock()
+ 	})
+ 	a.browserCapabilityMu.Lock()
+ 	defer a.browserCapabilityMu.Unlock()
+-	return a.browserCapability
++	// Callers serialize snapshots outside the mutex; do not share mutable pointers.
++	status := a.browserCapability
++	if status.JSDOM != nil {
++		value := *status.JSDOM
++		status.JSDOM = &value
++	}
++	if status.Screenshot != nil {
++		value := *status.Screenshot
++		status.Screenshot = &value
++	}
++	return status
+ }
+ 
+ func boundedBrowserDiagnostic(value string, limit int) string {
+ 	value = strings.Join(strings.Fields(value), " ")
+ 	if len(value) > limit {
+-		return value[:limit]
++		return strings.ToValidUTF8(value[:limit], "")
+ 	}
+ 	return value
+ }
+ 
+-func (a *Agent) recordBrowserAvailability(result webevidence.BrowserResult) {
++// Selection uses the frozen task option, exactly as the helper does. A bad
++// screenshot setting does not affect Chrome-only JS/DOM tasks.
++func browserTaskEngine(screenshot bool) string {
++	if !screenshot {
++		return "chrome"
++	}
++	switch os.Getenv("WEB_SCREENSHOT_ENGINE") {
++	case "", "chrome":
++		return "chrome"
++	case "obscura":
++		return "obscura"
++	default:
++		return "invalid"
++	}
++}
++
++func (a *Agent) recordBrowserAvailability(result webevidence.BrowserResult, screenshot bool) {
+ 	_ = a.browserAvailability()
++	engine := browserTaskEngine(screenshot)
++	if engine == "invalid" {
++		return
++	}
+ 	a.browserCapabilityMu.Lock()
+ 	defer a.browserCapabilityMu.Unlock()
+-	if result.BrowserVersion != "" {
+-		a.browserCapability.Ready = true
+-		a.browserCapability.Version = boundedBrowserDiagnostic(result.BrowserVersion, 128)
+-		a.browserCapability.UnavailableReason = ""
+-	}
+-	if result.StopReason == "browser-unavailable" {
+-		a.browserCapability.Ready = false
+-		a.browserCapability.UnavailableReason = "browser helper reported system Chrome unavailable"
++	for _, status := range []*webevidence.RendererCapability{a.browserCapability.JSDOM, a.browserCapability.Screenshot} {
++		if status == nil || status.Engine != engine {
++			continue
++		}
++		if result.StopReason == "browser-unavailable" {
++			status.Ready = false
++			status.UnavailableReason = boundedBrowserDiagnostic(result.Error, 512)
++			if status.UnavailableReason == "" {
++				status.UnavailableReason = "browser helper reported runtime unavailable"
++			}
++		} else if result.BrowserVersion != "" {
++			status.Ready = true
++			status.Version = boundedBrowserDiagnostic(result.BrowserVersion, 128)
++			status.UnavailableReason = ""
++		}
+ 	}
++	a.browserCapability.Summarize()
+ }
+diff --git a/internal/agent/web_browser.go b/internal/agent/web_browser.go
+index a065d57..4dcc835 100644
+--- a/internal/agent/web_browser.go
++++ b/internal/agent/web_browser.go
+@@ -86,7 +86,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
+ 			enabled := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
+ 			result.JSDOMEnabled = &enabled
+ 		}
+-		a.recordBrowserAvailability(result)
++		a.recordBrowserAvailability(result, p.WebScanOptions != nil && p.WebScanOptions.Screenshot)
+ 		result = compactBrowserEvidence(result)
+ 		raw, _ := json.Marshal(map[string]any{"browser": result})
+ 		obs.Evidence = string(raw)
+@@ -229,6 +229,7 @@ func (p *browserProcess) start(binary string, resources *resourceSampler) (err e
+ 	}
+ 	setProcessGroup(cmd)
+ 	cmd.Env = append(httpxEnvironment(dir), "PATH=/usr/local/bin:/usr/bin:/bin")
++	cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
+ 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+ 		cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
+ 	}
+diff --git a/internal/control/agent.go b/internal/control/agent.go
+index 85d7059..e39163e 100644
+--- a/internal/control/agent.go
++++ b/internal/control/agent.go
+@@ -57,6 +57,21 @@ func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
+ 		writeError(w, http.StatusBadRequest, "spec must be a JSON object")
+ 		return
+ 	}
++	// Registration and heartbeat use the same optional runtime diagnostics.
++	// Preserve unrelated spec fields, and do not infer new readiness from legacy
++	// browser_ready alone.
++	var browserStatus webevidence.BrowserCapability
++	if json.Unmarshal(request.Spec, &browserStatus) != nil || !validBrowserCapability(&browserStatus) {
++		writeError(w, http.StatusBadRequest, "invalid browser runtime status")
++		return
++	}
++	if object != nil {
++		browserStatus.Summarize()
++		object["browser_ready"] = browserStatus.Ready
++		object["browser_version"] = browserStatus.Version
++		object["browser_unavailable_reason"] = browserStatus.UnavailableReason
++		request.Spec, _ = json.Marshal(object)
++	}
+ 	workerToken, proposedID := newToken(), newID()
+ 	tokenHash := sha256.Sum256([]byte(workerToken))
+ 	var workerID string
+@@ -105,10 +120,11 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
+ 	metricsJSON, _ := json.Marshal(metrics)
+ 	var browserStatusJSON []byte
+ 	if request.BrowserStatus != nil {
+-		if len(request.BrowserStatus.Version) > 128 || len(request.BrowserStatus.UnavailableReason) > 512 {
++		if !validBrowserCapability(request.BrowserStatus) {
+ 			writeError(w, 400, "browser status exceeds bounds")
+ 			return
+ 		}
++		request.BrowserStatus.Summarize()
+ 		browserStatusJSON, _ = json.Marshal(request.BrowserStatus)
+ 	}
+ 	pool, err := s.loadPool(r.Context())
+@@ -167,7 +183,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
+ 			stopTaskIDs = append(stopTaskIDs, request.CurrentTaskID)
+ 		}
+ 	}
+-	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN spec ELSE spec||$6::jsonb END
++	// A present status replaces the entire capability group, including optional
++	// diagnostics omitted by JSON encoding when a runtime recovers.
++	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN spec ELSE (spec-'browser_ready'-'browser_version'-'browser_unavailable_reason'-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END
+ 		WHERE id=$3 AND session_id=$4`, status, request.CurrentTaskID, request.WorkerID, request.SessionID, metricsJSON, browserStatusJSON)
+ 	if err != nil || result.RowsAffected() != 1 {
+ 		writeError(w, http.StatusInternalServerError, "record heartbeat failed")
+@@ -190,6 +208,27 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
+ 	writeJSON(w, http.StatusOK, response)
+ }
+ 
++func validBrowserCapability(status *webevidence.BrowserCapability) bool {
++	if len(status.Version) > 128 || len(status.UnavailableReason) > 512 {
++		return false
++	}
++	for _, item := range []*webevidence.RendererCapability{status.JSDOM, status.Screenshot} {
++		if item == nil {
++			continue
++		} // Old Agents do not provide separate runtimes.
++		if item.Engine != "chrome" && item.Engine != "obscura" && item.Engine != "invalid" {
++			return false
++		}
++		if item.Engine == "invalid" && item.Ready {
++			return false
++		}
++		if len(item.Version) > 128 || len(item.UnavailableReason) > 512 {
++			return false
++		}
++	}
++	return true
++}
++
+ var workerMetricLimits = map[string]float64{
+ 	"active_tasks":           1000,
+ 	"cpu_percent":            100,
+diff --git a/internal/webevidence/protocol.go b/internal/webevidence/protocol.go
+index eeab773..07ff0da 100644
+--- a/internal/webevidence/protocol.go
++++ b/internal/webevidence/protocol.go
+@@ -48,9 +48,18 @@ type WebStage struct {
+ }
+ 
+ type BrowserCapability struct {
+-	Ready             bool   `json:"browser_ready"`
+-	Version           string `json:"browser_version,omitempty"`
+-	UnavailableReason string `json:"browser_unavailable_reason,omitempty"`
++	Ready             bool                `json:"browser_ready"`
++	Version           string              `json:"browser_version,omitempty"`
++	UnavailableReason string              `json:"browser_unavailable_reason,omitempty"`
++	JSDOM             *RendererCapability `json:"js_dom_runtime,omitempty"`
++	Screenshot        *RendererCapability `json:"screenshot_runtime,omitempty"`
++}
++
++type RendererCapability struct {
++	Engine            string `json:"engine"`
++	Ready             bool   `json:"ready"`
++	Version           string `json:"version,omitempty"`
++	UnavailableReason string `json:"unavailable_reason,omitempty"`
+ }
+ 
+ // PNG is IPC/upload only; Control removes it from indexed evidence and stores
+diff --git a/web/src/Workers.tsx b/web/src/Workers.tsx
+index cc771fe..88f24f1 100644
+--- a/web/src/Workers.tsx
++++ b/web/src/Workers.tsx
+@@ -72,7 +72,7 @@ function ToolResources({ node }: { node: Node }) {
+     { key: 'masscan', name: 'Masscan' }, { key: 'nmap', name: 'Nmap' },
+     { key: 'web_probe', name: 'Web 采集' }, { key: 'fingerprint', name: '指纹引擎' },
+     { key: 'httpx', name: 'HTTPx CLI' }, { key: 'nuclei', name: 'Nuclei' },
+-    ...(m.browser_processes !== undefined ? [{ key: 'browser', name: 'Chrome / 页面采集' }] : []),
++    ...(m.browser_processes !== undefined ? [{ key: 'browser', name: '浏览器 / 页面采集' }] : []),
+   ]
+   return <>
+     <div className="filter-bar">
+@@ -84,7 +84,7 @@ function ToolResources({ node }: { node: Node }) {
+     <Table size="small" rowKey="key" pagination={false} dataSource={tools} columns={[
+       { title: '工具', dataIndex: 'name' },
+       { title: '进程', key: 'processes', width: 75, render: (_: unknown, t: { key: string }) => m[`${t.key}_processes`] ?? '—' },
+-      { title: <Tooltip title="工具 RSS 合计，Chrome 包含子进程；共享页可能重复计入。">RSS 内存</Tooltip>, key: 'rss', width: 120, render: (_: unknown, t: { key: string }) => m[`${t.key}_rss_mib`] !== undefined ? `${m[`${t.key}_rss_mib`].toFixed(1)} MiB` : '—' },
++      { title: <Tooltip title="工具 RSS 合计，浏览器包含子进程；共享页可能重复计入。">RSS 内存</Tooltip>, key: 'rss', width: 120, render: (_: unknown, t: { key: string }) => m[`${t.key}_rss_mib`] !== undefined ? `${m[`${t.key}_rss_mib`].toFixed(1)} MiB` : '—' },
+     ]} />
+     <Descriptions size="small" column={2} className="metric-caption" items={[
+       { key: 'connections', label: <Tooltip title="工具执行的连接准入估算，不是实际网络连接计数。">连接预算</Tooltip>, children: m.connection_slots_used !== undefined ? `${m.connection_slots_used} / ${m.connection_slots_limit}` : '—' },
+@@ -98,7 +98,7 @@ function ToolResources({ node }: { node: Node }) {
+ function NodeDrawer({ node, close, openRun }: { node?: Node; close: () => void; openRun: (id: string) => void }) {
+   const w = node?.worker
+   const m = w?.metrics
+-  return <Drawer open={!!node} onClose={close} title="Worker 详情" size={620} destroyOnHidden>{node && <><div className="node-detail-heading"><CloudServerOutlined /><h2>{node.name}</h2><Status value={node.status} /></div><Typography.Text copyable className="mono muted">{node.id}</Typography.Text><div className="node-metrics"><div><span>CPU</span><b>{m?.cpu_percent !== undefined ? `${m.cpu_percent.toFixed(1)}%` : '—'}</b></div><div><span>可用内存</span><b>{m?.mem_available_mib !== undefined ? `${Math.round(m.mem_available_mib)} MiB` : '—'}</b></div><div><span>工具 RSS</span><b>{m?.tools_rss_mib !== undefined ? `${m.tools_rss_mib.toFixed(1)} MiB` : '—'}</b></div></div><div className="muted metric-caption">最后采样：{formatTime(w?.last_heartbeat)}</div><Descriptions size="small" column={2} items={[{ key: 'zone', label: '可用区', children: node.zone || '—' }, { key: 'spec', label: '规格', children: node.cores ? `${node.cores} 核 / ${(node.memory / 1024).toFixed(0)} GB` : node.status === 'released' ? '未记录' : '待同步' }, { key: 'type', label: '实例型号', children: <span className="mono">{node.type || '—'}</span>, span: 2 }, { key: 'agent', label: 'Agent', children: w?.agent_version || '尚未注册' }, { key: 'cloud', label: '云状态', children: node.cloud?.state || '—' }, ...(w?.spec?.browser_ready !== undefined ? [{ key: 'browser', label: '系统 Chrome', span: 2, children: <Tooltip title={String(w.spec.browser_unavailable_reason || '')}><span><Tag color={w.spec.browser_ready ? 'success' : 'warning'}>{w.spec.browser_ready ? '可用' : '不可用'}</Tag>{String(w.spec.browser_version || '')}</span></Tooltip> }] : []), { key: 'created', label: '创建时间', children: formatTime(node.cloud?.created_at) }, { key: 'updated', label: '同步时间', children: formatTime(node.cloud?.updated_at) }]} />{node.reason && <Alert className="inline-alert" type={node.status === 'unknown' ? 'warning' : 'info'} showIcon title="节点状态信息" description={node.reason} />}<ToolResources node={node} /><h3 className="section-caption">当前执行（{w?.active_tasks?.length || 0}）</h3>{w?.active_tasks?.length ? <div className="node-task-list">{w.active_tasks.map(task => <div key={task.id}><button className="text-link" onClick={() => { close(); openRun(task.run_id) }}>{task.run_name}</button><span className="mono task-targets">{(task.targets?.length ? task.targets : [task.target]).join(" · ")}</span><Tag>{task.type === 'port' ? '端口扫描' : task.type === 'service' ? '服务指纹' : task.type === 'poc' ? 'PoC 检查' : 'HTTP 指纹'}</Tag></div>)}</div> : <div className="compact-note">{node.status === 'released' ? '实例已释放' : node.status === 'starting' ? '等待 Agent 注册并领取任务' : '没有正在执行的任务'}</div>}</>}</Drawer>
++  return <Drawer open={!!node} onClose={close} title="Worker 详情" size={620} destroyOnHidden>{node && <><div className="node-detail-heading"><CloudServerOutlined /><h2>{node.name}</h2><Status value={node.status} /></div><Typography.Text copyable className="mono muted">{node.id}</Typography.Text><div className="node-metrics"><div><span>CPU</span><b>{m?.cpu_percent !== undefined ? `${m.cpu_percent.toFixed(1)}%` : '—'}</b></div><div><span>可用内存</span><b>{m?.mem_available_mib !== undefined ? `${Math.round(m.mem_available_mib)} MiB` : '—'}</b></div><div><span>工具 RSS</span><b>{m?.tools_rss_mib !== undefined ? `${m.tools_rss_mib.toFixed(1)} MiB` : '—'}</b></div></div><div className="muted metric-caption">最后采样：{formatTime(w?.last_heartbeat)}</div><Descriptions size="small" column={2} items={[{ key: 'zone', label: '可用区', children: node.zone || '—' }, { key: 'spec', label: '规格', children: node.cores ? `${node.cores} 核 / ${(node.memory / 1024).toFixed(0)} GB` : node.status === 'released' ? '未记录' : '待同步' }, { key: 'type', label: '实例型号', children: <span className="mono">{node.type || '—'}</span>, span: 2 }, { key: 'agent', label: 'Agent', children: w?.agent_version || '尚未注册' }, { key: 'cloud', label: '云状态', children: node.cloud?.state || '—' }, ...(w?.spec?.browser_ready !== undefined ? [{ key: 'browser', label: '页面渲染器', span: 2, children: <Tooltip title={String(w.spec.browser_unavailable_reason || '')}><span><Tag color={w.spec.browser_ready ? 'success' : 'warning'}>{w.spec.browser_ready ? '可用' : '不可用'}</Tag>{String(w.spec.browser_version || '')}</span></Tooltip> }] : []), { key: 'created', label: '创建时间', children: formatTime(node.cloud?.created_at) }, { key: 'updated', label: '同步时间', children: formatTime(node.cloud?.updated_at) }]} />{node.reason && <Alert className="inline-alert" type={node.status === 'unknown' ? 'warning' : 'info'} showIcon title="节点状态信息" description={node.reason} />}<ToolResources node={node} /><h3 className="section-caption">当前执行（{w?.active_tasks?.length || 0}）</h3>{w?.active_tasks?.length ? <div className="node-task-list">{w.active_tasks.map(task => <div key={task.id}><button className="text-link" onClick={() => { close(); openRun(task.run_id) }}>{task.run_name}</button><span className="mono task-targets">{(task.targets?.length ? task.targets : [task.target]).join(" · ")}</span><Tag>{task.type === 'port' ? '端口扫描' : task.type === 'service' ? '服务指纹' : task.type === 'poc' ? 'PoC 检查' : 'HTTP 指纹'}</Tag></div>)}</div> : <div className="compact-note">{node.status === 'released' ? '实例已释放' : node.status === 'starting' ? '等待 Agent 注册并领取任务' : '没有正在执行的任务'}</div>}</>}</Drawer>
+ }
+ 
+ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; openRun: (id: string) => void; active?: boolean }) {

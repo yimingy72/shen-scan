@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
-	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/shirou/gopsutil/v4/process"
@@ -60,6 +59,7 @@ type browserRuntime struct {
 	profile        string
 	uses           int
 	version        string
+	backend        string
 	proxyDenied    atomic.Int64
 	idleTimer      *time.Timer
 	idleGeneration uint64
@@ -68,6 +68,7 @@ type browserRuntime struct {
 const browserCDPPort = 19222
 
 var controlledBrowser browserRuntime
+var errBrowserRuntimeUnavailable = errors.New("browser runtime unavailable")
 
 func closeBrowserRuntime() {
 	controlledBrowser.mu.Lock()
@@ -113,7 +114,11 @@ func (b *browserRuntime) close() {
 	b.engine, b.launcher, b.proxy, b.profile, b.uses = nil, nil, nil, "", 0
 }
 func (b *browserRuntime) start(ctx context.Context) error {
-	if b.engine != nil && b.uses < 64 {
+	return b.startBackend(ctx, "chrome")
+}
+
+func (b *browserRuntime) startBackend(ctx context.Context, backend string) error {
+	if b.engine != nil && b.backend == backend && b.uses < 64 {
 		if rss, memoryErr := browserTreeRSS(b.launcher.PID()); memoryErr == nil && rss < 768<<20 {
 			return nil
 		}
@@ -143,7 +148,7 @@ func (b *browserRuntime) start(ctx context.Context) error {
 		b.close()
 		return err
 	}
-	bin, err := browserIsolatedLauncher(ctx, b.profile)
+	bin, err := browserIsolatedLauncherFor(ctx, b.profile, backend)
 	if err != nil {
 		b.close()
 		return err
@@ -176,9 +181,9 @@ func (b *browserRuntime) start(ctx context.Context) error {
 	}
 	if result.err != nil {
 		b.close()
-		return fmt.Errorf("launch isolated Chromium: %w", result.err)
+		return fmt.Errorf("launch isolated renderer: %w", result.err)
 	}
-	client, err := cdp.StartWithURL(launchCtx, result.url, nil)
+	client, err := connectBrowserCDP(launchCtx, result.url)
 	if err != nil {
 		b.close()
 		return err
@@ -194,7 +199,12 @@ func (b *browserRuntime) start(ctx context.Context) error {
 		b.close()
 		return err
 	}
+	b.backend = backend
 	b.version = version.Product
+	if backend == "obscura" {
+		// Upstream CDP impersonates Chrome/145; record the pinned real engine.
+		b.version = obscuraVersion
+	}
 	return nil
 }
 
@@ -225,13 +235,25 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	}
 	defer controlledBrowser.mu.Unlock()
 	defer func() {
+		if ctx.Err() != nil {
+			err = context.Cause(ctx)
+		}
 		if err != nil {
 			output.Partial = true
 			output.Error = err.Error()
+			if output.Screenshot != nil && output.Screenshot.State == "complete" {
+				output.Screenshot.State = "partial"
+				output.Screenshot.Error = err.Error()
+				output.Screenshot.StopReason = "screenshot-incomplete"
+			}
 		}
 	}()
-	if err = controlledBrowser.start(ctx); err != nil {
-		return output, err
+	backend, configErr := screenshotBackend(input.Screenshot)
+	if configErr != nil {
+		return output, configErr
+	}
+	if err = controlledBrowser.startBackend(ctx, backend); err != nil {
+		return output, fmt.Errorf("%w: %w", errBrowserRuntimeUnavailable, err)
 	}
 	b := &controlledBrowser
 	b.uses++
@@ -280,8 +302,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			return output, err
 		}
 	}
-	if err = (proto.NetworkSetBypassServiceWorker{Bypass: true}).Call(page); err != nil {
-		return output, err
+	// Obscura 0.2.8 has only a no-op ServiceWorkerContainer stub and rejects
+	// this CDP method. Chrome needs the explicit bypass for seeded responses.
+	if backend != "obscura" {
+		if err = (proto.NetworkSetBypassServiceWorker{Bypass: true}).Call(page); err != nil {
+			return output, err
+		}
 	}
 	if err = (proto.BrowserSetDownloadBehavior{Behavior: proto.BrowserSetDownloadBehaviorBehaviorDeny, BrowserContextID: isolated.BrowserContextID}).Call(isolated); err != nil {
 		return output, err
@@ -343,6 +369,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			return output, errors.New("browser primary recollection incomplete or unsupported status")
 		}
 	}
+	// Obscura 0.2.8 renders fulfilled 3xx bodies without issuing a new Document
+	// Fetch event. Never mislabel that redirect body as the requested screenshot.
+	// The HTTP parent resolves redirects; the browser lane binds one fixed URL.
+	if input.Screenshot && input.Seed.StatusCode >= 300 && input.Seed.StatusCode < 400 && input.Seed.Headers.Get("Location") != "" {
+		return output, errors.New("screenshot redirect requires a resolved fixed document URL")
+	}
 	contentType := strings.ToLower(input.Seed.Headers.Get("Content-Type"))
 	if !input.Screenshot && !strings.Contains(contentType, "text/html") && !strings.Contains(contentType, "application/xhtml+xml") {
 		return output, errors.New("browser seed is not HTML")
@@ -375,6 +407,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	fail := func(e *proto.FetchRequestPaused, reason string) {
 		block(e.Request.URL, e.Request.Method, reason)
 		_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
+	}
+	// Enable Fetch before EachEvent so Rod never restores it to disabled. A
+	// canceled listener must not release paused requests to native transport;
+	// interception stays installed until this isolated context is destroyed.
+	if err = (proto.FetchEnable{Patterns: []*proto.FetchRequestPattern{{URLPattern: "*"}}}).Call(page); err != nil {
+		return output, err
 	}
 	eventCtx, endEvents := context.WithCancel(ctx)
 	defer endEvents()
@@ -463,6 +501,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				return
 			}
 			defer response.Body.Close()
+			// The pinned Obscura engine does not follow fulfilled subresource
+			// redirects. Fail before handing it a redirect body as a valid asset.
+			if backend == "obscura" && response.StatusCode >= 300 && response.StatusCode < 400 && response.Header.Get("Location") != "" {
+				fail(e, "obscura_subresource_redirect_unsupported")
+				return
+			}
 			body, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
 			if readErr != nil || len(body) > webevidence.MaxBody {
 				fail(e, "incomplete_resource")
@@ -484,6 +528,24 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				block(u.String(), e.Request.Method, "resource_fulfill_failed: "+fulfillErr.Error())
 			}
 		}()
+	}, func(e *proto.NetworkLoadingFailed) {
+		// Include renderer-side module failures (e.g. invalid MIME, a dropped
+		// Fetch resolver or graph cancellation), not just Go transport errors.
+		if e.Type == proto.NetworkResourceTypeScript {
+			block("", "GET", "renderer_script_failed: "+e.ErrorText)
+		}
+	}, func(e *proto.RuntimeExceptionThrown) {
+		// This page-scoped event also covers engines that do not dispatch
+		// window.error for uncaught classic script exceptions.
+		u, reason := "", "renderer_script_exception"
+		if details := e.ExceptionDetails; details != nil {
+			u = details.URL
+			reason += ": " + details.Text
+			if details.Exception != nil && details.Exception.Description != "" {
+				reason += ": " + details.Exception.Description
+			}
+		}
+		block(u, "", reason)
 	}, func(e *proto.RuntimeBindingCalled) {
 		if e.Name == binding {
 			var attempt browserBlockedRequest
@@ -513,15 +575,14 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
  const report=globalThis[%q];delete globalThis[%q];
  const blocked=(url,reason)=>report(JSON.stringify({url:String(url||location.href),method:'',reason}));
  addEventListener('securitypolicyviolation',e=>blocked(e.blockedURI,'csp_blocked: '+e.violatedDirective));
+ addEventListener('error',e=>{if(e.target===window||e.target?.tagName==='SCRIPT') blocked(e.filename||e.target?.src,'script_load_or_execution_failed');},true);
+ addEventListener('unhandledrejection',()=>blocked(location.href,'unhandled_promise_rejection'));
  Object.defineProperty(window,'open',{value:function(url){blocked(url,'popup_blocked');return null;},writable:false,configurable:false});
  for(const name of ['Worker','SharedWorker','WebTransport','RTCPeerConnection','webkitRTCPeerConnection']) {
   if(name in globalThis) Object.defineProperty(globalThis,name,{value:function(url){blocked(url,name+'_blocked');throw new DOMException('Disabled in bounded fingerprint context','NotAllowedError');},writable:false,configurable:false});
  }
 })()`, binding, binding)
 	if _, err = page.EvalOnNewDocument(injection); err != nil {
-		return output, err
-	}
-	if err = (proto.FetchEnable{Patterns: []*proto.FetchRequestPattern{{URLPattern: "*"}}}).Call(page); err != nil {
 		return output, err
 	}
 	defer func() {
@@ -531,8 +592,8 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		stateMu.Lock()
 		closed = true
 		stateMu.Unlock()
-		// Keep Fetch enabled until accepted requests have been fulfilled. Rod's
-		// event cleanup restores/disables domains when its event context ends.
+		// Fetch remains enabled even when the event context ends. Drain only
+		// already admitted requests; context disposal cancels any later pauses.
 		finished, drained := drainBrowserRequests(ctx, &requests, 500*time.Millisecond)
 		if !drained {
 			block("browser://request-drain", "", "controlled request drain deadline exceeded")

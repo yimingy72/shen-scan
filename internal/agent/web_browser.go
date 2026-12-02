@@ -86,7 +86,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 			enabled := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
 			result.JSDOMEnabled = &enabled
 		}
-		a.recordBrowserAvailability(result)
+		a.recordBrowserAvailability(result, p.WebScanOptions != nil && p.WebScanOptions.Screenshot)
 		result = compactBrowserEvidence(result)
 		raw, _ := json.Marshal(map[string]any{"browser": result})
 		obs.Evidence = string(raw)
@@ -229,6 +229,7 @@ func (p *browserProcess) start(binary string, resources *resourceSampler) (err e
 	}
 	setProcessGroup(cmd)
 	cmd.Env = append(httpxEnvironment(dir), "PATH=/usr/local/bin:/usr/bin:/bin")
+	cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 		cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
 	}

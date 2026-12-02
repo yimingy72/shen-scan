@@ -1,0 +1,22 @@
+=== RUN   TestBrowserScriptExceptionLifecycle
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/inline
+    browser_exceptions_test.go:113: path=/inline HTTP=1 permits=1 Requests=1 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:43663/inline Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:43663/inline Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:43663/inline:1:84}]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/inline-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/inline
+    browser_exceptions_test.go:113: path=/inline HTTP=1 permits=1 Requests=1 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:43663/inline Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:43663/inline:1:7}]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/inline-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+--- PASS: TestBrowserScriptExceptionLifecycle (4.86s)
+    --- PASS: TestBrowserScriptExceptionLifecycle/chrome (2.79s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/inline (0.80s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/inline-recovery (0.76s)
+    --- PASS: TestBrowserScriptExceptionLifecycle/obscura (2.06s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/inline (0.49s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/inline-recovery (0.50s)
+PASS
+ok  	scanplatform/webprobe	4.993s

@@ -1,0 +1,15 @@
+   Compiling obscura-cdp v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-cdp)
+    Finished `release` profile [optimized] target(s) in 4m 45s
+────────────
+ Nextest run ID 4748d5ea-e7e8-433c-bf19-16e595b2fefd with nextest profile: default
+    Starting 8 tests across 1 binary (235 tests skipped)
+        PASS [   0.031s] (1/8) obscura-cdp server::tests::fetch_subscribers_detach_another_page_during_navigation_preserves_current_guard
+        PASS [   0.028s] (2/8) obscura-cdp server::tests::fetch_subscribers_detach_during_navigation_preserves_other_guard
+        PASS [   0.027s] (3/8) obscura-cdp server::tests::fetch_subscribers_disable_another_page_during_navigation_preserves_current_guard
+        PASS [   0.028s] (4/8) obscura-cdp server::tests::fetch_subscribers_disable_during_navigation_preserves_other_guard
+        PASS [   0.009s] (5/8) obscura-cdp server::tests::fetch_subscribers_match_their_own_page_url_and_resource_type
+        PASS [   0.008s] (6/8) obscura-cdp server::tests::fetch_subscribers_preserve_overrides_and_reject_another_sessions_answer
+        PASS [   0.009s] (7/8) obscura-cdp server::tests::fetch_subscribers_run_newest_first_and_deny_before_earlier_guards
+        PASS [   0.008s] (8/8) obscura-cdp server::tests::removing_last_fetch_guard_cancels_instead_of_continuing
+────────────
+     Summary [   0.153s] 8 tests run: 8 passed, 235 skipped

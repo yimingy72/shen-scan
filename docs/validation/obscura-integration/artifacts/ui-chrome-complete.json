@@ -1,0 +1,20 @@
+{
+  "engine": "chrome",
+  "state": "complete",
+  "requests": [
+    {
+      "url": "/api/observations/0858b5b3-fe92-47a3-9161-a69e4a583f70/screenshot?thumbnail=true",
+      "authorized": true
+    },
+    {
+      "url": "/api/observations/0858b5b3-fe92-47a3-9161-a69e4a583f70/screenshot",
+      "authorized": true
+    }
+  ],
+  "pageErrors": [],
+  "checks": [
+    "actual protected thumbnail and original decoded at 240x135 / 1280x720",
+    "complete/partial UI follows persisted metadata",
+    "Workers renderer label and actual post-task engine/version preserved"
+  ]
+}

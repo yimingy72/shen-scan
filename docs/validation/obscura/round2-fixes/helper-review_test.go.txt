@@ -1,0 +1,48 @@
+package main
+import (
+ "context"
+ "fmt"
+ "net/http"
+ "net/http/httptest"
+ "testing"
+ "time"
+)
+
+func TestReviewExecutionErrorLifecycle(t *testing.T) {
+ target:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Content-Type","text/html")
+ fmt.Fprint(w,`<!doctype html><link rel="icon" href="data:,"><body><div id="marker">ok</div><script>`)
+ switch r.URL.Path {case "/throw":fmt.Fprint(w,`throw new Error('fixture');`)
+ case "/unhandled":fmt.Fprint(w,`Promise.reject(new Error('fixture'));`)
+ case "/handled":fmt.Fprint(w,`Promise.reject(new Error('fixture')).catch(()=>{});`)}
+ fmt.Fprint(w,`</script></body>`)
+ }));defer target.Close()
+ permit:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,`{"valid_for_ms":475,"waited_ms":0}`)}));defer permit.Close()
+ for _,engine:=range []string{"chrome","obscura"} {t.Run(engine,func(t *testing.T){
+ t.Setenv("WEB_SCREENSHOT_ENGINE",engine);localScreenshotRuntime(t,engine)
+ for _,path:=range []string{"/throw","/clean","/unhandled","/handled","/clean"} {
+ result,err:=probeBrowser(context.Background(),screenshotInput(target.URL,permit.URL,path))
+ wantComplete:=path=="/handled"||path=="/clean"
+ t.Logf("path=%s complete=%v js=%s shot=%s requests=%d blocked=%+v err=%v",path,result.Complete,result.JSDOM.State,result.Screenshot.State,result.Requests,result.Blocked,err)
+ if err!=nil||result.Complete!=wantComplete||result.Requests!=1 {t.Errorf("unexpected execution-error lifecycle for %s",path)}
+ }
+ })}
+}
+
+func TestReviewCancelledModuleNoLateRequests(t *testing.T) {
+ for _,engine:=range []string{"chrome","obscura"} {t.Run(engine,func(t *testing.T){
+ t.Setenv("WEB_SCREENSHOT_ENGINE",engine)
+ for _,dynamic:=range []bool{false,true} {t.Run(fmt.Sprint(dynamic),func(t *testing.T){
+ f:=newModuleFixture(t);localScreenshotRuntime(t,engine)
+ ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel()
+ go func(){select {case <-f.slow:cancel();case <-ctx.Done():}}()
+ out,err:=probeBrowser(ctx,f.input("/dep-slow.js",dynamic))
+ if err==nil||out.Complete||controlledBrowser.engine!=nil {t.Fatalf("cancel failed: err=%v complete=%v",err,out.Complete)}
+ time.Sleep(400*time.Millisecond)
+ if f.hits.Load()!=3||f.permits.Load()!=3||out.Requests!=3||f.outside.Load()!=0 {t.Fatalf("late/bypass request: HTTP=%d permit=%d Requests=%d outside=%d",f.hits.Load(),f.permits.Load(),out.Requests,f.outside.Load())}
+ t.Logf("cancel dynamic=%v HTTP=permit=Requests=3 after 400ms; renderer recycled",dynamic)
+ localScreenshotRuntime(t,engine)
+ restored,e:=probeBrowser(context.Background(),f.input("/module.js",dynamic));if e!=nil {t.Fatal(e)};checkModuleReady(t,restored)
+ })}
+ })}
+}

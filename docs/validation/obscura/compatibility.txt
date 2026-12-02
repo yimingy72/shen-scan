@@ -1,0 +1,340 @@
+=== RUN   TestObscuraLocalScreenshot
+=== RUN   TestObscuraLocalScreenshot/chrome
+=== RUN   TestObscuraLocalScreenshot/chrome//static
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /static UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+=== RUN   TestObscuraLocalScreenshot/chrome//js
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /js UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /app.js UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /data UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//js
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/js
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/app.js
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/data
+=== RUN   TestObscuraLocalScreenshot/chrome//tall
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /tall UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//tall
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/tall
+=== RUN   TestObscuraLocalScreenshot/chrome//noise
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /noise UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//noise
+    obscura_screenshot_test.go:262: expected incomplete: path=/noise error=<nil> stage={State:partial Error:screenshot PNG exceeds byte limit StopReason:screenshot-byte-limit} blocked=0
+=== RUN   TestObscuraLocalScreenshot/chrome//redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /redirect UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//redirect
+    obscura_screenshot_test.go:262: expected incomplete: path=/redirect error=screenshot redirect requires a resolved fixed document URL stage={State:failed Error:screenshot redirect requires a resolved fixed document URL StopReason:browser-error} blocked=0
+=== RUN   TestObscuraLocalScreenshot/chrome//external-css
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /external-css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//external-css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/external-css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/style.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+=== RUN   TestObscuraLocalScreenshot/chrome//css-nested
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-nested UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/main.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/nested.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /background.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-nested
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-nested
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/main.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/nested.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/background.png
+=== RUN   TestObscuraLocalScreenshot/chrome//css-import
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-import UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/main.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/nested.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /background.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-import
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-import
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/main.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/nested.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/background.png
+=== RUN   TestObscuraLocalScreenshot/chrome//css-dynamic
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-dynamic UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/main.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/nested.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /background.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-dynamic
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-dynamic
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/main.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/nested.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/background.png
+=== RUN   TestObscuraLocalScreenshot/chrome//css-outside
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-outside UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/outside.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-outside
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-outside error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/chrome//css-dynamic-outside
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-dynamic-outside UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-dynamic-outside
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-dynamic-outside error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/chrome//css-redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-redirect UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-redirect
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-redirect
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/redirect.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/style.css
+=== RUN   TestObscuraLocalScreenshot/chrome//css-redirect-outside
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-redirect-outside UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect-outside.css UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-redirect-outside
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-redirect-outside error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/chrome//css-dynamic-redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-dynamic-redirect UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/chrome//css-dynamic-redirect
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-dynamic-redirect
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/redirect.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/style.css
+=== RUN   TestObscuraLocalScreenshot/chrome/budget
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /static UA="shen-scan/3"
+=== RUN   TestObscuraLocalScreenshot/chrome/cancel-cleanup/slow
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /slow UA="shen-scan/3"
+=== RUN   TestObscuraLocalScreenshot/chrome/cancel-cleanup/spin
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /spin UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /spin-start UA="shen-scan/3"
+=== RUN   TestObscuraLocalScreenshot/obscura
+=== RUN   TestObscuraLocalScreenshot/obscura//static
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /static UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/static
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+=== RUN   TestObscuraLocalScreenshot/obscura//js
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /js UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /app.js UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /data UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//js
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/js
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/app.js
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/data
+=== RUN   TestObscuraLocalScreenshot/obscura//tall
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /tall UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//tall
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/tall
+=== RUN   TestObscuraLocalScreenshot/obscura//noise
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /noise UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//noise
+    obscura_screenshot_test.go:262: expected incomplete: path=/noise error=<nil> stage={State:partial Error:screenshot PNG exceeds byte limit StopReason:screenshot-byte-limit} blocked=0
+=== RUN   TestObscuraLocalScreenshot/obscura//redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /redirect UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//redirect
+    obscura_screenshot_test.go:262: expected incomplete: path=/redirect error=screenshot redirect requires a resolved fixed document URL stage={State:failed Error:screenshot redirect requires a resolved fixed document URL StopReason:browser-error} blocked=0
+=== RUN   TestObscuraLocalScreenshot/obscura//external-css
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /external-css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//external-css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/external-css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/style.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+=== RUN   TestObscuraLocalScreenshot/obscura//css-nested
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-nested UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/main.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/nested.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /background.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-nested
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-nested
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/main.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/nested.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/background.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+=== RUN   TestObscuraLocalScreenshot/obscura//css-import
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-import UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/main.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/nested.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /background.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-import
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-import
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/main.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/nested.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/background.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+=== RUN   TestObscuraLocalScreenshot/obscura//css-dynamic
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-dynamic UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/main.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/nested.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /background.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-dynamic
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/css-dynamic
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/logo.png
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/main.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/case/nested.css
+    obscura_screenshot_test.go:290: accounted HTTP http://127.0.0.1:46493/background.png
+=== RUN   TestObscuraLocalScreenshot/obscura//css-outside
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-outside UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/outside.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-outside
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-outside error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/obscura//css-dynamic-outside
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-dynamic-outside UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-dynamic-outside
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-dynamic-outside error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/obscura//css-redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-redirect UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-redirect
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-redirect error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/obscura//css-redirect-outside
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-redirect-outside UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect-outside.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-redirect-outside
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-redirect-outside error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/obscura//css-dynamic-redirect
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /css-dynamic-redirect UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /case/redirect.css UA="shen-scan/3"
+=== NAME  TestObscuraLocalScreenshot/obscura//css-dynamic-redirect
+    obscura_screenshot_test.go:262: expected incomplete: path=/css-dynamic-redirect error=<nil> stage={State:partial Error:some page resources were blocked or incomplete StopReason:} blocked=1
+=== RUN   TestObscuraLocalScreenshot/obscura/budget
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /static UA="shen-scan/3"
+=== RUN   TestObscuraLocalScreenshot/obscura/cancel-cleanup/slow
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /slow UA="shen-scan/3"
+=== RUN   TestObscuraLocalScreenshot/obscura/cancel-cleanup/spin
+=== NAME  TestObscuraLocalScreenshot
+    obscura_screenshot_test.go:100: fixture HTTP GET /spin UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /spin-start UA="shen-scan/3"
+--- PASS: TestObscuraLocalScreenshot (33.75s)
+    --- PASS: TestObscuraLocalScreenshot/chrome (21.06s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//static (2.22s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//js (1.28s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//tall (1.30s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//noise (1.72s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//redirect (0.43s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//external-css (0.87s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-nested (0.88s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-import (0.91s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-dynamic (0.96s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-outside (0.92s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-dynamic-outside (0.78s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-redirect (0.88s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-redirect-outside (0.80s)
+        --- PASS: TestObscuraLocalScreenshot/chrome//css-dynamic-redirect (0.80s)
+        --- PASS: TestObscuraLocalScreenshot/chrome/budget (0.84s)
+        --- PASS: TestObscuraLocalScreenshot/chrome/cancel-cleanup/slow (2.04s)
+        --- PASS: TestObscuraLocalScreenshot/chrome/cancel-cleanup/spin (2.45s)
+    --- PASS: TestObscuraLocalScreenshot/obscura (12.68s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//static (0.56s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//js (0.54s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//tall (0.51s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//noise (1.08s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//redirect (0.06s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//external-css (0.53s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-nested (0.53s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-import (0.53s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-dynamic (0.52s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-outside (0.52s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-dynamic-outside (0.51s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-redirect (0.51s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-redirect-outside (0.52s)
+        --- PASS: TestObscuraLocalScreenshot/obscura//css-dynamic-redirect (0.52s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/budget (0.51s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/cancel-cleanup/slow (2.01s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/cancel-cleanup/spin (2.58s)
+=== RUN   TestScreenshotConfigurationFailsClosed
+--- PASS: TestScreenshotConfigurationFailsClosed (0.00s)
+=== RUN   TestObscuraLocalRequestBoundary
+=== RUN   TestObscuraLocalRequestBoundary/chrome
+2026/12/02 17:19:32 http: TLS handshake error from 127.0.0.1:59554: remote error: tls: unknown certificate
+2026/12/02 17:19:33 http: TLS handshake error from 127.0.0.1:59570: remote error: tls: unknown certificate
+=== RUN   TestObscuraLocalRequestBoundary/obscura
+--- PASS: TestObscuraLocalRequestBoundary (5.35s)
+    --- PASS: TestObscuraLocalRequestBoundary/chrome (3.23s)
+    --- PASS: TestObscuraLocalRequestBoundary/obscura (2.12s)
+=== RUN   TestScreenshotQueuedCancellation
+--- PASS: TestScreenshotQueuedCancellation (0.02s)
+=== RUN   TestObscuraResourceConcurrency
+=== RUN   TestObscuraResourceConcurrency/chrome
+    obscura_screenshot_test.go:648: peak resources=4 requests=5 blocked=12
+=== RUN   TestObscuraResourceConcurrency/obscura
+    obscura_screenshot_test.go:648: peak resources=4 requests=5 blocked=12
+--- PASS: TestObscuraResourceConcurrency (3.97s)
+    --- PASS: TestObscuraResourceConcurrency/chrome (2.18s)
+    --- PASS: TestObscuraResourceConcurrency/obscura (1.79s)
+=== RUN   TestObscuraLocalScreenshotProtocol
+=== RUN   TestObscuraLocalScreenshotProtocol/chrome
+=== NAME  TestObscuraLocalScreenshotProtocol
+    obscura_screenshot_test.go:100: fixture HTTP GET /external-css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /external-css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+=== RUN   TestObscuraLocalScreenshotProtocol/obscura
+=== NAME  TestObscuraLocalScreenshotProtocol
+    obscura_screenshot_test.go:100: fixture HTTP GET /external-css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /external-css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /style.css UA="shen-scan/3"
+    obscura_screenshot_test.go:100: fixture HTTP GET /logo.png UA="shen-scan/3"
+--- PASS: TestObscuraLocalScreenshotProtocol (3.69s)
+    --- PASS: TestObscuraLocalScreenshotProtocol/chrome (2.39s)
+    --- PASS: TestObscuraLocalScreenshotProtocol/obscura (1.30s)
+PASS
+ok  	scanplatform/webprobe	46.993s

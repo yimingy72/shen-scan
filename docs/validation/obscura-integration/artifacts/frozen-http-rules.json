@@ -1,0 +1,47 @@
+[
+  {
+    "id": "nt-acme-detect-8115d6b638806cf4",
+    "kind": "http",
+    "purpose": "discovery",
+    "name": "Acme detector",
+    "engine": "nuclei",
+    "severity": "info",
+    "enabled": true,
+    "builtin": false,
+    "revision": 2,
+    "tags": [
+      "tech"
+    ],
+    "upstream": {
+      "source_id": "nuclei-templates",
+      "revision": "9aa34110d3bf2700e6078380540c1712b05c2b24",
+      "path": "http/technologies/acme.yaml",
+      "sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+    },
+    "nuclei": {
+      "purpose_class": "fingerprint",
+      "purpose_reasons": [
+        "read-only HTTP requests and positive product identity required in every matching branch"
+      ],
+      "template_id": "acme-detect",
+      "execution_profile": "fingerprint-http-v1",
+      "content_sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af",
+      "protocols": [
+        "http"
+      ],
+      "info": {
+        "name": "Acme detector",
+        "tags": "tech",
+        "author": "fixture",
+        "metadata": {
+          "product": "acme"
+        },
+        "severity": "info"
+      },
+      "request_count": 1
+    },
+    "source": "https://github.com/projectdiscovery/nuclei-templates",
+    "definition": {},
+    "template": "id: acme-detect\ninfo:\n  name: Acme detector\n  author: fixture\n  tags: tech\n  severity: info\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/login\"]\n    matchers:\n      - type: word\n        words: [\"Acme Portal\"]\n"
+  }
+]

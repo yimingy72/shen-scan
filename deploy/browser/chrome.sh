@@ -23,18 +23,8 @@ actual=$(/usr/bin/google-chrome-stable --version | awk 'NR == 1 {print $3}')
 dpkg --compare-versions "$actual" ge "${minimum%-*}"
 uid=$(id -u shen-browser)
 test "$uid" -gt 0
-for firewall in /usr/sbin/iptables /usr/sbin/ip6tables; do
-  first=$("$firewall" -w 5 -S OUTPUT | sed -n '/^-A /{p;q;}')
-  test "$first" = "-A OUTPUT -m owner --uid-owner $uid -j SHEN_BROWSER"
-  "$firewall" -w 5 -C SHEN_BROWSER -j REJECT >/dev/null 2>&1
-  count=$("$firewall" -w 5 -S SHEN_BROWSER | sed -n '/^-A /p' | wc -l)
-  if [ "$firewall" = /usr/sbin/iptables ]; then
-    test "$count" -eq 2
-    "$firewall" -w 5 -C SHEN_BROWSER -o lo -s 127.0.0.1/32 -d 127.0.0.1/32 -p tcp --sport 19222 -m conntrack --ctstate ESTABLISHED --ctdir REPLY -j ACCEPT >/dev/null 2>&1
-  else
-    test "$count" -eq 1
-  fi
-done
+/usr/local/libexec/shen-browser-network --check
+
 if [ "$#" -eq 1 ] && [ "$1" = --shen-browser-isolation-check ]; then
   printf '{"isolation":"uid-firewall-v1","uid":%s,"verified":true,"cdp_port":19222}\n' "$uid"
   exit 0

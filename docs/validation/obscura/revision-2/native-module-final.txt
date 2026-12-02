@@ -1,0 +1,45 @@
+   Compiling num-traits v0.2.19
+   Compiling simd-adler32 v0.3.9
+   Compiling miniz_oxide v0.8.9
+   Compiling rustls v0.23.46
+   Compiling log v0.4.32
+   Compiling temporal_rs v0.2.6
+   Compiling flate2 v1.1.9
+   Compiling temporal_capi v0.2.6
+   Compiling compression-codecs v0.4.46
+   Compiling v8 v150.4.0
+   Compiling tokio-rustls v0.26.4
+   Compiling async-compression v0.4.42
+   Compiling num-integer v0.1.46
+   Compiling tower-http v0.6.11
+   Compiling num-bigint v0.4.6
+   Compiling hyper-rustls v0.27.9
+   Compiling markup5ever v0.39.0
+   Compiling deno_v8 v0.4.0
+   Compiling selectors v0.26.0
+   Compiling serde_v8 v0.321.0
+   Compiling html5ever v0.39.0
+   Compiling reqwest v0.12.28
+   Compiling obscura-js v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-js)
+   Compiling obscura-net v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-net)
+   Compiling deno_core v0.412.0
+   Compiling obscura-dom v0.1.0 (/tmp/shen-obscura-upstream/crates/obscura-dom)
+warning: method `document_generation` is never used
+    --> crates/obscura-js/src/runtime.rs:2348:8
+     |
+ 636 | impl ObscuraJsRuntime {
+     | --------------------- method in this implementation
+...
+2348 |     fn document_generation(&self) -> u64 {
+     |        ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `obscura-js` (lib test) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 5m 01s
+────────────
+ Nextest run ID 3ed0b17e-f17e-4ebf-91c6-e299daea0725 with nextest profile: default
+    Starting 1 test across 1 binary (783 tests skipped)
+        PASS [   0.196s] (1/1) obscura-js module_loader::tests::module_fetch_interception_never_falls_back
+────────────
+     Summary [   0.204s] 1 test run: 1 passed, 783 skipped

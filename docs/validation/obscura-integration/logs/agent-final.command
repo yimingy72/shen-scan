@@ -1,0 +1,1 @@
+go test -p=1 ./internal/agent ./internal/webevidence -run Test\(RuntimeCapability\|ChromeTasks\|LegacyHelper\|ScreenshotEngine\|BrowserEvidence\|BrowserSlot\|FrozenNucleiRealHelperSwitches\) -count=1 -v 

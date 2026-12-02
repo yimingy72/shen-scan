@@ -1,0 +1,23 @@
+waiting for server to start.... done
+server started
+=== RUN   TestScreenshotEngineReachesHelperAndCapabilityQuery
+--- PASS: TestScreenshotEngineReachesHelperAndCapabilityQuery (0.00s)
+PASS
+ok  	scanplatform/internal/agent	0.010s
+=== RUN   TestScreenshotRendererArtifacts
+=== RUN   TestScreenshotRendererArtifacts/chrome-static
+=== RUN   TestScreenshotRendererArtifacts/chrome-js
+=== RUN   TestScreenshotRendererArtifacts/obscura-static
+=== RUN   TestScreenshotRendererArtifacts/obscura-js
+--- PASS: TestScreenshotRendererArtifacts (0.05s)
+    --- PASS: TestScreenshotRendererArtifacts/chrome-static (0.02s)
+    --- PASS: TestScreenshotRendererArtifacts/chrome-js (0.01s)
+    --- PASS: TestScreenshotRendererArtifacts/obscura-static (0.01s)
+    --- PASS: TestScreenshotRendererArtifacts/obscura-js (0.01s)
+=== RUN   TestPostgresScreenshotArtifactServing
+--- PASS: TestPostgresScreenshotArtifactServing (0.33s)
+PASS
+ok  	scanplatform/internal/control	0.395s
+ok  	scanplatform/webprobe	7.390s
+ok  	scanplatform/webprobe/browserfp	0.569s
+{"browser_engine":"chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom","browser_profile":"wapp-browser-v1","browser_ready":false,"browser_stream_protocol":"jsonl-item-v1","browser_unavailable_reason":"browser isolation requires root helper with non-root renderer wrapper","browser_version":"","engine":"httpx-sdk-v1.12.0/bounded-transport+wappalyzergo-v0.2.96","enrichment_profile":"bounded-enrichment-v1","full_capabilities":"runner,title,headers,tls,redirects,hashes,wappalyzer,favicon","full_capability_gaps":"wappalyzer-browser-js-dom (when selected CFF requires it)","full_engine":"httpx-runner-v1.12.0/wappalyzergo-v0.2.96","full_profile":"web-full-v2","profile":"bounded-passive-v1","protocol":"shen-web-v1","request_admission":"loopback-v2","screenshot_engine":"obscura-v0.2.8-shen.1/screenshot/native-render","stream_protocol":"jsonl-item-v1","web_scan_options_profile":"independent-web-options-v1"}

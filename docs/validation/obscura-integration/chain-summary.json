@@ -1,0 +1,30 @@
+{
+  "real-control-automatic-false": {
+    "hits": {
+      "/": 1,
+      "/favicon.ico": 1,
+      "/login": 1,
+      "/negative": 1,
+      "/positive": 1
+    },
+    "status": "completed"
+  },
+  "real-control-automatic-true": {
+    "hits": {
+      "/": 1,
+      "/favicon.ico": 1,
+      "/login": 1,
+      "/negative": 1,
+      "/positive": 1
+    },
+    "status": "completed"
+  },
+  "no-product-no-dispatch": {
+    "hits": {
+      "/": 1,
+      "/favicon.ico": 1,
+      "/login": 1
+    },
+    "status": "completed"
+  }
+}

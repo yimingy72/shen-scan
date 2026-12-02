@@ -1,0 +1,20 @@
+{
+  "engine": "obscura",
+  "state": "partial",
+  "requests": [
+    {
+      "url": "/api/observations/09f8898e-064f-4f52-8627-14a68ade50d7/screenshot?thumbnail=true",
+      "authorized": true
+    },
+    {
+      "url": "/api/observations/09f8898e-064f-4f52-8627-14a68ade50d7/screenshot",
+      "authorized": true
+    }
+  ],
+  "pageErrors": [],
+  "checks": [
+    "actual protected thumbnail and original decoded at 240x135 / 1280x720",
+    "complete/partial UI follows persisted metadata",
+    "Workers renderer label and actual post-task engine/version preserved"
+  ]
+}

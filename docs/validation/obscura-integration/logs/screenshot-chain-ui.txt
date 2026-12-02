@@ -1,0 +1,56 @@
+waiting for server to start.... done
+server started
+=== RUN   TestIntegrationRendererAgentControl
+=== RUN   TestIntegrationRendererAgentControl/chrome-complete
+2026/12/02 19:48:54 INFO worker registered worker_id=4440c8e6-8de5-4f85-83da-2d78a3dac250 heartbeat=10s
+2026/12/02 19:48:55 INFO task started task_id=dbdc5d20-06fe-4734-93e8-049bd5854554 type=http attempt=1
+2026/12/02 19:48:55 INFO task completed task_id=dbdc5d20-06fe-4734-93e8-049bd5854554
+    obscura_integration_test.go:234: engine=chrome state=complete HTTP=1 permits=1 Requests=1 PNG=1280x720 SHA=d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d capability=&{Engine:chrome Ready:true Version:Chrome/158.0.8127.107 UnavailableReason:browser isolation requires root helper with non-root renderer wrapper}
+    obscura_integration_test.go:246: UI: {"engine":"chrome","state":"complete","requests":[{"url":"/api/observations/f4f4baee-43e2-4faa-a867-8a149d068510/screenshot?thumbnail=true","authorized":true},{"url":"/api/observations/f4f4baee-43e2-4faa-a867-8a149d068510/screenshot","authorized":true}],"pageErrors":[],"checks":["actual protected thumbnail and original decoded at 240x135 / 1280x720","complete/partial UI follows persisted metadata","Workers renderer label and actual post-task engine/version preserved"]}
+=== RUN   TestIntegrationRendererAgentControl/chrome-partial
+2026/12/02 19:49:09 INFO worker registered worker_id=4cae1868-a8ec-4180-8a75-345c03cb1a63 heartbeat=10s
+2026/12/02 19:49:09 INFO task started task_id=bfc0a2de-65ce-4e31-b177-03b94c31eba9 type=http attempt=1
+2026/12/02 19:49:10 INFO task completed task_id=bfc0a2de-65ce-4e31-b177-03b94c31eba9
+    obscura_integration_test.go:234: engine=chrome state=partial HTTP=1 permits=1 Requests=1 PNG=1280x720 SHA=d280d5e19241f1697a072ec358f45b290f203c2bb7b1ce864e2e6ce46483322d capability=&{Engine:chrome Ready:true Version:Chrome/158.0.8127.107 UnavailableReason:browser isolation requires root helper with non-root renderer wrapper}
+    obscura_integration_test.go:246: UI: node:internal/modules/run_main:123
+            triggerUncaughtException(
+            ^
+        
+        AssertionError [ERR_ASSERTION]: The input did not match the regular expression /integration synchronous exception/. Input:
+        
+        'chrome partial\nhttp://127.0.0.1:40873/\n部分页面资源未能加载，截图保留已渲染内容。'
+        
+            at file:///var/lib/orca/orca/workspaces/shen-scan/obscura-integration/docs/validation/obscura-integration/ui-screenshot.mjs:24:31 {
+          generatedMessage: true,
+          code: 'ERR_ASSERTION',
+          actual: 'chrome partial\nhttp://127.0.0.1:40873/\n部分页面资源未能加载，截图保留已渲染内容。',
+          expected: /integration synchronous exception/,
+          operator: 'match',
+          diff: 'simple'
+        }
+        
+        Node.js v22.23.5
+    obscura_integration_test.go:248: exit status 1
+=== RUN   TestIntegrationRendererAgentControl/obscura-complete
+2026/12/02 19:49:22 INFO worker registered worker_id=fb27b366-7d28-4379-b70e-29ffa9c3bf28 heartbeat=10s
+2026/12/02 19:49:22 INFO task started task_id=a1f60a41-cc3e-478e-a858-287ec5660926 type=http attempt=1
+2026/12/02 19:49:22 INFO task completed task_id=a1f60a41-cc3e-478e-a858-287ec5660926
+    obscura_integration_test.go:234: engine=obscura state=complete HTTP=1 permits=1 Requests=1 PNG=1280x720 SHA=9bc35b4249443838b0455324021321b8f8a0fce2392e1dc494c37d48a16cfbf6 capability=&{Engine:obscura Ready:true Version:Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2) UnavailableReason:browser isolation requires root helper with non-root renderer wrapper}
+    obscura_integration_test.go:246: UI: {"engine":"obscura","state":"complete","requests":[{"url":"/api/observations/3c8fe841-f531-4217-8c0b-eafbde532c67/screenshot?thumbnail=true","authorized":true},{"url":"/api/observations/3c8fe841-f531-4217-8c0b-eafbde532c67/screenshot","authorized":true}],"pageErrors":[],"checks":["actual protected thumbnail and original decoded at 240x135 / 1280x720","complete/partial UI follows persisted metadata","Workers renderer label and actual post-task engine/version preserved"]}
+=== RUN   TestIntegrationRendererAgentControl/obscura-partial
+2026/12/02 19:49:36 INFO worker registered worker_id=b4da1530-d810-4278-b03d-9bdda695a35b heartbeat=10s
+2026/12/02 19:49:37 INFO task started task_id=4c56c672-616a-4fd4-87d4-76ce509e9308 type=http attempt=1
+2026/12/02 19:49:37 INFO task completed task_id=4c56c672-616a-4fd4-87d4-76ce509e9308
+    obscura_integration_test.go:234: engine=obscura state=partial HTTP=1 permits=1 Requests=1 PNG=1280x720 SHA=9bc35b4249443838b0455324021321b8f8a0fce2392e1dc494c37d48a16cfbf6 capability=&{Engine:obscura Ready:true Version:Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2) UnavailableReason:browser isolation requires root helper with non-root renderer wrapper}
+    obscura_integration_test.go:246: UI: {"engine":"obscura","state":"partial","requests":[{"url":"/api/observations/65302af2-a170-41fa-ae9a-e5c5c9c91095/screenshot?thumbnail=true","authorized":true},{"url":"/api/observations/65302af2-a170-41fa-ae9a-e5c5c9c91095/screenshot","authorized":true}],"pageErrors":[],"checks":["actual protected thumbnail and original decoded at 240x135 / 1280x720","complete/partial UI follows persisted metadata","Workers renderer label and actual post-task engine/version preserved"]}
+--- FAIL: TestIntegrationRendererAgentControl (56.72s)
+    --- PASS: TestIntegrationRendererAgentControl/chrome-complete (14.76s)
+    --- FAIL: TestIntegrationRendererAgentControl/chrome-partial (12.61s)
+    --- PASS: TestIntegrationRendererAgentControl/obscura-complete (14.66s)
+    --- PASS: TestIntegrationRendererAgentControl/obscura-partial (14.70s)
+FAIL
+FAIL	scanplatform/internal/control	56.727s
+FAIL
+waiting for server to shut down.... done
+server stopped
+PG stopped: /tmp/shen-obscura-integration-pg.8rDber

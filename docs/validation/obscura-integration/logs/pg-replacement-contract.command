@@ -1,0 +1,1 @@
+bash docs/validation/obscura-integration/scripts/pg-segment.sh -overlay=/var/lib/orca/orca/workspaces/shen-scan/obscura-integration/bin/control-overlay.json -run \^TestReviewRound3CapabilityReplacementContract\$ 

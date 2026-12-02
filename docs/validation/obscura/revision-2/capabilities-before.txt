@@ -1,0 +1,6 @@
+=== RUN   TestLegacyHelperDoesNotProveBothRuntimes
+    browser_runtime_test.go:13: legacy conflation: {Ready:true Version:Chrome old helper UnavailableReason: JSDOM:<nil> Screenshot:<nil>}
+--- FAIL: TestLegacyHelperDoesNotProveBothRuntimes (0.00s)
+FAIL
+FAIL	scanplatform/internal/agent	0.012s
+FAIL

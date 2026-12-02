@@ -1,0 +1,16 @@
+=== RUN   TestObscuraLocalScreenshot
+=== RUN   TestObscuraLocalScreenshot/chrome
+=== RUN   TestObscuraLocalScreenshot/chrome/cancel-cleanup/slow
+=== RUN   TestObscuraLocalScreenshot/chrome/cancel-cleanup/spin
+=== RUN   TestObscuraLocalScreenshot/obscura
+=== RUN   TestObscuraLocalScreenshot/obscura/cancel-cleanup/slow
+=== RUN   TestObscuraLocalScreenshot/obscura/cancel-cleanup/spin
+--- PASS: TestObscuraLocalScreenshot (10.06s)
+    --- PASS: TestObscuraLocalScreenshot/chrome (5.25s)
+        --- PASS: TestObscuraLocalScreenshot/chrome/cancel-cleanup/slow (2.04s)
+        --- PASS: TestObscuraLocalScreenshot/chrome/cancel-cleanup/spin (2.36s)
+    --- PASS: TestObscuraLocalScreenshot/obscura (4.80s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/cancel-cleanup/slow (2.00s)
+        --- PASS: TestObscuraLocalScreenshot/obscura/cancel-cleanup/spin (2.59s)
+PASS
+ok  	scanplatform/webprobe	10.197s

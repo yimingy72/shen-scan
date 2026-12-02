@@ -1,0 +1,55 @@
+package control
+
+import (
+ "bytes"
+ "context"
+ "encoding/json"
+ "fmt"
+ "net/http"
+ "reflect"
+ "scanplatform/internal/webevidence"
+ "testing"
+)
+
+func TestReviewRound3CapabilityReplacementContract(t *testing.T) {
+ s,h:=newPolicyTestServer(t,"review_round3_contract")
+ extra:=map[string]any{"label":"review unrelated","nested":map[string]any{"capability":"keep","list":[]any{float64(1),true,nil}},"nullable":nil}
+ register:=func(id string,status map[string]any) (string,string) {
+  spec:=map[string]any{};for k,v:=range extra {spec[k]=v};for k,v:=range status {spec[k]=v}
+  var out struct{ID string `json:"worker_id"`; Token string `json:"worker_token"`}
+  callAPI(t,h,http.MethodPost,"/api/workers/register","join-policy",map[string]any{"instance_id":id,"hostname":"local","session_id":"review-r3","spec":spec},200,&out)
+  return out.ID,out.Token
+ }
+ read:=func(id string)([]byte,webevidence.BrowserCapability){
+  var raw []byte
+  if err:=s.db.QueryRow(context.Background(),`SELECT spec FROM workers WHERE id=$1`,id).Scan(&raw);err!=nil {t.Fatal(err)}
+  var obj map[string]any;var status webevidence.BrowserCapability
+  if err:=json.Unmarshal(raw,&obj);err!=nil {t.Fatal(err)}
+  if err:=json.Unmarshal(raw,&status);err!=nil {t.Fatal(err)}
+  for k,v:=range extra {if stored,ok:=obj[k];!ok||!reflect.DeepEqual(v,stored){t.Fatalf("unrelated key %s lost: %s",k,raw)}}
+  return raw,status
+ }
+ prior:=map[string]any{"js_dom_runtime":map[string]any{"engine":"chrome","ready":true,"version":"stale Chrome"},"screenshot_runtime":map[string]any{"engine":"obscura","ready":false,"version":"stale Obscura","unavailable_reason":"old failure"}}
+ id,token:=register("contract-prior",prior)
+ beat:=func(status any,present bool){
+  body:=map[string]any{"worker_id":id,"session_id":"review-r3","status":"ready","metrics":map[string]any{"active_tasks":0}}
+  if present {body["browser_status"]=status}
+  callAPI(t,h,http.MethodPost,"/api/workers/heartbeat",token,body,200,nil)
+ }
+ // Do not erase even an unavailable capability group when status is absent/null.
+ before,_:=read(id)
+ for _,present:=range []bool{false,true}{beat(nil,present);after,_:=read(id);if !bytes.Equal(before,after){t.Fatalf("absent/null modified spec: before=%s after=%s",before,after)}}
+ cases:=[]struct{name string; status map[string]any}{
+  {"both-ready",map[string]any{"js_dom_runtime":map[string]any{"engine":"chrome","ready":true,"version":"new Chrome"},"screenshot_runtime":map[string]any{"engine":"obscura","ready":true,"version":"new Obscura"}}},
+  {"legacy-without-version",map[string]any{"browser_ready":true,"browser_unavailable_reason":"legacy missing"}},
+  {"empty-present-object",map[string]any{}},
+ }
+ for i,tc:=range cases {t.Run(tc.name,func(t *testing.T){
+  fresh,_:=register(fmt.Sprintf("contract-fresh-%d",i),tc.status)
+  _,want:=read(fresh)
+  beat(tc.status,true);raw,got:=read(id)
+  if !reflect.DeepEqual(want,got){t.Fatalf("registration/heartbeat contract mismatch: want=%+v got=%+v raw=%s",want,got,raw)}
+  t.Logf("same normalized capability, unrelated spec retained: %s",raw)
+  if tc.name!="both-ready"&&(got.JSDOM!=nil||got.Screenshot!=nil||got.Version!=""||got.Ready){t.Fatalf("legacy retained stale capability: %+v",got)}
+ })}
+}

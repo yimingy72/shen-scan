@@ -1,0 +1,128 @@
+=== RUN   TestBrowserScriptExceptionLifecycle
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/inline
+    browser_exceptions_test.go:113: path=/inline HTTP=1 permits=1 Requests=1 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/inline Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:38901/inline Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:38901/inline:1:84}]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/inline-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/classic
+    browser_exceptions_test.go:113: path=/classic HTTP=2 permits=2 Requests=2 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/throw.js Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:38901/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:38901/throw.js:1:7}]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/classic-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/root-module
+    browser_exceptions_test.go:113: path=/root-module HTTP=2 permits=2 Requests=2 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/throw.js Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:38901/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:38901/throw.js:1:7}]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/root-module-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/dependency
+    browser_exceptions_test.go:113: path=/dependency HTTP=3 permits=3 Requests=3 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/throw.js Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:38901/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:38901/throw.js:1:7}]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/dependency-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/unhandled
+    browser_exceptions_test.go:113: path=/unhandled HTTP=1 permits=1 Requests=1 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/unhandled Method: Reason:unhandled_promise_rejection} {URL:http://127.0.0.1:38901/unhandled Method: Reason:renderer_script_exception: Uncaught (in promise): Error: fixture execution stopped
+            at http://127.0.0.1:38901/unhandled:1:112}]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/unhandled-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/handled
+    browser_exceptions_test.go:113: path=/handled HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/chrome/handled-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/inline
+    browser_exceptions_test.go:113: path=/inline HTTP=1 permits=1 Requests=1 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/inline Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:38901/inline:1:7}]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/inline-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/classic
+    browser_exceptions_test.go:113: path=/classic HTTP=2 permits=2 Requests=2 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: fixture execution stopped
+            at http://127.0.0.1:38901/throw.js:1:7}]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/classic-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/root-module
+    browser_exceptions_test.go:113: path=/root-module HTTP=2 permits=2 Requests=2 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/root-module Method: Reason:unhandled_promise_rejection}]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/root-module-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/dependency
+    browser_exceptions_test.go:113: path=/dependency HTTP=3 permits=3 Requests=3 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/dependency Method: Reason:unhandled_promise_rejection}]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/dependency-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/unhandled
+    browser_exceptions_test.go:113: path=/unhandled HTTP=1 permits=1 Requests=1 complete=false js=partial screenshot=partial matches=0 blocked=[{URL:http://127.0.0.1:38901/unhandled Method: Reason:unhandled_promise_rejection}]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/unhandled-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/handled
+    browser_exceptions_test.go:113: path=/handled HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+=== RUN   TestBrowserScriptExceptionLifecycle/obscura/handled-recovery
+    browser_exceptions_test.go:116: path=/clean HTTP=1 permits=1 Requests=1 complete=true js=complete screenshot=complete matches=1 blocked=[]
+--- PASS: TestBrowserScriptExceptionLifecycle (18.13s)
+    --- PASS: TestBrowserScriptExceptionLifecycle/chrome (11.00s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/inline (0.81s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/inline-recovery (0.81s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/classic (0.74s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/classic-recovery (0.84s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/root-module (0.80s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/root-module-recovery (0.79s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/dependency (0.79s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/dependency-recovery (0.87s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/unhandled (0.78s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/unhandled-recovery (0.77s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/handled (0.89s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/chrome/handled-recovery (0.82s)
+    --- PASS: TestBrowserScriptExceptionLifecycle/obscura (7.13s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/inline (0.50s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/inline-recovery (0.51s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/classic (0.49s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/classic-recovery (0.50s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/root-module (0.50s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/root-module-recovery (0.50s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/dependency (0.51s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/dependency-recovery (0.51s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/unhandled (0.49s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/unhandled-recovery (0.51s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/handled (0.51s)
+        --- PASS: TestBrowserScriptExceptionLifecycle/obscura/handled-recovery (0.51s)
+=== RUN   TestReviewSynchronousExceptionNotification
+=== RUN   TestReviewSynchronousExceptionNotification/chrome
+    review_exception_test.go:35: path=/inline complete=false js=partial shot=partial requests=1 matches=0 blocked=[{URL:http://127.0.0.1:42009/inline Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:42009/inline Method: Reason:renderer_script_exception: Uncaught: Error: review inline
+            at http://127.0.0.1:42009/inline:1:99}] err=<nil>
+    review_exception_test.go:35: path=/classic complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:42009/throw.js Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:42009/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: review fixture exception
+            at http://127.0.0.1:42009/throw.js:1:7}] err=<nil>
+    review_exception_test.go:35: path=/root-module complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:42009/throw.js Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:42009/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: review fixture exception
+            at http://127.0.0.1:42009/throw.js:1:7}] err=<nil>
+    review_exception_test.go:35: path=/dependency complete=false js=partial shot=partial requests=3 matches=0 blocked=[{URL:http://127.0.0.1:42009/throw.js Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:42009/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: review fixture exception
+            at http://127.0.0.1:42009/throw.js:1:7}] err=<nil>
+    review_exception_test.go:35: path=/clean complete=true js=complete shot=complete requests=1 matches=1 blocked=[] err=<nil>
+=== RUN   TestReviewSynchronousExceptionNotification/obscura
+    review_exception_test.go:35: path=/inline complete=false js=partial shot=partial requests=1 matches=0 blocked=[{URL:http://127.0.0.1:42009/inline Method: Reason:renderer_script_exception: Uncaught: Error: review inline
+            at http://127.0.0.1:42009/inline:1:7}] err=<nil>
+    review_exception_test.go:35: path=/classic complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:42009/throw.js Method: Reason:renderer_script_exception: Uncaught: Error: review fixture exception
+            at http://127.0.0.1:42009/throw.js:1:7}] err=<nil>
+    review_exception_test.go:35: path=/root-module complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:42009/root-module Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_exception_test.go:35: path=/dependency complete=false js=partial shot=partial requests=3 matches=0 blocked=[{URL:http://127.0.0.1:42009/dependency Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_exception_test.go:35: path=/clean complete=true js=complete shot=complete requests=1 matches=1 blocked=[] err=<nil>
+--- PASS: TestReviewSynchronousExceptionNotification (9.08s)
+    --- PASS: TestReviewSynchronousExceptionNotification/chrome (5.49s)
+    --- PASS: TestReviewSynchronousExceptionNotification/obscura (3.59s)
+=== RUN   TestReviewExecutionErrorLifecycle
+=== RUN   TestReviewExecutionErrorLifecycle/chrome
+    review_round2_test.go:26: path=/throw complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:40945/throw Method: Reason:script_load_or_execution_failed} {URL:http://127.0.0.1:40945/throw Method: Reason:renderer_script_exception: Uncaught: Error: fixture
+            at http://127.0.0.1:40945/throw:1:92}] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/unhandled complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:40945/unhandled Method: Reason:unhandled_promise_rejection} {URL:http://127.0.0.1:40945/unhandled Method: Reason:renderer_script_exception: Uncaught (in promise): Error: fixture
+            at http://127.0.0.1:40945/unhandled:1:101}] err=<nil>
+    review_round2_test.go:26: path=/handled complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+=== RUN   TestReviewExecutionErrorLifecycle/obscura
+    review_round2_test.go:26: path=/throw complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:40945/throw Method: Reason:renderer_script_exception: Uncaught: Error: fixture
+            at http://127.0.0.1:40945/throw:1:7}] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/unhandled complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:40945/unhandled Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_round2_test.go:26: path=/handled complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+--- PASS: TestReviewExecutionErrorLifecycle (8.83s)
+    --- PASS: TestReviewExecutionErrorLifecycle/chrome (5.26s)
+    --- PASS: TestReviewExecutionErrorLifecycle/obscura (3.57s)
+PASS
+ok  	scanplatform/webprobe	36.165s
