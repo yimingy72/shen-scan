@@ -44,8 +44,16 @@ func TestNucleiPurposeUsesBehaviorAndEveryMatchBranch(t *testing.T) {
 	if a, e := AnalyzeNucleiFingerprint([]byte(identityTemplate)); e != nil || a.Metadata.ExecutionProfile != NucleiExecutionProfileFingerprint {
 		t.Fatalf("%+v %v", a, e)
 	}
-	unsupported := strings.Replace(identityTemplate, "method: GET", "method: GET\n    redirects: true", 1)
-	if _, e := AnalyzeNucleiFingerprint([]byte(unsupported)); e == nil || !strings.Contains(e.Error(), "redirects") {
+	unsupported := strings.Replace(identityTemplate, "method: GET", "method: GET\n    future-option: true", 1)
+	if _, e := AnalyzeNucleiFingerprint([]byte(unsupported)); e == nil || !strings.Contains(e.Error(), "future-option") {
 		t.Fatalf("lost unsupported field: %v", e)
+	}
+}
+
+func TestNucleiFingerprintRegexUsesOriginalField(t *testing.T) {
+	template := strings.Replace(identityTemplate, "type: word\n        words: [\"Acme Portal\"]", "type: regex\n        regex: ['Acme [A-Z]+']", 1)
+	rule, err := ParseNucleiFingerprint(template)
+	if err != nil || rule.Kind != "http" || rule.Enabled || rule.Template != template {
+		t.Fatalf("%+v %v", rule, err)
 	}
 }

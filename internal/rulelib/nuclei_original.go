@@ -493,16 +493,20 @@ func validateOriginalMatcher(node *yaml.Node, path string) (bool, error) {
 		if part != "body" && part != "header" && part != "all" {
 			return false, fmt.Errorf("%s.part %q is outside the supported body/header/all subset", path, part)
 		}
-		values, err := scalarList(mappingNode(node, typeName+"s"), 32, 4096)
+		valueField := "words"
+		if typeName == "regex" {
+			valueField = "regex"
+		}
+		values, err := scalarList(mappingNode(node, valueField), 32, 4096)
 		if err != nil {
-			return false, fmt.Errorf("%s.%ss: %w", path, typeName, err)
+			return false, fmt.Errorf("%s.%s: %w", path, valueField, err)
 		}
 		if len(values) == 0 {
-			return false, fmt.Errorf("%s.%ss must not be empty", path, typeName)
+			return false, fmt.Errorf("%s.%s must not be empty", path, valueField)
 		}
 		for _, value := range values {
 			if strings.Contains(value, "{{") || strings.Contains(strings.ToLower(value), "interactsh") {
-				return false, fmt.Errorf("%s.%ss contains a dynamic or external-callback value", path, typeName)
+				return false, fmt.Errorf("%s.%s contains a dynamic or external-callback value", path, valueField)
 			}
 			if typeName == "regex" {
 				if _, err := compilePattern(matcherPattern(value, false)); err != nil {
