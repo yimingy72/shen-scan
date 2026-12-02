@@ -179,7 +179,9 @@ node scripts/compress.mjs
 
 1. 使用现有运行详情的取消操作，或 `POST /api/runs/{old-run-id}/cancel`（空 body）。已终结的 failed/partial 运行无需再次取消。PG 回归已验证 queued task 变 cancelled，payload 的旧 manifest 保持原值。
 2. 外部包用 `POST /api/library/fingerprint-bundles/import`，Content-Type 为 application/json、body 为保存的完整旧 package JSON。重新准备保留原始字节、报告 Goby 1 条拒绝，发布新 digest `8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363`；旧 package、manifest 与旧任务均未更新。导入成功时新 default 已原子切换。
-3. 在“新建扫描”中使用相同授权 targets/modes/开关创建新运行，或向 `POST /api/runs` 提供原设置，例如本地 fixture 的 `{"name":"HTTP upgrade","targets":["http://127.0.0.1:PORT/"],"modes":["http"],"poc_enabled":false,"web_scan_options":{"passive":true,"active":true,"js_dom":false,"screenshot":false}}`。必须创建新 run，不是 resume 旧 run。新任务使用新的 manifest，保留独立 deadline/预算；公开包回归在真实 helper 命中 4 条产品证据。
+3. 在“新建扫描”中复用原运行里仍有效、已获授权且被 API 接受的实际 targets，并保留原 modes、poc_enabled 和 web_scan_options 设置；通过 `POST /api/runs` 创建时同样复用这些目标和设置。必须创建新 run，不是 resume 旧 run。新任务使用新的 manifest，保留独立 deadline/预算；公开包回归在真实 helper 命中 4 条产品证据。
+
+本报告中的 loopback 地址只用于内部 helper fixture，不能作为 `POST /api/runs` 的新建目标直接照抄；该 API 仍执行 protected-address 校验。第二轮 reviewer 的恢复 API 验证使用 TEST-NET 声明目标，并让 helper 仅离线匹配给定响应，没有向 TEST-NET 或公网发送扫描请求。
 
 旧嵌入任务若已经冻结 `cf8c…`，同样取消并新建；它没有外部文件，不需要第 2 步。尚未初始化 progress 的嵌入任务会取得当前 manifest。当前嵌入 raw bundle ID 仍为 `6f267d…`，语义发布身份为 manifest `14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1`，原 review 版的扩展索引身份 `1d3e2e…` 对同一有效数据仍可验证；真正旧 `cf8c…` 不在兼容集合。没有增加多引擎路由，也没有关闭 manifest 检查。
 
