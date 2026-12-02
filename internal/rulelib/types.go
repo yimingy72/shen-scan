@@ -42,6 +42,10 @@ type Upstream struct {
 }
 
 type NucleiMetadata struct {
+	PurposeClass   string   `json:"purpose_class,omitempty" yaml:"purpose_class,omitempty"`
+	PurposeReasons []string `json:"purpose_reasons,omitempty" yaml:"purpose_reasons,omitempty"`
+	RiskFlags      []string `json:"risk_flags,omitempty" yaml:"risk_flags,omitempty"`
+
 	TemplateID            string          `json:"template_id" yaml:"template_id"`
 	ExecutionProfile      string          `json:"execution_profile,omitempty" yaml:"execution_profile,omitempty"`
 	ContentSHA256         string          `json:"content_sha256,omitempty" yaml:"content_sha256,omitempty"`

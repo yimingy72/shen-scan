@@ -55,7 +55,7 @@ http:
 		t.Fatalf("unexpected catalog: total=%d rules=%d files=%d skipped=%v", catalog.Total, len(catalog.Rules), len(catalog.Files), catalog.Skipped)
 	}
 	rule := catalog.Rules[0]
-	if rule.Engine != "nuclei" || rule.Kind != "http" || rule.Purpose != "discovery" || rule.Enabled || rule.Nuclei == nil ||
+	if rule.Engine != "nuclei" || rule.Kind != "poc" || rule.Purpose != "check" || rule.Nuclei.PurposeClass != "unknown" || rule.Enabled || rule.Nuclei == nil ||
 		!rule.Nuclei.CatalogOnly || rule.Nuclei.TemplateID != "example-panel" || rule.Nuclei.RuntimeReason == "" || rule.Upstream == nil {
 		t.Fatalf("invalid raw catalog rule: %+v", rule)
 	}
