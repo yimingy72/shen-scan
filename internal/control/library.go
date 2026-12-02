@@ -637,6 +637,15 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		// updateLibraryRule records the local revision without altering that source.
 		rule.Purpose = parsed.Purpose
 		rule.Nuclei = parsed.Nuclei
+		// PoC caches are not HTTP fingerprint metadata. In particular, an old
+		// policy_class must not shadow the freshly parsed class in library filters.
+		rule.PolicyClass = ""
+		rule.PolicyClassVersion = ""
+		rule.PolicyContentSHA256 = ""
+		rule.PolicySourcePath = ""
+		rule.PolicyInputMD5 = ""
+		rule.PolicyReasons = nil
+		rule.PolicyRiskFlags = nil
 		if strings.TrimSpace(rule.Name) == "" {
 			rule.Name = parsed.Name
 		}
