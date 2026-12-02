@@ -16,6 +16,11 @@ import (
 	"scanplatform/internal/rulelib"
 )
 
+// PurposePolicyVersion identifies the derived purpose/risk evidence contract.
+// Bump it if the shared classification semantics change so existing executable
+// libraries can be upgraded without recomputing on every list.
+const PurposePolicyVersion = "r3-response-exposure-v1"
+
 const (
 	ClassFingerprint   = "fingerprint"
 	ClassVulnerability = "vulnerability"

@@ -336,15 +336,27 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		}
 	}
 	if rule.Engine == "nuclei" && rule.Kind == "poc" {
-		if item.PurposeClass == "" {
+		switch {
+		case purposeMetadataCurrent(rule):
 			item.PurposeClass = rule.PolicyClass
-		}
-		if item.PurposeClass == "" && rule.Template != "" {
+			item.PurposeReasons = rule.PolicyReasons
+			item.PurposeRiskFlags = rule.PolicyRiskFlags
+		case rule.Template != "":
+			// Old nonempty labels can be stale after a classifier upgrade.
+			// Display the current derivation until the bounded backfill persists it.
 			if purpose, err := pocpolicy.Classify(rule); err == nil {
 				item.PurposeClass = purpose.Class
 				item.PurposeReasons = purpose.Reasons
 				item.PurposeRiskFlags = purpose.RiskFlags
+			} else if item.PurposeClass == "" {
+				item.PurposeClass = rule.PolicyClass
+				item.PurposeReasons = rule.PolicyReasons
+				item.PurposeRiskFlags = rule.PolicyRiskFlags
 			}
+		case item.PurposeClass == "":
+			item.PurposeClass = rule.PolicyClass
+			item.PurposeReasons = rule.PolicyReasons
+			item.PurposeRiskFlags = rule.PolicyRiskFlags
 		}
 		if rule.Nuclei == nil {
 			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
@@ -487,7 +499,7 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 	const filtered = ` FROM rule_library WHERE deleted_at IS NULL AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2)
 	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%') AND ($5='' OR source_id=$5)
 	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
-	 AND ($7='' OR COALESCE(NULLIF(rule#>>'{nuclei,purpose_class}',''),NULLIF(rule->>'policy_class',''))=$7)`
+	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)`
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
@@ -630,6 +642,10 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 			return errors.New(assessment.BlockReason)
 		}
 		rule.PolicyClass = assessment.Class
+		rule.PolicyClassVersion = pocpolicy.PurposePolicyVersion
+		rule.PolicyContentSHA256 = purposeContentSHA(*rule)
+		rule.PolicyReasons = append([]string(nil), rule.Nuclei.PurposeReasons...)
+		rule.PolicyRiskFlags = append([]string(nil), rule.Nuclei.RiskFlags...)
 		if assessment.AutoEligible {
 			rule.Nuclei.DefaultDisabledReason = ""
 		} else {
@@ -654,6 +670,10 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 	rule.Template = parsed.Template
 	if purpose, err := pocpolicy.Classify(*rule); err == nil {
 		rule.PolicyClass = purpose.Class
+		rule.PolicyClassVersion = pocpolicy.PurposePolicyVersion
+		rule.PolicyContentSHA256 = purposeContentSHA(*rule)
+		rule.PolicyReasons = append([]string(nil), purpose.Reasons...)
+		rule.PolicyRiskFlags = append([]string(nil), purpose.RiskFlags...)
 	}
 	return nil
 }

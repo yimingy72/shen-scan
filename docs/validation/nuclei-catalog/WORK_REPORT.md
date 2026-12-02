@@ -32,17 +32,29 @@
 
 验证：`TestSelectConflictsIncludeIneligibleVersions`、`TestSelectDuplicateRefersOnlyToRetainedRule`；reviewer 的 `TestReviewerConflictIncludesIneligibleVersion`、`TestReviewerDuplicateMustReferToRetainedRule` 通过。
 
-### R5（P2）：旧 original/legacy 用途展示、筛选、计数一致
+### R5（P2）：旧非空分类升级与展示/筛选一致
 
-新增 `internal/control/purpose_metadata.go`：
+`purpose_metadata.go` 不再只处理空分类，而是按派生分类版本和内容身份识别缺失或过期值：
 
-- 旧 `http-basic-v1` 规则缺失 `nuclei.purpose_class` 时回填 `purpose_class`；
-- legacy 规则不能携带 `NucleiMetadata`，回填到 `Rule.PolicyClass`；
-- `GET /api/library?purpose_class=...` 在执行 count/分页前按 keyset 有界回填，SQL 使用 `COALESCE(nuclei.purpose_class, policy_class)`，不在分页后过滤；
-- 普通 PATCH 启用和 PUT 修改会立即刷新元数据；单条无效规则记录日志并跳过，不阻断整个库；
-- 单条展示仍有按原始模板临时计算的回退。
+- `Rule` 新增向后兼容字段 `policy_class_version`、`policy_content_sha256`、`policy_reasons`、`policy_risk_flags`；`PolicyClass` 保留；
+- original 规则同时更新 `nuclei.purpose_class` / `purpose_reasons` / `risk_flags`，legacy 使用顶层字段；
+- `PurposePolicyVersion = "r3-response-exposure-v1"`；内容 SHA 对 original 使用已验证的 `nuclei.content_sha256`，legacy 对模板字节计算；
+- 旧 nonempty `vulnerability` 或 legacy `policy_class=vulnerability` 即使内容未变也会升级为当前 `unknown`；
+- 展示优先使用版本和内容 SHA 均匹配的派生值；过期值按当前 template 重新分类；SQL 筛选优先顶层派生值并在 count/分页前完成回填；
+- 新建/导入、普通 PUT 和 PATCH 启用都会写入当前版本/内容 SHA 及 reasons/risk evidence。
 
-验证：`TestLibraryPurposeBackfillFilterAndEnableRefresh` 覆盖旧 original、旧 legacy、启用刷新和后续筛选；原 reviewer 的 `TestReviewerOldMetadataPurposeFilter` 因其 fixture 仅 CVE+普通页面，在 R3 后显示/筛选为 unknown；该探针的 vulnerability 断言不再适用，等价的新 fixture 使用暴露证据验证 vulnerability 的展示/筛选/total=1。
+验证：reviewer `TestReviewerPurposeUpgradeNonemptyMetadata`（original 和 legacy 两类非空旧值）通过；`TestLibraryPurposeBackfillFilterAndEnableRefresh` 覆盖缺失值、启用刷新和筛选/total。
+
+### R6（P1）：回填不能覆盖并发禁用/编辑
+
+回填改为 CAS：
+
+- 读取的原始 JSON 作为 CAS 条件 `rule=$old::jsonb`，只在完整行未被并发修改时更新；
+- 新 JSON 只替换派生用途字段，保留 enabled、revision、其他元数据及未知字段；
+- 未命中 CAS 时重新读取最新行并有界重试 2 次；禁止回退 revision、覆盖最新模板或复活已删除规则；
+- 普通 PATCH 禁用路径不经过回填写回；回填失败只记录并跳过，不无限排队。
+
+验证：reviewer `TestReviewerPurposeBackfillConcurrentDisable` 用真实 PG 行锁和 `pg_blocking_pids` 固定顺序，提交 enabled=false/revision=2 后回填仍保持该状态；新增 `TestPurposeBackfillConcurrentContentEdit` 对 original/legacy 各跑一次，提交新模板/revision=2 后回填保留新内容并写入新内容的当前分类。
 
 ## 2. 目录统计（R3 定稿后复算）
 
@@ -87,19 +99,24 @@ go test ./internal/pocpolicy ./internal/rulelib ./internal/rulesource
 本地 PostgreSQL 16.2 定向控制面通过：
 
 ```sh
-CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25452/postgres?sslmode=disable' \
+CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25453/postgres?sslmode=disable' \
   go test ./internal/control -run \
-  'TestNormalizeOriginalNuclei|TestPOCSnapshotPurposeDecisions|TestLibraryPurposeBackfill|TestPOCFingerprintPolicy|TestOriginalNucleiCapabilityClaim' -v
+  'TestNormalizeOriginalNuclei|TestPOCSnapshotPurposeDecisions|TestLibraryPurposeBackfill|TestPurposeBackfillConcurrentContentEdit|TestPOCFingerprintPolicy|TestOriginalNucleiCapabilityClaim' -v
 ```
 
 覆盖：风险 tags 覆盖、normalize 普通入口、legacy 不同 ID 自动/显式、同 ID 冲突先于资格、A/A/B 去重保留者、旧 original/legacy 回填与筛选、显式能力门控、快照决策和 `poc_policy` API。
 
-原 reviewer 探针（使用其当前旧 fixture）：
+第二轮 reviewer 探针（真实 PG）：
 
-- R1 risk tags、R3 metadata-only、R4 conflict/duplicate：通过；
-- R2 distinct legacy 与 R5 old metadata：其 fixture 只有 CVE 标签和普通页面标记，R3 后共享分类器返回 unknown，所以旧的“自动选 2 条/vulnerability 筛选 1 条”断言按预期不再成立；没有为维持旧断言削弱策略。对应的新 fixture 回归（带正向暴露证据）通过。
+```sh
+CONTROL_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:25453/postgres?sslmode=disable' \
+  go test -tags=review ./internal/control -run \
+  'TestReviewerPurposeBackfillConcurrentDisable|TestReviewerPurposeUpgradeNonemptyMetadata|TestReviewerPurposeMultipleBatchesAndErrors|TestReviewerOldMetadataPurposeFilter|TestReviewerNormalizationRiskOverride|TestReviewerRiskCreateAndUpdate' -v
+```
 
-真实 Nuclei v3.11.1 闭环（`/tmp/shen-nuclei-review-bin/nuclei`，二进制 SHA-256 `c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251`）：
+结果：R5 非空旧值 original/legacy 升级、R6 并发禁用、existing 多批/非法单条、旧 metadata unknown 展示/筛选、风险创建/编辑全部通过。新增 `TestPurposeBackfillConcurrentContentEdit` 使用同样的行锁屏障对 original/legacy 并发内容修改各通过一次；旧内容分类没有写回新模板，revision 保持 2。
+
+真实 Nuclei v3.11.1 闭环（`/tmp/shen-nuclei-review-bin/nuclei`，二进制 SHA-256 `c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251`）在上一轮已独立通过；本轮未改分类器/选择/执行链，未重复运行，也不把旧日志当本轮新验证：
 
 - 显式 `poc_rule_ids` 选择旧正/负模板：run completed，正例 matched、负例 not_matched，intrusive/unknown/fingerprint 零目标请求；详情含完整 request/response、engine version、content SHA 和 `http_technology` 触发依据。
 - 自动路径使用带 `root:x:0:0` 和 `BEGIN PRIVATE KEY` 正向暴露证据的最小本地模板：自动只选正/负两条，正例 matched、负例 not_matched，metadata-only/intrusive/fingerprint 零请求；快照不随后来编辑改变。
@@ -113,7 +130,7 @@ TEST_NUCLEI_AUDIT_OUT=docs/validation/nuclei-catalog/9aa34110-summary.json \
 go test ./internal/pocpolicy -run TestAuditOfficialNucleiArchive -v
 ```
 
-前端构建此前通过：`cd web && npm ci --no-audit --no-fund --prefer-offline && npm run build`。本轮未改 UI 代码。
+前端构建在上一轮通过；本轮未改 UI 代码，未重复运行。
 
 ## 5. 既有失败与未验证边界
 
@@ -122,5 +139,6 @@ go test ./internal/pocpolicy -run TestAuditOfficialNucleiArchive -v
 - 未在生产数据库执行 14,569 条目录更新的耗时/事务体量验证；未执行线上源更新。
 - 未重新测量现有部署的 907 条执行库；该数字仍是历史部署快照。
 - `headless`/`code`/`OAST` 等模板只做静态拒绝和零请求验证，未实际执行其能力。
-- R3 分类修复仍待独立复审；最终合并前应在整合后的固定 HEAD 重跑原 reviewer 更新后的 R2/R5 fixture 与整条控制面 probe。
+- R3 分类修复仍待独立复审；本轮未重算 14,569 条全目录，也未重新测量生产数据库回填耗时、10,000 上限或真实并发压力。
+- 未在生产数据库执行迁移；并发验证只覆盖本地真实 PG 16.2 的确定性双事务屏障。
 - 未 push、未开 PR、未合并。

@@ -3,14 +3,17 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 )
 
@@ -461,6 +464,21 @@ func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 	if filtered.Total != 2 || len(filtered.Items) != 2 {
 		t.Fatalf("purpose filter total=%d items=%d", filtered.Total, len(filtered.Items))
 	}
+	before, err := server.loadLibraryRule(ctx, original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = backfillNucleiPurpose(ctx, server.db); err != nil {
+		t.Fatal(err)
+	}
+	after, err := server.loadLibraryRule(ctx, original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Revision != after.Revision || before.PolicyContentSHA256 != after.PolicyContentSHA256 ||
+		before.PolicyClass != after.PolicyClass || before.Enabled != after.Enabled {
+		t.Fatalf("current purpose metadata was rewritten: before=%+v after=%+v", before, after)
+	}
 	// Enabling a still-old row must refresh the derived evidence immediately
 	// without waiting for a later filter request.
 	extraTemplate := strings.Replace(originalTemplate, "review-old-original", "review-old-extra", 1)
@@ -486,5 +504,103 @@ func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old-extra&purpose_class=vulnerability", "admin-policy", nil, http.StatusOK, &filtered)
 	if filtered.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].ID != extra.ID {
 		t.Fatalf("filter after refresh total=%d items=%+v", filtered.Total, filtered.Items)
+	}
+}
+
+func purposeRaceTemplate(id string, exposure bool) string {
+	word := "Acme Portal"
+	if exposure {
+		word = "root:x:0:0"
+	}
+	return "id: " + id + "\ninfo:\n  name: Review old issue\n  author: reviewer\n  severity: info\n  tags: cve-2026-12345\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"" + word + "\"]\n      - type: status\n        status: [200]\n"
+}
+
+func TestPurposeBackfillConcurrentContentEdit(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("legacy=%v", legacy), func(t *testing.T) {
+			server, _ := newPolicyTestServer(t, "purpose_race_content")
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			id := "review-race-content-" + strconv.FormatBool(legacy)
+			oldSource := purposeRaceTemplate(id, false)
+			var old rulelib.Rule
+			var err error
+			if legacy {
+				old, err = rulelib.ParseNuclei(oldSource)
+			} else {
+				old, err = rulelib.ParseNucleiOriginal(oldSource)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			old.Enabled = true
+			oldRaw, _ := json.Marshal(old)
+			if _, err = server.db.Exec(ctx, `INSERT INTO rule_library(id,rule,seed_version) VALUES($1,$2,1)`, old.ID, oldRaw); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := server.db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(context.Background())
+			var pid int
+			if err = tx.QueryRow(ctx, `SELECT pg_backend_pid() FROM rule_library WHERE id=$1 FOR UPDATE`, old.ID).Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- backfillNucleiPurpose(ctx, server.db) }()
+			blocked := false
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				if err = server.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE rule_library SET rule=$2%')`, pid).Scan(&blocked); err != nil {
+					t.Fatal(err)
+				}
+				if blocked {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if !blocked {
+				t.Fatal("could not establish deterministic stale-content/backfill-update barrier")
+			}
+			newSource := purposeRaceTemplate(id, true)
+			var updated rulelib.Rule
+			if legacy {
+				updated, err = rulelib.ParseNuclei(newSource)
+			} else {
+				updated, err = rulelib.ParseNucleiOriginal(newSource)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			updated.ID = old.ID
+			updated.Enabled = true
+			updated.Revision = 2
+			if err = normalizeNucleiDefinition(&updated); err != nil {
+				t.Fatal(err)
+			}
+			updatedRaw, _ := json.Marshal(updated)
+			if _, err = tx.Exec(ctx, `UPDATE rule_library SET rule=$1 WHERE id=$2`, updatedRaw, old.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err = tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err = <-done; err != nil {
+				t.Fatal(err)
+			}
+			current, err := server.loadLibraryRule(ctx, old.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if current.Revision != 2 || !current.Enabled || current.Template != updated.Template ||
+				purposeContentSHA(current) != purposeContentSHA(updated) || !purposeMetadataCurrent(current) {
+				t.Fatalf("concurrent content edit was overwritten: current=%+v updated=%+v", current, updated)
+			}
+			assessment := pocpolicy.Assess(current)
+			if assessment.Class != "vulnerability" || current.PolicyClass != "vulnerability" {
+				t.Fatalf("current purpose not refreshed after content change: current=%+v assessment=%+v", current, assessment)
+			}
+		})
 	}
 }

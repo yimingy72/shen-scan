@@ -94,7 +94,7 @@ PoC 默认关闭，任务必须显式设置 `poc_enabled:true` 且包含 HTTP �
 
 旧版兼容 Nuclei 规则在任务快照时也复用同一分类器；规则已启用且有产品绑定时，只有明确为 `vulnerability` 且无执行风险才自动选择，无法归类时按 `unknown` 处理并保留显式选择。legacy 规则没有 `Nuclei` 元数据，校验通过后使用与原始 template ID 一致的规则 ID 作为冲突身份，不再把不同模板归入空 ID 冲突。
 
-升级前已存在的 `http-basic-v1` 或 legacy 规则可能没有 `purpose_class`。列表展示会按原始模板临时计算用途；使用 `purpose_class` 筛选前，控制面先在库内按 keyset 有界回填缺失的用途证据（原规则写 `nuclei.purpose_class`，legacy 写 `rule.policy_class`），再执行 count 和分页，避免展示、筛选、total 不一致。普通启用或修改会立即刷新该元数据；单条旧规则无法分类时记录日志并跳过，不阻断整个库。
+升级前已存在的 `http-basic-v1` 或 legacy 规则可能没有用途证据，也可能已有过期非空 `vulnerability`。派生值现在带 `policy_class_version`、`policy_content_sha256`、`policy_reasons` 和 `policy_risk_flags`；original 同时更新 `nuclei.purpose_class` / `purpose_reasons` / `risk_flags`，legacy 使用顶层字段。展示优先使用版本和内容 SHA 均匹配的值，过期值按当前 template 重新分类。使用 `purpose_class` 筛选前，控制面按 keyset 有界回填到当前版本，再执行 count 和分页；并发回填使用原 JSON CAS，只替换派生字段，未命中时读取最新行并有限重试，绝不回退 revision、覆盖新模板或复活已删除/禁用规则。普通启用或修改会立即刷新该元数据；单条旧规则无法分类时记录日志并跳过，不阻断整个库。
 
 有用例覆盖的行为：
 
@@ -108,7 +108,9 @@ PoC 默认关闭，任务必须显式设置 `poc_enabled:true` 且包含 HTTP �
 - 不同 legacy template ID 在自动和显式选择中都不会互相冲突；
 - 同 ID 的普通版本与 intrusive 版本在自动选择时整组跳过；
 - `A/A/B` 同 ID 组只在真正保留的规则上生成去重关系；
-- 旧 original/legacy 规则的用途展示、筛选和 total 一致，启用/修改后元数据刷新。
+- 旧 original/legacy 规则的用途展示、筛选和 total 一致，启用/修改后元数据刷新；
+- 非空旧 `vulnerability` 按当前分类版本升级为 `unknown`；
+- 并发禁用或内容修改不会被回填覆盖，revision 不回退。
 
 ## 6. 指纹匹配与保守行为
 
