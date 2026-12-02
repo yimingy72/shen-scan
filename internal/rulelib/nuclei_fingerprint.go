@@ -1,10 +1,13 @@
 package rulelib
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -157,7 +160,7 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 }
 
 // AnalyzeNucleiFingerprint reuses the existing strict original-YAML validator.
-// This profile intentionally rejects DSL, raw requests, extractors and flows;
+// This profile rejects DSL, raw requests, internal extraction and flows;
 // their original bytes and precise rejection reason remain in the catalog.
 func AnalyzeNucleiFingerprint(data []byte) (NucleiOriginalAnalysis, error) {
 	assessment, err := ClassifyNucleiPurpose("", data)
@@ -167,13 +170,153 @@ func AnalyzeNucleiFingerprint(data []byte) (NucleiOriginalAnalysis, error) {
 	if assessment.Class != "fingerprint" {
 		return NucleiOriginalAnalysis{}, fmt.Errorf("Nuclei purpose %s: %s", assessment.Class, strings.Join(assessment.Reasons, "; "))
 	}
-	analysis, err := AnalyzeNucleiOriginal(data)
+	validationData, err := fingerprintValidationDocument(data)
+	if err != nil {
+		return NucleiOriginalAnalysis{}, err
+	}
+	analysis, err := AnalyzeNucleiOriginal(validationData)
 	if err != nil {
 		return analysis, fmt.Errorf("fingerprint compatibility: %w", err)
 	}
-	analysis.Metadata.ExecutionProfile = NucleiExecutionProfileFingerprint
+	// Reject shape extensions the shared validator accepts but the selected
+	// Neutron executor cannot represent; never advertise unusable templates.
+	var doc yaml.Node
+	_ = yaml.Unmarshal(data, &doc)
+	root := doc.Content[0]
+	requests := mappingNode(root, "http")
+	if requests == nil {
+		requests = mappingNode(root, "requests")
+	}
+	for _, r := range requests.Content {
+		for _, m := range mappingNode(r, "matchers").Content {
+			kind := scalarValue(mappingNode(m, "type"))
+			field := "words"
+			if kind == "regex" {
+				field = "regex"
+			}
+			if kind == "status" {
+				field = "status"
+			}
+			if values := mappingNode(m, field); values == nil || values.Kind != yaml.SequenceNode {
+				return analysis, fmt.Errorf("fingerprint compatibility: %s must be a sequence", field)
+			}
+			if kind != "word" && scalarValue(mappingNode(m, "case-insensitive")) == "true" {
+				return analysis, fmt.Errorf("fingerprint compatibility: case-insensitive is only supported on words")
+			}
+			c := scalarValue(mappingNode(m, "condition"))
+			if c != "" && c != "and" && c != "or" {
+				return analysis, fmt.Errorf("fingerprint compatibility: condition must be and/or")
+			}
+		}
+	}
+	original, err := InspectNucleiTemplate(data)
+	if err != nil {
+		return analysis, err
+	}
+	original.ExecutionProfile = NucleiExecutionProfileFingerprint
+	digest := sha256.Sum256(data)
+	original.ContentSHA256 = hex.EncodeToString(digest[:])
+	analysis.Plan.ContentSHA256 = original.ContentSHA256
+	analysis.Metadata = original
 	analysis.Metadata.PurposeClass = assessment.Class
 	analysis.Metadata.PurposeReasons = assessment.Reasons
 	analysis.Metadata.RiskFlags = assessment.RiskFlags
 	return analysis, nil
+}
+
+// ParseNucleiFingerprint imports original identification YAML into the HTTP
+// library. It is disabled until explicitly enabled, like other imported rules.
+func ParseNucleiFingerprint(content string) (Rule, error) {
+	a, err := AnalyzeNucleiFingerprint([]byte(content))
+	if err != nil {
+		return Rule{}, err
+	}
+	r := Rule{ID: originalRuleID(a.Plan.TemplateID, a.Plan.ContentSHA256), Kind: "http", Purpose: "discovery", Name: a.Name, Description: a.Description, Engine: "nuclei", Severity: a.Severity, Revision: 1, Tags: a.Tags, Source: "Imported original Nuclei identification YAML", Template: content, Nuclei: &a.Metadata}
+	return r, Validate(r)
+}
+
+// Validate native Neutron options separately, then reuse the existing basic
+// request/matcher validator. Only this temporary validation document is changed;
+// execution and storage always use the original source bytes.
+func fingerprintValidationDocument(data []byte) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	root := doc.Content[0]
+	requests := mappingNode(root, "http")
+	if requests == nil {
+		requests = mappingNode(root, "requests")
+	}
+	if requests == nil {
+		return nil, fmt.Errorf("fingerprint requires HTTP requests")
+	}
+	for _, r := range requests.Content {
+		remove := map[string]bool{}
+		for _, name := range []string{"redirects", "host-redirects", "stop-at-first-match"} {
+			if n := mappingNode(r, name); n != nil {
+				if n.Tag != "!!bool" {
+					return nil, fmt.Errorf("fingerprint %s must be boolean", name)
+				}
+				remove[name] = true
+			}
+		}
+		if n := mappingNode(r, "max-redirects"); n != nil {
+			count, err := strconv.Atoi(n.Value)
+			if err != nil || count < 0 || count > 10 {
+				return nil, fmt.Errorf("fingerprint max-redirects must be 0..10")
+			}
+			remove["max-redirects"] = true
+		}
+		if extractors := mappingNode(r, "extractors"); extractors != nil {
+			if extractors.Kind != yaml.SequenceNode || len(extractors.Content) > 32 {
+				return nil, fmt.Errorf("fingerprint extractors must be a bounded sequence")
+			}
+			for _, e := range extractors.Content {
+				if e.Kind != yaml.MappingNode {
+					return nil, fmt.Errorf("fingerprint extractor must be a mapping")
+				}
+				for i := 0; i < len(e.Content); i += 2 {
+					switch e.Content[i].Value {
+					case "type", "part", "name", "regex", "group", "kval":
+					default:
+						return nil, fmt.Errorf("unsupported fingerprint extractor field %s", e.Content[i].Value)
+					}
+				}
+				kind := scalarValue(mappingNode(e, "type"))
+				if kind != "regex" && kind != "kval" {
+					return nil, fmt.Errorf("unsupported fingerprint extractor %q", kind)
+				}
+				values := mappingNode(e, kind)
+				if values == nil || values.Kind != yaml.SequenceNode || len(values.Content) == 0 {
+					return nil, fmt.Errorf("fingerprint extractor %s requires values", kind)
+				}
+				if group := mappingNode(e, "group"); group != nil {
+					n, err := strconv.Atoi(group.Value)
+					if err != nil || n < 0 {
+						return nil, fmt.Errorf("invalid fingerprint extractor group")
+					}
+				}
+				for _, v := range values.Content {
+					if v.Kind != yaml.ScalarNode || v.Value == "" || strings.Contains(v.Value, "{{") {
+						return nil, fmt.Errorf("invalid fingerprint extractor value")
+					}
+					if kind == "regex" {
+						if _, err := regexp.Compile(v.Value); err != nil {
+							return nil, fmt.Errorf("fingerprint extractor regex: %w", err)
+						}
+					}
+				}
+			}
+			remove["extractors"] = true
+		}
+		kept := make([]*yaml.Node, 0, len(r.Content))
+		for i := 0; i < len(r.Content); i += 2 {
+			if !remove[r.Content[i].Value] {
+				kept = append(kept, r.Content[i], r.Content[i+1])
+			}
+		}
+		r.Content = kept
+	}
+	return yaml.Marshal(&doc)
 }
