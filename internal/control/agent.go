@@ -182,7 +182,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 			stopTaskIDs = append(stopTaskIDs, request.CurrentTaskID)
 		}
 	}
-	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN spec ELSE (spec-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END
+	// A present status replaces the entire capability group, including optional
+	// diagnostics omitted by JSON encoding when a runtime recovers.
+	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN spec ELSE (spec-'browser_ready'-'browser_version'-'browser_unavailable_reason'-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END
 		WHERE id=$3 AND session_id=$4`, status, request.CurrentTaskID, request.WorkerID, request.SessionID, metricsJSON, browserStatusJSON)
 	if err != nil || result.RowsAffected() != 1 {
 		writeError(w, http.StatusInternalServerError, "record heartbeat failed")

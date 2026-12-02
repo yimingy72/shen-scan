@@ -1,0 +1,35 @@
+package control
+
+import (
+ "context"
+ "encoding/json"
+ "net/http"
+ "scanplatform/internal/webevidence"
+ "testing"
+)
+
+// This checks the stored wire contract, including deletion of old optional keys.
+func TestReviewRuntimeRecoveryClearsPersistedDiagnostics(t *testing.T) {
+ s,h:=newPolicyTestServer(t,"review_runtime_recovery")
+ var worker struct {ID string `json:"worker_id"`;Token string `json:"worker_token"`}
+ failed:=webevidence.BrowserCapability{JSDOM:&webevidence.RendererCapability{Engine:"chrome",Ready:true,Version:"Chrome fixture"},Screenshot:&webevidence.RendererCapability{Engine:"obscura",UnavailableReason:"Obscura not installed"}}
+ failed.Summarize()
+ callAPI(t,h,http.MethodPost,"/api/workers/register","join-policy",map[string]any{"instance_id":"review-runtime-recovery","hostname":"local","session_id":"review","spec":failed},200,&worker)
+ recovered:=webevidence.BrowserCapability{JSDOM:&webevidence.RendererCapability{Engine:"chrome",Ready:true,Version:"Chrome fixture"},Screenshot:&webevidence.RendererCapability{Engine:"obscura",Ready:true,Version:"Obscura restored"}}
+ recovered.Summarize()
+ callAPI(t,h,http.MethodPost,"/api/workers/heartbeat",worker.Token,map[string]any{"worker_id":worker.ID,"session_id":"review","status":"ready","metrics":map[string]any{},"browser_status":recovered},200,nil)
+ var raw []byte
+ if err:=s.db.QueryRow(context.Background(),`SELECT spec FROM workers WHERE id=$1`,worker.ID).Scan(&raw);err!=nil {t.Fatal(err)}
+ var stored webevidence.BrowserCapability
+ if err:=json.Unmarshal(raw,&stored);err!=nil {t.Fatal(err)}
+ t.Logf("stored recovery=%s",raw)
+ if !stored.Ready||stored.UnavailableReason!="" {t.Errorf("recovered heartbeat retained stale failure diagnostic: ready=%v reason=%q",stored.Ready,stored.UnavailableReason)}
+ // A legacy unknown heartbeat supplies no version, so it must not retain a
+ // version from the newer helper as though the current payload advertised it.
+ legacy:=webevidence.BrowserCapability{UnavailableReason:"old helper unavailable"}
+ callAPI(t,h,http.MethodPost,"/api/workers/heartbeat",worker.Token,map[string]any{"worker_id":worker.ID,"session_id":"review","status":"ready","metrics":map[string]any{},"browser_status":legacy},200,nil)
+ if err:=s.db.QueryRow(context.Background(),`SELECT spec FROM workers WHERE id=$1`,worker.ID).Scan(&raw);err!=nil {t.Fatal(err)}
+ stored=webevidence.BrowserCapability{}
+ if err:=json.Unmarshal(raw,&stored);err!=nil {t.Fatal(err)}
+ if stored.Version!="" {t.Errorf("unknown legacy heartbeat retained newer runtime version: %q",stored.Version)}
+}

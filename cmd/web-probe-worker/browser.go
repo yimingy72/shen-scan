@@ -534,6 +534,18 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		if e.Type == proto.NetworkResourceTypeScript {
 			block("", "GET", "renderer_script_failed: "+e.ErrorText)
 		}
+	}, func(e *proto.RuntimeExceptionThrown) {
+		// This page-scoped event also covers engines that do not dispatch
+		// window.error for uncaught classic script exceptions.
+		u, reason := "", "renderer_script_exception"
+		if details := e.ExceptionDetails; details != nil {
+			u = details.URL
+			reason += ": " + details.Text
+			if details.Exception != nil && details.Exception.Description != "" {
+				reason += ": " + details.Exception.Description
+			}
+		}
+		block(u, "", reason)
 	}, func(e *proto.RuntimeBindingCalled) {
 		if e.Name == binding {
 			var attempt browserBlockedRequest

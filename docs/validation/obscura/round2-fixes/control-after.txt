@@ -1,0 +1,13 @@
+waiting for server to start.... done
+server started
+=== RUN   TestPostgresRuntimeCapabilityHeartbeat
+    browser_runtime_test.go:81: recovered capability: {"worker_label": "keep unrelated spec", "browser_ready": true, "js_dom_runtime": {"ready": true, "engine": "chrome", "version": "Chrome fixture"}, "browser_version": "JS/DOM (chrome): Chrome fixture; screenshot (obscura): Obscura fixture", "screenshot_runtime": {"ready": true, "engine": "obscura", "version": "Obscura fixture"}}
+    browser_runtime_test.go:108: legacy replacement: {"worker_label": "keep unrelated spec", "browser_ready": false, "browser_unavailable_reason": "system Chrome missing"}
+--- PASS: TestPostgresRuntimeCapabilityHeartbeat (0.32s)
+=== RUN   TestReviewRuntimeRecoveryClearsPersistedDiagnostics
+    review_runtime_test.go:25: stored recovery={"browser_ready": true, "js_dom_runtime": {"ready": true, "engine": "chrome", "version": "Chrome fixture"}, "browser_version": "JS/DOM (chrome): Chrome fixture; screenshot (obscura): Obscura restored", "screenshot_runtime": {"ready": true, "engine": "obscura", "version": "Obscura restored"}}
+--- PASS: TestReviewRuntimeRecoveryClearsPersistedDiagnostics (0.29s)
+PASS
+ok  	scanplatform/internal/control	0.612s
+waiting for server to shut down.... done
+server stopped

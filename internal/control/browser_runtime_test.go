@@ -32,17 +32,34 @@ func TestPostgresRuntimeCapabilityHeartbeat(t *testing.T) {
 	initial := webevidence.BrowserCapability{JSDOM: &webevidence.RendererCapability{Engine: "chrome", Ready: true, Version: "Chrome fixture"}, Screenshot: &webevidence.RendererCapability{Engine: "obscura", UnavailableReason: "not installed"}}
 	initial.Summarize()
 	initial.Ready = true // inconsistent registration must be normalized like heartbeat
-	if err := json.Unmarshal(call("/api/workers/register", "join-policy", map[string]any{"instance_id": "runtime-capability", "hostname": "local", "session_id": "runtime", "spec": initial}, 200), &worker); err != nil {
+	spec := struct {
+		webevidence.BrowserCapability
+		WorkerLabel string `json:"worker_label"`
+	}{initial, "keep unrelated spec"}
+	if err := json.Unmarshal(call("/api/workers/register", "join-policy", map[string]any{"instance_id": "runtime-capability", "hostname": "local", "session_id": "runtime", "spec": spec}, 200), &worker); err != nil {
 		t.Fatal(err)
 	}
-	read := func() webevidence.BrowserCapability {
+	readSpec := func() []byte {
 		t.Helper()
 		var raw []byte
 		if err := s.db.QueryRow(context.Background(), `SELECT spec FROM workers WHERE id=$1`, worker.ID).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
+		var stored struct {
+			WorkerLabel string `json:"worker_label"`
+		}
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			t.Fatal(err)
+		}
+		if stored.WorkerLabel != spec.WorkerLabel {
+			t.Fatalf("unrelated spec lost: %s", raw)
+		}
+		return raw
+	}
+	read := func() webevidence.BrowserCapability {
+		t.Helper()
 		var status webevidence.BrowserCapability
-		if err := json.Unmarshal(raw, &status); err != nil {
+		if err := json.Unmarshal(readSpec(), &status); err != nil {
 			t.Fatal(err)
 		}
 		return status
@@ -58,8 +75,22 @@ func TestPostgresRuntimeCapabilityHeartbeat(t *testing.T) {
 	initial.Screenshot.UnavailableReason = ""
 	initial.Summarize()
 	heartbeat(initial, 200)
-	if status := read(); !status.Ready || status.Screenshot.Version != "Obscura fixture" {
-		t.Fatalf("heartbeat lost runtime: %+v", status)
+	if status := read(); !status.Ready || status.Screenshot.Version != "Obscura fixture" || status.Version != initial.Version || status.UnavailableReason != "" {
+		t.Fatalf("recovery lost runtime or retained stale diagnostics: %+v", status)
+	}
+	t.Logf("recovered capability: %s", readSpec())
+	// Heartbeats that do not report capabilities must preserve the whole group,
+	// including version and both nested runtime states, as well as unrelated spec.
+	before := readSpec()
+	withoutStatus := map[string]any{"worker_id": worker.ID, "session_id": "runtime", "status": "ready", "metrics": map[string]any{}}
+	call("/api/workers/heartbeat", worker.Token, withoutStatus, 200)
+	if after := readSpec(); !bytes.Equal(before, after) {
+		t.Fatalf("heartbeat without browser_status changed spec: before=%s after=%s", before, after)
+	}
+	withoutStatus["browser_status"] = nil
+	call("/api/workers/heartbeat", worker.Token, withoutStatus, 200)
+	if after := readSpec(); !bytes.Equal(before, after) {
+		t.Fatalf("null browser_status changed spec: before=%s after=%s", before, after)
 	}
 	for _, test := range []struct{ engine, version, reason string }{
 		{"chrome", strings.Repeat("v", 129), ""}, {"obscura", "", strings.Repeat("r", 513)}, {strings.Repeat("e", 1024), "", ""},
@@ -71,9 +102,10 @@ func TestPostgresRuntimeCapabilityHeartbeat(t *testing.T) {
 	// Keep useful diagnostics from old Agents without treating them as proof of
 	// either runtime; missing nested fields also clear stale separate readiness.
 	heartbeat(webevidence.BrowserCapability{UnavailableReason: "system Chrome missing"}, 200)
-	if status := read(); status.Ready || status.UnavailableReason != "system Chrome missing" || status.JSDOM != nil || status.Screenshot != nil {
+	if status := read(); status.Ready || status.UnavailableReason != "system Chrome missing" || status.Version != "" || status.JSDOM != nil || status.Screenshot != nil {
 		t.Fatalf("legacy failure diagnostic changed: %+v", status)
 	}
+	t.Logf("legacy replacement: %s", readSpec())
 	// A legacy heartbeat is accepted, but cannot retain stale separate readiness.
 	heartbeat(webevidence.BrowserCapability{Ready: true, Version: "Chrome legacy"}, 200)
 	if status := read(); status.Ready || status.JSDOM != nil || status.Screenshot != nil || !strings.Contains(status.UnavailableReason, "unknown") {

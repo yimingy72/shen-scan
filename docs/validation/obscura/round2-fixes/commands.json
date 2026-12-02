@@ -1,0 +1,188 @@
+[
+  {
+    "name": "helper-before",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "/tmp/shen-tools/go/bin/go",
+      "-C",
+      "cmd/web-probe-worker",
+      "test",
+      "-p=1",
+      "-overlay=/tmp/shen-obscura-r2-fixes/helper-overlay.json",
+      "-run",
+      "^TestReview(ExecutionErrorLifecycle|SynchronousExceptionNotification)$",
+      "-count=1",
+      "-v"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 1,
+    "elapsed_seconds": 26.156,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "control-before",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "bash",
+      "/tmp/shen-obscura-r2-fixes/control-check.sh",
+      "-overlay=/tmp/shen-obscura-r2-fixes/control-overlay.json",
+      "-run",
+      "^TestReviewRuntimeRecoveryClearsPersistedDiagnostics$",
+      "-count=1",
+      "-v"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 1,
+    "elapsed_seconds": 33.269,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "helper-after",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "/tmp/shen-tools/go/bin/go",
+      "-C",
+      "cmd/web-probe-worker",
+      "test",
+      "-p=1",
+      "-overlay=/tmp/shen-obscura-r2-fixes/helper-overlay.json",
+      "-run",
+      "^(TestReviewExecutionErrorLifecycle|TestReviewSynchronousExceptionNotification|TestBrowserScriptExceptionLifecycle)$",
+      "-count=1",
+      "-v"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 0,
+    "elapsed_seconds": 51.109,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "control-after",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "bash",
+      "/tmp/shen-obscura-r2-fixes/control-check.sh",
+      "-overlay=/tmp/shen-obscura-r2-fixes/control-overlay.json",
+      "-run",
+      "^(TestReviewRuntimeRecoveryClearsPersistedDiagnostics|TestPostgresRuntimeCapabilityHeartbeat)$",
+      "-count=1",
+      "-v"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 0,
+    "elapsed_seconds": 7.388,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "helper-regression",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "/tmp/shen-tools/go/bin/go",
+      "-C",
+      "cmd/web-probe-worker",
+      "test",
+      "-p=1",
+      "-overlay=/tmp/shen-obscura-r2-fixes/helper-overlay.json",
+      "-run",
+      "^(TestReviewCancelledModuleNoLateRequests|TestScreenshotQueuedCancellation|TestRendererCapabilityMatrix)$",
+      "-count=1",
+      "-v"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 0,
+    "elapsed_seconds": 17.335,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "agent-regression",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "/tmp/shen-tools/go/bin/go",
+      "test",
+      "-p=1",
+      "./internal/agent",
+      "-run",
+      "^(TestRuntimeCapabilityUpdatesAreScoped|TestChromeTasksUpdateTheSharedChromeRuntime|TestLegacyHelperDoesNotProveBothRuntimes|TestRuntimeCapabilityRegisterAndHeartbeatAgree|TestScreenshotEngineReachesHelperAndCapabilityQuery)$",
+      "-count=1",
+      "-v"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 0,
+    "elapsed_seconds": 18.145,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "helper-build",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "/tmp/shen-tools/go/bin/go",
+      "-C",
+      "cmd/web-probe-worker",
+      "build",
+      "-p=1",
+      "-o",
+      "/tmp/shen-obscura-r2-fixes/build/web-probe-worker",
+      "."
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 0,
+    "elapsed_seconds": 4.978,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  },
+  {
+    "name": "server-build",
+    "command": [
+      "flock",
+      "/tmp/shen-scan-heavy-build.lock",
+      "/tmp/shen-tools/go/bin/go",
+      "build",
+      "-p=1",
+      "-o",
+      "/tmp/shen-obscura-r2-fixes/build/server",
+      "./cmd/server"
+    ],
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/obscura",
+    "exit_code": 0,
+    "elapsed_seconds": 11.663,
+    "environment": {
+      "GOMAXPROCS": "2",
+      "GOMEMLIMIT": "1500MiB",
+      "OBSCURA_TEST_LAUNCHER": "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py"
+    }
+  }
+]

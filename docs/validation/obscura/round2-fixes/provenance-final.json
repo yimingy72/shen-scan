@@ -1,0 +1,41 @@
+{
+  "tested_base_head": "7c28d156ccb6a770d742b288fdac27105c8a9fef",
+  "native_runtime": "0.2.8-shen.2",
+  "native_binary_and_patch_unchanged": true,
+  "sha256": {
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/obscura": "bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/deploy/obscura/fetch-stylesheets.patch": "46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/deploy/obscura/runtime.json": "91b9f57f7763edc6d65c8d54ecc0330ab6eaf662eee2638560ac72938d7af759",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura-review/review-evidence/round2/helper-review_test.go.txt": "e7ef7bfe2b8db09e8d7abf56660ace21e949c4c5902b1507489b337e6177e2a2",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura-review/review-evidence/round2/exception-review_test.go.txt": "28fc8d55576baf50200d1d7672be43728a50766b1fef403514decf999add2b4f",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura-review/review-evidence/round2/control-review_test.go.txt": "18ce2bc907d4ab5ed734e1a237f7d8ea7c43149f36dc810cc93791d57556e48a",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/cmd/web-probe-worker/browser.go": "f482ae21e0ba68def716b8216682c9752aa155f30f61c4f7bd07e06cf2dbf9fd",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/cmd/web-probe-worker/browser_exceptions_test.go": "86cbd3b82629897f556af35153263e584b0a0363913f07c09a85810de042aac2",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/internal/control/agent.go": "49e450840136de92fbb6d59ff42b07c7366ac2fe716b562e5512d43774e135ba",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/internal/control/browser_runtime_test.go": "288fb97d2fcbcd7db3d5258dd0f105db9fdb722119f79f583c038fece1117679",
+    "/tmp/shen-obscura-r2-fixes/build/web-probe-worker": "6be38700a3eebb4ba9d4956850359783c9431dcd436b38c32cdaf0f6b8d3db34",
+    "/tmp/shen-obscura-r2-fixes/build/server": "e34f1309bc64a10464e837ae928be7b774beac6b4df4f4d9be9a3c4c2829ef40",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/docs/validation/obscura/REPORT-shen2-before-round2.md": "8adcb53ef58b1eb451bf89be5ebfb476adca0b82f337fe644a3c424f42352ae4",
+    "/var/lib/orca/orca/workspaces/shen-scan/obscura/bin/obscura/launch.py": "53522ae30c6d530e36c384a737099c9ae59a4d9c91762e1a3c74908032a936a5"
+  },
+  "tools": {
+    "go": "go version go1.26.0 linux/amd64",
+    "chrome": "Google Chrome 158.0.8127.107",
+    "obscura": "obscura 0.2.8-shen.2",
+    "postgres": "postgres (PostgreSQL) 16.2"
+  },
+  "production_kernel_isolation_tested": false,
+  "heavy_validation_lock": "/tmp/shen-scan-heavy-build.lock",
+  "postgres_clusters": [
+    {
+      "directory": "/tmp/shen-obscura-r2-fixes-pg.G5Gv5K",
+      "postmaster_pid_file_exists": false,
+      "server_shutdown_recorded": true
+    },
+    {
+      "directory": "/tmp/shen-obscura-r2-fixes-pg.IKDHOO",
+      "postmaster_pid_file_exists": false,
+      "server_shutdown_recorded": true
+    }
+  ]
+}

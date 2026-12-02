@@ -1,169 +1,106 @@
-# 工作项 28：独立审核修复与 shen.2 验证
+# 工作项 28：第二轮审核 R2-1 / R2-2 定向修复
 
-本轮修复受审 HEAD `ace4caf4754b7c0946ef1e2150e4ecfa3a962e3b` 的 F1/F2/F3，供原 reviewer 在新固定 HEAD 复审；仍未 push、创建 PR 或合并。**Chrome 保持默认，Obscura 的生产启用仍需真实专用 UID/firewall 验收。** 最新本地 HEAD 由交付消息给出；本报告和验证文件随该提交交付。
+基线为 `7c28d156ccb6a770d742b288fdac27105c8a9fef`，本报告随新的本地提交交付，最终完整 HEAD 见交付消息。两项原 reviewer 探针均先在未改实现上失败，再在修复后通过；没有使用 reviewer 的 `browser-observer.go` 实现 overlay。**Chrome 仍为默认，Obscura 显式启用，无自动 fallback；未 push、开 PR、合并或部署。**
 
-## 产物与来源
+前轮作者报告完整保存在 [REPORT-shen2-before-round2.md](REPORT-shen2-before-round2.md)，正文逐字节未改；`revision-2/`、旧 shen.1 报告及性能样本也未改。此次只修 Go helper 的页面异常记录与 Control 心跳存储，不重建或修改 Rust。
 
-固定上游 Obscura v0.2.8，commit `2a79d28c6cca58949a96f54c859be32d075ee3e2`，Apache-2.0；使用原 Cargo.lock、Rust 1.100.1、release/render、jobs=1，未启用 stealth/WebGL。它是 Rust/V8/DOM/CSS/CPU 渲染引擎，不启动 Chromium，不依赖 Node.js。沿用 `fetch-stylesheets.patch` 文件名，保留原 CSS 修复并加入模块 gate 与 CDP 撤销修复。
+## R2-1：当前页面未捕获异常进入 partial
 
-- 当前 derivative：`0.2.8-shen.2`；精确 source/patch/toolchain 见 [runtime.json](../../../deploy/obscura/runtime.json)。
-- 最终 patch SHA-256：`46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c`。
-- 最终二进制 SHA-256：`bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5`。可信本地产物在 `bin/obscura/{obscura,obscura.sha256,runtime.json,launch.py}`，二进制不提交到 Git；构建记录与 manifest/摘要副本随本报告保存。源码目录及最终产物对应同一精确 patch，不接受未补丁的官方下载包。
-- 旧 shen.1 二进制 SHA：`92742b38ee08aac4e8c06f28261267895e112cc32853b032adce9187274ac925`。其 123 条样本只作为 [历史报告](REPORT-shen1.md) 保留，不能代表新产物性能或模块兼容性。
-- 修复过程中先构建的 shen.2 中间产物 SHA：`4fa77d6ff103121ba2b125b6f352083c3f18cbb9f51dd6d2ca6d38e96eacd750`，patch SHA `65aaa00dd3f6453b134adad60fc09fb9d2d5f437f52f62192268fe790c327a01`；它通过原审核模块探针，但新增取消回归仍失败，因此不是最终交付。日志中间版本明确与最终重跑分开。
+在 `cmd/web-probe-worker/browser.go` 现有 `page.Context(eventCtx).EachEvent` 中消费 `Runtime.exceptionThrown`，将异常文本和 description 送入既有 `block`，沿用原因/URL/条数上限及 partial 汇总。监听绑定当前 page session，随观测结束注销；未新增全局事件缓存，未改 Fetch gate、取消、等待条件或任务选择。
 
-主机 Ubuntu 22.04 amd64、2 vCPU、约 3.8 GiB RAM，Go 1.26.0，Chrome 158.0.8127.107，UID 997，无 root。所有重型段独立使用 `flock /tmp/shen-scan-heavy-build.lock`，Go `GOMAXPROCS=2 -p=1`，Rust jobs=1；没有改变机器全局配置、操作他人进程或数据库。一次 CDP 定向 nextest 未加 `--lib` 而开始编译无用 integration artifact，已终止仅自有进程树并保留库缓存，随后只编译必要 lib 单测；没有执行全量 release nextest。
+[原失败日志](round2-fixes/helper-before.txt) 的退出码为 **1**：Obscura `/inline` 与 `/classic` 分别 Requests=1/2、匹配=0，却仍把 JS/DOM 和截图标为 complete；Chrome 同例为 partial。原 `ExecutionErrorLifecycle` 和扩展 `SynchronousExceptionNotification` 探针均逐字节复制，仅通过自有 overlay 注入测试文件，未注入观察用实现。
 
-## F1：请求前模块 gate、失败语义与取消
+[修复后日志](round2-fixes/helper-after.txt) 退出 **0**，上述两个原探针与新增持久 `TestBrowserScriptExceptionLifecycle` 共用最终 native 产物通过；Go 测试包耗时 **36.165s**，其中持久回归 **18.13s**。持久回归为两引擎各 6 案例，每个案例后立即在同一 PID 的新隔离上下文执行正常页，共 **24/24** 子案例：
 
-原审核探针文件保持不变，复制到 [review_extra_test.go.txt](revision-2/review_extra_test.go.txt) 便于通过 Go overlay 重跑。旧版 [失败日志](revision-2/modules-before.txt) 中，静态 module 和 dynamic import 各收到 3 次 HTTP，却只记录 Requests=1；模块 EOF 后 JS/DOM 和截图仍 complete。这不是生产 firewall 可逃逸的证明，而是用户态 admission/预算边界确实被绕过，且缺失初始化被错误视为完整。
+| 页面 | 每引擎 HTTP = permit = Requests | JS/DOM 与截图 | 初始化结果 |
+|---|---:|---|---|
+| 内联经典脚本 throw | 1 | partial，包含 `renderer_script_exception` 与 fixture 异常文本 | `ModuleReady` 匹配 0 |
+| 外链经典脚本 throw | 2 | partial，包含同上诊断 | 匹配 0 |
+| root module throw | 2 | partial，Obscura 沿用 unhandled rejection 诊断 | 匹配 0 |
+| module dependency throw | 3 | partial，Obscura 沿用 unhandled rejection 诊断 | 匹配 0 |
+| 未处理 rejection | 1 | partial，有脚本异常或 rejection 原因 | 匹配 0 |
+| 已捕获 rejection | 1 | complete，Blocked=0 | 匹配 1，PNG 绿色 DOM 像素通过 |
+| 每个案例后的恢复页 | 1 | complete，Blocked=0，无残留错误 | 匹配 1，PNG 绿色 DOM 像素通过 |
 
-修复在 `crates/obscura-js/src/module_loader.rs::fetch_module`，root module、static dependency 与 dynamic import 共用现有 `InterceptedRequest`/oneshot 身份，在 native client/DNS/socket/transport 之前等待 Fetch resolution。Fulfill 消费受控 body/header/status 并保留资源事件；Fail、缺少消费者、发送失败、resolver 消失、future 取消都返回失败，不能进入 native。只有显式 Continue 可进入 native；Continue 的 URL/method/header/body overrides 显式拒绝。shen-scan 从不发送 Continue。
+失败断言同时检查两个 stage、缺失的初始化匹配和错误原因；成功断言复用 `checkModuleReady` 验证 JS matcher、PNG 解码与实际 DOM 像素，不以 PNG 能解码代替初始化完成。每次请求验证 `shen-scan/3` UA 和实际目标/permit/Requests 计数，持续核对 PID 与引擎版本，无隐式更换 Chrome。
 
-新增取消反例又揭示：Rod EachEvent 在退出时恢复 Fetch.disable，上游撤销最后 guard 时自动 Continue，使已取消 `/slow.js` 再发出一条 Mozilla UA 请求，HTTP=4、permit=Requests=3。见 [取消失败日志](revision-2/cancel-before.txt)。Go 现在在 EachEvent 之前显式启用 Fetch，使它保持到隔离上下文销毁；上游 `release_fetch_session` 撤销最后待决 guard 时发送 Fail，不能合成 Continue。多 guard 的显式 Continue/剩余 guard 路由仍保留。没有通过事后记失败来掩盖外连。
+为验证 EachEvent 新订阅没有损坏原取消边界，只重跑 [4 个 static/dynamic × 两引擎取消探针](round2-fixes/helper-regression.txt)：取消返回后再观察 400ms，HTTP=permit=Requests=3、跨源计数 0，renderer 回收；重建后的正常模块初始化与像素通过。队列取消也通过。该段 Go 包耗时 **14.686s**，未重跑完整模块 44 矩阵。
 
-helper 同时监听 Script loadingFailed、script load/execution error 与 unhandled rejection，确保资源/初始化失败使 JS/DOM 和截图 partial。取消仍终止自己的 renderer、回收 profile，不创建额外任务，不隐式切换 Chrome。正常结果既断言 CFF 的 `ModuleReady=ready` 匹配，也解码 PNG 并验证模块初始化实际改变了 DOM 背景；只计 HTTP 或 PNG 可解码不能使测试通过。
+## R2-2：心跳完整替换能力组
 
-最终 [原 reviewer 探针](revision-2/reviewer-final.txt) **全部通过，18.085s**：静态和动态模块均 HTTP=Requests=3、matches=1，EOF 均 Requests=2、JS/DOM 与截图 partial；cookies/localStorage/global 复用无污染，CSS EOF 和挂起取消符合预期。最终 [持久模块矩阵](revision-2/modules-final.txt) **44/44 通过，60.214s**，覆盖取消后的实际请求记账与初始化结果，无 fallback。
+`internal/control/agent.go` 的既有 UPDATE 在 `browser_status` 非空时，先从 spec 删除 `browser_ready`、`browser_version`、`browser_unavailable_reason`、`js_dom_runtime`、`screenshot_runtime` 五键，再 merge 经过同一校验和汇总的新状态。这样 `omitempty` 省略的旧原因/版本不会残留；没有状态或显式 null 时保持原 spec。其他 spec、会话、指标、领取及执行许可逻辑不变，没有新增 API 字段或 UI 修改。
 
-持久用例 `TestObscuraModuleGate` 对两引擎 × static/dynamic × 11 场景共 44 个案例：正常初始化、root EOF、dependency EOF、跨源 root/dependency、同源 redirect、跨源 redirect、请求预算耗尽、无效 module MIME、依赖正在请求时取消、失败后复用。成功三请求图要求 HTTP=permit=Requests=3；每个失败场景也断言真实请求数、同源预算、outside listener=0、返回后无额外请求，取消后引擎回收。[CDP 8 项定向单测](revision-2/native-cancel-lib.txt) 均通过，包括原有多 subscriber 路由与新增 last-guard cancel；原生单测另在真实 TCP listener 上检查 Fulfill/Fail、consumer missing/dropped、resolver dropped 与 future cancellation 不打开 socket。
+[原 PostgreSQL 反例](round2-fixes/control-before.txt) 退出 **1**，复现 ready 后残留旧 unavailable reason，以及无版本 legacy 心跳仍保留旧 version。[修复后 PostgreSQL 日志](round2-fixes/control-after.txt) 退出 **0**，原 `TestReviewRuntimeRecoveryClearsPersistedDiagnostics` 与扩展的持久 `TestPostgresRuntimeCapabilityHeartbeat` 均通过，Go 包耗时 **0.612s**：
 
-Obscura 的 Fulfill subresource redirect 仍不支持：已获许可的第一跳后明确 Fail/partial，不访问目的地；Chrome 对照按既有预算跟随同源 redirect。普通页 CSS、嵌套资源和动态 CSS 沿用原修复；不承诺任意框架、CSS、Web API、模块类型或未来异步更新都与 Chrome 等价。未验证的引擎网络 API 继续依赖生产内核边界。
+- unavailable → 两引擎 ready：汇总原因清空，新版本正确。
+- 带版本状态 → 无版本 legacy：旧 version 和两个嵌套 runtime 消失，保守 ready=false，保留本次 legacy 故障原因。
+- 缺少或显式 null 的 browser_status：整个 spec 的 JSONB 内容不变。
+- `worker_label` 等无关 spec 在注册及所有读取中保留；原嵌套长度/非法引擎拒绝、旧载荷、单引擎失效等断言继续通过。
 
-## F2：两套运行时能力与兼容载荷
+两个验证阶段各创建独立 PostgreSQL 16.2 cluster、私有 Unix socket、端口 25483、测试 schema，TCP listener 关闭。两个自有 cluster 都已停止，postmaster PID 文件消失且 server 日志记录关闭；未操作其他数据库或机器配置。实际启动/清理命令见 [control-check.sh](round2-fixes/control-check.sh)，本机路径固定，跨机器需调整 project/pgbin/PATH。
 
-新增可选 `js_dom_runtime` / `screenshot_runtime`，各含 `engine`、`ready`、`version`、`unavailable_reason`。JS/DOM-only 为 Chrome；截图字段为显式选择的引擎，combined 工作仍在同一页执行。Agent 根据冻结任务截图选项更新实际使用的运行时；当两种任务都用 Chrome 时，同一个 Chrome 的状态同步反映在两处。没有改领取、执行许可、导航次数或扫描类型。
+## 相关回归、来源和构建
 
-| 安装/配置 | JS/DOM | 截图 | 旧汇总 browser_ready |
-|---|---|---|---|
-| 选 Obscura，仅 Chrome | ready / Chrome | unavailable / Obscura | false，原因明确 JS/DOM ready 和截图缺失 |
-| 选 Obscura，仅 Obscura | unavailable / Chrome | ready / Obscura | false，原因明确 Chrome 缺失和截图 ready |
-| 选 Obscura，两者安装 | ready / Chrome | ready / Obscura | true |
-| 默认或选 Chrome，Chrome 可用 | ready / Chrome | ready / Chrome | true |
-| 非法截图配置、Chrome 可用 | ready / Chrome | unavailable / invalid | false |
-| 旧 Agent/helper 无嵌套状态 | unknown | unknown | false，不推断双引擎可用 |
-
-旧载荷仍接收，明确旧失败诊断保留。新 Control 对注册和心跳使用同一长度/engine 检查和保守汇总；旧 heartbeat 清除已存储的过时嵌套状态，不把旧 `browser_ready=true` 当成双运行时证明。版本最多 128 bytes、原因最多 512 bytes，Agent 截断保持 UTF-8 完整。缓存快照复制嵌套值，锁外序列化不共享可变指针。
-
-F2 的 [旧实现失败复现](revision-2/capabilities-before.txt) 使用 Go overlay 恢复 ace4caf 的 capability/cache 与调用文件，执行同一个 legacy-helper 回归：旧实现 Ready=true、JSDOM/Screenshot 均 nil，错误推断汇总可用；当前实现同例通过。这里模拟 helper 状态来验证 IPC/cache 语义，没有伪造 root preflight。[Agent 定向测试](revision-2/agent-capabilities.txt) 5/5 通过（0.015s），覆盖独立失效/恢复、共用 Chrome、旧 helper、注册/心跳一致、引擎配置透传和凭据排除；[Control 真实隔离 PostgreSQL 检查](revision-2/control-capabilities.txt) 通过（0.342s），包括注册/心跳持久化、旧载荷与嵌套 bounds；测试库由本任务独立创建并已停止。helper 的 7 组合能力矩阵结果见最终验证记录。矩阵注入的是 preflight 结果，用于验证状态语义，不冒充真实 root 安装组合已验证。
-
-新增共享触点：`internal/webevidence/protocol.go` 与 `browser_capability.go`；`internal/agent/agent.go` 注册 spec、`browser_capability.go` 缓存、`web_browser.go` 实际任务更新；`internal/control/agent.go` 注册/心跳归一化与存储。无数据库迁移。本轮 **不修改 Workers.tsx**；集成时必须保留登录线 `88a8e8436f4a85f0f99ab9e0a4b723e1d86efd97` 的全部逻辑。旧分支已有三处渲染器文案只能逐处合并，不能整文件覆盖。
-
-## F3：代理路径与内核验收分开
-
-原 `TestObscuraProductionIsolation` 改名为 `TestObscuraProductionProxyBoundary`，其导航使用 deny proxy，只能证明该路径没有目标 HTTP；不能单凭它证明 UID/firewall/DNS/TLS/IPv6 边界。
-
-新 [verify-isolation.py](../../../deploy/obscura/verify-isolation.py) 随 release 和安装包分发。在已安装生产规则的空闲专用 root 主机上，它只检查，不创建用户或更改 firewall：
-
-1. 检查真实非 root UID、无该 UID 活跃进程、既有生产规则和首条 OUTPUT jump，记录 IPv4/IPv6 规则、顺序与计数。
-2. 自有 IPv4/IPv6 loopback TCP、TLS、DNS-shaped UDP listener 先接收 root 同样探针，验证 fixture 有效；TLS 正向记录 ClientHello，UDP 正向验证 DNS payload。
-3. 以 `runuser shen-browser` 和清空环境、完全绕过 proxy 的同样 raw socket 探针验证零 TCP accept/零 datagram、未建立连接，并要求两族 REJECT 计数各至少增加 3。
-4. 无 proxy 启动真实生产 Obscura wrapper，检查 CDP Browser.getVersion 回复与 IPv4 CDP ACCEPT 计数增长；记录运行时 manifest/version/SHA，最后再次检查规则。只清理该脚本自己的进程组、profile 和 listener，输出不可覆盖的 JSON 证据。
-
-```sh
-# 仅在已准备好的专用 root 验收主机；先停止会使用 shen-browser UID 的 Agent。
-sudo python3 /usr/local/lib/shen-obscura/verify-isolation.py \
-  --report /var/tmp/obscura-isolation-$(date +%s).json
-# 另行检查 proxy/wrapper 路径，不能替代上面的 socket 验收：
-sudo env GOMAXPROCS=2 OBSCURA_PRODUCTION_TEST=1 \
-  flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
-  -run '^TestObscuraProductionProxyBoundary$' -count=1 -v
-```
-
-本机 [实际执行结果](revision-2/kernel-not-run.json) 为 `not_run`、euid=997、未修改全局配置。**没有取得真实专用 UID socket 拒绝、TLS/UDP 否定、IPv6 拒绝、规则计数增长或生产 wrapper CDP 证据。** 这些仍是生产启用条件。raw CDP helper 可以在本地 native 进程测试协议，但那不证明 UID/firewall。DNS-shaped UDP 不是系统解析器/外部 DNS 完整验收；TLS ClientHello 不是完整 TLS 握手；未知 Web API、网络 namespace、长期内存和 root 安装/重启仍未认证。本机无 root 不构成额外合并审批请求。
-
-## 新产物小样本与验证命令
-
-最终 [基准日志](revision-2/benchmark-final.txt) 通过（34.501s），[原始 samples.json](revision-2/samples.json) 共 **30 条**。同主机、并发 1、相同页面/视口/请求预算、相同 DOMContentLoaded/+400ms 与 load/idle 条件；每页每引擎 1 cold + 2 reuse，先 Chrome 后 Obscura。cold 包含进程启动/CDP，排除清理上一个进程，不清 OS 缓存；reuse 是同进程的新 incognito context。Obscura 资源准备时间包含在测量内。两者均为本地 opt-in harness，Chrome no-sandbox、Obscura 直接启动，**不含生产 wrapper/UID/firewall/hash preflight**，小样本与固定执行顺序不支持通用速度结论。
-
-单位毫秒；保留两个 reuse 原值，不把 n=2 当稳定分布：
-
-| 页面 | Chrome cold | Obscura cold | Chrome reuse（两次） | Obscura reuse（两次） | 完整数 Chrome / Obscura |
-|---|---:|---:|---:|---:|---:|
-| 静态页 | 1175.6 | 603.4 | 806.1, 802.9 | 520.3, 512.9 | 3/3 / 3/3 |
-| 外链/动态 CSS + 嵌套资源 | 1079.3 | 570.8 | 879.3, 927.3 | 511.1, 509.3 | 3/3 / 3/3 |
-| CSS 资源重定向 | 1039.6 | 574.1 | 774.9, 783.6 | 511.2, 510.8 | 3/3 / 0/3 |
-| 静态 module + dependency | 1320.2 | 601.1 | 768.6, 755.7 | 507.6, 512.8 | 3/3 / 3/3 |
-| dynamic import + dependency | 1099.6 | 596.0 | 786.1, 800.7 | 505.0, 494.8 | 3/3 / 3/3 |
-
-非重定向的四种页面两者均 12/12 完整，模块页同时有 JS 匹配与绿色 DOM 更新；计入常见 CSS redirect 后为 Chrome 15/15、Obscura 12/15（80%，仅代表这五页 fixture 的构成）。Obscura CSS redirect 的约 511 ms 复用耗时是 partial 的成本，不能当作更快完成截图；本轮未重测显式更换引擎后的重试总成本，旧 shen.1 的三次数据仅保留为历史值。没有自动 fallback。
-
-在同样四种完整页面的 reuse 样本，进程树 RSS 中位数为 Chrome **585.3 MiB**、Obscura **51.4 MiB**。这是捕获后存活进程 RSS 的和，非峰值/PSS/cgroup，Chrome 共享页可被重复计入；本轮未采 CPU，不能套用旧版 CPU 数值或宣称生产内存倍数优势。新产物在本地成功子集耗时较低，同时仍有明确兼容限制。
-
-10 张新 PNG 均重新全解码为 1280×720，重算摘要与 iteration=1 的记录一致，代表像素通过。实际打开检查了 [Obscura module](revision-2/obscura-module.png)、[Chrome module](revision-2/chrome-module.png)、[Obscura 动态 CSS](revision-2/obscura-css-dynamic.png)、[Obscura CSS redirect partial](revision-2/obscura-css-redirect.png)：模块页显示 Module ready 及绿色底色，两个引擎默认字体有差异；动态 CSS 有蓝底与两块红图；redirect partial 为白底缺样式，没有冒充完整样式截图。
-
-| 当前验证 | 结果 |
+| 验证 | 结果 |
 |---|---|
-| [原 reviewer 探针](revision-2/reviewer-final.txt) | 三组全部通过，18.085s；模块/static/dynamic/EOF、CSS失败与复用隔离 |
-| [持久模块矩阵](revision-2/modules-final.txt) | 44/44，60.214s；包括 MIME 大小写、预算、跨源、redirect、取消、JS 初始化 |
-| [代表 CSS/JS/取消](revision-2/representative-final.txt) | 通过，17.611s；两引擎 16 案例，慢 HTTP/无限 JS 后 PID/profile 清理 |
-| [helper 与能力矩阵](revision-2/helper-final.txt) | 通过，12.439s；7 组合能力矩阵、非法/缺条件、PNG/CDP、JSONL/EOF、Host/SNI/跨源/POST、峰值 4 资源并发 |
-| [native module gate](revision-2/native-module-final.txt) | 1 个定向单测（6 种 resolution/cancel 路径）通过，0.204s；最终模块源码含 MIME 规范化；此 lib 单测不启用 render，CLI 产物启用 render |
-| [native CDP](revision-2/native-cancel-lib.txt) | 8/8，0.153s；最终 CDP 代码，render lib 构建；其运行时总 patch 为 175294a5，之后仅 module MIME 规范化改动由最终 module/CLI 回归覆盖 |
-| [Agent](revision-2/agent-capabilities.txt) / [Control PG](revision-2/control-capabilities.txt) | 5 项 Agent 回归通过 0.015s；独立 PG 回归通过 0.342s，库已停止 |
-| [Agent/Control 构建](revision-2/go-build.txt) / [helper 构建](revision-2/helper-build.txt) | 通过，95.98s / 5.03s，Go -p=1；本地输出 /tmp/shen-obscura-review-fixes/build/ |
-| [真实 helper capability](revision-2/capabilities-final.json) | UID997 下两运行时均明确不可用，原因要求真实 root/non-root wrapper；未放宽隔离 |
-| [Python launcher](revision-2/launcher.txt) / [CDP wire helper](revision-2/cdp-wire.txt) | 2 项 launcher 测试通过；验收脚本的原始 WebSocket/CDP helper 对本地最终 native 产物通过，明确 production_isolation_tested=false |
-| 部署 | build.sh、runtime manifest/摘要/version 一致；shell/Python 语法通过；生产内核验收 not_run，完整 release/根权限安装/重启未验证 |
+| helper 7 组合能力矩阵、队列取消 | 与 4 个模块取消探针同段通过；矩阵是注入 preflight 的语义测试，不是 root 安装证明 |
+| [Agent 5 项能力回归](round2-fixes/agent-regression.txt) | 退出 0，包耗时 0.015s；单引擎失效/恢复、共享 Chrome、旧 helper、注册/心跳一致、配置透传 |
+| [helper 构建](round2-fixes/helper-build.exit) | 退出 0；墙钟 4.978s，输出 `/tmp/shen-obscura-r2-fixes/build/web-probe-worker` |
+| [server 构建](round2-fixes/server-build.exit) | 退出 0；墙钟 11.663s，输出 `/tmp/shen-obscura-r2-fixes/build/server` |
 
-[provenance.json](revision-2/provenance.json) 记录实际 binary、launcher、原 reviewer probe 摘要及工具版本。旧版完整链路、HTTP 父任务身份、截图 PNG 存储/鉴权说明仍在历史报告；本轮没有改这些接口，也未重复无关的 PG 图片鉴权测试或前端构建。新增 shared runtime 字段和实际触点见 F2；所有文件可用 `git diff --name-only ace4caf HEAD` 核对。
+每段分别取得并释放 `/tmp/shen-scan-heavy-build.lock`，Go 1.26.0、`GOMAXPROCS=2`、`GOMEMLIMIT=1500MiB`、`-p=1`。命令墙钟包含排队/构建，不是引擎性能测量。完整命令、环境、退出码在 [commands.json](round2-fixes/commands.json)；[run-check.py](round2-fixes/run-check.py) 为实际记录脚本，日志未删除失败阶段。
 
+沿用最终 **Obscura 0.2.8-shen.2**；本轮开始和结束两次核对均相同：
+
+- native binary SHA256：`bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5`。
+- patch SHA256：`46b9681c44f5efdd4385110625915e155b44b2fe307db199f35f11ae2e2e489c`。
+- runtime.json SHA256：`91b9f57f7763edc6d65c8d54ecc0330ab6eaf662eee2638560ac72938d7af759`。
+- Chrome 对照：158.0.8127.107；固定 upstream v0.2.8 / `2a79d28c6cca58949a96f54c859be32d075ee3e2`，许可证/依赖/来源沿用原记录。
+
+[provenance-final.json](round2-fixes/provenance-final.json) 保存 native、patch、manifest、launcher、改动源码、两个新 Go 产物、原探针及历史报告的摘要和 PG 停止证据。所有本轮浏览器探针均使用 `bin/obscura/launch.py` 与上述 native SHA，未使用中间版本或无补丁上游包。
+
+## 最小复跑命令
+
+从仓库根目录执行；本地 fixture 显式 opt-in 不代表生产隔离验收：
 
 ```sh
-export PATH=/tmp/shen-tools/go/bin:$PATH GOMAXPROCS=2 GOMEMLIMIT=1500MiB
+export PATH=/tmp/shen-tools/go/bin:$PATH
+export GOMAXPROCS=2 GOMEMLIMIT=1500MiB
 export OBSCURA_TEST_LAUNCHER="$PWD/bin/obscura/launch.py"
-# 精确源码构建；该段结束立即释放锁。Rust 1.100.1 在 PATH，CARGO_HOME 按本机缓存配置。
-flock /tmp/shen-scan-heavy-build.lock sh deploy/obscura/build.sh /tmp/shen-obscura-upstream bin/obscura
-sh deploy/obscura/verify.sh bin/obscura
-# 模块持久回归，所有目标均为本地自有 fixture。
-flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
-  -run '^TestObscuraModuleGate$' -count=1 -v
-# 当前产物小样本：每页每引擎 1 cold + 2 reuse，包含 CSS redirect 的 partial 成本。
-SCREENSHOT_REVISION_DIR="$PWD/docs/validation/obscura/revision-2" \
-  flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
-  -run '^TestScreenshotRevisionComparison$' -count=1 -v
-```
-
-原 reviewer 探针通过 overlay 复现：
-
-```sh
-python3 - <<'PY'
-import json
+obscura_overlay_dir=$(mktemp -d /tmp/obscura-r2-overlays.XXXXXX)
+python3 - "$PWD" "$obscura_overlay_dir" <<'PY'
+import json, sys
 from pathlib import Path
-root=Path.cwd()
-Path('/tmp/obscura-review-overlay.json').write_text(json.dumps({'Replace':{
- str(root/'cmd/web-probe-worker/review_extra_test.go'):
- str(root/'docs/validation/obscura/revision-2/review_extra_test.go.txt')}}))
+root, out = map(Path, sys.argv[1:])
+evidence = root / 'docs/validation/obscura/round2-fixes'
+for name, entries in {
+    'helper': {
+        'cmd/web-probe-worker/review_round2_test.go': 'helper-review_test.go.txt',
+        'cmd/web-probe-worker/review_exception_test.go': 'exception-review_test.go.txt',
+    },
+    'control': {'internal/control/review_runtime_test.go': 'control-review_test.go.txt'},
+}.items():
+    (out / (name + '.json')).write_text(json.dumps({'Replace': {
+        str(root / target): str(evidence / source) for target, source in entries.items()
+    }}))
 PY
 flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
-  -overlay=/tmp/obscura-review-overlay.json \
-  -run '^TestReview(ModuleGate|ModuleFailure|ReuseAndCSSFailure)$' -count=1 -v
+  -overlay="$obscura_overlay_dir/helper.json" \
+  -run '^(TestReviewExecutionErrorLifecycle|TestReviewSynchronousExceptionNotification|TestBrowserScriptExceptionLifecycle)$' -count=1 -v
+flock /tmp/shen-scan-heavy-build.lock bash docs/validation/obscura/round2-fixes/control-check.sh \
+  -overlay="$obscura_overlay_dir/control.json" \
+  -run '^(TestReviewRuntimeRecoveryClearsPersistedDiagnostics|TestPostgresRuntimeCapabilityHeartbeat)$' -count=1 -v
+flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
+  -overlay="$obscura_overlay_dir/helper.json" \
+  -run '^(TestReviewCancelledModuleNoLateRequests|TestScreenshotQueuedCancellation|TestRendererCapabilityMatrix)$' -count=1 -v
 ```
 
-其余实际命令（每段各自持锁，完成即释放）：
+原失败是在干净 `7c28d156` 上执行记录中的两个 before 命令取得，未改 reviewer 文件；复现旧失败应使用该 HEAD 的独立工作区及相同 native 产物，不回退当前工作区。其余 Agent/build 精确命令见 commands.json。
 
-```sh
-flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
-  -run '^TestObscuraLocalScreenshot$/(chrome|obscura)/(^$|^cancel-cleanup$)/(static|js|css-nested|css-dynamic|css-redirect|css-dynamic-redirect|slow|spin)$' -count=1 -v
-flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker test -p=1 \
-  -run '^(TestRendererCapabilityMatrix|TestWebProbeCapabilitiesWithoutBrowser|TestBrowserCDPInvalidFrameFailsWithoutPanic|TestCapturedScreenshotBounds|TestScreenshotConfigurationFailsClosed|TestScreenshotQueuedCancellation|TestObscuraLocalScreenshotProtocol|TestObscuraLocalRequestBoundary|TestObscuraResourceConcurrency)$' -count=1 -v
-flock /tmp/shen-scan-heavy-build.lock go test -p=1 ./internal/agent \
-  -run '^(TestRuntimeCapabilityUpdatesAreScoped|TestChromeTasksUpdateTheSharedChromeRuntime|TestLegacyHelperDoesNotProveBothRuntimes|TestRuntimeCapabilityRegisterAndHeartbeatAgree|TestScreenshotEngineReachesHelperAndCapabilityQuery)$' -count=1 -v
-# 本机隔离 PG 的完整创建/停止命令在 revision-2/control-check.sh；跨机器复跑时需调整其中的 PostgreSQL/Go 路径。
-flock /tmp/shen-scan-heavy-build.lock bash docs/validation/obscura/revision-2/control-check.sh
-flock /tmp/shen-scan-heavy-build.lock go build -p=1 -o /tmp/shen-obscura-review-fixes/build/ ./cmd/agent ./cmd/server
-flock /tmp/shen-scan-heavy-build.lock go -C cmd/web-probe-worker build -p=1 -o /tmp/shen-obscura-review-fixes/build/web-probe-worker .
-# 在固定 patched upstream 目录，Rust 1.100.1 与 CARGO_HOME 使用同一缓存：
-CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 OBSCURA_VERSION=0.2.8-shen.2 \
-  flock /tmp/shen-scan-heavy-build.lock cargo nextest run --locked --release -p obscura-js --lib \
-  -E 'test(module_fetch_interception_never_falls_back)' --test-threads 1 --no-tests=fail
-CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 OBSCURA_VERSION=0.2.8-shen.2 \
-  flock /tmp/shen-scan-heavy-build.lock cargo nextest run --locked --release -p obscura-cdp --lib --features render \
-  -E 'test(removing_last_fetch_guard_cancels_instead_of_continuing) | test(fetch_subscribers_)' --test-threads 1 --no-tests=fail
-```
+## 本轮边界与后续整合
 
-F2 失败前复现命令为 `go test -p=1 ./internal/agent -overlay=/tmp/shen-obscura-review-fixes/f2-before/overlay.json -run '^TestLegacyHelperDoesNotProveBothRuntimes$' -count=1 -v`（同样持锁）；overlay 仅用 `git show ace4caf:internal/agent/{browser_capability.go,web_browser.go}` 恢复两个旧文件，并从当前回归提取同名 legacy-helper 用例，未改工作区或原 reviewer 文件。当前版本同例已通过。
+此次产品触点仅 `cmd/web-probe-worker/browser.go`、`internal/control/agent.go`，持久测试为新增 `browser_exceptions_test.go` 和扩展 `browser_runtime_test.go`。没有改 native patch、runtime 版本、部署配置、任务选择、许可、HTTP/Nuclei 或 Workers.tsx；整合时须保留 main 登录 `88a8e843` 的完整逻辑，逐处合并共享 helper/Control 文件，不能整文件覆盖。
 
-`git diff --check` 对源码/文档通过；固定 patch 保留统一 diff 的空白上下文，单独以精确 SHA 和 upstream `git apply --reverse --check` 验证，未为消除 patch 文本空白告警而改变补丁字节。
+本轮验证仅覆盖上述异常观测窗口、状态持久化及少量相关回归。晚于既有采样窗口的页面更新、任意 Web API/框架等仍不承诺完整；没有重跑全模块矩阵、性能、全 Rust nextest、全库、前端或图片鉴权。前轮 30 条 shen.2 样本和旧 123 条 shen.1 样本分别保留历史含义，**没有本轮新的性能数据或加速结论**。
 
-默认引擎建议仍为 Chrome：Obscura 是可显式选择的候选引擎，资源 redirect 和未经验证的 Web 平台语义限制依然存在；较快返回的 partial 不计作完整成功。没有自动 fallback。生产规则不得为了通过本地测试而放宽。
+真实专用 UID/firewall 的 IPv4/IPv6 socket、DNS/TLS、规则计数、生产 wrapper/root 安装重启仍未验证，是 Obscura 生产启用条件；当前无 root 不是本轮新增代码合并审批要求。已有验收脚本及明确 not_run 证据保留，未降低隔离，也未把本地 direct harness 当作内核验收。新固定 HEAD 待同一 reviewer 定向复审，跨分支整包验证属于后续整合工作。

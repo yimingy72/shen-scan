@@ -1,0 +1,38 @@
+=== RUN   TestReviewSynchronousExceptionNotification
+=== RUN   TestReviewSynchronousExceptionNotification/chrome
+    review_exception_test.go:35: path=/inline complete=false js=partial shot=partial requests=1 matches=0 blocked=[{URL:http://127.0.0.1:44367/inline Method: Reason:script_load_or_execution_failed}] err=<nil>
+    review_exception_test.go:35: path=/classic complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:44367/throw.js Method: Reason:script_load_or_execution_failed}] err=<nil>
+    review_exception_test.go:35: path=/root-module complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:44367/throw.js Method: Reason:script_load_or_execution_failed}] err=<nil>
+    review_exception_test.go:35: path=/dependency complete=false js=partial shot=partial requests=3 matches=0 blocked=[{URL:http://127.0.0.1:44367/throw.js Method: Reason:script_load_or_execution_failed}] err=<nil>
+    review_exception_test.go:35: path=/clean complete=true js=complete shot=complete requests=1 matches=1 blocked=[] err=<nil>
+=== RUN   TestReviewSynchronousExceptionNotification/obscura
+    review_exception_test.go:35: path=/inline complete=true js=complete shot=complete requests=1 matches=0 blocked=[] err=<nil>
+    review_exception_test.go:36: incorrect initialization completeness for /inline
+    review_exception_test.go:35: path=/classic complete=true js=complete shot=complete requests=2 matches=0 blocked=[] err=<nil>
+    review_exception_test.go:36: incorrect initialization completeness for /classic
+    review_exception_test.go:35: path=/root-module complete=false js=partial shot=partial requests=2 matches=0 blocked=[{URL:http://127.0.0.1:44367/root-module Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_exception_test.go:35: path=/dependency complete=false js=partial shot=partial requests=3 matches=0 blocked=[{URL:http://127.0.0.1:44367/dependency Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_exception_test.go:35: path=/clean complete=true js=complete shot=complete requests=1 matches=1 blocked=[] err=<nil>
+--- FAIL: TestReviewSynchronousExceptionNotification (10.07s)
+    --- PASS: TestReviewSynchronousExceptionNotification/chrome (6.47s)
+    --- FAIL: TestReviewSynchronousExceptionNotification/obscura (3.60s)
+=== RUN   TestReviewExecutionErrorLifecycle
+=== RUN   TestReviewExecutionErrorLifecycle/chrome
+    review_round2_test.go:26: path=/throw complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:33173/throw Method: Reason:script_load_or_execution_failed}] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/unhandled complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:33173/unhandled Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_round2_test.go:26: path=/handled complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+=== RUN   TestReviewExecutionErrorLifecycle/obscura
+    review_round2_test.go:26: path=/throw complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:27: unexpected execution-error lifecycle for /throw
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/unhandled complete=false js=partial shot=partial requests=1 blocked=[{URL:http://127.0.0.1:33173/unhandled Method: Reason:unhandled_promise_rejection}] err=<nil>
+    review_round2_test.go:26: path=/handled complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+    review_round2_test.go:26: path=/clean complete=true js=complete shot=complete requests=1 blocked=[] err=<nil>
+--- FAIL: TestReviewExecutionErrorLifecycle (8.97s)
+    --- PASS: TestReviewExecutionErrorLifecycle/chrome (5.40s)
+    --- FAIL: TestReviewExecutionErrorLifecycle/obscura (3.56s)
+FAIL
+exit status 1
+FAIL	scanplatform/webprobe	19.171s
