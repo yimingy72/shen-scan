@@ -1,0 +1,51 @@
+package rulelib
+
+import (
+	"strings"
+	"testing"
+)
+
+const identityTemplate = `id: acme-detect
+info:
+  name: Acme detector
+  author: fixture
+  severity: high
+  tags: tech
+  metadata:
+    product: acme
+http:
+  - method: GET
+    path: ["{{BaseURL}}/login"]
+    matchers-condition: and
+    matchers:
+      - type: word
+        words: ["Acme Portal"]
+      - type: status
+        status: [200]
+`
+
+func TestNucleiPurposeUsesBehaviorAndEveryMatchBranch(t *testing.T) {
+	for _, tt := range []struct{ name, text, path, want string }{
+		{"severity is not purpose", identityTemplate, "http/technologies/acme.yaml", "fingerprint"},
+		{"info exposure", strings.Replace(identityTemplate, "Acme Portal", "root:x:0:0", 1), "http/technologies/acme.yaml", "vulnerability"},
+		{"OR status bypass", strings.Replace(identityTemplate, "matchers-condition: and", "matchers-condition: or", 1), "http/technologies/acme.yaml", "unknown"},
+		{"negative only", strings.Replace(identityTemplate, "words:", "negative: true\n        words:", 1), "http/technologies/acme.yaml", "unknown"},
+		{"mixed CVE", strings.Replace(identityTemplate, "tags: tech", "tags: tech,cve-2026-12345", 1), "http/technologies/acme.yaml", "mixed"},
+		{"POST login", strings.Replace(identityTemplate, "method: GET", "method: POST", 1), "http/exposed-panels/acme.yaml", "unknown"},
+		{"unknown is not vuln", strings.Replace(identityTemplate, "Acme Portal", "Welcome", 1), "http/technologies/acme.yaml", "unknown"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ClassifyNucleiPurpose(tt.path, []byte(tt.text))
+			if err != nil || got.Class != tt.want || len(got.Reasons) == 0 {
+				t.Fatalf("%+v %v", got, err)
+			}
+		})
+	}
+	if a, e := AnalyzeNucleiFingerprint([]byte(identityTemplate)); e != nil || a.Metadata.ExecutionProfile != NucleiExecutionProfileFingerprint {
+		t.Fatalf("%+v %v", a, e)
+	}
+	unsupported := strings.Replace(identityTemplate, "method: GET", "method: GET\n    redirects: true", 1)
+	if _, e := AnalyzeNucleiFingerprint([]byte(unsupported)); e == nil || !strings.Contains(e.Error(), "redirects") {
+		t.Fatalf("lost unsupported field: %v", e)
+	}
+}
