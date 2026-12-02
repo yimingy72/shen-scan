@@ -1,0 +1,16 @@
+
+> scan-platform-web@0.1.0 build
+> tsc --noEmit -p tsconfig.app.json && vite build && node scripts/compress.mjs
+
+file:///var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/web/node_modules/typescript/lib/getExePath.js:53
+            throw new Error("Unable to resolve " + platformPackageName + ". Either your platform is unsupported, or you are missing the package on disk.");
+                  ^
+
+Error: Unable to resolve @typescript/typescript-linux-x64. Either your platform is unsupported, or you are missing the package on disk.
+    at getExePath (file:///var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/web/node_modules/typescript/lib/getExePath.js:53:19)
+    at file:///var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/web/node_modules/typescript/lib/tsc.js:6:13
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.5

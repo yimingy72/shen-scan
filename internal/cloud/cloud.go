@@ -252,7 +252,9 @@ func joinErrors(errs ...error) string {
 	parts := make([]string, 0, len(errs))
 	for _, err := range errs {
 		if err != nil {
-			parts = append(parts, err.Error())
+			// Filter each SDK error while its type is still available, before
+			// aggregation turns it into an ordinary string error.
+			parts = append(parts, shortError(err))
 		}
 	}
 	return strings.Join(parts, "; ")

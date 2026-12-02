@@ -11,8 +11,8 @@ import (
 	fb "scanplatform/internal/fingerprintbundle"
 )
 
-// prepareBundle retains every HTTP record. A failed record rejects the update;
-// the caller continues using its already installed bundle.
+// prepareBundle retains every source byte and records rejected Goby entries.
+// Other invalid resources reject the update; the installed bundle remains intact.
 func prepareBundle(input fb.RawInput) (p fb.Package, err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -33,9 +33,15 @@ func prepareBundle(input fb.RawInput) (p fb.Package, err error) {
 		if total > fb.MaxDecodedTotalBytes {
 			return p, fmt.Errorf("decoded resources exceed total limit")
 		}
+		if path != "resources/goby.json.gz" {
+			if err = validateResource(path, decoded); err != nil {
+				return p, err
+			}
+		}
 		key := ""
 		count := 0
 		effective := decoded
+		var validation *fb.Stats
 		switch path {
 		case "resources/fingers_http.json.gz":
 			key = "fingers"
@@ -101,7 +107,16 @@ func prepareBundle(input fb.RawInput) (p fb.Package, err error) {
 			count = impl.Len()
 		case "resources/goby.json.gz":
 			key = "goby"
-			impl, e := goby.NewGobyEngine(decoded)
+			var stats fb.Stats
+			effective, stats, err = filterJSON(decoded, false, checkGoby)
+			if err != nil {
+				return p, err
+			}
+			if stats.Loaded == stats.Total {
+				effective = decoded
+			}
+			validation = &stats
+			impl, e := goby.NewGobyEngine(effective)
 			if e != nil {
 				return p, e
 			}
@@ -123,6 +138,12 @@ func prepareBundle(input fb.RawInput) (p fb.Package, err error) {
 		}
 		p.Files[path] = fb.File{Raw: input.Files[path], RawSHA256: fb.Digest(input.Files[path]), DecodedSHA256: fb.Digest(decoded), DecodedBytes: len(decoded), Effective: effective, EffectiveSHA256: fb.Digest(effective)}
 		p.Validation[key] = fb.Stats{Total: count, Loaded: count, Reasons: map[string]int{}, Rejections: []fb.Rejection{}}
+		if validation != nil {
+			p.Validation[key] = *validation
+		}
+	}
+	if err = p.CountDuplicates(); err != nil {
+		return p, err
 	}
 	return p, fb.Validate(p)
 }

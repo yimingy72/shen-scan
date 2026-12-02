@@ -1,0 +1,92 @@
+package main
+import("compress/gzip";"fmt";"net/http";"sync/atomic";"testing";"github.com/chainreactors/utils/encode";"scanplatform/internal/webevidence")
+func TestPassivePreservesRequestScopeCaseAndNegative(t *testing.T) {
+	hub := `[{"id":"scoped","http":[{"method":"GET","path":["{{BaseURL}}/login"],"matchers-condition":"and","matchers":[{"type":"regex","regex":["TOKEN[A-Z]{2}"]},{"type":"status","status":[200]},{"type":"word","words":["Denied"],"negative":true}]}]}]`
+	engine := fixtureEngine(t, `[]`, hub, `{"fingerprint":[]}`)
+	input := webevidence.MatchRequest{Identity: webevidence.ExecutionIdentity{EntryURL: "http://fixture.invalid"}, Response: webevidence.Response{URL: "http://fixture.invalid/", StatusCode: 200, Completeness: "full", Body: []byte("TOKENAB")}}
+	for _, tt := range []struct {
+		url, body    string
+		status, want int
+	}{
+		{"/", "TOKENAB", 200, 0}, {"/login", "TOKENAB", 200, 1}, {"/login", "tokenab", 200, 0}, {"/login", "TOKENAB Denied", 200, 0}, {"/login", "TOKENAB denied", 200, 1}, {"/login", "TOKENAB", 404, 0}, {"/login/", "TOKENAB", 200, 0},
+	} {
+		input.Response.URL = "http://fixture.invalid" + tt.url
+		input.Response.Body = []byte(tt.body)
+		input.Response.StatusCode = tt.status
+		got, err := match(engine, input)
+		if err != nil || len(got) != tt.want {
+			t.Fatalf("%+v: got %v %v", tt, got, err)
+		}
+	}
+}
+func TestEHoleRegexEscapeAndNativeIconPath(t *testing.T) {
+	icon := []byte("fixture-icon")
+	hash := encode.Md5Hash(icon)
+	native := fmt.Sprintf(`[{"name":"nested","rule":[{"regexps":{"favicon":{"md5":[%q]}}}]},{"name":"path-icon","rule":[{"favicon":{"md5":[%q],"path":"/app/icon.ico"}}]}]`, hash, hash)
+	engine := fixtureEngine(t, native, `[]`, `{"fingerprint":[{"cms":"non-digit","method":"regular","location":"body","keyword":["Acme\\D+"]}]}`)
+	input := webevidence.MatchRequest{Response: webevidence.Response{URL: "http://fixture.invalid/", StatusCode: 200, Completeness: "full", Body: []byte("AcmeABC")}, Icons: []webevidence.Response{{URL: "http://fixture.invalid/wrong.ico", StatusCode: 200, Completeness: "full", Body: icon}}}
+	got, err := match(engine, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, m := range got {
+		seen[m.Name] = true
+	}
+	if !seen["nested"] || !seen["non-digit"] || seen["path-icon"] {
+		t.Fatalf("%+v", got)
+	}
+	input.Icons[0].URL = "http://fixture.invalid/app/icon.ico"
+	input.Response.Body = []byte("Acme123")
+	got, err = match(engine, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen = map[string]bool{}
+	for _, m := range got {
+		seen[m.Name] = true
+	}
+	if !seen["path-icon"] || seen["non-digit"] {
+		t.Fatalf("%+v", got)
+	}
+}
+func TestActiveNativeDecodedBodyHeaderAndExactDuplicate(t *testing.T) {
+	var requests atomic.Int32
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("X-Product", "Acme")
+		z := gzip.NewWriter(w)
+		fmt.Fprint(z, "active-token")
+		z.Close()
+	})
+	n := `{"name":"acme","send_data":"GET /login HTTP/1.1\r\nHost: fixture.invalid\r\nAccept-Encoding: gzip\r\n\r\n","rule":[{"regexps":{"body":["active-token"]}}]}`
+	h := `[{"id":"header","http":[{"method":"GET","path":["{{BaseURL}}/login"],"matchers":[{"type":"word","part":"header","words":["X-Product: Acme"]}]}]}]`
+	engine := fixtureEngine(t, "["+n+","+n+"]", h, `{"fingerprint":[]}`)
+	got, out, err := executeActive(engine, input)
+	if err != nil || !out.Complete || len(got) != 3 || len(out.CompletedRuleIDs) != 3 || out.Rules[1].Requests != 0 {
+		t.Fatalf("matches=%+v out=%+v err=%v", got, out, err)
+	}
+	// Native and Neutron use different default headers; only exact requests share responses.
+	if requests.Load() > 2 {
+		t.Fatalf("duplicate requests=%d", requests.Load())
+	}
+}
+
+func TestPassiveDoesNotEraseRequestConstraints(t *testing.T) {
+	for _, tt := range []struct{ name, requests, body string }{
+		{"different path", `[{"method":"GET","path":["{{BaseURL}}/login"],"matchers":[{"type":"word","words":["Acme"]}]}]`, "Acme"},
+		{"different method", `[{"method":"POST","path":["{{BaseURL}}/"],"matchers":[{"type":"word","words":["Acme"]}]}]`, "Acme"},
+		{"custom request header", `[{"method":"GET","path":["{{BaseURL}}/"],"headers":{"X-Tenant":"Acme"},"matchers":[{"type":"word","words":["Acme"]}]}]`, "Acme"},
+		{"request chain", `[{"method":"GET","path":["{{BaseURL}}/"],"matchers":[{"type":"word","words":["Acme"]}]},{"method":"GET","path":["{{BaseURL}}/login"],"matchers":[{"type":"word","words":["Acme"]}]}]`, "Acme"},
+		{"case sensitive word", `[{"method":"GET","path":["{{BaseURL}}/"],"matchers":[{"type":"word","words":["Acme"],"case-insensitive":false}]}]`, "acme"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			engine := fixtureEngine(t, `[]`, `[{"id":"scoped","http":`+tt.requests+`}]`, `{"fingerprint":[]}`)
+			got, err := match(engine, webevidence.MatchRequest{Response: webevidence.Response{URL: "http://fixture.invalid/", StatusCode: 200, Completeness: "full", Body: []byte(tt.body)}})
+			if err != nil || len(got) != 0 {
+				t.Fatalf("unrelated evidence satisfied request: matches=%d err=%v", len(got), err)
+			}
+		})
+	}
+}

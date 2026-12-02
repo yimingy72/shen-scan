@@ -96,10 +96,14 @@ func validateNucleiMetadata(template string, metadata *NucleiMetadata) error {
 		return fmt.Errorf("nuclei metadata is required")
 	}
 	if metadata.ExecutionProfile != "" {
-		if metadata.ExecutionProfile != NucleiExecutionProfileHTTPBasic {
+		if metadata.ExecutionProfile != NucleiExecutionProfileHTTPBasic && metadata.ExecutionProfile != NucleiExecutionProfileFingerprint {
 			return fmt.Errorf("unsupported nuclei execution profile %q", metadata.ExecutionProfile)
 		}
-		analysis, err := AnalyzeNucleiOriginal([]byte(template))
+		analyze := AnalyzeNucleiOriginal
+		if metadata.ExecutionProfile == NucleiExecutionProfileFingerprint {
+			analyze = AnalyzeNucleiFingerprint
+		}
+		analysis, err := analyze([]byte(template))
 		if err != nil {
 			return err
 		}

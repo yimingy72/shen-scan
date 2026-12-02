@@ -1,0 +1,6 @@
+=== RUN   TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest
+    fingerprint_review_test.go:325: reimport -> new task -> real helper: digest=ec53ca5869008a3673445f775f6061d5376c45196244ac62bc8f2837991ffb18 frozen_manifest=6815f370666ac13d5b68df6a6ba530fa07411762dd9f608402f3d09d82ddc07f matches=1
+    fingerprint_review_test.go:333: stored derived hash=747b1300f299b2608e8c0c41012e7354fd88172cc9857d0a8982e0651d04b1ad preserved; new task freezes verified projection=6815f370666ac13d5b68df6a6ba530fa07411762dd9f608402f3d09d82ddc07f
+--- PASS: TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest (0.34s)
+PASS
+ok  	scanplatform/internal/control	0.350s

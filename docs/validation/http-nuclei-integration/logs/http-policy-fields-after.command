@@ -1,0 +1,1 @@
+/tmp/shen-http-nuclei-integration/pg-segment.sh \^Test\(Integration\(CatalogAndLibraryPurpose\|HTTPToNucleiClosure\)\|NormalizeOriginalNuclei\|LibraryPurposeBackfill\|Purpose\(BackfillConcurrentContentEdit\|FilterRetryExhaustion\|CacheTracks\)\|FingerprintEditor\)

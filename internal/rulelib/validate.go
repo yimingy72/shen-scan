@@ -124,6 +124,12 @@ func validateRawNucleiRule(rule Rule, purpose string) error {
 	if len(rule.Fingerprint) != 0 || rule.Verification != nil {
 		return fmt.Errorf("nuclei rules require nuclei metadata only")
 	}
+	if rule.Nuclei.ExecutionProfile == NucleiExecutionProfileFingerprint {
+		if rule.Kind != "http" || purpose != "discovery" || !reflect.DeepEqual(rule.Definition, Definition{}) {
+			return fmt.Errorf("fingerprint templates require HTTP discovery without native definitions")
+		}
+		return validateNucleiMetadata(rule.Template, rule.Nuclei)
+	}
 	if rule.Nuclei.ExecutionProfile == NucleiExecutionProfileHTTPBasic {
 		if rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" {
 			return fmt.Errorf("http-basic-v1 rules must be executable, not catalog-only entries")

@@ -171,8 +171,9 @@ func (engine *FingerPrintHubEngine) ServiceMatch(host string, portStr string, le
 
 // HTTPTemplate identifies a complete original neutron request chain.
 type HTTPTemplate struct {
-	ID, Name string
-	Requests int
+	ID, Name    string
+	ContentHash string
+	Requests    int
 }
 
 func (engine *FingerPrintHubEngine) HTTPTemplates() []HTTPTemplate {
@@ -181,7 +182,7 @@ func (engine *FingerPrintHubEngine) HTTPTemplates() []HTTPTemplate {
 		return out
 	}
 	for i, t := range engine.active.webTemplates {
-		out = append(out, HTTPTemplate{ID: common.SourceUnitID("fingerprinthub", fmt.Sprintf("resources/fingerprinthub_web.json.gz#/%d", i), t.Id, engine.active.webHashes[i]), Name: t.Info.Name, Requests: t.TotalRequests})
+		out = append(out, HTTPTemplate{ID: common.SourceUnitID("fingerprinthub", fmt.Sprintf("resources/fingerprinthub_web.json.gz#/%d", i), t.Id, engine.active.webHashes[i]), Name: t.Info.Name, ContentHash: engine.active.webHashes[i], Requests: t.TotalRequests})
 	}
 	return out
 }

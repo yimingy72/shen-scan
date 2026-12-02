@@ -1,0 +1,142 @@
+=== RUN   TestIntegrationBrowserAPI
+    http_nuclei_integration_test.go:563: UI: locator.click: Timeout 12000ms exceeded.
+        Call log:
+        [2m  - waiting for getByTitle('产品识别', { exact: true })[22m
+        [2m    - locator resolved to <div title="产品识别" aria-disabled="false" class="ant-select-item ant-select-item-option">…</div>[22m
+        [2m  - attempting click action[22m
+        [2m    - waiting for element to be visible, enabled and stable[22m
+        [2m    - element is not stable[22m
+        [2m  - retrying click action[22m
+        [2m    - waiting for element to be visible, enabled and stable[22m
+        [2m    - element is visible, enabled and stable[22m
+        [2m    - scrolling into view if needed[22m
+        [2m    - done scrolling[22m
+        [2m    - <th scope="col" class="ant-table-cell">原始规则</th> from <div>…</div> subtree intercepts pointer events[22m
+        [2m  - retrying click action[22m
+        [2m    - waiting 20ms[22m
+        [2m    2 × waiting for element to be visible, enabled and stable[22m
+        [2m      - element is not stable[22m
+        [2m    - retrying click action[22m
+        [2m      - waiting 100ms[22m
+        [2m    23 × waiting for element to be visible, enabled and stable[22m
+        [2m       - element is not visible[22m
+        [2m     - retrying click action[22m
+        [2m       - waiting 500ms[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:42:45 {
+          name: 'TimeoutError'
+        }
+        SHEN
+        扫描任务
+        扫描结果
+        Workers
+        指纹库
+        控制面在线
+        扫描器源码 · AGPLv3
+        AD
+        管理员
+        指纹库
+        HTTP 指纹 0
+        端口指纹 22
+        PoC 库 43
+        刷新
+        一键更新
+        上游原库
+        来源与更新
+        导入
+        新建规则
+        全部状态
+        全部来源
+        全部引擎
+        全部方式
+        导出
+        	规则名称	匹配规则	执行方式	来源	启用	
+        
+        	
+        规则名称
+        	
+        匹配规则
+        	
+        执行方式
+        	
+        来源
+        	
+        启用
+        	
+         
+        
+        
+        没有符合条件的规则
+        0 条规则
+        1
+        Nuclei 上游原库
+        全部用途
+        用途未确认
+        下载原库 ZIP
+        此处保留已同步的上游原文。兼容的产品识别模板可在原文详情中导入指纹库，默认禁用；漏洞与其他检查按各自执行范围处理。
+        原始规则	用途 / 级别	关联产品	来源路径	状态	
+        
+        原始规则
+        	
+        用途 / 级别
+        	
+        关联产品
+        	
+        来源路径
+        	
+        状态
+        	
+         
+        
+        
+        Acme issue
+        nt-acme-issue-c96c60731e6b73ac
+        	
+        用途未确认
+        info
+        	
+        acme
+        	
+        http/cves/2026/acme.yaml
+        	已同步 · 仅目录	
+        原文
+        1 条原始规则 bbbbbbbbbbbb
+        1
+        node:internal/modules/run_main:123
+            triggerUncaughtException(
+            ^
+        
+        locator.click: Timeout 12000ms exceeded.
+        Call log:
+        [2m  - waiting for getByTitle('产品识别', { exact: true })[22m
+        [2m    - locator resolved to <div title="产品识别" aria-disabled="false" class="ant-select-item ant-select-item-option">…</div>[22m
+        [2m  - attempting click action[22m
+        [2m    - waiting for element to be visible, enabled and stable[22m
+        [2m    - element is not stable[22m
+        [2m  - retrying click action[22m
+        [2m    - waiting for element to be visible, enabled and stable[22m
+        [2m    - element is visible, enabled and stable[22m
+        [2m    - scrolling into view if needed[22m
+        [2m    - done scrolling[22m
+        [2m    - <th scope="col" class="ant-table-cell">原始规则</th> from <div>…</div> subtree intercepts pointer events[22m
+        [2m  - retrying click action[22m
+        [2m    - waiting 20ms[22m
+        [2m    2 × waiting for element to be visible, enabled and stable[22m
+        [2m      - element is not stable[22m
+        [2m    - retrying click action[22m
+        [2m      - waiting 100ms[22m
+        [2m    23 × waiting for element to be visible, enabled and stable[22m
+        [2m       - element is not visible[22m
+        [2m     - retrying click action[22m
+        [2m       - waiting 500ms[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:42:45 {
+          name: 'TimeoutError'
+        }
+        
+        Node.js v22.23.5
+    http_nuclei_integration_test.go:565: exit status 1
+--- FAIL: TestIntegrationBrowserAPI (17.65s)
+FAIL
+FAIL	scanplatform/internal/control	17.671s
+FAIL

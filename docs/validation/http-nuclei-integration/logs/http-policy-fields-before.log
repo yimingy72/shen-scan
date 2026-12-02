@@ -1,0 +1,6 @@
+=== RUN   TestIntegrationCatalogAndLibraryPurpose
+    http_nuclei_integration_test.go:535: execution library filter: {Items:[] Total:0}
+--- FAIL: TestIntegrationCatalogAndLibraryPurpose (0.34s)
+FAIL
+FAIL	scanplatform/internal/control	0.348s
+FAIL

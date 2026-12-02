@@ -1,0 +1,123 @@
+Original reviewer probes plus persistent cloud regressions, own local PostgreSQL, -race -p=1:
+=== RUN   TestBootstrapScript
+--- PASS: TestBootstrapScript (0.00s)
+=== RUN   TestInstanceIsSpot
+=== RUN   TestInstanceIsSpot/SpotAsPriceGo/false
+=== RUN   TestInstanceIsSpot/SpotWithPriceLimit/false
+=== RUN   TestInstanceIsSpot/NoSpot/true
+=== RUN   TestInstanceIsSpot//true
+=== RUN   TestInstanceIsSpot//false
+=== RUN   TestInstanceIsSpot/unknown/true
+--- PASS: TestInstanceIsSpot (0.00s)
+    --- PASS: TestInstanceIsSpot/SpotAsPriceGo/false (0.00s)
+    --- PASS: TestInstanceIsSpot/SpotWithPriceLimit/false (0.00s)
+    --- PASS: TestInstanceIsSpot/NoSpot/true (0.00s)
+    --- PASS: TestInstanceIsSpot//true (0.00s)
+    --- PASS: TestInstanceIsSpot//false (0.00s)
+    --- PASS: TestInstanceIsSpot/unknown/true (0.00s)
+=== RUN   TestCloudClientsRequireHTTPS
+--- PASS: TestCloudClientsRequireHTTPS (0.00s)
+=== RUN   TestParseInterruptionContent
+=== RUN   TestParseInterruptionContent/object
+=== RUN   TestParseInterruptionContent/string_wrapper
+=== RUN   TestParseInterruptionContent/array_wrapper
+--- PASS: TestParseInterruptionContent (0.00s)
+    --- PASS: TestParseInterruptionContent/object (0.00s)
+    --- PASS: TestParseInterruptionContent/string_wrapper (0.00s)
+    --- PASS: TestParseInterruptionContent/array_wrapper (0.00s)
+=== RUN   TestReviewerMalformedResponseRedaction
+    reviewer_probe_test.go:30: synthetic error: 账号身份验证失败：SDK.ClientError: SDK.JsonUnmarshalError
+--- PASS: TestReviewerMalformedResponseRedaction (0.02s)
+=== RUN   TestReviewerConcurrentVerify
+--- PASS: TestReviewerConcurrentVerify (0.10s)
+=== RUN   TestReviewerMalformedProxyBodyAtAPI
+    reviewer_probe_test.go:59: synthetic API error: 账号身份验证失败：SDK.ClientError: SDK.JsonUnmarshalError
+--- PASS: TestReviewerMalformedProxyBodyAtAPI (0.00s)
+=== RUN   TestReviewerSaveCancellationDuringTransaction
+    reviewer_probe_test.go:92: cancellation during INSERT returns 500
+--- PASS: TestReviewerSaveCancellationDuringTransaction (0.61s)
+=== RUN   TestCloudAccountAPI
+--- PASS: TestCloudAccountAPI (0.48s)
+=== RUN   TestManualModeCannotEnableCloudFromStoredSettings
+--- PASS: TestManualModeCannotEnableCloudFromStoredSettings (0.00s)
+=== RUN   TestAccountSaveDoesNotQueueBehindReconcile
+--- PASS: TestAccountSaveDoesNotQueueBehindReconcile (0.00s)
+=== RUN   TestAccountErrorRedactsBeforeTruncating
+--- PASS: TestAccountErrorRedactsBeforeTruncating (0.00s)
+=== RUN   TestAliyunVerificationResponses
+=== RUN   TestAliyunVerificationResponses/access_key_success
+=== RUN   TestAliyunVerificationResponses/STS_success
+=== RUN   TestAliyunVerificationResponses/expired_STS
+=== RUN   TestAliyunVerificationResponses/invalid_key
+=== RUN   TestAliyunVerificationResponses/wrong_secret
+=== RUN   TestAliyunVerificationResponses/ECS_denied
+=== RUN   TestAliyunVerificationResponses/VPC_denied
+=== RUN   TestAliyunVerificationResponses/CMS_denied_with_HTTP_200
+=== RUN   TestAliyunVerificationResponses/missing_CMS_success
+=== RUN   TestAliyunVerificationResponses/missing_identity
+=== RUN   TestAliyunVerificationResponses/wrong_zone
+=== RUN   TestAliyunVerificationResponses/transient_service_error
+--- PASS: TestAliyunVerificationResponses (0.03s)
+    --- PASS: TestAliyunVerificationResponses/access_key_success (0.00s)
+    --- PASS: TestAliyunVerificationResponses/STS_success (0.00s)
+    --- PASS: TestAliyunVerificationResponses/expired_STS (0.00s)
+    --- PASS: TestAliyunVerificationResponses/invalid_key (0.00s)
+    --- PASS: TestAliyunVerificationResponses/wrong_secret (0.00s)
+    --- PASS: TestAliyunVerificationResponses/ECS_denied (0.00s)
+    --- PASS: TestAliyunVerificationResponses/VPC_denied (0.00s)
+    --- PASS: TestAliyunVerificationResponses/CMS_denied_with_HTTP_200 (0.00s)
+    --- PASS: TestAliyunVerificationResponses/missing_CMS_success (0.00s)
+    --- PASS: TestAliyunVerificationResponses/missing_identity (0.00s)
+    --- PASS: TestAliyunVerificationResponses/wrong_zone (0.00s)
+    --- PASS: TestAliyunVerificationResponses/transient_service_error (0.00s)
+=== RUN   TestAliyunVerificationCancellation
+=== RUN   TestAliyunVerificationCancellation/GetCallerIdentity
+=== RUN   TestAliyunVerificationCancellation/DescribeZones
+=== RUN   TestAliyunVerificationCancellation/DescribeVpcs
+=== RUN   TestAliyunVerificationCancellation/DescribeEndpoints
+=== RUN   TestAliyunVerificationCancellation/DescribeSystemEventAttribute
+--- PASS: TestAliyunVerificationCancellation (0.01s)
+    --- PASS: TestAliyunVerificationCancellation/GetCallerIdentity (0.00s)
+    --- PASS: TestAliyunVerificationCancellation/DescribeZones (0.00s)
+    --- PASS: TestAliyunVerificationCancellation/DescribeVpcs (0.00s)
+    --- PASS: TestAliyunVerificationCancellation/DescribeEndpoints (0.00s)
+    --- PASS: TestAliyunVerificationCancellation/DescribeSystemEventAttribute (0.00s)
+=== RUN   TestVerificationTransportBodyCancellation
+--- PASS: TestVerificationTransportBodyCancellation (0.00s)
+=== RUN   TestVerificationTransportPreservesClientTimeout
+--- PASS: TestVerificationTransportPreservesClientTimeout (0.02s)
+=== RUN   TestVerificationRedactsEncodedCredentials
+--- PASS: TestVerificationRedactsEncodedCredentials (0.00s)
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeSystemEventAttribute
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/GetCallerIdentity
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeZones
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeVpcs
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/background_CMS
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeSystemEventAttribute
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/GetCallerIdentity
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeZones
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeVpcs
+=== RUN   TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/background_CMS
+--- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments (0.02s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeSystemEventAttribute (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/GetCallerIdentity (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeZones (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeVpcs (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/background_CMS (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeSystemEventAttribute (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/GetCallerIdentity (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeZones (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeVpcs (0.00s)
+    --- PASS: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/background_CMS (0.00s)
+=== RUN   TestCloudServerErrorKeepsSafeDiagnostics
+--- PASS: TestCloudServerErrorKeepsSafeDiagnostics (0.00s)
+=== RUN   TestSystemEventBusinessFailure
+--- PASS: TestSystemEventBusinessFailure (0.00s)
+=== RUN   TestCredentialStorageAndRedaction
+--- PASS: TestCredentialStorageAndRedaction (0.00s)
+PASS
+ok  	scanplatform/internal/cloud	2.352s
+
+Browser checks:
+{"passed":["saved state is historical","success","editing invalidates verification","expired credentials","cancel during verification","retry after cancellation","save clears credential fields","tab switch cancels verification","active pool allows credential renewal and blocks resource scope edits","409 save failure preserves input","500 save failure preserves input","duplicate verify clicks send one request","main navigation cancels hidden page verification"],"navigation":{"aborted":true,"lateSuccessToast":false,"returnsAsVerified":false},"verifies":8,"saves":3,"pageErrors":0}

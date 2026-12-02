@@ -367,7 +367,12 @@ func roundTripperToSender(transport http.RoundTripper, baseURL string) Sender {
 // HTTPMatchWithIcons keeps page and associated icon evidence separate, and
 // evaluates original fingers so one hash shared by products cannot overwrite them.
 func (engine *FingersEngine) HTTPMatchWithIcons(content []byte, cert string, icons [][]byte) (common.Frameworks, common.Vulns) {
+	return engine.HTTPMatchWithIconURLs(content, cert, icons, nil)
+}
+
+func (engine *FingersEngine) HTTPMatchWithIconURLs(content []byte, cert string, icons [][]byte, urls []string) (common.Frameworks, common.Vulns) {
 	input := NewContent(content, cert, true)
+	input.IconURLs = urls
 	input.Icons = icons
 	return engine.HTTPFingers.PassiveMatch(input, false)
 }

@@ -1,0 +1,26 @@
+=== RUN   TestIntegrationHTTPToNucleiClosure
+=== RUN   TestIntegrationHTTPToNucleiClosure/explicit_unknown
+2026/12/02 19:01:57 INFO worker registered worker_id=f12b25fb-53dd-4143-9c2e-256e5e8f331a heartbeat=10s
+2026/12/02 19:01:57 INFO task started task_id=ce7289e6-0ca4-41de-a189-2b54d5f27d4e type=http attempt=1
+2026/12/02 19:01:58 INFO task completed task_id=ce7289e6-0ca4-41de-a189-2b54d5f27d4e
+2026/12/02 19:01:58 INFO task started task_id=69647e75-d6b8-4edb-a0a9-7ed169d4141c type=poc attempt=1
+2026/12/02 19:01:58 INFO task completed task_id=69647e75-d6b8-4edb-a0a9-7ed169d4141c
+    http_nuclei_integration_test.go:281: run status=completed hits=map[/:1 /favicon.ico:1 /login:1 /negative:1 /positive:1] findings=2
+=== RUN   TestIntegrationHTTPToNucleiClosure/automatic_exposure
+2026/12/02 19:01:59 INFO worker registered worker_id=c2f98379-7cab-442b-8c8b-b0957b33672f heartbeat=10s
+2026/12/02 19:01:59 INFO task started task_id=b0b9616e-8e20-4778-b8a2-94ca8fd4c510 type=http attempt=1
+2026/12/02 19:02:00 INFO task completed task_id=b0b9616e-8e20-4778-b8a2-94ca8fd4c510
+2026/12/02 19:02:00 INFO task started task_id=d3b26596-2c5a-423a-886a-6d4eec91714c type=poc attempt=1
+2026/12/02 19:02:00 INFO task completed task_id=d3b26596-2c5a-423a-886a-6d4eec91714c
+    http_nuclei_integration_test.go:281: run status=completed hits=map[/:1 /favicon.ico:1 /login:1 /negative:1 /positive:1] findings=2
+=== RUN   TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch
+2026/12/02 19:02:01 INFO worker registered worker_id=06a85ee6-bbb8-45b7-ad82-4bcdaf897b27 heartbeat=10s
+2026/12/02 19:02:01 INFO task started task_id=276e4cbe-93bc-4306-89a8-17114b78cb0e type=http attempt=1
+2026/12/02 19:02:02 INFO task completed task_id=276e4cbe-93bc-4306-89a8-17114b78cb0e
+    http_nuclei_integration_test.go:281: run status=completed hits=map[/:1 /favicon.ico:1 /login:1] findings=0
+--- PASS: TestIntegrationHTTPToNucleiClosure (5.92s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/explicit_unknown (2.06s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/automatic_exposure (2.05s)
+    --- PASS: TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch (1.82s)
+PASS
+ok  	scanplatform/internal/control	5.935s

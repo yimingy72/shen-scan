@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
@@ -1647,6 +1648,11 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 		candidate := candidates[key]
 		service := serviceProducts[productEndpointKey(candidate.TargetKey, candidate.IP, candidate.Port)]
 		for _, rule := range snapshot.POC {
+			// Defense in depth for snapshots written before purpose evidence was
+			// persisted: fingerprints and catalog-only entries never become PoCs.
+			if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" || rule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
+				continue
+			}
 			matchedProducts := make([]string, 0)
 			httpMatched, serviceMatched := false, false
 			for _, product := range candidate.HTTPProducts {

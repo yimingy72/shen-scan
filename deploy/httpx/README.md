@@ -1,6 +1,6 @@
 # HTTPx 引擎
 
-当前新任务走 `web-full-v2`：完整官方 Runner + fingers HTTP 被动/主动执行。构建和能力边界见 [Web helpers](../WEB_HELPERS.md)、[当前实现](../../docs/HTTP_FINGERPRINT_FULL_IMPLEMENTATION.md)。以下 CLI 及 v0.5 说明仅用于旧快照兼容。
+当前新任务走 `web-full-v2`：完整官方 Runner + fingers HTTP 被动/主动执行。构建和能力边界见 [Web helpers](../WEB_HELPERS.md)、[当前实现](../../docs/HTTP_FINGERPRINT_FULL_IMPLEMENTATION.md)、[指纹语义与原库盘点](../../docs/HTTP_FINGERPRINT_REVIEW.md)。以下 CLI 及 v0.5 说明仅用于旧快照兼容。
 
 Worker使用官方HTTPx v1.12.0 / Linux amd64，二进制包SHA256为 `9d8439e8b6c9aa7d1e2314817a392e00d5178da3af5652f7475f88868f418f76`。下载脚本核对归档，release再次核对二进制，MIT许可证随包发布。这是软件发布完整性校验，不是模板审批或规则更新版本锁定。
 

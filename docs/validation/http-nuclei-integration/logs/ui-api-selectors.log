@@ -1,0 +1,115 @@
+=== RUN   TestIntegrationBrowserAPI
+    http_nuclei_integration_test.go:550: UI: locator.click: Timeout 12000ms exceeded.
+        Call log:
+        [2m  - waiting for locator('.ant-drawer-content:visible').locator('button.ant-drawer-close')[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:26:87 {
+          name: 'TimeoutError'
+        }
+        SHEN
+        扫描任务
+        扫描结果
+        Workers
+        指纹库
+        控制面在线
+        扫描器源码 · AGPLv3
+        AD
+        管理员
+        指纹库
+        HTTP 指纹 0
+        端口指纹 22
+        PoC 库 43
+        刷新
+        一键更新
+        上游原库
+        来源与更新
+        导入
+        新建规则
+        全部状态
+        全部来源
+        全部引擎
+        全部方式
+        导出
+        	规则名称	匹配规则	执行方式	来源	启用	
+        
+        	
+        规则名称
+        	
+        匹配规则
+        	
+        执行方式
+        	
+        来源
+        	
+        启用
+        	
+         
+        
+        
+        没有符合条件的规则
+        0 条规则
+        1
+        开源规则库
+        新任务使用更新后的规则，已有任务保留快照。
+        更新全部
+        HTTP 指纹合集（fingers）
+        chainreactors/fingers
+        尚未同步
+        更 新
+        来源说明
+        —
+        最近检查 —
+        下载原库 ZIP
+        Nuclei templates
+        projectdiscovery/nuclei-templates
+        已同步
+        更 新
+        MIT
+        bbbbbbbbbbbb
+        最近检查 2026/12/2 19:01:31
+        下载原库 ZIP
+        来源条目 2
+        已收录 2
+        未索引 0
+        新增 2
+        更新 0
+        无变化 0
+        保留本地 0
+        上游撤回 / 停用 0
+        指纹模板 1
+        漏洞模板 0
+        混合 0
+        不确定 1
+        完全重复组 0
+        近似组 0
+        同 ID 冲突 0
+        共享 CVE 0
+        Wappalyzer fingerprints
+        projectdiscovery/wappalyzergo
+        尚未同步
+        更 新
+        许可证待校验
+        —
+        最近检查 —
+        下载原库 ZIP
+        新任务支持响应匹配与独立 JS / DOM 补充识别；不兼容规则在结果中列出。
+        上游最新原文
+        已有任务保持加载内容
+        node:internal/modules/run_main:123
+            triggerUncaughtException(
+            ^
+        
+        locator.click: Timeout 12000ms exceeded.
+        Call log:
+        [2m  - waiting for locator('.ant-drawer-content:visible').locator('button.ant-drawer-close')[22m
+        
+            at /var/lib/orca/orca/workspaces/shen-scan/http-nuclei-integration/docs/validation/http-nuclei-integration/ui-check.mjs:26:87 {
+          name: 'TimeoutError'
+        }
+        
+        Node.js v22.23.5
+    http_nuclei_integration_test.go:552: exit status 1
+--- FAIL: TestIntegrationBrowserAPI (15.03s)
+FAIL
+FAIL	scanplatform/internal/control	15.045s
+FAIL

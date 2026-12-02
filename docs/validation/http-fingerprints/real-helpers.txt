@@ -1,0 +1,24 @@
+=== RUN   TestFingerprintHelperManifestAndErrorIsolation
+--- PASS: TestFingerprintHelperManifestAndErrorIsolation (5.82s)
+=== RUN   TestP2AgentEnrichmentRealHelper
+--- PASS: TestP2AgentEnrichmentRealHelper (6.36s)
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/#00
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-future
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-v1
+--- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability (0.11s)
+    --- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/#00 (0.04s)
+    --- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-future (0.04s)
+    --- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-v1 (0.04s)
+=== RUN   TestP2RealEightRequestAndCrossOriginBoundary
+--- PASS: TestP2RealEightRequestAndCrossOriginBoundary (6.93s)
+=== RUN   TestWebProbePoolParallelReuseAndCancelIsolation
+--- PASS: TestWebProbePoolParallelReuseAndCancelIsolation (1.00s)
+=== RUN   TestRealWebProbeHelpers
+--- PASS: TestRealWebProbeHelpers (6.15s)
+=== RUN   TestWebProbeProcessReuseCancellationAndIdentity
+--- PASS: TestWebProbeProcessReuseCancellationAndIdentity (0.98s)
+=== RUN   TestWebProbePermitsTLSPageAndIcons
+--- PASS: TestWebProbePermitsTLSPageAndIcons (0.31s)
+PASS
+ok  	scanplatform/internal/agent	27.685s

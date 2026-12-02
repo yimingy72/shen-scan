@@ -1,0 +1,34 @@
+Implementation under test: 3c1879b0981ec2269e0f3ae84245f41729cf129d
+Original reviewer probes plus new persistent regressions; SDK response excerpts omitted.
+--- FAIL: TestReviewerMalformedResponseRedaction (0.00s)
+    reviewer_probe_test.go:31: partial synthetic security token exposed in public error
+--- FAIL: TestReviewerMalformedProxyBodyAtAPI (0.00s)
+    reviewer_probe_test.go:60: API exposes synthetic token suffix from truncated proxy JSON
+--- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments (0.02s)
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/GetCallerIdentity (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeZones (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeVpcs (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/DescribeSystemEventAttribute (0.01s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/unquoted_prefix/background_CMS (0.00s)
+        settings_test.go:280: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeSystemEventAttribute (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/GetCallerIdentity (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeZones (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/DescribeVpcs (0.00s)
+        settings_test.go:258: SDK error exposed a credential value or fragment
+    --- FAIL: TestMalformedSDKResponsesDoNotExposeCredentialFragments/truncated_suffix/background_CMS (0.00s)
+        settings_test.go:280: SDK error exposed a credential value or fragment
+FAIL
+FAIL	scanplatform/internal/cloud	0.032s
+FAIL
+
+Original reviewer browser probe before the fix:
+{"reviewChecks":{"save409":true,"save500":true,"duplicateVerify":true},"navigation":{"aborted":false,"lateSuccessToast":true,"returnsAsVerified":true}}
+{"passed":["saved state is historical","success","editing invalidates verification","expired credentials","cancel during verification","retry after cancellation","save clears credential fields","tab switch cancels verification","active pool allows credential renewal and blocks resource scope edits"],"verifies":8,"saves":3,"pageErrors":0}

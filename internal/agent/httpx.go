@@ -459,6 +459,9 @@ func mergeTechnologies(groups ...[]Technology) []Technology {
 	seen := make(map[string]int)
 	for _, group := range groups {
 		for _, technology := range group {
+			if technology.RuleID != "" {
+				technology.RuleIDs = mergeFullIDs(technology.RuleIDs, []string{technology.RuleID})
+			}
 			key := strings.ToLower(technology.Name)
 			if index, ok := seen[key]; ok {
 				previous := merged[index]
@@ -474,6 +477,7 @@ func mergeTechnologies(groups ...[]Technology) []Technology {
 					merged[index].CandidateReason = joinTechnologyEvidence(previous.CandidateReason, technology.CandidateReason)
 				}
 				merged[index].Evidence = joinTechnologyEvidence(previous.Evidence, technology.Evidence)
+				merged[index].RuleIDs = mergeFullIDs(previous.RuleIDs, technology.RuleIDs)
 				continue
 			}
 			seen[key] = len(merged)

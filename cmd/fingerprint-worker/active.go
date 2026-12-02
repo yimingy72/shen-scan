@@ -21,6 +21,7 @@ import (
 	"github.com/chainreactors/fingers/common"
 	native "github.com/chainreactors/fingers/fingers"
 	neutronhttp "github.com/chainreactors/neutron/protocols/http"
+	"github.com/chainreactors/neutron/templates"
 	"github.com/chainreactors/utils/encode"
 	fb "scanplatform/internal/fingerprintbundle"
 	"scanplatform/internal/httpadmission"
@@ -28,6 +29,11 @@ import (
 )
 
 type activeUnit struct {
+	hash     string
+	template *templates.Template
+	source   string
+	reusable bool
+
 	independent bool
 	id, name    string
 	finger      *native.Finger
@@ -37,11 +43,11 @@ func activeUnits(engine *fingers.Engine) []activeUnit {
 	var units []activeUnit
 	for i, f := range engine.Fingers().HTTPFingers {
 		if f.IsActive {
-			units = append(units, activeUnit{id: fb.UnitKey("fingers", fmt.Sprintf("resources/fingers_http.json.gz#/%d", i), f.Name, f.SourceHash), name: f.Name, finger: f, independent: true})
+			units = append(units, activeUnit{id: fb.UnitKey("fingers", fmt.Sprintf("resources/fingers_http.json.gz#/%d", i), f.Name, f.SourceHash), name: f.Name, hash: f.SourceHash, finger: f, independent: true})
 		}
 	}
 	for _, t := range engine.FingerPrintHub().HTTPTemplates() {
-		units = append(units, activeUnit{id: t.ID, name: t.Name, independent: t.Requests == 1})
+		units = append(units, activeUnit{id: t.ID, name: t.Name, hash: t.ContentHash, independent: t.Requests == 1})
 	}
 	return units
 }
@@ -79,6 +85,11 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	units := activeUnits(engine)
+	nuclei, err := nucleiUnits(input)
+	if err != nil {
+		return nil, out, err
+	}
+	units = append(units, nuclei...)
 	known := map[string]bool{}
 	for _, u := range units {
 		known[u.id] = true
@@ -116,6 +127,8 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 	}
 	defer transport.base.CloseIdleConnections()
 	var matches []webevidence.Match
+	type cachedUnit struct{ frame *common.Framework }
+	exactResults := map[string]cachedUnit{}
 	for _, u := range pending {
 		if ctx.Err() != nil {
 			out.StopReason = deadlineReason
@@ -125,13 +138,26 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 		transport.cacheEnabled = u.independent
 		before := transport.used
 		var frame *common.Framework
-		if u.finger != nil {
+		engineName := strings.SplitN(u.id, ":", 2)[0]
+		exactKey := engineName + ":" + u.hash
+		cached, duplicate := exactResults[exactKey]
+		if u.hash != "" && duplicate {
+			frame = cached.frame
+		} else if u.template != nil {
+			frame, err = executeNucleiUnit(ctx, u, a.EntryURL, transport)
+			if err != nil {
+				transport.lastErr = err
+			}
+		} else if u.finger != nil {
 			frame, _, _ = u.finger.ActiveMatch(5, transport.sender(target))
 		} else {
 			frame, err = engine.FingerPrintHub().HTTPTemplateMatch(ctx, u.id, a.EntryURL, transport)
 			if err != nil {
 				transport.lastErr = err
 			}
+		}
+		if transport.lastErr == nil && u.hash != "" {
+			exactResults[exactKey] = cachedUnit{frame}
 		}
 		status := "not_matched"
 		unitErr := ""
@@ -162,6 +188,9 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 			for _, f := range frames {
 				detail, _ := json.Marshal(f)
 				name := fingers.FingerPrintEngine
+				if u.template != nil {
+					name = "nuclei"
+				}
 				if u.finger != nil {
 					name = fingers.FingersEngine
 				}
@@ -169,7 +198,16 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 				if f.Attributes != nil {
 					version = f.Version
 				}
-				matches = append(matches, webevidence.Match{Name: f.Name, Version: version, Engine: name, Evidence: detail})
+				ruleID, source := u.id, u.source
+				if u.template == nil {
+					resource := "resources/fingerprinthub_web.json.gz"
+					if u.finger != nil {
+						resource = "resources/fingers_http.json.gz"
+					}
+					ruleID = fb.StableRecordID(name, resource, u.hash)
+					source = fb.Repository
+				}
+				matches = append(matches, webevidence.Match{RuleID: ruleID, Source: source, Name: f.Name, Version: version, Engine: name, Evidence: detail})
 			}
 		}
 		if out.StopReason != "" {
@@ -404,6 +442,22 @@ func (t *activeTransport) sender(base *url.URL) native.Sender {
 			return nil, false
 		}
 		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.lastErr = err
+			return nil, false
+		}
+		body, err = neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+		if err != nil {
+			t.lastErr = err
+			return nil, false
+		}
+		response.Header.Del("Content-Encoding")
+		response.Header.Del("Transfer-Encoding")
+		response.Header.Del("Content-Length")
+		response.TransferEncoding = nil
+		response.ContentLength = int64(len(body))
+		response.Body = io.NopCloser(bytes.NewReader(body))
 		raw, err := httputil.DumpResponse(response, true)
 		if err != nil {
 			t.lastErr = err

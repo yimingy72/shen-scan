@@ -1,0 +1,21 @@
+=== RUN   TestFrozenNucleiRealHelperSwitches
+=== RUN   TestFrozenNucleiRealHelperSwitches/active-enabled
+    fingerprint_review_test.go:111: hits=1 want=1 requests=[GET / GET /favicon.ico GET /login]
+=== RUN   TestFrozenNucleiRealHelperSwitches/passive-wrong-path
+    fingerprint_review_test.go:111: hits=0 want=0 requests=[GET / GET /favicon.ico]
+=== RUN   TestFrozenNucleiRealHelperSwitches/passive-positive
+    fingerprint_review_test.go:111: hits=1 want=1 requests=[GET / GET /login GET /favicon.ico]
+=== RUN   TestFrozenNucleiRealHelperSwitches/both-disabled
+    fingerprint_review_test.go:111: hits=0 want=0 requests=[GET / GET /favicon.ico]
+=== RUN   TestFrozenNucleiRealHelperSwitches/rule-disabled
+    fingerprint_review_test.go:111: hits=0 want=0 requests=[GET / GET /favicon.ico]
+--- PASS: TestFrozenNucleiRealHelperSwitches (1.96s)
+    --- PASS: TestFrozenNucleiRealHelperSwitches/active-enabled (0.39s)
+    --- PASS: TestFrozenNucleiRealHelperSwitches/passive-wrong-path (0.42s)
+    --- PASS: TestFrozenNucleiRealHelperSwitches/passive-positive (0.44s)
+    --- PASS: TestFrozenNucleiRealHelperSwitches/both-disabled (0.31s)
+    --- PASS: TestFrozenNucleiRealHelperSwitches/rule-disabled (0.40s)
+=== RUN   TestFingerprintHelperManifestAndErrorIsolation
+--- PASS: TestFingerprintHelperManifestAndErrorIsolation (5.76s)
+PASS
+ok  	scanplatform/internal/agent	7.734s

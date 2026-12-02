@@ -1,0 +1,3 @@
+ok  	scanplatform/internal/cloud	0.054s
+ok  	scanplatform/internal/control	0.542s
+ok  	scanplatform/cmd/server	0.010s

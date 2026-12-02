@@ -1,0 +1,6 @@
+=== RUN   TestFingerprintReimportChangedPublicSemantics
+    fingerprint_review_test.go:283: cancelled old digest=04cf719d67b3e6e77fe93f1ac58e1a0efbe83258c03ad78d2ae85cad472639e9 manifest=cf8c2a02feaf3c9fc9fc24def2798f119967325484b1817e5f2c9fea32bfd1c8; new digest=8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363 manifest=14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1 Goby rejected=1
+    fingerprint_review_test.go:284: reimport -> new task -> real helper: digest=8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363 frozen_manifest=14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1 matches=4
+--- PASS: TestFingerprintReimportChangedPublicSemantics (23.67s)
+PASS
+ok  	scanplatform/internal/control	23.689s

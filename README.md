@@ -59,11 +59,11 @@ JS/DOM 与截图同时开启时复用一次浏览器加载，各自记录完成�
 - 支持手动输入、TXT / CSV 导入：IPv4、CIDR、域名和 HTTP(S) URL。
 - 域名仅进入 HTTP 流程，不自动把解析 IP 加入 TCP 全端口队列。
 - 仅选择 HTTP 模式时，裸 IP / 域名探测 HTTP 和 HTTPS；完整 URL 保留指定端口和路径。
-- **PoC 默认关闭，必须在任务中显式开启**，按已确认的产品指纹匹配规则；未知产品不自动遍历全库，候选指纹不触发产品 PoC。
+- **PoC 默认关闭，必须在任务中显式开启**，按已确认的产品指纹匹配规则；未知产品不自动遍历全库，候选指纹不触发产品 PoC。自动选择只纳入用途为 `vulnerability` 且无执行风险的 Nuclei 模板；`fingerprint` 不进入 PoC，`mixed` / `unknown` / intrusive / fuzz / headless / code / OAST 等模板必须显式选择，并且仍不能绕过执行能力检查。
 
 当前 Nuclei 执行器支持旧版兼容规则及 **`http-basic-v1` 原始 YAML 子集**：GET / HEAD、最多 3 个静态同源请求。DSL、extractor、动态变量、raw、payload、fuzz、race、flow、重定向及其他协议尚未支持。
 
-Nuclei 上游原库可全量同步、查看和导出，**不等于全部模板都能执行**。原始模板需按支持范围导入并绑定产品。规则库已有条目数量取决于安装、更新和导入历史，不作为新安装的固定数量。详见 [PoC 执行说明](docs/NUCLEI_MIGRATION_PLAN.md) 和 [规则管理](docs/RULE_LIBRARY.md)。
+Nuclei 上游原库可全量同步、查看和导出，**不等于全部模板都能执行**。原始模板需按支持范围导入并绑定产品。目录按共享分类区分指纹识别模板和漏洞检测模板，并记录来源、revision、template ID、协议、用途、实际能力风险和完全重复/近似重复/冲突统计；规则库已有条目数量取决于安装、更新和导入历史，不作为新安装的固定数量。详见 [Nuclei 漏洞模板目录与扫描策略](docs/NUCLEI_POC_CATALOG.md)、[PoC 执行说明](docs/NUCLEI_MIGRATION_PLAN.md) 和 [规则管理](docs/RULE_LIBRARY.md)。
 
 ## 执行架构
 

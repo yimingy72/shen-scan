@@ -1,0 +1,55 @@
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/reviewer_CVE_tag_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent] Class:vulnerability Reasons:[vulnerability intent or classification metadata no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent] Class:vulnerability Reasons:[vulnerability intent or classification metadata no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/no_tags
+    nuclei_fingerprint_test.go:53: {RiskFlags:[] Class:unknown Reasons:[no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_directory_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent] Class:vulnerability Reasons:[vulnerability intent or classification metadata no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent] Class:vulnerability Reasons:[vulnerability intent or classification metadata no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_name_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent] Class:vulnerability Reasons:[vulnerability intent or classification metadata no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent] Class:vulnerability Reasons:[vulnerability intent or classification metadata no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exploit_path_and_product_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_with_CVE
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_without_tags
+    nuclei_fingerprint_test.go:53: {RiskFlags:[exploit_or_exposure_marker] Class:vulnerability Reasons:[request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_regex
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/negative_exposure
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_status_bypass
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_word_bypass
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/optional_exposure_regex
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]}
+    nuclei_fingerprint_test.go:55: want unknown: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker product identity is not required in every matching branch no explicit identification intent]} <nil>
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/product_and_exposure
+    nuclei_fingerprint_test.go:53: {RiskFlags:[exploit_or_exposure_marker] Class:mixed Reasons:[request or matcher tests an exploit/exposure marker read-only HTTP requests and positive product identity required in every matching branch]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/pure_fingerprint_without_tags
+    nuclei_fingerprint_test.go:53: {RiskFlags:[] Class:fingerprint Reasons:[read-only HTTP requests and positive product identity required in every matching branch]}
+--- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence (0.01s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/reviewer_CVE_tag_only (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/no_tags (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_directory_only (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_name_only (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exploit_path_and_product_only (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_with_CVE (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_without_tags (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_regex (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/negative_exposure (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_status_bypass (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_word_bypass (0.00s)
+    --- FAIL: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/optional_exposure_regex (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/product_and_exposure (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/pure_fingerprint_without_tags (0.00s)
+FAIL
+FAIL	scanplatform/internal/rulelib	0.020s
+FAIL

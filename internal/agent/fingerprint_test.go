@@ -1,8 +1,14 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"os"
+	"os/exec"
+	"scanplatform/internal/webevidence"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -123,5 +129,49 @@ func TestServiceFingerprints(t *testing.T) {
 	}
 	if got := serviceProbe(12345, "example.test"); got != "" {
 		t.Fatalf("unexpected unknown-port probe = %q", got)
+	}
+}
+
+func TestMergedTechnologyRetainsIndependentRuleIdentities(t *testing.T) {
+	got := mergeTechnologies([]Technology{{Name: "Acme", RuleID: "source-a:one", Evidence: "body"}, {Name: "acme", RuleID: "source-b:two", Evidence: "header"}, {Name: "Acme", RuleID: "source-a:one", Evidence: "body"}})
+	if len(got) != 1 || len(got[0].RuleIDs) != 2 {
+		t.Fatalf("lost source identities: %+v", got)
+	}
+}
+
+func TestFingerprintHelperManifestAndErrorIsolation(t *testing.T) {
+	binary := os.Getenv("TEST_FINGERPRINT_BINARY")
+	if binary == "" {
+		t.Skip("set TEST_FINGERPRINT_BINARY to built helper")
+	}
+	input := webevidence.MatchRequest{Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, ExpectedBundle: webevidence.FingerprintBundle, WebScanOptions: &webevidence.WebScanOptions{}}
+	var request bytes.Buffer
+	for i, manifest := range []string{strings.Repeat("a", 64), webevidence.EmbeddedManifestHash} {
+		input.ID = []string{"wrong-manifest", "next-item"}[i]
+		input.Identity.ManifestHash = manifest
+		if err := json.NewEncoder(&request).Encode(input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary)
+	cmd.Stdin = &request
+	var output, stderr bytes.Buffer
+	cmd.Stdout = &output
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("%v %s", err, stderr.String())
+	}
+	dec := json.NewDecoder(&output)
+	var rejected, next webevidence.MatchResult
+	if err := dec.Decode(&rejected); err != nil {
+		t.Fatal(err)
+	}
+	if err := dec.Decode(&next); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rejected.Error, "manifest mismatch") || next.Error != "" || next.ID != "next-item" {
+		t.Fatalf("manifest or item isolation: %+v %+v", rejected, next)
 	}
 }

@@ -1,0 +1,1 @@
+env GOMAXPROCS=2 TEST_FINGERPRINT_BINARY=/tmp/shen-http-nuclei-integration/fingerprint-worker /tmp/shen-go-toolchain/go/bin/go test -p=1 -count=1 -v . -run \^TestFrozenBaselinePackagesAndManifestGuard\$

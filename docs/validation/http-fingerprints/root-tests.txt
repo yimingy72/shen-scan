@@ -1,0 +1,10 @@
+?   	scanplatform/cmd/agent	[no test files]
+ok  	scanplatform/cmd/server	0.013s
+ok  	scanplatform/internal/agent	14.057s
+ok  	scanplatform/internal/cloud	(cached)
+ok  	scanplatform/internal/control	0.515s
+ok  	scanplatform/internal/fingerprintbundle	(cached)
+ok  	scanplatform/internal/httpadmission	(cached)
+ok  	scanplatform/internal/rulelib	(cached)
+ok  	scanplatform/internal/rulesource	(cached)
+?   	scanplatform/internal/webevidence	[no test files]

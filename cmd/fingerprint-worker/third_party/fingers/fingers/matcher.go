@@ -1,6 +1,7 @@
 package fingers
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/chainreactors/fingers/common"
@@ -31,7 +32,16 @@ func RuleMatcher(rule *Rule, content *Content, ishttp bool) (bool, bool, string,
 	var version string
 	var detail *common.MatchDetail
 	if ishttp && rule.Favicon != nil {
-		for _, icon := range content.Icons {
+		for i, icon := range content.Icons {
+			if rule.Favicon.Path != "" {
+				if i >= len(content.IconURLs) {
+					continue
+				}
+				u, err := url.Parse(content.IconURLs[i])
+				if err != nil || u.RequestURI() != rule.Favicon.Path {
+					continue
+				}
+			}
 			if ok, detail := matchFaviconBytes(rule, icon); ok {
 				return true, false, "", detail
 			}

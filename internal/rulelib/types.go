@@ -3,26 +3,37 @@ package rulelib
 import "encoding/json"
 
 type Rule struct {
-	ID           string          `json:"id" yaml:"id"`
-	Kind         string          `json:"kind" yaml:"kind"`
-	Purpose      string          `json:"purpose,omitempty" yaml:"purpose,omitempty"`
-	Name         string          `json:"name" yaml:"name"`
-	Description  string          `json:"description,omitempty" yaml:"description,omitempty"`
-	Engine       string          `json:"engine" yaml:"engine"`
-	Severity     string          `json:"severity" yaml:"severity"`
-	Enabled      bool            `json:"enabled" yaml:"enabled"`
-	Builtin      bool            `json:"builtin" yaml:"builtin"`
-	Revision     int             `json:"revision" yaml:"revision"`
-	Tags         []string        `json:"tags,omitempty" yaml:"tags,omitempty"`
-	AppliesTo    []string        `json:"applies_to,omitempty" yaml:"applies_to,omitempty"`
-	Verification *Verification   `json:"verification,omitempty" yaml:"verification,omitempty"`
-	Upstream     *Upstream       `json:"upstream,omitempty" yaml:"upstream,omitempty"`
-	Nuclei       *NucleiMetadata `json:"nuclei,omitempty" yaml:"nuclei,omitempty"`
-	Fingerprint  json.RawMessage `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
-	Collection   *HTTPCollection `json:"collection,omitempty" yaml:"collection,omitempty"`
-	Source       string          `json:"source,omitempty" yaml:"source,omitempty"`
-	Definition   Definition      `json:"definition" yaml:"definition"`
-	Template     string          `json:"template,omitempty" yaml:"template,omitempty"`
+	ID      string `json:"id" yaml:"id"`
+	Kind    string `json:"kind" yaml:"kind"`
+	Purpose string `json:"purpose,omitempty" yaml:"purpose,omitempty"`
+	// PolicyClass stores derived Nuclei purpose evidence for legacy rules that
+	// cannot carry NucleiMetadata. The version and content SHA identify whether
+	// the cached value is current; they are display/policy metadata, not an
+	// execution grant.
+	PolicyClass         string          `json:"policy_class,omitempty" yaml:"policy_class,omitempty"`
+	PolicyClassVersion  string          `json:"policy_class_version,omitempty" yaml:"policy_class_version,omitempty"`
+	PolicyContentSHA256 string          `json:"policy_content_sha256,omitempty" yaml:"policy_content_sha256,omitempty"`
+	PolicySourcePath    string          `json:"policy_source_path,omitempty" yaml:"policy_source_path,omitempty"`
+	PolicyInputMD5      string          `json:"policy_input_md5,omitempty" yaml:"policy_input_md5,omitempty"`
+	PolicyReasons       []string        `json:"policy_reasons,omitempty" yaml:"policy_reasons,omitempty"`
+	PolicyRiskFlags     []string        `json:"policy_risk_flags,omitempty" yaml:"policy_risk_flags,omitempty"`
+	Name                string          `json:"name" yaml:"name"`
+	Description         string          `json:"description,omitempty" yaml:"description,omitempty"`
+	Engine              string          `json:"engine" yaml:"engine"`
+	Severity            string          `json:"severity" yaml:"severity"`
+	Enabled             bool            `json:"enabled" yaml:"enabled"`
+	Builtin             bool            `json:"builtin" yaml:"builtin"`
+	Revision            int             `json:"revision" yaml:"revision"`
+	Tags                []string        `json:"tags,omitempty" yaml:"tags,omitempty"`
+	AppliesTo           []string        `json:"applies_to,omitempty" yaml:"applies_to,omitempty"`
+	Verification        *Verification   `json:"verification,omitempty" yaml:"verification,omitempty"`
+	Upstream            *Upstream       `json:"upstream,omitempty" yaml:"upstream,omitempty"`
+	Nuclei              *NucleiMetadata `json:"nuclei,omitempty" yaml:"nuclei,omitempty"`
+	Fingerprint         json.RawMessage `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
+	Collection          *HTTPCollection `json:"collection,omitempty" yaml:"collection,omitempty"`
+	Source              string          `json:"source,omitempty" yaml:"source,omitempty"`
+	Definition          Definition      `json:"definition" yaml:"definition"`
+	Template            string          `json:"template,omitempty" yaml:"template,omitempty"`
 }
 
 // HTTPCollection is an optional product-confirmation GET, separate from PoC.
@@ -42,6 +53,10 @@ type Upstream struct {
 }
 
 type NucleiMetadata struct {
+	PurposeClass   string   `json:"purpose_class,omitempty" yaml:"purpose_class,omitempty"`
+	PurposeReasons []string `json:"purpose_reasons,omitempty" yaml:"purpose_reasons,omitempty"`
+	RiskFlags      []string `json:"risk_flags,omitempty" yaml:"risk_flags,omitempty"`
+
 	TemplateID            string          `json:"template_id" yaml:"template_id"`
 	ExecutionProfile      string          `json:"execution_profile,omitempty" yaml:"execution_profile,omitempty"`
 	ContentSHA256         string          `json:"content_sha256,omitempty" yaml:"content_sha256,omitempty"`

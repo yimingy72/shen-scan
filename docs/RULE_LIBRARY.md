@@ -14,7 +14,7 @@ Nuclei 导入选择“原始 YAML（受支持子集）”时使用 `execution_pr
 
 创建任务时，平台保存当时启用的 HTTP / 端口规则及选择的 PoC 规则。修改、禁用或删除库内规则只影响之后创建的任务，已有任务继续使用其快照。界面显示的规则版本与观测记录对应。
 
-**PoC / Nuclei 默认关闭。** 创建任务选择 HTTP 指纹后，可以显式勾选“PoC / Nuclei · 只读检查”。不选择具体规则时，在已启用且有 `applies_to` 绑定的规则中按指纹自动筛选；也可选取子集，产品型规则仍须命中绑定。没有识别结果时不派发产品型 PoC。`applies_to` 为空的通用 discovery 规则（如 security.txt、Git HEAD）仅在任务中明确选中该 ID 时执行；verification 全部有产品绑定，手选也不能绕过。只对本任务完成 HTTP 探测后发现的同源端点执行；同一任务、同一 origin、同一规则版本跨 URL 路径只执行一次。不追溯执行历史任务，不因跨源重定向自动扩展范围。
+**PoC / Nuclei 默认关闭。** 创建任务选择 HTTP 指纹后，可以显式勾选“PoC / Nuclei · 只读检查”。不选择具体规则时，在已启用且有 `applies_to` 绑定的规则中按指纹自动筛选；Nuclei 规则还须用途为 `vulnerability` 且无执行风险。`fingerprint` 模板不会进入 PoC，`mixed` / `unknown` / `invalid` 和 intrusive、fuzz、headless、code、OAST、DoS、默认口令等模板只在 `poc_rule_ids` 中显式选择时进入快照，同时仍受 `http-basic-v1` 能力检查。也可选取子集，产品型规则仍须命中绑定。没有识别结果时不派发产品型 PoC。`applies_to` 为空的通用 discovery 规则（如 security.txt、Git HEAD）仅在任务中明确选中该 ID 时执行；verification 全部有产品绑定，手选也不能绕过。只对本任务完成 HTTP 探测后发现的同源端点执行；同一任务、同一 origin、同一规则版本跨 URL 路径只执行一次；完全相同模板内容只执行一次。不追溯执行历史任务，不因跨源重定向自动扩展范围。逐条选择/跳过/拒绝/去重/冲突原因可在 `GET /api/runs/{id}/poc-policy` 查看，详见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。
 
 产品绑定取 HTTP 技术指纹及同目标、同 IP、同端口的服务产品；服务识别晚到时补派，其他端口的产品不参与匹配。结果详情显示触发依据与匹配产品。旧任务保留创建时的调度策略。
 

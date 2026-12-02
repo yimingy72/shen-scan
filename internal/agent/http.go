@@ -66,6 +66,9 @@ func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) e
 		return err
 	}
 	payload.Rules = rules
+	if len(httpFingerprintTemplates(rules)) > 0 && payload.WebExecutionProfile != webevidence.FullProfile {
+		return &TaskError{Reason: "Nuclei identification templates require the full fingerprint-worker profile", Retryable: false}
+	}
 	binary, helper := webProbeBinary()
 	if payload.WebExecutionProfile != "" && (payload.WebExecutionProfile != webevidence.FullProfile || !helper) {
 		return &TaskError{Reason: "unsupported full web execution profile/helper", Retryable: false}
@@ -112,7 +115,7 @@ func validateTaskRules(rules []rulelib.Rule, kind string) error {
 		if rule.Kind != kind {
 			return fmt.Errorf("rule %d must be a %s rule", i+1, kind)
 		}
-		if rule.Engine != "native" && !(kind == "http" && rule.Engine == "httpx-cff") {
+		if rule.Engine != "native" && !(kind == "http" && (rule.Engine == "httpx-cff" || rule.Engine == "nuclei" && rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint)) {
 			return fmt.Errorf("rule %d uses unsupported %s engine %q", i+1, kind, rule.Engine)
 		}
 		if err := rulelib.Validate(rule); err != nil {

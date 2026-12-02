@@ -1,6 +1,7 @@
 package executer
 
 import (
+	"fmt"
 	"github.com/chainreactors/neutron/common/dsl"
 	"github.com/chainreactors/neutron/operators"
 	"github.com/chainreactors/neutron/protocols"
@@ -38,6 +39,15 @@ func (e *Executer) Compile() error {
 
 func (e *Executer) Options() *protocols.ExecuterOptions {
 	return e.options
+}
+
+func (e *Executer) ValidateHTTPOnly() error {
+	for _, request := range e.requests {
+		if request == nil || request.Type() != protocols.HTTPProtocol {
+			return fmt.Errorf("non-HTTP execution unit is forbidden with an HTTP transport")
+		}
+	}
+	return nil
 }
 
 // Requests returns the total number of requests the rule will perform

@@ -1,0 +1,443 @@
+{
+  "edited_library": {
+    "id": "nt-acme-detect-8115d6b638806cf4",
+    "kind": "http",
+    "purpose": "discovery",
+    "name": "Acme detector",
+    "engine": "nuclei",
+    "severity": "info",
+    "enabled": false,
+    "builtin": false,
+    "revision": 4,
+    "tags": [
+      "tech"
+    ],
+    "upstream": {
+      "source_id": "nuclei-templates",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "http/technologies/acme.yaml",
+      "sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+    },
+    "nuclei": {
+      "purpose_class": "fingerprint",
+      "purpose_reasons": [
+        "read-only HTTP requests and positive product identity required in every matching branch"
+      ],
+      "template_id": "acme-detect",
+      "execution_profile": "fingerprint-http-v1",
+      "content_sha256": "140fd562b8886aacfeff9a3778d1c50c447e70de193a0fd97b903c028ddf4ffd",
+      "protocols": [
+        "http"
+      ],
+      "info": {
+        "author": "fixture",
+        "metadata": {
+          "product": "acme"
+        },
+        "name": "Acme detector",
+        "severity": "info",
+        "tags": "tech"
+      },
+      "request_count": 1
+    },
+    "source": "https://github.com/projectdiscovery/nuclei-templates",
+    "definition": {},
+    "template": "id: acme-detect\ninfo:\n  name: Acme detector\n  author: fixture\n  tags: tech\n  severity: info\n  metadata:\n    product: acme\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/login\"]\n    matchers:\n      - type: word\n        words: [\"Acme Portal\"]\n# local legitimate edit\n"
+  },
+  "execution_library": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-acme-detect-8115d6b638806cf4",
+        "kind": "http",
+        "name": "Acme detector",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 4,
+        "tags": [
+          "tech"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "purpose": "discovery",
+        "execution_profile": "fingerprint-http-v1",
+        "template_id": "acme-detect",
+        "content_sha256": "140fd562b8886aacfeff9a3778d1c50c447e70de193a0fd97b903c028ddf4ffd",
+        "execution_available": true,
+        "purpose_class": "fingerprint",
+        "purpose_reasons": [
+          "read-only HTTP requests and positive product identity required in every matching branch"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/technologies/acme.yaml",
+          "sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+        }
+      }
+    ],
+    "total": 1
+  },
+  "purpose_class=fingerprint\u0026limit=1\u0026offset=0": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-acme-detect-8115d6b638806cf4",
+        "kind": "http",
+        "name": "Acme detector",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 1,
+        "tags": [
+          "tech"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "source_id": "nuclei-templates",
+        "purpose": "discovery",
+        "execution_profile": "fingerprint-http-v1",
+        "template_id": "acme-detect",
+        "content_sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af",
+        "execution_available": true,
+        "purpose_class": "fingerprint",
+        "purpose_reasons": [
+          "read-only HTTP requests and positive product identity required in every matching branch"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/technologies/acme.yaml",
+          "sha256": "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af"
+        }
+      }
+    ],
+    "total": 2,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=fingerprint\u0026limit=1\u0026offset=1": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-acme-second-a5cfe2321c28e364",
+        "kind": "http",
+        "name": "Acme detector",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 1,
+        "tags": [
+          "tech"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "source_id": "nuclei-templates",
+        "purpose": "discovery",
+        "execution_profile": "fingerprint-http-v1",
+        "template_id": "acme-second",
+        "content_sha256": "154c81e893566577006469c5cb5ab3671ae5a772d0830c9af8026aaf9b0eb375",
+        "execution_available": true,
+        "purpose_class": "fingerprint",
+        "purpose_reasons": [
+          "read-only HTTP requests and positive product identity required in every matching branch"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/technologies/acme2.yaml",
+          "sha256": "154c81e893566577006469c5cb5ab3671ae5a772d0830c9af8026aaf9b0eb375"
+        }
+      }
+    ],
+    "total": 2,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=fingerprint\u0026limit=1\u0026offset=2": {
+    "items": [],
+    "total": 2,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=fingerprint\u0026purpose=verification": {
+    "items": [],
+    "total": 0,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=fingerprint\u0026q=acme-second": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-acme-second-a5cfe2321c28e364",
+        "kind": "http",
+        "name": "Acme detector",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 1,
+        "tags": [
+          "tech"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "source_id": "nuclei-templates",
+        "purpose": "discovery",
+        "execution_profile": "fingerprint-http-v1",
+        "template_id": "acme-second",
+        "content_sha256": "154c81e893566577006469c5cb5ab3671ae5a772d0830c9af8026aaf9b0eb375",
+        "execution_available": true,
+        "purpose_class": "fingerprint",
+        "purpose_reasons": [
+          "read-only HTTP requests and positive product identity required in every matching branch"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/technologies/acme2.yaml",
+          "sha256": "154c81e893566577006469c5cb5ab3671ae5a772d0830c9af8026aaf9b0eb375"
+        }
+      }
+    ],
+    "total": 1,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=mixed\u0026limit=50\u0026offset=0": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-mixed-detector-4090fa27a26633a8",
+        "kind": "poc",
+        "name": "Acme detector",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 1,
+        "tags": [
+          "cve-2026-12347"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "applies_to": [
+          "acme"
+        ],
+        "source_id": "nuclei-templates",
+        "purpose": "check",
+        "runtime_reason": "catalog only: original Nuclei execution runtime is not integrated; purpose=mixed: vulnerability intent or classification metadata; risk intent/markers alone do not establish vulnerability behavior; read-only HTTP requests and positive product identity required in every matching branch",
+        "catalog_only": true,
+        "template_id": "mixed-detector",
+        "execution_available": false,
+        "purpose_class": "mixed",
+        "purpose_reasons": [
+          "vulnerability intent or classification metadata",
+          "risk intent/markers alone do not establish vulnerability behavior",
+          "read-only HTTP requests and positive product identity required in every matching branch"
+        ],
+        "purpose_risk_flags": [
+          "vulnerability_intent"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/cves/2026/mixed.yaml",
+          "sha256": "c71448e2cc4c1eac896858834356e059617699511d4f94c292b86f3cbc2a6695"
+        }
+      }
+    ],
+    "total": 1,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=unknown\u0026limit=50\u0026offset=0": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-metadata-only-2394f3a7ef9b14e7",
+        "kind": "poc",
+        "name": "Acme issue",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 1,
+        "tags": [
+          "cve-2026-12345"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "applies_to": [
+          "acme"
+        ],
+        "source_id": "nuclei-templates",
+        "purpose": "check",
+        "runtime_reason": "catalog only: original Nuclei execution runtime is not integrated; purpose=unknown: vulnerability intent or classification metadata; risk intent/markers alone do not establish vulnerability behavior; no explicit identification intent",
+        "catalog_only": true,
+        "template_id": "metadata-only",
+        "execution_available": false,
+        "purpose_class": "unknown",
+        "purpose_reasons": [
+          "vulnerability intent or classification metadata",
+          "risk intent/markers alone do not establish vulnerability behavior",
+          "no explicit identification intent"
+        ],
+        "purpose_risk_flags": [
+          "vulnerability_intent"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/cves/2026/metadata.yaml",
+          "sha256": "da0bd94fa87cfda30bd725259b5e1446331bff0ddd2c1fc692219000c44ad0d1"
+        }
+      }
+    ],
+    "total": 1,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "purpose_class=vulnerability\u0026limit=50\u0026offset=0": {
+    "items": [
+      {
+        "match_summary": "Nuclei · http",
+        "id": "nt-exposure-671b285ce6bde1cd",
+        "kind": "poc",
+        "name": "Acme issue",
+        "engine": "nuclei",
+        "severity": "info",
+        "enabled": false,
+        "builtin": false,
+        "revision": 1,
+        "tags": [
+          "cve-2026-12346"
+        ],
+        "source": "https://github.com/projectdiscovery/nuclei-templates",
+        "applies_to": [
+          "acme"
+        ],
+        "source_id": "nuclei-templates",
+        "purpose": "verification",
+        "runtime_reason": "catalog only: original Nuclei execution runtime is not integrated; purpose=vulnerability: vulnerability intent or classification metadata; request or matcher tests an exploit/exposure marker; positive response exposure evidence required in every HTTP matching branch; product identity is not required in every matching branch; no explicit identification intent",
+        "catalog_only": true,
+        "template_id": "exposure",
+        "execution_available": false,
+        "purpose_class": "vulnerability",
+        "purpose_reasons": [
+          "vulnerability intent or classification metadata",
+          "request or matcher tests an exploit/exposure marker",
+          "positive response exposure evidence required in every HTTP matching branch",
+          "product identity is not required in every matching branch",
+          "no explicit identification intent"
+        ],
+        "purpose_risk_flags": [
+          "vulnerability_intent",
+          "exploit_or_exposure_marker",
+          "response_exposure_evidence"
+        ],
+        "auto_run_eligible": false,
+        "upstream": {
+          "source_id": "nuclei-templates",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "http/cves/2026/exposure.yaml",
+          "sha256": "7285149e4bde148fa94cd9137fb449e0b9acecca1dc6258ead52fd23839e45cb"
+        }
+      }
+    ],
+    "total": 1,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "converter_version": "6"
+  },
+  "source_stats": {
+    "id": "nuclei-templates",
+    "name": "Nuclei templates",
+    "repository": "https://github.com/projectdiscovery/nuclei-templates",
+    "license": "MIT",
+    "status": "ready",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "updated_at": "2026-12-02T19:07:56.264566Z",
+    "error": "",
+    "stats": {
+      "total": 5,
+      "accepted": 5,
+      "skipped": 0,
+      "reasons": {},
+      "added": 5,
+      "updated": 0,
+      "unchanged": 0,
+      "preserved": 0,
+      "retired": 0,
+      "catalog": {
+        "total": 5,
+        "purpose": {
+          "fingerprint": 2,
+          "mixed": 1,
+          "unknown": 1,
+          "vulnerability": 1
+        },
+        "protocols": {
+          "http": 5
+        },
+        "risks": {},
+        "severities": {
+          "info": 5
+        },
+        "duplicates": {
+          "exact_groups": 0,
+          "exact_entries": 0,
+          "exact_redundant": 0,
+          "near_groups": 2,
+          "near_entries": 5,
+          "samples": [
+            {
+              "kind": "same_name_product",
+              "template_ids": [
+                "acme-detect",
+                "acme-second",
+                "mixed-detector"
+              ],
+              "paths": [
+                "http/cves/2026/mixed.yaml",
+                "http/technologies/acme.yaml",
+                "http/technologies/acme2.yaml"
+              ],
+              "content_sha256": [
+                "154c81e893566577006469c5cb5ab3671ae5a772d0830c9af8026aaf9b0eb375",
+                "a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af",
+                "c71448e2cc4c1eac896858834356e059617699511d4f94c292b86f3cbc2a6695"
+              ],
+              "reason": "same display name, product and protocol set with distinct template IDs; review only"
+            },
+            {
+              "kind": "same_name_product",
+              "template_ids": [
+                "exposure",
+                "metadata-only"
+              ],
+              "paths": [
+                "http/cves/2026/exposure.yaml",
+                "http/cves/2026/metadata.yaml"
+              ],
+              "content_sha256": [
+                "7285149e4bde148fa94cd9137fb449e0b9acecca1dc6258ead52fd23839e45cb",
+                "da0bd94fa87cfda30bd725259b5e1446331bff0ddd2c1fc692219000c44ad0d1"
+              ],
+              "reason": "same display name, product and protocol set with distinct template IDs; review only"
+            }
+          ]
+        },
+        "conflicts": {
+          "same_template_id": 0,
+          "shared_cve": 0
+        }
+      }
+    },
+    "samples": []
+  }
+}
