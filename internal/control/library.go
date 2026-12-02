@@ -549,7 +549,25 @@ func normalizeNewRule(rule *rulelib.Rule) error {
 }
 
 func normalizeNucleiDefinition(rule *rulelib.Rule) error {
-	if rule.Engine != "nuclei" || rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint {
+	if rule.Engine != "nuclei" {
+		return nil
+	}
+	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint {
+		if rule.Kind != "http" {
+			return errors.New("fingerprint-http-v1 rules must use http kind")
+		}
+		parsed, err := rulelib.ParseNucleiFingerprint(rule.Template)
+		if err != nil {
+			return err
+		}
+		// Like http-basic-v1 edits, rederive execution metadata from the new
+		// original bytes. Upstream still identifies the unmodified source record;
+		// updateLibraryRule records the local revision without altering that source.
+		rule.Purpose = parsed.Purpose
+		rule.Nuclei = parsed.Nuclei
+		if strings.TrimSpace(rule.Name) == "" {
+			rule.Name = parsed.Name
+		}
 		return nil
 	}
 	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic {

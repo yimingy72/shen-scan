@@ -2,6 +2,9 @@
 
 审阅基线为 `4f1095a`，工作分支为 `yimingy72/http-fingerprints`。本次复用现有 HTTP 采集、fingers/Neutron、规则快照、目录、预算与 JSONL 设施，没有增加扫描依赖或第二个主动指纹 CLI。代码、测试和统计仅在本机完成；没有扫描第三方目标，没有 push、PR、合并或云资源创建。提交 SHA 以交付消息为准。
 
+**独立审核修订**：首次交付 `22b4deed930ad9cf378d18936eaa88c128e383fd` 因五项发现未获放行。本轮在原分支修复并补证，以下“独立审核五项修复与升级操作”是本轮结论；首次交付的通过日志不替代本轮反例和复审。共享分类修复已先单独交付 `eb509ffcd2e9cff39ac4a674872a2ccf377cab15`；最终合并 API/TS 验证和 reviewer 放行仍未完成。
+
+
 ## 调用链和根因证据
 
 1. `internal/control/admin.go` 创建任务时调用 `library.go:loadRuleSnapshot`，冻结启用的 HTTP 规则、原始模板、来源及 fingers 包；`executionRules` 现在保留 Nuclei 原文和 Upstream。
@@ -57,9 +60,9 @@ Xray 没有实际嵌入规则数据或当前 HTTP 调用入口，不将 provider
 - **WappalyzerGo v0.2.96**：`cmd/web-probe-worker/go.mod` 固定的 `projectdiscovery/wappalyzergo` 模块中有 7607 apps，`fingerprints_data.json` SHA256 为 `349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc`。线上来源通过 `internal/rulesource/fetch.go` 获取明确 commit，`wappalyzer.go` 保留完整原始 app JSON，加载任务 CFF；被动匹配响应。JS/DOM 依赖已有独立浏览器采集能力，不能用静态 HTML 假装完成。模块库数量与任务中启用的 CFF 数量不同。
 - **旧 HTTP native fallback**：`internal/agent/fingerprint_http.go` 的 7 个 generator、5 个 body、7 个 header/cookie 判据，复用已有响应；旧快照保留。`internal/rulelib/builtins.go` 另有 22 个服务产品映射，其中 9 个 HTTP banner 产品映射，属于端口/服务识别。已退役的 157 条 HTTP/补采种子没有重新启用。
 - **自定义 native/HTTPCollection**：由规则库数据库导入或用户创建，没有可从本仓库推定的固定数量。保留既有采集计划和响应匹配，未把这些规则转换为漏洞 PoC。
-- **Nuclei 官方原库**：不是源仓库内置资源。固定 [9aa34110d3bf2700e6078380540c1712b05c2b24](https://github.com/projectdiscovery/nuclei-templates/tree/9aa34110d3bf2700e6078380540c1712b05c2b24) 下载验证，归档 SHA256 `02f8f955647ba538014af60621b84794d4fe8303d3726ae3d2dd559bd6e4c175`。扫描本地 YAML/YML 共 14644 个：fingerprint 596、mixed 512、unknown 4875、vulnerability 8586、无法按模板检查的文件 75（包含辅助 YAML）。指纹兼容 543、拒绝 53，纯指纹原文件 SHA 完全重复 0。逐文件 ID、SHA、拒绝原因见 [nuclei-inventory.json](validation/http-fingerprints/nuclei-inventory.json)。
+- **Nuclei 官方原库**：不是源仓库内置资源。固定 [9aa34110d3bf2700e6078380540c1712b05c2b24](https://github.com/projectdiscovery/nuclei-templates/tree/9aa34110d3bf2700e6078380540c1712b05c2b24) 下载验证，归档 SHA256 `02f8f955647ba538014af60621b84794d4fe8303d3726ae3d2dd559bd6e4c175`。扫描本地 YAML/YML 共 14644 个：fingerprint 593、mixed 512、unknown 12945、vulnerability 519、无法按模板检查的文件 75（包含辅助 YAML）。指纹兼容 543、拒绝 50，纯指纹原文件 SHA 完全重复 0。逐文件 ID、SHA、拒绝原因见 [nuclei-inventory.json](validation/http-fingerprints/nuclei-inventory.json)。
 
-更新入口仍为规则源更新/执行包导入：fingers 只拉取五个固定资源文件，经 helper `--prepare-bundle` 编译、严格字段检查、统计后原子发布，保留失败前包；Nuclei/Wappalyzer 保留原始文件、commit、license 和转换版本。分类变更将 `ConverterVersion` 提升为 5。Nuclei 更新仍先进入原库目录；兼容识别模板通过目录详情的“导入 HTTP 指纹库”复用原有 JSON 导入，保留 Upstream，默认禁用，由已有启用操作进入新任务。
+更新入口仍为规则源更新/执行包导入：fingers 只拉取五个固定资源文件，经 helper `--prepare-bundle` 编译、严格字段检查、统计后原子发布，保留失败前包；Nuclei/Wappalyzer 保留原始文件、commit、license 和转换版本。分类变更将 `ConverterVersion` 提升为 6。Nuclei 更新仍先进入原库目录；兼容识别模板通过目录详情的“导入 HTTP 指纹库”复用原有 JSON 导入，保留 Upstream，默认禁用，由已有启用操作进入新任务。
 
 许可证证据区分代码和规则数据：WappalyzerGo 与固定 Nuclei 原库均有 MIT `LICENSE.md`；fingers 汇编的四类指纹数据只可追溯至各自上游，当前复制目录没有 fingers/Neutron 根 LICENSE，不能把其子目录 `fingers/wappalyzer/LICENSE.md` 或 `neutron/common/dsl/LICENSE.md` 的 MIT 扩大到全部数据库。现有 `internal/rulesource/fingers.go:FingersNotice` 保留多个来源与此限制，未新增规则再分发或宣称统一许可证。上游各独立库精确原始发布版本/许可证未能从汇编文件反推，应以保存的 fingers commit 和各上游原始声明为边界。
 
@@ -72,7 +75,7 @@ Xray 没有实际嵌入规则数据或当前 HTTP 调用入口，不将 provider
 - EHole 的 keyword/regular 多值 AND 与 title/favicon 语义保留。Goby 保留 label 及 `&&`/`||`/`!`/`is_equal`，验证缺失 label/空 feature；原有 `rdp` 子串候选质量标记保留。
 - Nuclei 指纹 profile 为 `fingerprint-http-v1`：静态同源 GET/HEAD、至多 3 条路径、word/regex/status、AND/OR/negative、受支持 headers、redirects/host-redirects、有限 max-redirects、stop-at-first-match、非 internal 的 regex/kval 提取。只为已有类型差异生成临时运行时 metadata；原 YAML/签名注释/哈希不改，不声称已验证上游签名。
 - Nuclei 命中优先使用明确的单一 metadata.product 作为产品名，检测器标题、原始 ID 与 source 保留在模板/证据中，避免把“产品 Detect”当成另一产品。
-- Nuclei 的 raw/flow/DSL/payload/fuzzing/internal 提取、其他协议、某些 header-variable matcher part、动态/query/fragment 路径、超出请求数或不兼容 extractor 明确拒绝，留目录。53 项按文件列出原因，没有删字段后强行导入。
+- Nuclei 的 raw/flow/DSL/payload/fuzzing/internal 提取、其他协议、某些 header-variable matcher part、动态/query/fragment 路径、超出请求数或不兼容 extractor 明确拒绝，留目录。50 项按文件列出原因，没有删字段后强行导入。
 - 被动模板匹配只复用完整且哈希一致的原作用域 GET 响应；自定义 headers、多请求链和 HEAD 进入主动。重定向后的最终 URL 不能充当另一路径的响应，partial/hash-only 不能用于 negative/hash 声明。所有被动调用都不会建立网络连接。
 - 主动响应缓存只共享实际请求键相同的独立请求。不同 method/query/header/Host/IP 或有状态链不会因路径相同而共享。不同采集阶段默认 headers 不同的请求，不冒充相同请求来压低请求数。
 
@@ -93,7 +96,9 @@ analysis, err := rulelib.AnalyzeNucleiFingerprint(originalYAML)
 
 “语义近似”仅移除描述性 metadata 后分组，输出 similarity_hash/similar_to；这不是逻辑等价证明，不删记录、不共享执行结局。完全重复的独立/完整模板可复用已完成结果，但每个原始 UnitKey 都有完成回执；失败不会被缓存为完成。导入回执显示 total/loaded/exact_duplicates/rejections，原文目录展示稳定 ID、重复/近似关系和拒绝状态；产品展示保留所有来源 ID。
 
-v2 中缺少新增统计字段的旧包可继续读取，前提是重算的有效字节和既有统计仍一致。包含曾被静默忽略语义的旧包（例如错误 Goby 末项）不会偷偷改写；检查器会说明需要从保留的原包重新导入并准备新快照；完整 profile 的 helper 也核对 frozen manifest，不用新版目录冒充旧快照。旧任务若必须逐字节复现旧执行语义，应使用与其匹配的旧 helper；本次没有在数据库上迁移生产任务。旧 v1 读取与相应既有回归保留，但没有宣称本次 bug 修复前后的所有旧错误行为完全一致。
+v2 中缺少新增统计字段的旧包可继续读取，前提是重算的有效字节和既有统计仍一致。ManifestHash 恢复原执行目录投影，排除四个新增派生去重字段；合法基线 v1/v2 的 frozen manifest 已由真实 helper 验证可执行。扩展目录投影仅在由当前已验证包重新计算出相同 hash 时兼容。重新发布时从已验证包计算当前 manifest，并原子刷新现有 default 引用上的派生 hash；新任务冻结该引用，历史其他 digest 回退原存储身份，已有 progress 原样保留。这样不需要每个 HTTP 任务重新解析整个目录。
+
+有效内容确有变化的旧包（例如错误 Goby 末项）继续拒绝，不接受旧嵌入 manifest 冒充新语义。现有系统没有多 helper 路由，本次选用已实测的“取消旧 run → 重导入发布新 digest → 创建新 run”流程；没有承诺切回旧 helper 可与新增 profile 同时运行。详见下节的具体 API、身份和验证。
 
 ## 验证和审阅边界
 
@@ -132,7 +137,7 @@ node node_modules/vite/bin/vite.js build
 node scripts/compress.mjs
 ```
 
-验证结果（2026-12-02，本地）：
+首次交付验证记录（旧 HEAD，本轮证据见下一节）：
 
 | 检查 | 结果 / 日志 |
 |---|---|
@@ -151,3 +156,68 @@ node scripts/compress.mjs
 完整文件列表见 [changed-files.txt](validation/http-fingerprints/changed-files.txt)。漏洞 worker 已在本地 `b17b4fe2d5f0ca66687a7da8301ab79030b927ef` 接入同一分类接口和用途查询；本分支与该分支的合并集成验证留给协调者审核。
 
 审阅 diff：`git diff 4f1095a..HEAD -- cmd/fingerprint-worker internal/agent internal/control internal/fingerprintbundle internal/rulelib internal/rulesource internal/webevidence web/src docs`。共享分类提交按顺序为 `39e8db9`、`3ba5f5c`、`0c61602`、`d73f3a7`；集成时保留漏洞 worker 的同等 cherry-pick，避免重复应用。
+
+## 独立审核五项修复与升级操作
+
+本轮只修改 HTTP 识别、共享分类及对应恢复/编辑边界。没有改漏洞扫描策略或截图实现，没有修改 reviewer 工作区、报告或其数据库。
+
+| 审核项 | 根因与修复 | 失败 → 通过证据 |
+|---|---|---|
+| 1 / P1 非 HTTP 逃逸 | `DisallowUnknownFields` 认识 network/tcp/udp/ssl/tls，不能代替 profile 限制。资源验证和 Hub 构造入口拒绝这些字段（含空数组、null、JSON 名称大小写）；Neutron 的 HTTP transport 执行入口再验证模板和实际编译单元，禁止删掉字段后执行混合模板。 | [http-boundary-before.txt](validation/http-fingerprints/review-fixes/http-boundary-before.txt) 复现；[http-boundary-after.txt](validation/http-fingerprints/review-fixes/http-boundary-after.txt) 中真实 helper、两个 loopback 端口、MaxRequests=1，拒绝前 HTTP=0/TCP=0，stdout 无 matched/complete；清除源码字段仍不能绕过编译单元检查。 |
+| 2 / P1 历史身份 | Catalog 的 stable_id/duplicate_of/similarity_hash/similar_to 被加入执行 manifest；不可变包行又保留旧派生值。`ManifestHash` 排除这四项，保留来源 hash、UnitKey、能力和拒绝状态；helper 可验证旧执行投影及曾使用的扩展索引投影。`applyFingerprintBundle` 将已校验包的当前投影保存到可变 default 引用，即使 digest 不变也刷新；`initializeHTTPProgress` 仅给新 progress 使用该发布身份，绝不覆盖已有 progress 或包行。 | [api-before.txt](validation/http-fingerprints/review-fixes/api-before.txt) 记录同 digest 重导入后新任务仍失配；[control-publication-final.txt](validation/http-fingerprints/review-fixes/control-publication-final.txt) 验证重导入 → 新任务初始化 → 真实 helper 命中及 resume 身份不变；[http-boundary-after.txt](validation/http-fingerprints/review-fixes/http-boundary-after.txt) 验证真实基线 v1/v2 frozen IPC、错误 manifest 拒绝、旧公开包和旧嵌入语义拒绝。 |
+| 3 / P1 元数据授权漏洞 | 元数据 risk 直接产生 vulnerability。共享 helper 现在把风险意图与正向响应证据分开，按 AND/OR 和 regex 必需分支保守证明；只识别有限的 passwd/Git 配置/私钥暴露证据，其余保留 unknown/mixed。CVE/目录/名称/敏感请求路径均不足以授予漏洞分类。 | [classifier-before.txt](validation/http-fingerprints/review-fixes/classifier-before.txt)、[classifier-after.txt](validation/http-fingerprints/review-fixes/classifier-after.txt)，使用 reviewer 原 metadata-only.yaml；[converter-after.txt](validation/http-fingerprints/review-fixes/converter-after.txt) 包含两个此前未跑的 ConvertNuclei 回归及未知用途保留测试。合同见 [NUCLEI_PURPOSE_CONTRACT.md](NUCLEI_PURPOSE_CONTRACT.md)。AutoEligible 消费由 Nuclei 作者接入同一共享提交复验。 |
+| 4 / P2 header 偏差 | 被动 parser 强制小写并用 LF，主动保留名称且用 CRLF。二者现在共用 `protocols.HTTPHeaderBlock`：对已解析的 header 名排序、保留名称/值大小写和重复值、每值一行 CRLF，不含状态行；Hub 被动保留实际 Content-Length 等响应 headers，body 仍使用已有解码证据。 | 同一真实响应复用测试覆盖 word/regex、CRLF、显式大小写、positive/negative、重复值和 Content-Length；主动/被动命中一致，被动不增加请求，见边界前后日志。此表示保留 Go 解析后的 headers，不声称保留原始 wire 排列或大小写。 |
+| 5 / P2 编辑失效 | 编辑器保留旧 SHA，后端 fingerprint profile 提前返回。正常 PUT/创建规范化入口现在用 `ParseNucleiFingerprint` 重新分析当前 YAML、生成新执行元数据，仍走严格 profile 和 SHA 验证。 | PG API 在编辑前增加注释即 400；修复后 revision=2、新 SHA 与当前字节一致、Upstream 原 SHA 不变，旧 revision=409、不支持 YAML=400，直接篡改 SHA 的 Validate 仍拒绝，见 API 前后日志。 |
+
+### 历史任务的实际升级行为
+
+小包 fixtures 在 `internal/fingerprintbundle/testdata/`，由 reviewer 用完整 `4f1095a` 基线生成，未用新代码重造。合法 v2 digest 为 `cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6`，原 frozen manifest `87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b` 恢复兼容；原包重导入仍是该 digest，新任务及原 frozen IPC 均命中 `old-token`。扩展索引 hash `68a2513ab509491ac9b20d0d856c5fba213d6eee6436853bcba730cef5cf2058` 也只针对同一已验证包兼容，任意错误 hash 仍拒绝。
+
+旧公开包 digest `04cf719d67b3e6e77fe93f1ac58e1a0efbe83258c03ad78d2ae85cad472639e9` 包含被旧解码器静默接受的 Goby 末项，其原 manifest `cf8c2a02feaf3c9fc9fc24def2798f119967325484b1817e5f2c9fea32bfd1c8` 不能恢复到当前语义。该身份用基线本身的 Decode/ManifestHash 对 reviewer 原文件再次确认，见 [baseline-public-identity.json](validation/http-fingerprints/review-fixes/baseline-public-identity.json)。
+
+对这种不兼容的旧任务，管理员操作如下（身份保持不可变）：
+
+1. 使用现有运行详情的取消操作，或 `POST /api/runs/{old-run-id}/cancel`（空 body）。已终结的 failed/partial 运行无需再次取消。PG 回归已验证 queued task 变 cancelled，payload 的旧 manifest 保持原值。
+2. 外部包用 `POST /api/library/fingerprint-bundles/import`，Content-Type 为 application/json、body 为保存的完整旧 package JSON。重新准备保留原始字节、报告 Goby 1 条拒绝，发布新 digest `8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363`；旧 package、manifest 与旧任务均未更新。导入成功时新 default 已原子切换。
+3. 在“新建扫描”中使用相同授权 targets/modes/开关创建新运行，或向 `POST /api/runs` 提供原设置，例如本地 fixture 的 `{"name":"HTTP upgrade","targets":["http://127.0.0.1:PORT/"],"modes":["http"],"poc_enabled":false,"web_scan_options":{"passive":true,"active":true,"js_dom":false,"screenshot":false}}`。必须创建新 run，不是 resume 旧 run。新任务使用新的 manifest，保留独立 deadline/预算；公开包回归在真实 helper 命中 4 条产品证据。
+
+旧嵌入任务若已经冻结 `cf8c…`，同样取消并新建；它没有外部文件，不需要第 2 步。尚未初始化 progress 的嵌入任务会取得当前 manifest。当前嵌入 raw bundle ID 仍为 `6f267d…`，语义发布身份为 manifest `14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1`，原 review 版的扩展索引身份 `1d3e2e…` 对同一有效数据仍可验证；真正旧 `cf8c…` 不在兼容集合。没有增加多引擎路由，也没有关闭 manifest 检查。
+
+### 复跑本轮最小反例
+
+在根目录设置 `CONTROL_TEST_DATABASE_URL` 为自己新建的本地 fixture 数据库，设置 `TEST_FINGERPRINT_BINARY`、`TEST_WEB_PROBE_BINARY` 指向本轮构建产物；设置 `BASELINE_PUBLIC_BUNDLE` 为 reviewer 保存的原 `old-public-v2.json`。`HTTP_FROZEN_RULES_OUTPUT` 为本轮可写临时路径，先跑 Control 导出，再跑 Agent 消费。不要使用或修改 reviewer 数据库、输出目录。
+
+```sh
+flock /tmp/shen-scan-heavy-build.lock env GOMAXPROCS=2 go -C cmd/fingerprint-worker test -p=1 \
+  -run 'TestHubRejectsNonHTTPFields|TestHubMixedProtocolCannotLeaveHTTPBoundary|TestHubHeaderRepresentationMatchesActiveResponse|TestFrozenBaselinePackagesAndManifestGuard' -count=1 -v
+flock /tmp/shen-scan-heavy-build.lock env GOMAXPROCS=2 go test -p=1 ./internal/control \
+  -run 'TestFingerprintEditorTemplateChange|TestFingerprintReimportBaselineManifest|TestFingerprintReimportChangedPublicSemantics|TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest|TestFingerprintExportFrozenNuclei' -count=1 -v
+flock /tmp/shen-scan-heavy-build.lock env GOMAXPROCS=2 go test -p=1 ./internal/agent \
+  -run 'TestFrozenNucleiRealHelperSwitches|TestFingerprintHelperManifestAndErrorIsolation' -count=1 -v
+```
+
+### 本轮验证和未验证边界
+
+所有 Go 构建/测试各自使用 `flock /tmp/shen-scan-heavy-build.lock`、`GOMAXPROCS=2` 和 `-p=1`；锁在单项验证后释放。PG 为本 worker 新建的 loopback `http_fixture` 数据库、每个测试独立 schema，未使用 reviewer 数据库，交付前已停止本任务的临时 PG。基线公开包仅本地解析/编译/重导入，没有对模板地址执行扫描。
+
+| 本轮命令（省略上述锁和 env 前缀） | 结果 |
+|---|---|
+| `go test ./internal/rulelib -count=1 -v` | 全包通过；metadata-only、标签有无、纯指纹、实际暴露、mixed、negative/OR/可选 regex |
+| `go test ./internal/rulesource -count=1 -v` | 全包通过；线上下载和另两个可选外部语料测试按原约定 skip，固定 Nuclei 语料另跑 |
+| fingerprint-worker `go test ./... -count=1` | 全模块通过，22.732 秒；[worker-final.txt](validation/http-fingerprints/review-fixes/worker-final.txt) |
+| fingerprint-worker 四个 `TestHub…/TestFrozenBaseline…` 定向探针，真实 helper + baseline public | 通过，9.499 秒；协议预算、headers、旧 v1/v2/public/embedded 身份 |
+| `go test ./internal/control -run 'TestFingerprint\|TestPostgresHTTPFull\|TestNucleiIdentification' -count=1 -v`，真 PG + 真 helper | 通过，26.947 秒；[control-publication-final.txt](validation/http-fingerprints/review-fixes/control-publication-final.txt)；checkpoint fixture 改为真实有效包以对齐实际发布身份，未放宽生产断言 |
+| 旧 default 表缺少 manifest 字段、已有同 digest 默认行的升级回归 | 通过，0.350 秒；[default-upgrade-final.txt](validation/http-fingerprints/review-fixes/default-upgrade-final.txt)，真实 ALTER 迁移与 ON CONFLICT 发布后新 task/helper 命中，旧包行保持不变 |
+| Agent `TestFrozenNucleiRealHelperSwitches` + `TestFingerprintHelperManifestAndErrorIsolation` | 通过，7.734 秒；[helper-switches.txt](validation/http-fingerprints/review-fixes/helper-switches.txt)：active 命中、passive 异路径不命中、passive 实际 /login 命中、both-disabled 不命中、rule-disabled 不命中；基础 GET / 和 favicon 仍采集 |
+| Agent 原有 HTTP/TLS/进程取消/同源/8 请求/FullWeb/redirect/来源 ID 定向回归 | 通过，14.607 秒；[agent-final.txt](validation/http-fingerprints/review-fixes/agent-final.txt) |
+| fingerprintbundle / webevidence 包 | fingerprintbundle 通过；webevidence 无测试文件，已通过编译和真实 IPC 消费；[bundle-final.txt](validation/http-fingerprints/review-fixes/bundle-final.txt) |
+| agent/server、fingerprint-worker、web-probe-worker 构建 | 全部成功，helper 产物位于 `/tmp/shen-http-review-fixes`；[build-final.txt](validation/http-fingerprints/review-fixes/build-final.txt) |
+| `TestFullPublicHTTPBundle` manifest 常量与两种投影不变量 | 通过，11.258 秒；[manifest-invariants.txt](validation/http-fingerprints/review-fixes/manifest-invariants.txt) |
+| 固定 Nuclei 语料仅最终复算一次 | 通过，24.941 秒；[nuclei-corpus-final.txt](validation/http-fingerprints/review-fixes/nuclei-corpus-final.txt)，与原固定 commit/归档一致 |
+
+Converter 6 的最终计数为 fingerprint **593**、mixed **512**、unknown **12945**、vulnerability **519**、invalid **75**，总计 **14644**。兼容仍为 **543**，拒绝指纹 **50**，原文完全重复 **0**。相比旧分类，三条含 internal matcher/flow 的原不兼容候选保守归为 unknown，原文仍保留（路径及原拒绝原因见 [declassified-fingerprints.json](validation/http-fingerprints/review-fixes/declassified-fingerprints.json)）；没有丢失任何原兼容指纹。519 是有限证据下的用途分类，不能当作自动 PoC 数量或漏洞真实性；unknown 增多是撤销元数据授权，不是删除规则。
+
+本轮没有改前端代码或漏洞策略，没有将旧 merge-tree 视作新 HEAD 集成通过。最终目录 purpose_class API、双方合并后的 PG/TS、Nuclei AutoEligible 策略消费与原 reviewer 对新 HEAD 的独立复审仍由协调者安排。未用浏览器操作编辑器，验证的是其真实 PG API payload；未测公网产品识别率、未验证上游签名，也没有把基础采集开关和指纹匹配开关混为一谈。控制面到 Agent 的证明沿用真实冻结 artifact → 两个 helper 和独立 API ingestion 两段，没有宣称已启动完整生产集群。
+
+
+本轮与其他分支的共享位置：`internal/rulelib/nuclei_fingerprint.go` 和 `internal/rulesource/fetch.go` 的分类/version 修复已在独立 `eb509ff` 中；`internal/control/fingerprint_bundles.go`/`http_full.go` 改默认发布投影和新 progress 初始化；`internal/control/library.go` 只改 fingerprint profile 正常编辑入口，保留漏洞侧 http-basic 分支归属；`internal/webevidence/protocol.go` 只改 manifest 常量，未触碰截图作者负责的 BrowserCapability/js_dom_runtime/screenshot_runtime，也未改 agent 注册和 Control heartbeat。

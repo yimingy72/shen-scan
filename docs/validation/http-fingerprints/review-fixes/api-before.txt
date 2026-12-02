@@ -1,0 +1,10 @@
+=== RUN   TestFingerprintEditorTemplateChange
+    fingerprint_review_test.go:66: PUT /api/library/nuclei-acme-detect-a0abd6f1: got 400 body={"error":"executable nuclei metadata does not match the original template"}
+--- FAIL: TestFingerprintEditorTemplateChange (0.46s)
+=== RUN   TestFingerprintReimportBaselineManifest
+    fingerprint_review_test.go:108: reimport digest unchanged=true stored manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b current helper manifest=68a2513ab509491ac9b20d0d856c5fba213d6eee6436853bcba730cef5cf2058
+    fingerprint_review_test.go:110: successful reimport still freezes an incompatible manifest for new tasks
+--- FAIL: TestFingerprintReimportBaselineManifest (0.44s)
+FAIL
+FAIL	scanplatform/internal/control	0.914s
+FAIL

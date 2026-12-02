@@ -1,0 +1,29 @@
+=== RUN   TestRetryTransportRetriesNetworkErrorsOnly
+--- PASS: TestRetryTransportRetriesNetworkErrorsOnly (0.01s)
+=== RUN   TestUnpackArchivePathFence
+--- PASS: TestUnpackArchivePathFence (0.00s)
+=== RUN   TestFingersDownloaderUsesOnlyPinnedDataPaths
+--- PASS: TestFingersDownloaderUsesOnlyPinnedDataPaths (0.06s)
+=== RUN   TestFingersContentsRejectsInvalidMetadataAndData
+--- PASS: TestFingersContentsRejectsInvalidMetadataAndData (0.00s)
+=== RUN   TestConvertNucleiDoesNotPromoteMetadataOnlyCVE
+--- PASS: TestConvertNucleiDoesNotPromoteMetadataOnlyCVE (0.00s)
+=== RUN   TestConvertNucleiPreservesOriginalTemplateAsCatalogOnly
+--- PASS: TestConvertNucleiPreservesOriginalTemplateAsCatalogOnly (0.00s)
+=== RUN   TestConvertNucleiIndexesRiskAndUnsupportedRuntime
+--- PASS: TestConvertNucleiIndexesRiskAndUnsupportedRuntime (0.00s)
+=== RUN   TestConvertOfficialNucleiArchive
+    nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive
+--- SKIP: TestConvertOfficialNucleiArchive (0.00s)
+=== RUN   TestFetchOfficialNuclei
+    nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive
+--- SKIP: TestFetchOfficialNuclei (0.00s)
+=== RUN   TestConvertWappalyzerPreservesRawApps
+--- PASS: TestConvertWappalyzerPreservesRawApps (0.00s)
+=== RUN   TestConvertWappalyzerCorpus
+    wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check
+--- SKIP: TestConvertWappalyzerCorpus (0.00s)
+=== RUN   TestConvertWappalyzerRejectsMalformedInput
+--- PASS: TestConvertWappalyzerRejectsMalformedInput (0.00s)
+PASS
+ok  	scanplatform/internal/rulesource	0.080s

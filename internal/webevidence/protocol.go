@@ -20,11 +20,14 @@ const (
 	FullProfile             = "web-full-v2"
 	BrowserProfile          = "wapp-browser-v1"
 	WebScanOptionsProfile   = "independent-web-options-v1"
-	EmbeddedManifestHash    = "1d3e2e2fcc1e1cfe1de393f11f00864cf0d0917ffaa827d73c5b94645f4d5fe0"
-	MaxBody                 = 2 << 20
-	MaxIcon                 = 256 << 10
-	MaxMessage              = 12 << 20
-	MaxScreenshot           = 768 << 10
+	EmbeddedManifestHash    = "14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1"
+	// The pre-review expanded index projection used the same validated
+	// records. It remains verifiable; the pre-fix Goby manifest is not compatible.
+	IndexedEmbeddedManifestHash = "1d3e2e2fcc1e1cfe1de393f11f00864cf0d0917ffaa827d73c5b94645f4d5fe0"
+	MaxBody                     = 2 << 20
+	MaxIcon                     = 256 << 10
+	MaxMessage                  = 12 << 20
+	MaxScreenshot               = 768 << 10
 )
 
 // A nil options pointer preserves historical frozen execution. New runs always

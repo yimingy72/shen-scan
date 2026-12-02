@@ -375,7 +375,7 @@ func readBundle(path string) (fb.Package, []byte, error) {
 		return p, nil, err
 	}
 	if !bytes.Equal(data, want) {
-		return p, nil, fmt.Errorf("effective resources or validation differ from current semantic validation; re-import the retained original package to prepare a new snapshot")
+		return p, nil, fmt.Errorf("effective resources or validation differ from current semantic validation; cancel the old run, re-import the retained original package, and create a new run with the new digest; frozen progress cannot be rewritten")
 	}
 	return p, data, nil
 }

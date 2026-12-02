@@ -1,0 +1,12 @@
+=== RUN   TestFullPublicHTTPBundle
+[+] resources type=fingerprints source=fingerprinthub web=3139 , 2026-12-02 17:47.37
+    full_bundle_test.go:31: ehole imported=958 loaded=958 exact_duplicates=0 similar=7 rejected=0
+    full_bundle_test.go:31: fingerprinthub imported=3139 loaded=3139 exact_duplicates=1 similar=82 rejected=0
+    full_bundle_test.go:31: fingers imported=8727 loaded=8727 exact_duplicates=4374 similar=89 rejected=0
+    full_bundle_test.go:31: goby imported=7085 loaded=7084 exact_duplicates=0 similar=0 rejected=1
+    full_bundle_test.go:31: aliases imported=39 loaded=39 exact_duplicates=0 similar=0 rejected=0
+[+] resources type=fingerprints source=fingerprinthub web=3139 , 2026-12-02 17:47.41
+[+] resources type=fingerprints source=fingerprinthub web=3139 , 2026-12-02 17:47.45
+--- PASS: TestFullPublicHTTPBundle (11.23s)
+PASS
+ok  	scanplatform/fingerprintworker	11.258s

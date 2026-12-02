@@ -109,8 +109,21 @@ func validateRecord(path string, raw []byte) (err error) {
 		}
 		return validateGobyExpression(program.Expression, labels)
 	case strings.HasSuffix(path, "fingerprinthub_web.json.gz"):
+		var fields map[string]json.RawMessage
+		if err = json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+		for field := range fields {
+			switch strings.ToLower(field) {
+			case "network", "tcp", "udp", "ssl", "tls":
+				return fmt.Errorf("non-HTTP protocol field %q is forbidden in HTTP resources", field)
+			}
+		}
 		var t templates.Template
 		if err = strictJSON(raw, &t); err != nil {
+			return err
+		}
+		if err = t.ValidateHTTPOnly(); err != nil {
 			return err
 		}
 		if t.Id == "" || len(t.RequestsHTTP) > 0 && len(t.Requests) > 0 || len(t.GetRequests()) == 0 {

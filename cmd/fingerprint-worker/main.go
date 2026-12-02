@@ -181,12 +181,18 @@ func main() {
 		}
 		return
 	}
-	manifest := webevidence.EmbeddedManifestHash
+	manifests := map[string]bool{webevidence.EmbeddedManifestHash: true}
+	manifests[webevidence.IndexedEmbeddedManifestHash] = true
 	if snapshot != nil && !snapshot.Legacy() {
-		manifest, err = snapshot.ManifestHash()
+		manifest, err := snapshot.ManifestHash()
 		if err != nil {
 			bundleFatal(err)
 		}
+		indexed, err := snapshot.IndexedManifestHash()
+		if err != nil {
+			bundleFatal(err)
+		}
+		manifests = map[string]bool{manifest: true, indexed: true}
 	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
@@ -205,8 +211,8 @@ func main() {
 				result.Error = "Nuclei identification templates require the current HTTP profile"
 			} else if input.Protocol != webevidence.Protocol {
 				result.Error = "unsupported IPC protocol"
-			} else if !legacyEmbedded && !rootOnly && input.ExecutionProfile == webevidence.FullProfile && input.Identity.ManifestHash != "" && input.Identity.ManifestHash != manifest {
-				result.Error = "fingerprint manifest mismatch; prepare a new snapshot or use the helper matching the frozen task"
+			} else if !legacyEmbedded && !rootOnly && input.ExecutionProfile == webevidence.FullProfile && input.Identity.ManifestHash != "" && !manifests[input.Identity.ManifestHash] {
+				result.Error = "fingerprint manifest mismatch; cancel this run, re-import its retained package if external, and create a new run; frozen progress cannot be rewritten"
 			} else if (rootOnly && input.ExpectedBundle != bundle) || (input.ExpectedBundle != "" && input.ExpectedBundle != bundle) {
 				result.Error = "fingerprint bundle mismatch"
 			} else {
@@ -325,6 +331,11 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 		}
 
 		if !legacy && (name == fingers.FingersEngine || name == fingers.FingerPrintEngine) {
+			if name == fingers.FingerPrintEngine {
+				// This parser consumes the already-decoded body directly, without
+				// decompression. Keep the actual headers for header matchers.
+				response.Header = input.Response.Headers.Clone()
+			}
 			raw := httputils.ReadRaw(response)
 			if name == fingers.FingersEngine {
 				cert := ""

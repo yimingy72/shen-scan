@@ -224,9 +224,29 @@ func (p Package) OriginalRecord(path string, index int) ([]byte, error) {
 	return append([]byte(nil), records[index]...), nil
 }
 func (p Package) ManifestHash() (string, error) {
+	return p.manifestHash(false)
+}
+
+// IndexedManifestHash recognizes the short-lived expanded catalog projection.
+// It is recomputed from validated source bytes, never trusted from an IPC claim.
+func (p Package) IndexedManifestHash() (string, error) {
+	return p.manifestHash(true)
+}
+
+func (p Package) manifestHash(includeIndex bool) (string, error) {
 	catalog, err := p.Catalog()
 	if err != nil {
 		return "", err
+	}
+	if !includeIndex {
+		// Preserve the frozen v2 execution projection. These four optional fields
+		// describe the index only; load status, source hashes and unit IDs remain.
+		for i := range catalog {
+			catalog[i].StableID = ""
+			catalog[i].DuplicateOf = ""
+			catalog[i].SimilarityHash = ""
+			catalog[i].SimilarTo = ""
+		}
 	}
 	raw, err := json.Marshal(struct {
 		Source  Source          `json:"source"`

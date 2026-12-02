@@ -1,0 +1,116 @@
+=== RUN   TestExpandedPoCRulesAreProductLinkedAndValid
+--- PASS: TestExpandedPoCRulesAreProductLinkedAndValid (0.00s)
+=== RUN   TestExpandedPoCRulePositiveAndNegativeSamples
+--- PASS: TestExpandedPoCRulePositiveAndNegativeSamples (0.00s)
+=== RUN   TestHTTPCollectionIsolationAndBindings
+--- PASS: TestHTTPCollectionIsolationAndBindings (0.00s)
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/reviewer_CVE_tag_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent] Class:unknown Reasons:[vulnerability intent or classification metadata risk intent/markers alone do not establish vulnerability behavior no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/no_tags
+    nuclei_fingerprint_test.go:53: {RiskFlags:[] Class:unknown Reasons:[no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_directory_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent] Class:unknown Reasons:[vulnerability intent or classification metadata risk intent/markers alone do not establish vulnerability behavior no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_name_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent] Class:unknown Reasons:[vulnerability intent or classification metadata risk intent/markers alone do not establish vulnerability behavior no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exploit_path_and_product_only
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:unknown Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker risk intent/markers alone do not establish vulnerability behavior no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_with_CVE
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker response_exposure_evidence] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker positive response exposure evidence required in every HTTP matching branch product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_without_tags
+    nuclei_fingerprint_test.go:53: {RiskFlags:[exploit_or_exposure_marker response_exposure_evidence] Class:vulnerability Reasons:[request or matcher tests an exploit/exposure marker positive response exposure evidence required in every HTTP matching branch product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_regex
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker response_exposure_evidence] Class:vulnerability Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker positive response exposure evidence required in every HTTP matching branch product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/negative_exposure
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:unknown Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker risk intent/markers alone do not establish vulnerability behavior product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_status_bypass
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:unknown Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker risk intent/markers alone do not establish vulnerability behavior product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_word_bypass
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:unknown Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker risk intent/markers alone do not establish vulnerability behavior product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/optional_exposure_regex
+    nuclei_fingerprint_test.go:53: {RiskFlags:[vulnerability_intent exploit_or_exposure_marker] Class:unknown Reasons:[vulnerability intent or classification metadata request or matcher tests an exploit/exposure marker risk intent/markers alone do not establish vulnerability behavior product identity is not required in every matching branch no explicit identification intent]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/product_and_exposure
+    nuclei_fingerprint_test.go:53: {RiskFlags:[exploit_or_exposure_marker response_exposure_evidence] Class:mixed Reasons:[request or matcher tests an exploit/exposure marker positive response exposure evidence required in every HTTP matching branch read-only HTTP requests and positive product identity required in every matching branch]}
+=== RUN   TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/pure_fingerprint_without_tags
+    nuclei_fingerprint_test.go:53: {RiskFlags:[] Class:fingerprint Reasons:[read-only HTTP requests and positive product identity required in every matching branch]}
+--- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence (0.01s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/reviewer_CVE_tag_only (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/no_tags (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_directory_only (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/CVE_name_only (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exploit_path_and_product_only (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_with_CVE (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_without_tags (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/exposure_regex (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/negative_exposure (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_status_bypass (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/OR_word_bypass (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/optional_exposure_regex (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/product_and_exposure (0.00s)
+    --- PASS: TestNucleiPurposeMetadataIsNotVulnerabilityEvidence/pure_fingerprint_without_tags (0.00s)
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/severity_is_not_purpose
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/info_exposure
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/OR_status_bypass
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/negative_only
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/generic_CVE_tag
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/mixed_CVE
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/POST_login
+=== RUN   TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/unknown_is_not_vuln
+--- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch (0.01s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/severity_is_not_purpose (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/info_exposure (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/OR_status_bypass (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/negative_only (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/generic_CVE_tag (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/mixed_CVE (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/POST_login (0.00s)
+    --- PASS: TestNucleiPurposeUsesBehaviorAndEveryMatchBranch/unknown_is_not_vuln (0.00s)
+=== RUN   TestNucleiFingerprintRegexUsesOriginalField
+--- PASS: TestNucleiFingerprintRegexUsesOriginalField (0.00s)
+=== RUN   TestNucleiPurposeRejectsOptionalRegexProduct
+--- PASS: TestNucleiPurposeRejectsOptionalRegexProduct (0.00s)
+=== RUN   TestParseNucleiOriginalPreservesBytesAndBasePath
+--- PASS: TestParseNucleiOriginalPreservesBytesAndBasePath (0.00s)
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/unknown_root_field
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/raw_request
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/redirects
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/dynamic_path
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/post_method
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/missing_product
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/alias
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/duplicate_key
+=== RUN   TestParseNucleiOriginalRejectsUnsupportedSubset/second_document
+--- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/unknown_root_field (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/raw_request (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/redirects (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/dynamic_path (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/post_method (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/missing_product (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/alias (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/duplicate_key (0.00s)
+    --- PASS: TestParseNucleiOriginalRejectsUnsupportedSubset/second_document (0.00s)
+=== RUN   TestPatternCacheKeepsMatchingSemanticsConcurrent
+--- PASS: TestPatternCacheKeepsMatchingSemanticsConcurrent (0.00s)
+=== RUN   TestVerificationCandidateIsImmutableOutsideAllowedFields
+--- PASS: TestVerificationCandidateIsImmutableOutsideAllowedFields (0.00s)
+=== RUN   TestReviewedURIIsNarrowAndNonSensitive
+--- PASS: TestReviewedURIIsNarrowAndNonSensitive (0.00s)
+=== RUN   TestVerificationRequiresProbeAndControlAndAllResponses
+--- PASS: TestVerificationRequiresProbeAndControlAndAllResponses (0.00s)
+=== RUN   TestDiscoveryRemainsStrict
+--- PASS: TestDiscoveryRemainsStrict (0.00s)
+=== RUN   TestReviewedVerificationsAreClonedAndValid
+--- PASS: TestReviewedVerificationsAreClonedAndValid (0.00s)
+=== RUN   TestBuiltinsValidateAndMatch
+--- PASS: TestBuiltinsValidateAndMatch (0.00s)
+=== RUN   TestParseNucleiReadOnlySubset
+--- PASS: TestParseNucleiReadOnlySubset (0.00s)
+=== RUN   TestProductBindingsAndNucleiMetadata
+--- PASS: TestProductBindingsAndNucleiMetadata (0.00s)
+=== RUN   TestImportedProductAliases
+--- PASS: TestImportedProductAliases (0.00s)
+PASS
+ok  	scanplatform/internal/rulelib	0.036s

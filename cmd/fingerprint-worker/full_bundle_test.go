@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/webevidence"
 	"testing"
 )
 
@@ -71,8 +72,11 @@ func TestFullPublicHTTPBundle(t *testing.T) {
 			t.Fatalf("template execution unit is not frozen in catalog: %s", u.ID)
 		}
 	}
-	if manifest, err := p.ManifestHash(); err != nil || len(manifest) != 64 {
+	if manifest, err := p.ManifestHash(); err != nil || manifest != webevidence.EmbeddedManifestHash {
 		t.Fatalf("manifest: %s %v", manifest, err)
+	}
+	if manifest, err := p.IndexedManifestHash(); err != nil || manifest != webevidence.IndexedEmbeddedManifestHash {
+		t.Fatalf("expanded index projection: %s %v", manifest, err)
 	}
 	// Old v2 snapshots can omit new informational counters, but execution
 	// bytes remain immutable and are still revalidated from the raw sources.

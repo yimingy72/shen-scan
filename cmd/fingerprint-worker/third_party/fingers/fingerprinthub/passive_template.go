@@ -34,6 +34,12 @@ type passiveRequest struct {
 }
 
 func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) {
+	for field := range raw {
+		switch strings.ToLower(field) {
+		case "network", "tcp", "udp", "ssl", "tls":
+			return nil, fmt.Errorf("non-HTTP protocol field %q in HTTP template", field)
+		}
+	}
 	canonical, _ := json.Marshal(raw)
 	pt := &passiveTemplate{sourceHash: common.SourceRecordHash(canonical)}
 
@@ -123,7 +129,7 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 	}
 
 	// Parse headers
-	var headerBuilder strings.Builder
+	headers := make(map[string][]string)
 	for _, line := range lines[1:] {
 		lineStr := string(bytes.TrimRight(line, "\r"))
 		if lineStr == "" {
@@ -133,15 +139,17 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 		if colonIdx < 0 {
 			continue
 		}
-		key := strings.ToLower(strings.TrimSpace(lineStr[:colonIdx]))
+		key := strings.TrimSpace(lineStr[:colonIdx])
 		value := strings.TrimSpace(lineStr[colonIdx+1:])
 		if caseInsensitive {
+			key = strings.ToLower(key)
 			value = strings.ToLower(value)
 		}
-		headerBuilder.WriteString(key)
-		headerBuilder.WriteString(": ")
-		headerBuilder.WriteString(value)
-		headerBuilder.WriteString("\n")
+		headers[key] = append(headers[key], value)
+	}
+	headerBlock := protocols.HTTPHeaderBlock(headers)
+	if caseInsensitive {
+		headerBlock = strings.ReplaceAll(headerBlock, "\r\n", "\n")
 	}
 
 	bodyStr := string(body)
@@ -155,8 +163,8 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 	event["content_length"] = len(body)
 	event["raw"] = string(content)
 	event["response"] = string(content)
-	event["all_headers"] = headerBuilder.String()
-	event["header"] = headerBuilder.String()
+	event["all_headers"] = headerBlock
+	event["header"] = headerBlock
 
 	return event, true
 }

@@ -1,0 +1,36 @@
+=== RUN   TestFingerprintCheckerFailureAndOutputLimit
+--- PASS: TestFingerprintCheckerFailureAndOutputLimit (0.01s)
+=== RUN   TestFingerprintCheckerBuildsAndValidates
+--- PASS: TestFingerprintCheckerBuildsAndValidates (0.11s)
+=== RUN   TestFingerprintBundlePublicationIsAtomicAndImmutable
+--- PASS: TestFingerprintBundlePublicationIsAtomicAndImmutable (0.24s)
+=== RUN   TestNucleiIdentificationSnapshotRetainsOriginalAndSource
+--- PASS: TestNucleiIdentificationSnapshotRetainsOriginalAndSource (0.00s)
+=== RUN   TestFingerprintNucleiCatalogImportKeepsSource
+--- PASS: TestFingerprintNucleiCatalogImportKeepsSource (0.31s)
+=== RUN   TestFingerprintExportFrozenNuclei
+    fingerprint_review_test.go:56: frozen enabled rule nuclei-acme-detect-a0abd6f1 exact YAML bytes=240
+--- PASS: TestFingerprintExportFrozenNuclei (0.29s)
+=== RUN   TestFingerprintEditorTemplateChange
+    fingerprint_review_test.go:91: comment edit saved revision=2 current_sha=3fecb344b972e9cbef63f310401b04720f4dfda56e729a94cb86b6b4df9301c9 unchanged_source_sha=a0abd6f1a772d6b05ed23a2a7eb73278ea675b192e58b119fd02e90e1a7993af; stale edit and unsupported YAML rejected
+--- PASS: TestFingerprintEditorTemplateChange (0.29s)
+=== RUN   TestFingerprintReimportBaselineManifest
+    fingerprint_review_test.go:133: reimport digest unchanged=true stored manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b current helper manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b
+    fingerprint_review_test.go:139: reimport -> new task -> real helper: digest=cb16a2989d1535f6f65dcbef6eb799a377333d6dc51fe2142d42897c624593b6 frozen_manifest=87dcd3d72b29872742de45c1b009dc8129d1c3fb10177584bdf2e776fbf45c9b matches=1
+--- PASS: TestFingerprintReimportBaselineManifest (0.38s)
+=== RUN   TestFingerprintReimportChangedPublicSemantics
+    fingerprint_review_test.go:283: cancelled old digest=04cf719d67b3e6e77fe93f1ac58e1a0efbe83258c03ad78d2ae85cad472639e9 manifest=cf8c2a02feaf3c9fc9fc24def2798f119967325484b1817e5f2c9fea32bfd1c8; new digest=8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363 manifest=14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1 Goby rejected=1
+    fingerprint_review_test.go:284: reimport -> new task -> real helper: digest=8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363 frozen_manifest=14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1 matches=4
+--- PASS: TestFingerprintReimportChangedPublicSemantics (23.90s)
+=== RUN   TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest
+    fingerprint_review_test.go:313: reimport -> new task -> real helper: digest=ec53ca5869008a3673445f775f6061d5376c45196244ac62bc8f2837991ffb18 frozen_manifest=6815f370666ac13d5b68df6a6ba530fa07411762dd9f608402f3d09d82ddc07f matches=1
+    fingerprint_review_test.go:321: stored derived hash=747b1300f299b2608e8c0c41012e7354fd88172cc9857d0a8982e0651d04b1ad preserved; new task freezes verified projection=6815f370666ac13d5b68df6a6ba530fa07411762dd9f608402f3d09d82ddc07f
+--- PASS: TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest (0.38s)
+=== RUN   TestFingerprintTaskSnapshotAndLeaseDownload
+    fingerprint_task_test.go:228: PASS: runA=8b1b55d7-d7d9-4aae-83fb-a7a46ac3a932 bundleA=ec53ca5869008a3673445f775f6061d5376c45196244ac62bc8f2837991ffb18; runB=4fa2cf83-278b-4fc7-9e22-75855c8ccecd bundleB=4519b3c0cf870d683b83aa435d9cf92a160eb115337382785075548ab536e6f1; embedded claim blocked; schema claims+downloads exact; downgraded replay/session/attempt/other worker/expired lease rejected; all exact raw resources+manifest exported
+--- PASS: TestFingerprintTaskSnapshotAndLeaseDownload (0.48s)
+=== RUN   TestPostgresHTTPFullCheckpointClaimBudgetAndFence
+    http_full_test.go:213: PASS full capability claim fence, fixed deadline, cumulative grants=2, checkpoint replay, one entry asset=1, paused/stale fences, completion receipt
+--- PASS: TestPostgresHTTPFullCheckpointClaimBudgetAndFence (0.54s)
+PASS
+ok  	scanplatform/internal/control	26.947s

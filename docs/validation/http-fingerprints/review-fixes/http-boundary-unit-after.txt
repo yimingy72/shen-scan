@@ -1,0 +1,51 @@
+=== RUN   TestHubRejectsNonHTTPFields
+--- PASS: TestHubRejectsNonHTTPFields (0.00s)
+=== RUN   TestHubMixedProtocolCannotLeaveHTTPBoundary
+    review_regression_test.go:96: preflight: resources/fingerprinthub_web.json.gz: imported=1 rejected=1; record[0]: non-HTTP protocol field "network" is forbidden in HTTP resources
+    review_regression_test.go:139: set TEST_FINGERPRINT_BINARY for the additional real-helper boundary check
+    review_regression_test.go:144: rejection before requests: HTTP=0 TCP=0
+--- PASS: TestHubMixedProtocolCannotLeaveHTTPBoundary (0.00s)
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/sensitive_word
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/sensitive_negative
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/negative_wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/insensitive
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_CRLF
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/negative_regex
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_wrong_case
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=0 active=0 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/regex_explicit_flag
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=1 active=1 requests=1
+=== RUN   TestHubHeaderRepresentationMatchesActiveResponse/multiple_values
+[+] resources type=fingerprints source=fingerprinthub web=1 , 2026-12-02 17:31.37
+    review_regression_test.go:187: passive=1 active=1 requests=1
+--- PASS: TestHubHeaderRepresentationMatchesActiveResponse (0.06s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/sensitive_word (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/sensitive_negative (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/wrong_case (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/negative_wrong_case (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/insensitive (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_CRLF (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/negative_regex (0.00s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_wrong_case (0.00s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/regex_explicit_flag (0.01s)
+    --- PASS: TestHubHeaderRepresentationMatchesActiveResponse/multiple_values (0.01s)
+PASS
+ok  	scanplatform/fingerprintworker	0.086s

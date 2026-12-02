@@ -165,6 +165,9 @@ func (t *Template) ExecuteWithClient(input string, payload map[string]interface{
 }
 
 func (t *Template) ExecuteWithTransport(input string, payload map[string]interface{}, transport interface{}) (*operators.Result, error) {
+	if err := t.ValidateHTTPOnly(); err != nil {
+		return nil, err
+	}
 	if t.Executor.Options().Options.Opsec && t.Opsec {
 		common.Debug("(opsec!!!) skip template %s", t.Id)
 		return nil, protocols.OpsecError
@@ -192,6 +195,9 @@ func (t *Template) ExecuteWithEvents(input string, payload map[string]interface{
 // ExecuteWithContextAndTransport preserves the original template request chain,
 // redirect policy and cookie jar while carrying caller cancellation and transport.
 func (t *Template) ExecuteWithContextAndTransport(ctx context.Context, input string, payload map[string]interface{}, transport interface{}) (*operators.Result, error) {
+	if err := t.ValidateHTTPOnly(); err != nil {
+		return nil, err
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -202,4 +208,19 @@ func (t *Template) ExecuteWithContextAndTransport(ctx context.Context, input str
 	}
 	scan.Set("http.transport", transport)
 	return t.Executor.Execute(scan)
+}
+
+// A supplied HTTP transport cannot mediate TCP/UDP/TLS units. Reject the whole
+// template before the first request, including compiled units after mutation.
+func (t *Template) ValidateHTTPOnly() error {
+	if t == nil || len(t.GetRequests()) == 0 {
+		return errors.New("missing HTTP request")
+	}
+	if t.RequestsNetwork != nil || t.RequestsTCP != nil || t.RequestsUDP != nil || t.RequestsSSL != nil || t.RequestsTLS != nil {
+		return errors.New("non-HTTP protocol is forbidden with an HTTP transport")
+	}
+	if t.Executor != nil {
+		return t.Executor.ValidateHTTPOnly()
+	}
+	return nil
 }

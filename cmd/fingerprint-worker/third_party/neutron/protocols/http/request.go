@@ -535,17 +535,15 @@ func (r *Request) responseToDSLMap(req *http.Request, resp *http.Response, host,
 	data["duration"] = duration.Seconds()
 	data["latency"] = float64(duration / time.Millisecond)
 
-	var headerBuilder strings.Builder
 	for k, v := range resp.Header {
-		joinedValue := strings.Join(v, ", ")
-		headerBuilder.WriteString(fmt.Sprintf("%s: %s\r\n", k, joinedValue))
 		normalizedKey := strings.ToLower(strings.Replace(strings.TrimSpace(k), "-", "_", -1))
 		data[normalizedKey] = strings.Join(v, " ")
 	}
-	data["header"] = headerBuilder.String()
+	headerBlock := protocols.HTTPHeaderBlock(resp.Header)
+	data["header"] = headerBlock
 	// Nuclei header/all_headers both refer to the HTTP header block. Only
 	// individual DSL variable names replace hyphens with underscores.
-	data["all_headers"] = headerBuilder.String()
+	data["all_headers"] = headerBlock
 
 	body, _ := readResponseBody(resp)
 	bodyText := string(body)
@@ -565,9 +563,7 @@ func (r *Request) responseToDSLMap(req *http.Request, resp *http.Response, host,
 
 	var respRaw bytes.Buffer
 	respRaw.WriteString(fmt.Sprintf("%s %s\r\n", resp.Proto, resp.Status))
-	for k, v := range resp.Header {
-		respRaw.WriteString(fmt.Sprintf("%s: %s\r\n", k, strings.Join(v, ", ")))
-	}
+	respRaw.WriteString(headerBlock)
 	respRaw.WriteString("\r\n")
 	respRaw.Write(body)
 	data["response"] = respRaw.String()

@@ -1,0 +1,5 @@
+All commands returned exit 0, each under flock /tmp/shen-scan-heavy-build.lock with GOMAXPROCS=2 and -p=1:
+- go -C cmd/fingerprint-worker build -o /tmp/shen-http-review-fixes/fingerprint-worker .
+- go -C cmd/web-probe-worker build -o /tmp/shen-http-review-fixes/web-probe-worker .
+- go build ./cmd/agent ./cmd/server
+No build stdout/stderr was emitted. The fingerprint manifest constant was finalized before these helper/agent validations.

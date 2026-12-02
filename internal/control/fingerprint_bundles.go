@@ -34,8 +34,10 @@ CREATE TABLE IF NOT EXISTS fingerprint_bundles (
 ALTER TABLE fingerprint_bundles ADD COLUMN IF NOT EXISTS manifest_hash text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS fingerprint_bundle_default (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
- digest text NOT NULL REFERENCES fingerprint_bundles(digest)
+ digest text NOT NULL REFERENCES fingerprint_bundles(digest),
+ manifest_hash text NOT NULL DEFAULT ''
 );
+ALTER TABLE fingerprint_bundle_default ADD COLUMN IF NOT EXISTS manifest_hash text NOT NULL DEFAULT '';
 CREATE OR REPLACE FUNCTION protect_fingerprint_bundle() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'fingerprint bundles are immutable'; END $$;
 DROP TRIGGER IF EXISTS fingerprint_bundle_immutable ON fingerprint_bundles;
@@ -283,8 +285,12 @@ func (s *Server) applyFingerprintBundle(ctx context.Context, input fingerprintbu
 	if err = indexHTTPBundle(ctx, tx, pkg, digest); err != nil {
 		return fmt.Errorf("index HTTP fingerprint catalog: %w", err)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO fingerprint_bundle_default(singleton,digest) VALUES(true,$1)
-		ON CONFLICT(singleton) DO UPDATE SET digest=EXCLUDED.digest`, digest); err != nil {
+	// The default is a mutable publication reference. Refresh its derived
+	// projection even for an unchanged digest; immutable package rows and frozen
+	// task progress keep their original identity. Compute once per publication,
+	// not by reparsing the whole catalog for every new HTTP task.
+	if _, err = tx.Exec(ctx, `INSERT INTO fingerprint_bundle_default(singleton,digest,manifest_hash) VALUES(true,$1,$2)
+		ON CONFLICT(singleton) DO UPDATE SET digest=EXCLUDED.digest,manifest_hash=EXCLUDED.manifest_hash`, digest, manifestHash); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE rule_sources SET status='ready',revision=$1,converter_version=$2,digest=$3,

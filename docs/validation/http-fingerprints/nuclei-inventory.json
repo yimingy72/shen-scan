@@ -2,14 +2,14 @@
   "revision": "9aa34110d3bf2700e6078380540c1712b05c2b24",
   "total": 14644,
   "classes": {
-    "fingerprint": 596,
+    "fingerprint": 593,
     "invalid": 75,
     "mixed": 512,
-    "unknown": 4875,
-    "vulnerability": 8586
+    "unknown": 12945,
+    "vulnerability": 519
   },
   "compatible": 543,
-  "rejected_fingerprints": 53,
+  "rejected_fingerprints": 50,
   "exact_duplicates": 0,
   "fingerprint_records": [
     {
@@ -1971,13 +1971,6 @@
       "class": "fingerprint"
     },
     {
-      "path": "http/technologies/dispatcharr-detect.yaml",
-      "id": "dispatcharr-detect",
-      "sha256": "393aeb48ff83b99567d665e317c12a582e7d0fc81ba46e8ca4a596d8a64ce545",
-      "class": "fingerprint",
-      "reason": "dispatcharr-detect: unsupported fingerprint extractor field internal"
-    },
-    {
       "path": "http/technologies/django-detect.yaml",
       "id": "django-detect",
       "sha256": "644590005a4844189d576777cd81fb8ecbc3b2a685ff1e80c9b8fd59adc82f3f",
@@ -2537,13 +2530,6 @@
       "id": "lldap-detect",
       "sha256": "43e8182efd68ec45958c9cd4070732f4479cf4d6f9f4e8e985b55c9c5d62605d",
       "class": "fingerprint"
-    },
-    {
-      "path": "http/technologies/lowcoder-detect.yaml",
-      "id": "lowcoder-detect",
-      "sha256": "207afb20919d0cc3eb7f5284e2b83983d1e6cf41c06fc71e850a70f7f285ac5a",
-      "class": "fingerprint",
-      "reason": "lowcoder-detect: fingerprint compatibility: unsupported http-basic-v1 field $.flow"
     },
     {
       "path": "http/technologies/loxberry-detect.yaml",
@@ -3201,13 +3187,6 @@
       "id": "rseenet-detect",
       "sha256": "c834d949fe1b0a7587f0b16f1c919a5966b0c1db22be29d08edca8b867cb83ff",
       "class": "fingerprint"
-    },
-    {
-      "path": "http/technologies/runtipi-detect.yaml",
-      "id": "runtipi-detect",
-      "sha256": "ef77b3cb78657f51a8fe30400518396dac92a63dc4396ed94c0324b9dd550589",
-      "class": "fingerprint",
-      "reason": "runtipi-detect: fingerprint compatibility: unsupported http-basic-v1 field $.flow"
     },
     {
       "path": "http/technologies/rustfs-detect.yaml",
