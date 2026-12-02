@@ -205,6 +205,8 @@ export type RuleKind = 'http' | 'port' | 'poc'
 export interface NucleiMetadata {
   template_id: string; execution_profile?: string; content_sha256?: string; catalog_only?: boolean
   protocols?: string[]; raw?: boolean; capabilities?: string[]; request_count?: number
+  purpose_class?: 'fingerprint' | 'vulnerability' | 'mixed' | 'unknown' | 'invalid'
+  purpose_reasons?: string[]; risk_flags?: string[]
   default_disabled_reason?: string; runtime_reason?: string; info?: unknown; classification?: unknown
 }
 export interface LibraryRule {
@@ -214,6 +216,7 @@ export interface LibraryRule {
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
   purpose?: string; verification?: Verification
   nuclei?: NucleiMetadata; execution_profile?: string; template_id?: string; content_sha256?: string
+  purpose_class?: string; purpose_reasons?: string[]; purpose_risk_flags?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean
   fingerprint?: Record<string, unknown>; execution_available?: boolean; runtime_reason?: string
   id: string; kind: RuleKind; name: string; description?: string; engine: 'native' | 'nuclei' | 'httpx-cff' | 'fingers' | 'fingerprinthub' | 'ehole' | 'goby'
   severity: string; enabled: boolean; builtin: boolean; revision: number; tags?: string[]; source?: string

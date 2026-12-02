@@ -72,6 +72,13 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		db.Close()
 		return nil, fmt.Errorf("seed rule library: %w", err)
 	}
+	backfillCtx, backfillCancel := context.WithTimeout(ctx, 15*time.Second)
+	if err = backfillNucleiPurpose(backfillCtx, db); err != nil {
+		// The filter path retries before using purpose_class; do not make an
+		// existing library unavailable just because one old rule is invalid.
+		slog.Warn("initial rule purpose backfill incomplete", "error", err)
+	}
+	backfillCancel()
 	if err = backfillTargetKeys(ctx, db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("index result targets: %w", err)
@@ -132,6 +139,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/runs", s.admin(s.createRun))
 	mux.HandleFunc("GET /api/runs", s.admin(s.listRuns))
 	mux.HandleFunc("GET /api/runs/{id}", s.admin(s.getRun))
+	mux.HandleFunc("GET /api/runs/{id}/poc-policy", s.admin(s.getRunPOCPolicy))
 	mux.HandleFunc("DELETE /api/runs/{id}", s.admin(s.deleteRun))
 	mux.HandleFunc("POST /api/runs/{id}/cancel", s.admin(s.cancelRun))
 	mux.HandleFunc("POST /api/runs/{id}/pause", s.admin(s.pauseRun))

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/rulesource"
 )
@@ -33,6 +34,7 @@ type ruleSourceStats struct {
 	Bundle         string                             `json:"bundle,omitempty"`
 	EngineRevision string                             `json:"engine_revision,omitempty"`
 	Validation     map[string]fingerprintbundle.Stats `json:"validation,omitempty"`
+	Catalog        *pocpolicy.CatalogAudit            `json:"catalog,omitempty"`
 }
 
 type ruleSourceStatus struct {
@@ -285,6 +287,11 @@ func (s *Server) applyRuleSourceCatalog(ctx context.Context, sourceID string, ca
 		prefix = "nt-"
 	}
 	rules := append([]rulelib.Rule(nil), catalog.Rules...)
+	var catalogAudit *pocpolicy.CatalogAudit
+	if sourceID == rulesource.NucleiID {
+		audit := pocpolicy.AuditCatalog(rules)
+		catalogAudit = &audit
+	}
 	ids := make([]string, 0, len(rules))
 	hashes := make(map[string]string, len(rules))
 	seen := make(map[string]bool, len(rules))
@@ -311,7 +318,7 @@ func (s *Server) applyRuleSourceCatalog(ctx context.Context, sourceID string, ca
 	if err != nil {
 		return fmt.Errorf("source files: %w", err)
 	}
-	stats := ruleSourceStats{Total: catalog.Total, Accepted: len(rules), Reasons: map[string]int{}}
+	stats := ruleSourceStats{Total: catalog.Total, Accepted: len(rules), Reasons: map[string]int{}, Catalog: catalogAudit}
 	for reason, count := range catalog.Skipped {
 		stats.Reasons[reason] = count
 		stats.Skipped += count

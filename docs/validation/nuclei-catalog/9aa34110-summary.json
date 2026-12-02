@@ -1,0 +1,682 @@
+{
+  "revision": "9aa34110d3bf2700e6078380540c1712b05c2b24",
+  "yaml": 14644,
+  "accepted": 14569,
+  "skipped": {
+    "invalid_template": 31,
+    "not_template": 44
+  },
+  "audit": {
+    "total": 14569,
+    "purpose": {
+      "fingerprint": 593,
+      "mixed": 512,
+      "unknown": 12945,
+      "vulnerability": 519
+    },
+    "protocols": {
+      "code": 957,
+      "dns": 34,
+      "file": 448,
+      "headless": 224,
+      "http": 12442,
+      "javascript": 191,
+      "ssl": 40,
+      "tcp": 303,
+      "websocket": 1,
+      "workflow": 207
+    },
+    "risks": {
+      "authenticated": 598,
+      "bruteforce": 1,
+      "code": 1117,
+      "credential-stuffing": 14,
+      "dast": 251,
+      "default-login": 392,
+      "dos": 12,
+      "fuzz": 288,
+      "headless": 224,
+      "intrusive": 705,
+      "oast": 968,
+      "payloads": 1019,
+      "race": 2,
+      "raw": 3984,
+      "token-spray": 247,
+      "workflow": 2446
+    },
+    "severities": {
+      "critical": 2162,
+      "high": 3213,
+      "info": 5688,
+      "low": 522,
+      "medium": 2984
+    },
+    "duplicates": {
+      "exact_groups": 0,
+      "exact_entries": 0,
+      "exact_redundant": 0,
+      "near_groups": 116,
+      "near_entries": 307,
+      "samples": [
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2021-33904",
+            "CVE-2021-34370"
+          ],
+          "paths": [
+            "http/cves/2021/CVE-2021-33904.yaml",
+            "http/cves/2021/CVE-2021-34370.yaml"
+          ],
+          "content_sha256": [
+            "455c97b71280c03e725ad0e6286f7e6a7f61ed2d4772d3eef311e6eab6d62a37",
+            "d8a4d0dd19874f609ad84ca04949455d216f00c90a0fd16059df2af9d46f0138"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "adminer-panel",
+            "adminer-panel-detect"
+          ],
+          "paths": [
+            "http/exposed-panels/adminer-panel-detect.yaml",
+            "http/exposed-panels/adminer-panel.yaml"
+          ],
+          "content_sha256": [
+            "22639042d5ca46cd28dcd69298d9a749add2a24e27c9e67e4ab60db582619beb",
+            "ed5164689b11724faddda0f33ed54ddbf500c4890a67c2ca3717689b7e4a5739"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2023-29298",
+            "CVE-2023-38205"
+          ],
+          "paths": [
+            "http/cves/2023/CVE-2023-29298.yaml",
+            "http/cves/2023/CVE-2023-38205.yaml"
+          ],
+          "content_sha256": [
+            "1b9a2b09d828adffab002e50b6d1a55f48ba05ddd50634b30dc1247327a7fb63",
+            "bf430361529bf27513032a5f6df340f8d993e80a5de7a06effcbb9f93e3ea488"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2021-21087",
+            "CVE-2023-44352",
+            "coldfusion-debug-xss"
+          ],
+          "paths": [
+            "http/cves/2021/CVE-2021-21087.yaml",
+            "http/cves/2023/CVE-2023-44352.yaml",
+            "http/vulnerabilities/other/coldfusion-debug-xss.yaml"
+          ],
+          "content_sha256": [
+            "6f2ccddf47104bd926fb536fc164d00d2bd8d6c7c398f3e94d54902a85b5a10a",
+            "7efe84cf92580e126ffcdc0f8a7e47f9731c55c8900d7cc7452daae383e9ded9",
+            "add1b65206955d2a231a1e7182b4fae6f972495370b50498c1528ab9e2c964a7"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "adobe-coldfusion-detect",
+            "adobe-coldfusion-error-detect"
+          ],
+          "paths": [
+            "http/technologies/adobe/adobe-coldfusion-detect.yaml",
+            "http/technologies/adobe/adobe-coldfusion-error-detect.yaml"
+          ],
+          "content_sha256": [
+            "6527fcbf5398fa2e3fdd7cd1340caafc1d8af0c448aef243350ba6e76c85da3e",
+            "cbc868e1a16a2b6cddf3aa98d20857988673d4f4eec21738134b7bb7a793db87"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2021-21801",
+            "CVE-2021-21802",
+            "CVE-2021-21803"
+          ],
+          "paths": [
+            "http/cves/2021/CVE-2021-21801.yaml",
+            "http/cves/2021/CVE-2021-21802.yaml",
+            "http/cves/2021/CVE-2021-21803.yaml"
+          ],
+          "content_sha256": [
+            "525308404b1c2a1d966cbc3de7ff635dee8277ffc8c3f7ea420627e713ad223c",
+            "86e978e6859fa8a01b460201a22177d93aaa5dbe33735f8572563bc7f173f696",
+            "cc43ae6fde75ae1ea093b6d6abce44019b6d2081b03f169a83c542e3c5859ec8"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2021-21799",
+            "CVE-2021-21800"
+          ],
+          "paths": [
+            "http/cves/2021/CVE-2021-21799.yaml",
+            "http/cves/2021/CVE-2021-21800.yaml"
+          ],
+          "content_sha256": [
+            "352a3775d3933406f4cea872ddbf379652608739e8f868d767037f52770e6511",
+            "6795cd80559358a92b53087be68a6646a6e3d85428cce60980820a8687befdf1"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "default-apache-test-all",
+            "default-apache-test-page"
+          ],
+          "paths": [
+            "http/technologies/apache/default-apache-test-all.yaml",
+            "http/technologies/apache/default-apache-test-page.yaml"
+          ],
+          "content_sha256": [
+            "e30ce3993fb77dcc5ec5bd0231d7bde5774160886d5c7ea7b19d14346ccc1891",
+            "f4cdf5e2f3b2b65b5683a26c5d979d5d2011854e7dbd50eab4b4c8299b76feec"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2024-45195",
+            "CVE-2024-45507"
+          ],
+          "paths": [
+            "http/cves/2024/CVE-2024-45195.yaml",
+            "http/cves/2024/CVE-2024-45507.yaml"
+          ],
+          "content_sha256": [
+            "2241fafb1c273560b2be92f2096de52d212341a768c5fd1b1e23b22ed4d3beff",
+            "b89076a59d95a2ea0622c70546d825d9eb024c24f565a3e21b8f15d89a0368bd"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2011-3600",
+            "CVE-2018-8033"
+          ],
+          "paths": [
+            "http/cves/2011/CVE-2011-3600.yaml",
+            "http/cves/2018/CVE-2018-8033.yaml"
+          ],
+          "content_sha256": [
+            "1c2f93959dd7f1d70dba8d657101ce504d00318f98b921b29d1c55a207dfb6f5",
+            "cb26158aca2ff10d200d22aa64f7d68b66de1f5aff3423ec0229d138ecd625f8"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2017-12611",
+            "CVE-2017-9791"
+          ],
+          "paths": [
+            "http/cves/2017/CVE-2017-12611.yaml",
+            "http/cves/2017/CVE-2017-9791.yaml"
+          ],
+          "content_sha256": [
+            "7882bfc5963d6cc18e297dff16ad81bdf2fda4910ea7131bd251ca3e41a69d76",
+            "99cb0ff5f3153182d8ef88b2c2ccfc8e77272539ae4f865904879db8920ccc20"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2019-0221",
+            "CVE-2026-50229"
+          ],
+          "paths": [
+            "http/cves/2019/CVE-2019-0221.yaml",
+            "http/cves/2026/CVE-2026-50229.yaml"
+          ],
+          "content_sha256": [
+            "8deebc408be5c01dbcee2b5240b40835396e06ccf2696a5ae06094815a1c00b3",
+            "abcf954995e1ef912f43392528a95b71793b40cea4c46c602570d98de5942fc0"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2021-43574",
+            "CVE-2022-30776"
+          ],
+          "paths": [
+            "http/cves/2021/CVE-2021-43574.yaml",
+            "http/cves/2022/CVE-2022-30776.yaml"
+          ],
+          "content_sha256": [
+            "3c9f082c6707d8bff3c90bf421342748f0d8d49254b5145b3beb4e5ab51b1aff",
+            "c0e30ae346b2b655f2e95e9b3426d30100a6924b3537e2f21acb1c5c3f051cd6"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2022-24223",
+            "CVE-2022-25488",
+            "CVE-2022-28032"
+          ],
+          "paths": [
+            "http/cves/2022/CVE-2022-24223.yaml",
+            "http/cves/2022/CVE-2022-25488.yaml",
+            "http/cves/2022/CVE-2022-28032.yaml"
+          ],
+          "content_sha256": [
+            "5a03542dda81d2f733c6edaa4622c735ffa687f197b0b26238e0697bfdff28df",
+            "af3f3f1121c244da6c56d0af9100aed5ba55caec55330d71f39322505a31063d",
+            "fc6498e26a13e9993c260bccb66c1232d523b6c4c1ccc0313dc65df08dbc7c59"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2022-42095",
+            "CVE-2022-42096"
+          ],
+          "paths": [
+            "http/cves/2022/CVE-2022-42095.yaml",
+            "http/cves/2022/CVE-2022-42096.yaml"
+          ],
+          "content_sha256": [
+            "260ed446fe8a94c02e640201301250a04e4b280e5f4e6af726d46e987db02063",
+            "f45eb84e66fb3ca50e5d7e81ee422c91a3232ff391c35b8727c3a1513ce80f9b"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2023-34754",
+            "CVE-2023-34756"
+          ],
+          "paths": [
+            "http/cves/2023/CVE-2023-34754.yaml",
+            "http/cves/2023/CVE-2023-34756.yaml"
+          ],
+          "content_sha256": [
+            "16d3a6e495bb754e1138d0adeaa685bbc1b7fdc72aacfca0fd4bb54298f23beb",
+            "33507e958dd78961625d3fb19b11611a6722ee84dcd031c6341c2b8b1cb2dda1"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2023-34751",
+            "CVE-2023-34752",
+            "CVE-2023-34753",
+            "CVE-2023-34755"
+          ],
+          "paths": [
+            "http/cves/2023/CVE-2023-34751.yaml",
+            "http/cves/2023/CVE-2023-34752.yaml",
+            "http/cves/2023/CVE-2023-34753.yaml",
+            "http/cves/2023/CVE-2023-34755.yaml"
+          ],
+          "content_sha256": [
+            "62eff0e79d2bb1e920e6f6b02523e30625b493030fb1c77cab8d4948d6d7d6b4",
+            "a37cf8008f085c1356b15285d015ae168f0a1a8c16a90809a27917123c634ea5",
+            "aa76879dbad0985f6f6efbeafef165294518049021c4d2c6e4a4869b8ea304f9",
+            "dfdcdfa98de5b45edf715b29608e38dcbf673719cfe142e52a3daa9be988b480"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2022-42746",
+            "CVE-2022-42747",
+            "CVE-2022-42748"
+          ],
+          "paths": [
+            "http/cves/2022/CVE-2022-42746.yaml",
+            "http/cves/2022/CVE-2022-42747.yaml",
+            "http/cves/2022/CVE-2022-42748.yaml"
+          ],
+          "content_sha256": [
+            "1a2e35d8e99e8503d5ee347cb7a044f169d617f0f8566a7e352c8b2c21231fbb",
+            "2003c2596033842c8e2863bc92b73f8466198cf7ad6d95f96e2a16bcad2b86ca",
+            "d44d517c1fbfed503d8c6f54560a4c6b9f6d03e8c4fcb88b9ee32b8d4e879620"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2022-32022",
+            "CVE-2022-32024",
+            "CVE-2022-32025",
+            "CVE-2022-32026",
+            "CVE-2022-32028"
+          ],
+          "paths": [
+            "http/cves/2022/CVE-2022-32022.yaml",
+            "http/cves/2022/CVE-2022-32024.yaml",
+            "http/cves/2022/CVE-2022-32025.yaml",
+            "http/cves/2022/CVE-2022-32026.yaml",
+            "http/cves/2022/CVE-2022-32028.yaml"
+          ],
+          "content_sha256": [
+            "48da5030fceca316116a8e74b77e6bfadbc4a509f5d3aa82e4cdc0f7aa7cdba5",
+            "595d69925d19b6c24418b016909dd12ae9f7bf3b856b7d783d1033df9245a975",
+            "ccde59c66307f6f88c18e47e2429531a660c7bacaf18787814cc96fb837d77c4",
+            "e024abc3d4519253b48a042403e668ecb62b4b7023af4fbc5194201c331e072d",
+            "f58755a2064ea60da5f1df800f8098db34664716dd4dd0f3d935c3542f831e94"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        },
+        {
+          "kind": "same_name_product",
+          "template_ids": [
+            "CVE-2023-25346",
+            "CVE-2023-26842",
+            "CVE-2023-26843"
+          ],
+          "paths": [
+            "http/cves/2023/CVE-2023-25346.yaml",
+            "http/cves/2023/CVE-2023-26842.yaml",
+            "http/cves/2023/CVE-2023-26843.yaml"
+          ],
+          "content_sha256": [
+            "4582ecb8bba7710d2f6773e934c5c370108c26942de342f537ed43a6af9786a2",
+            "71b0da94b77d125cd0ff9fbfabf7500f3a835dc0568dc4a44d65800e2d8c98a1",
+            "9b557a0d161f03ad9cae5177cf8c3cbe804eddee7bb2392a85e69a60e3560ecb"
+          ],
+          "reason": "same display name, product and protocol set with distinct template IDs; review only"
+        }
+      ]
+    },
+    "conflicts": {
+      "same_template_id": 0,
+      "shared_cve": 158,
+      "samples": [
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2000-0760",
+          "template_ids": [
+            "CVE-2000-0760",
+            "tomcat-snoop-servlet-exposed"
+          ],
+          "paths": [
+            "http/cves/2000/CVE-2000-0760.yaml",
+            "http/misconfiguration/tomcat-snoop-servlet-exposed.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2011-2744",
+          "template_ids": [
+            "CVE-2011-2744",
+            "CVE-2011-2780"
+          ],
+          "paths": [
+            "http/cves/2011/CVE-2011-2744.yaml",
+            "http/cves/2011/CVE-2011-2780.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2012-3152",
+          "template_ids": [
+            "CVE-2012-3152",
+            "CVE-2012-3153"
+          ],
+          "paths": [
+            "http/cves/2012/CVE-2012-3152.yaml",
+            "http/cves/2012/CVE-2012-3153.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2012-3153",
+          "template_ids": [
+            "CVE-2012-3152",
+            "CVE-2012-3153"
+          ],
+          "paths": [
+            "http/cves/2012/CVE-2012-3152.yaml",
+            "http/cves/2012/CVE-2012-3153.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2014-3120",
+          "template_ids": [
+            "CVE-2013-5528",
+            "CVE-2014-3120"
+          ],
+          "paths": [
+            "http/cves/2013/CVE-2013-5528.yaml",
+            "http/cves/2014/CVE-2014-3120.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2015-4852",
+          "template_ids": [
+            "CVE-2015-4852",
+            "CVE-2016-0638"
+          ],
+          "paths": [
+            "network/cves/2015/CVE-2015-4852.yaml",
+            "network/cves/2016/CVE-2016-0638.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2016-10108",
+          "template_ids": [
+            "CVE-2016-10108",
+            "CVE-2018-17153"
+          ],
+          "paths": [
+            "http/cves/2016/CVE-2016-10108.yaml",
+            "http/cves/2018/CVE-2018-17153.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2016-6210",
+          "template_ids": [
+            "mikrotik-ssh-detect",
+            "openssh-detect"
+          ],
+          "paths": [
+            "network/detection/mikrotik-ssh-detect.yaml",
+            "network/detection/openssh-detect.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2016-8869",
+          "template_ids": [
+            "CVE-2016-8869",
+            "CVE-2016-8870"
+          ],
+          "paths": [
+            "http/cves/2016/CVE-2016-8869.yaml",
+            "http/cves/2016/CVE-2016-8870.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2016-8870",
+          "template_ids": [
+            "CVE-2016-8869",
+            "CVE-2016-8870"
+          ],
+          "paths": [
+            "http/cves/2016/CVE-2016-8869.yaml",
+            "http/cves/2016/CVE-2016-8870.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2017-12635",
+          "template_ids": [
+            "CVE-2017-12635",
+            "CVE-2017-12636"
+          ],
+          "paths": [
+            "http/cves/2017/CVE-2017-12635.yaml",
+            "http/cves/2017/CVE-2017-12636.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2017-12636",
+          "template_ids": [
+            "CVE-2017-12635",
+            "CVE-2017-12636"
+          ],
+          "paths": [
+            "http/cves/2017/CVE-2017-12635.yaml",
+            "http/cves/2017/CVE-2017-12636.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2017-9805",
+          "template_ids": [
+            "CVE-2017-12611",
+            "CVE-2017-9791",
+            "CVE-2017-9805"
+          ],
+          "paths": [
+            "http/cves/2017/CVE-2017-12611.yaml",
+            "http/cves/2017/CVE-2017-9791.yaml",
+            "http/cves/2017/CVE-2017-9805.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2018-10562",
+          "template_ids": [
+            "CVE-2018-10562",
+            "gpon-router-detect"
+          ],
+          "paths": [
+            "http/cves/2018/CVE-2018-10562.yaml",
+            "http/iot/gpon-router-detect.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2018-15473",
+          "template_ids": [
+            "mikrotik-ssh-detect",
+            "openssh-detect"
+          ],
+          "paths": [
+            "network/detection/mikrotik-ssh-detect.yaml",
+            "network/detection/openssh-detect.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2018-15811",
+          "template_ids": [
+            "CVE-2018-15811",
+            "CVE-2018-18325"
+          ],
+          "paths": [
+            "http/cves/2018/CVE-2018-15811.yaml",
+            "http/cves/2018/CVE-2018-18325.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2018-16299",
+          "template_ids": [
+            "CVE-2018-16299",
+            "nuxeo-ssti-rce"
+          ],
+          "paths": [
+            "http/cves/2018/CVE-2018-16299.yaml",
+            "http/vulnerabilities/nuxeo-ssti-rce.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2018-20462",
+          "template_ids": [
+            "CVE-2018-20462",
+            "CVE-2018-20463"
+          ],
+          "paths": [
+            "http/cves/2018/CVE-2018-20462.yaml",
+            "http/cves/2018/CVE-2018-20463.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2018-20463",
+          "template_ids": [
+            "CVE-2018-20462",
+            "CVE-2018-20463"
+          ],
+          "paths": [
+            "http/cves/2018/CVE-2018-20462.yaml",
+            "http/cves/2018/CVE-2018-20463.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        },
+        {
+          "kind": "shared_cve",
+          "cve": "CVE-2019-1653",
+          "template_ids": [
+            "CVE-2019-16123",
+            "CVE-2019-1653"
+          ],
+          "paths": [
+            "http/cves/2019/CVE-2019-16123.yaml",
+            "http/cves/2019/CVE-2019-1653.yaml"
+          ],
+          "reason": "multiple catalog templates reference the same CVE; keep their identities separate"
+        }
+      ]
+    }
+  }
+}

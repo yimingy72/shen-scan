@@ -71,6 +71,9 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 	var snapshotRun Run
 	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-original", map[string]any{
 		"name": "original snapshot", "targets": []string{"192.0.2.21"}, "modes": []string{"http"}, "poc_enabled": true,
+		// The fixture has no purpose signal beyond product identity, so the
+		// conservative policy requires an explicit selection.
+		"poc_rule_ids": []string{library.Items[0].ID},
 	}, http.StatusCreated, &snapshotRun)
 	var snapshotRaw []byte
 	if err = server.db.QueryRow(ctx, `SELECT rules_snapshot FROM runs WHERE id=$1`, snapshotRun.ID).Scan(&snapshotRaw); err != nil {

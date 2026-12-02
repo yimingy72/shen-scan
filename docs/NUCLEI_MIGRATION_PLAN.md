@@ -306,3 +306,14 @@ http:
 | 清理 | 临时规则和临时 Agent 已删除/停止；Worker 池恢复停止状态；验证目标仅为保留域名 `https://example.com/` 的单次 GET |
 
 旧 Agent 能力闸门、原文摘要复核、模板 ID 与平台规则 ID 分离均已在线上路径验证。当前发布没有自动启用导入规则，也没有把上游全量目录转为可执行规则。受限范围之外的 DSL、extractor、动态请求、raw、payload、fuzz、race、flow 和重定向仍按第 3 节拒绝。
+
+## 16. 2026-12-02 后续：目录分类与选择策略
+
+在原 `http-basic-v1` 执行适配之上，新增共享用途分类和目录盘点，不扩大执行子集：
+
+- `rulelib.ClassifyNucleiPurpose` 区分 `fingerprint`、`vulnerability`、`mixed`、`unknown`，不按严重度、目录名或 CVE 标签单独判定；`AnalyzeNucleiFingerprint` 单独检查 `fingerprint-http-v1` 兼容性。
+- 目录条目增加 `purpose_class`、`purpose_reasons`、`risk_flags`，源状态增加用途、协议、实际能力风险、完全重复/近似重复/同 ID 冲突/共享 CVE 统计。
+- PoC 快照自动选择只纳入无执行风险的 `vulnerability`；`mixed`/`unknown`/风险能力必须显式选择，fingerprint 和非 `http-basic-v1` profile 即使显式选择也拒绝。完全相同内容按 SHA 去重，同 ID 不同内容按冲突处理。
+- 每条 Nuclei 规则的选择结果写入 `runs.rules_snapshot.poc_decisions`，并通过 `GET /api/runs/{id}/poc-policy` 提供审计视图。
+
+完整分类、统计和验证记录见 [Nuclei 漏洞模板目录与扫描策略](NUCLEI_POC_CATALOG.md)。执行范围仍以第 3 节为准。

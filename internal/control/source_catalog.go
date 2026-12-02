@@ -237,19 +237,25 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	purposeClass, err := libraryFilter(r.URL.Query().Get("purpose_class"), "purpose_class", "fingerprint", "vulnerability", "mixed", "unknown", "invalid")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	const filtered = ` FROM rule_source_catalog WHERE source_id=$1 AND revision=$2 AND converter_version=$3
 		AND ($4='' OR rule->>'kind'=$4) AND ($5='' OR rule->>'engine'=$5)
 		AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
 		AND ($7='' OR rule->>'enabled'=$7) AND ($8='' OR rule::text ILIKE '%'||$8||'%')
-		AND ($9='' OR CASE WHEN COALESCE(rule#>>'{nuclei,runtime_reason}','')='' THEN 'available' ELSE 'catalog_only' END=$9)`
-	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime}
+		AND ($9='' OR CASE WHEN COALESCE(rule#>>'{nuclei,runtime_reason}','')='' THEN 'available' ELSE 'catalog_only' END=$9)
+		AND ($10='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$10)`
+	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime, purposeClass}
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, args...).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule source catalog failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,sanitized_fields`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $10 OFFSET $11`,
+	rows, err := s.db.Query(r.Context(), `SELECT rule,sanitized_fields`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $11 OFFSET $12`,
 		append(args, limit, offset)...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule source catalog failed")
