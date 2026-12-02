@@ -30,6 +30,7 @@ func TestNucleiPurposeUsesBehaviorAndEveryMatchBranch(t *testing.T) {
 		{"info exposure", strings.Replace(identityTemplate, "Acme Portal", "root:x:0:0", 1), "http/technologies/acme.yaml", "vulnerability"},
 		{"OR status bypass", strings.Replace(identityTemplate, "matchers-condition: and", "matchers-condition: or", 1), "http/technologies/acme.yaml", "unknown"},
 		{"negative only", strings.Replace(identityTemplate, "words:", "negative: true\n        words:", 1), "http/technologies/acme.yaml", "unknown"},
+		{"generic CVE tag", strings.Replace(identityTemplate, "tags: tech", "tags: tech,cve", 1), "http/technologies/acme.yaml", "mixed"},
 		{"mixed CVE", strings.Replace(identityTemplate, "tags: tech", "tags: tech,cve-2026-12345", 1), "http/technologies/acme.yaml", "mixed"},
 		{"POST login", strings.Replace(identityTemplate, "method: GET", "method: POST", 1), "http/exposed-panels/acme.yaml", "unknown"},
 		{"unknown is not vuln", strings.Replace(identityTemplate, "Acme Portal", "Welcome", 1), "http/technologies/acme.yaml", "unknown"},
@@ -55,5 +56,15 @@ func TestNucleiFingerprintRegexUsesOriginalField(t *testing.T) {
 	rule, err := ParseNucleiFingerprint(template)
 	if err != nil || rule.Kind != "http" || rule.Enabled || rule.Template != template {
 		t.Fatalf("%+v %v", rule, err)
+	}
+}
+
+func TestNucleiPurposeRejectsOptionalRegexProduct(t *testing.T) {
+	for _, pattern := range []string{"Acme|.*", "(?:Acme)?", "(?:Acme)*", "(?:Acme){0,3}"} {
+		template := strings.Replace(identityTemplate, "type: word\n        words: [\"Acme Portal\"]", "type: regex\n        regex: ['"+pattern+"']", 1)
+		a, err := ClassifyNucleiPurpose("http/technologies/acme.yaml", []byte(template))
+		if err != nil || a.Class != "unknown" {
+			t.Fatalf("%s: %+v %v", pattern, a, err)
+		}
 	}
 }
