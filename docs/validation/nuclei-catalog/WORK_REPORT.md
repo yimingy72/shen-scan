@@ -2,8 +2,8 @@
 
 日期：2026-12-02。分支：`yimingy72/nuclei`，工作区 `/var/lib/orca/orca/workspaces/shen-scan/nuclei`。
 
-- 复审基线：`b17b4fe2d5f0ca66687a7da8301ab79030b927ef`
-- 本报告所在提交为修复后的最终本地 HEAD；完整 SHA 见 worker_done。
+- 第三轮复审基线：`a58754f568723b4b4a3e69539dc3b8752507fb39`
+- 本报告所在提交为第三轮修复后的最终本地 HEAD；完整 SHA 见 worker_done。
 - 未 push、未创建 PR、未合并，等待原 reviewer 复审。
 
 ## 1. 复审发现修复
