@@ -1,0 +1,1 @@
+{"passed":["saved state is historical","success","editing invalidates verification","expired credentials","cancel during verification","retry after cancellation","save clears credential fields","tab switch cancels verification","active pool allows credential renewal and blocks resource scope edits"],"verifies":5,"saves":1,"pageErrors":0}

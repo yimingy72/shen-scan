@@ -28,7 +28,7 @@ func (c *controller) pollInterruptionEvents(ctx context.Context, instances map[s
 		request.PageNumber = requests.NewInteger(page)
 		request.PageSize = requests.NewInteger(100)
 		response, err := c.cms.DescribeSystemEventAttribute(request)
-		if err != nil {
+		if err = systemEventError(response, err); err != nil {
 			return err
 		}
 		for _, event := range response.SystemEvents.SystemEvent {
@@ -49,6 +49,16 @@ func (c *controller) pollInterruptionEvents(ctx context.Context, instances map[s
 			return nil
 		}
 	}
+}
+
+func systemEventError(response *cms.DescribeSystemEventAttributeResponse, err error) error {
+	if err != nil {
+		return err
+	}
+	if response.Success != "true" {
+		return fmt.Errorf("系统事件查询未成功：%s（RequestId: %s）", response.Code, response.RequestId)
+	}
+	return nil
 }
 
 func parseInterruptionContent(raw string) (bool, []string) {
