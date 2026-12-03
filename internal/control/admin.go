@@ -380,7 +380,24 @@ func httpSeed(endpoints []map[string]any, key string) taskSeed {
 	return taskSeed{typeName: "http", key: key, payload: map[string]any{"endpoints": endpoints, "timeout_seconds": 8, "execution_timeout_seconds": 90, "max_requests": 8, "max_body_bytes": 2 << 20, "max_icons": 2, "fingerprint_bundle": webevidence.FingerprintBundle, "web_profile": webevidence.Profile}}
 }
 
+// Documentation space is not a private test network (RFC 5737, 3849, 9637).
+// Keep it blocked even when operators opt in to private/loopback targets.
+var documentationPrefixes = [...]netip.Prefix{
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("3fff::/20"),
+}
+
 func allowedAddress(address netip.Addr, allowPrivate bool) bool {
+	address = address.Unmap()
+	for _, prefix := range documentationPrefixes {
+		// A zone must not disguise a documentation literal in an input URL.
+		if prefix.Contains(address.WithZone("")) {
+			return false
+		}
+	}
 	if !address.IsValid() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || address.IsLoopback() {
 		return allowPrivate && (address.IsLoopback() || address.IsPrivate())
 	}

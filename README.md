@@ -176,6 +176,8 @@ AGENT_CA_FILE=/path/to/public-ca.crt
 
 `AGENT_INSTANCE_ID` 应稳定且唯一。端口扫描需要原始套接字权限；浏览器路径需要 root Agent/helper 通过专用 wrapper 启动非 root Chrome。以服务方式启动 Agent 后，在 Workers 页启动手动节点池即可认领任务。普通部署默认禁止私网和回环目标；受控内网验证可显式配置 `SCAN_ALLOW_PRIVATE_TARGETS=true`，云 metadata 等目标仍受保护。
 
+文档地址（IPv4 三个 TEST-NET、IPv6 `2001:db8::/32` 和 `3fff::/20`）不是可扫描目标，私有目标开关也不豁免。字面 IP、URL 和 CIDR 在创建运行前校验；域名保持延迟解析，最终连接 IP 由 HTTP permit 在拨号前校验。该限制及离线测试边界见 [目标准入验证](docs/validation/target-address-guard/REPORT.md)。
+
 ### 阿里云抢占式 Worker
 
 1. 将控制面部署到 Worker 可访问的 HTTPS 地址，配置数据库、TLS 和令牌。

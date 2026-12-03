@@ -27,13 +27,13 @@ func TestDomainProducesOnlyHTTPTask(t *testing.T) {
 }
 
 func TestP0WebInputSchemes(t *testing.T) {
-	for _, target := range []string{"192.0.2.1", "2001:db8::1"} {
+	for _, target := range []string{"93.184.216.1", "2606:4700::1"} {
 		seeds, err := buildTaskSeeds([]string{target}, []string{"http"}, false)
 		if err != nil || len(seeds) != 2 {
 			t.Fatalf("%s: seeds=%v error=%v", target, seeds, err)
 		}
 		host := target
-		if target == "2001:db8::1" {
+		if target == "2606:4700::1" {
 			host = "[" + target + "]"
 		}
 		for i, scheme := range []string{"http", "https"} {
@@ -56,7 +56,7 @@ func TestP0WebInputSchemes(t *testing.T) {
 }
 
 func TestCIDRExpansionAndPrivateBoundary(t *testing.T) {
-	seeds, err := buildTaskSeeds([]string{"192.0.2.0/30"}, []string{"port"}, false)
+	seeds, err := buildTaskSeeds([]string{"93.184.216.0/30"}, []string{"port"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

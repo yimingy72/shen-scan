@@ -90,7 +90,7 @@ func TestSmallPortRunUsesOneWavePerWorker(t *testing.T) {
 	t.Setenv("SCAN_PORT_SHARD_MAX", "4")
 	var targets []string
 	for i := 1; i <= 11; i++ {
-		targets = append(targets, fmt.Sprintf("198.51.100.%d", i))
+		targets = append(targets, fmt.Sprintf("93.184.217.%d", i))
 	}
 	seeds, err := buildTaskSeeds(targets, []string{"port"}, false)
 	if err != nil {

@@ -101,7 +101,7 @@ func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
 	}
 	targets := make([]string, 24)
 	for i := range targets {
-		targets[i] = fmt.Sprintf("192.0.2.%d", i+1)
+		targets[i] = fmt.Sprintf("93.184.216.%d", i+1)
 	}
 	seeds, err := buildTaskSeeds(targets, []string{"port"}, false)
 	if err != nil {
@@ -149,7 +149,7 @@ func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "future scope", "targets": []string{"198.51.100.1"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "future scope", "targets": []string{"93.184.217.1"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(id string) *Task {
 		t.Helper()
 		var out struct {

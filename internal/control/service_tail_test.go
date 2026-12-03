@@ -11,6 +11,8 @@ import (
 
 // Exercise the public intake/claim/completion protocol against PostgreSQL, with
 // the small streaming batches that the single-1100-item flood fixture missed.
+// Public-form IPs are declarations only: this fixture injects observations and
+// never starts an Agent or target connection. Historical SQL-only data may use TEST-NET.
 func TestServiceTailStreamingDiscovery(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
@@ -44,7 +46,7 @@ func TestServiceTailStreamingDiscovery(t *testing.T) {
 			}
 			call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "tail", "hostname": "fixture", "session_id": "session"}, 200, &worker)
 			var run Run
-			call("POST", "/api/runs", "admin-policy", map[string]any{"name": tc.name, "targets": []string{"192.0.2.70"}, "modes": []string{"port"}}, 201, &run)
+			call("POST", "/api/runs", "admin-policy", map[string]any{"name": tc.name, "targets": []string{"93.184.216.70"}, "modes": []string{"port"}}, 201, &run)
 			claim := func(stage string) *Task {
 				var out struct {
 					Task *Task `json:"task"`
@@ -66,14 +68,14 @@ func TestServiceTailStreamingDiscovery(t *testing.T) {
 			for start := 0; start < tc.ports; start += 32 {
 				items := []Observation{}
 				for i := start; i < min(start+32, tc.ports); i++ {
-					items = append(items, Observation{Kind: "port", IP: "192.0.2.70", Port: 20000 + i})
+					items = append(items, Observation{Kind: "port", IP: "93.184.216.70", Port: 20000 + i})
 				}
 				submit(source, seq, items)
 				seq++
 			}
 			// Common entry points arrive after all the noise, not conveniently in
 			// the first batch. They must still fit the flood budget.
-			submit(source, seq, []Observation{{Kind: "port", IP: "192.0.2.70", Port: 443}, {Kind: "port", IP: "192.0.2.70", Port: 8443}})
+			submit(source, seq, []Observation{{Kind: "port", IP: "93.184.216.70", Port: 443}, {Kind: "port", IP: "93.184.216.70", Port: 8443}})
 			complete(source, seq)
 			var receipts, selected, tasks, preferred int
 			if err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM port_positive_receipts WHERE run_id=$1),(SELECT count(*) FROM port_service_work WHERE run_id=$1),(SELECT count(*) FROM tasks WHERE run_id=$1 AND type='service'),(SELECT count(*) FROM port_service_work WHERE run_id=$1 AND port IN(443,8443))`, run.ID).Scan(&receipts, &selected, &tasks, &preferred); err != nil {
@@ -93,7 +95,7 @@ func TestServiceTailStreamingDiscovery(t *testing.T) {
 					ServiceID string `json:"service_observation_id"`
 				} `json:"items"`
 			}
-			call("GET", "/api/runs/"+run.ID+"/ports?target=192.0.2.70", "admin-policy", nil, 200, &page)
+			call("GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.70", "admin-policy", nil, 200, &page)
 			if page.Total != receipts {
 				t.Fatal("lost visible evidence", page.Total, receipts)
 			}
@@ -143,7 +145,7 @@ func TestServiceTailConcurrentSlices(t *testing.T) {
 	ctx := context.Background()
 	call := earlyEvidenceCaller(t, h)
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "concurrent slices", "targets": []string{"192.0.2.72"}, "modes": []string{"port"}}, 201, &run)
+	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "concurrent slices", "targets": []string{"93.184.216.72"}, "modes": []string{"port"}}, 201, &run)
 	var source string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&source); err != nil {
 		t.Fatal(err)
@@ -155,7 +157,7 @@ func TestServiceTailConcurrentSlices(t *testing.T) {
 	if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,target_key,derived_key) SELECT 'high-slice',run_id,'port',jsonb_set(payload,'{ports}','"32768-65535"'),target_key,'high-slice' FROM tasks WHERE id=$1`, source); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('high-slice','192.0.2.72'); UPDATE worker_pool SET enabled=true`); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('high-slice','93.184.216.72'); UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
 	}
 	type worker struct {
@@ -178,7 +180,7 @@ func TestServiceTailConcurrentSlices(t *testing.T) {
 	upload := func(i, seq int, ports []int) {
 		items := []Observation{}
 		for _, port := range ports {
-			items = append(items, Observation{Kind: "port", IP: "192.0.2.72", Port: port})
+			items = append(items, Observation{Kind: "port", IP: "93.184.216.72", Port: port})
 		}
 		// callAPI owns its request/recorder; no shared transcript across goroutines.
 		callAPI(t, h, "POST", "/api/tasks/"+tasks[i].ID+"/batches", workers[i].Token, map[string]any{"worker_id": workers[i].ID, "session_id": "session", "attempt_no": tasks[i].AttemptNo, "batch_seq": seq, "items": items}, 200, nil)
@@ -304,7 +306,7 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 			ctx := context.Background()
 			var run Run
 			call := earlyEvidenceCaller(t, h)
-			call("POST", "/api/runs", "admin-policy", map[string]any{"name": terminal, "targets": []string{"192.0.2.71"}, "modes": []string{"port"}}, 201, &run)
+			call("POST", "/api/runs", "admin-policy", map[string]any{"name": terminal, "targets": []string{"93.184.216.71"}, "modes": []string{"port"}}, 201, &run)
 			// Two discovery slices for the same target. A failed attempt's
 			// accepted positive remains eligible once the last slice settles.
 			var source string
@@ -314,7 +316,7 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 			if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,target_key,derived_key) SELECT 'sibling',$1,'port',payload,target_key,'sibling' FROM tasks WHERE id=$2`, run.ID, source); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('sibling','192.0.2.71')`); err != nil {
+			if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('sibling','93.184.216.71')`); err != nil {
 				t.Fatal(err)
 			}
 			tx, err := s.db.Begin(ctx)
@@ -322,11 +324,11 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer tx.Rollback(ctx)
-			obs := `{"kind":"port","ip":"192.0.2.71","port":20001}`
+			obs := `{"kind":"port","ip":"93.184.216.71","port":20001}`
 			if _, err = tx.Exec(ctx, `INSERT INTO task_batches(task_id,attempt_no,batch_seq,content_hash,items) VALUES($1,1,0,'fixture','[]')`, source); err != nil {
 				t.Fatal(err)
 			}
-			if _, err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES('positive',$2,$1,1,0,0,'192.0.2.71',$3)`, source, run.ID, obs); err != nil {
+			if _, err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES('positive',$2,$1,1,0,0,'93.184.216.71',$3)`, source, run.ID, obs); err != nil {
 				t.Fatal(err)
 			}
 			if err = acceptPortPositives(ctx, tx, source, run.ID, 1, 0); err != nil {

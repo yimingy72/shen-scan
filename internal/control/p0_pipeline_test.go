@@ -66,7 +66,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 		callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": fmt.Sprintf("fixture-%d", i), "hostname": "local", "agent_version": "p0", "session_id": "s1", "spec": map[string]any{"port_profile": "local-fixture"}}, 200, &workers[i])
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "P0 closure", "targets": []string{"192.0.2.1"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "P0 closure", "targets": []string{"93.184.216.1"}, "modes": []string{"port", "http"}}, 201, &run)
 	claims := make([]*Task, 4)
 	errors := make([]string, 4)
 	var wg sync.WaitGroup
@@ -139,7 +139,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 		if lo == 1 {
 			portWorker = i
 			identity["last_batch_seq"] = 0
-			callAPI(t, h, "POST", "/api/tasks/"+task.ID+"/batches", workers[i].Token, map[string]any{"worker_id": workers[i].ID, "session_id": "s1", "attempt_no": task.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "port", IP: "192.0.2.1", Target: "192.0.2.1", Port: 80, Protocol: "tcp"}}}, 200, nil)
+			callAPI(t, h, "POST", "/api/tasks/"+task.ID+"/batches", workers[i].Token, map[string]any{"worker_id": workers[i].ID, "session_id": "s1", "attempt_no": task.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "port", IP: "93.184.216.1", Target: "93.184.216.1", Port: 80, Protocol: "tcp"}}}, 200, nil)
 		}
 		callAPI(t, h, "POST", "/api/tasks/"+task.ID+"/complete", workers[i].Token, identity, 200, nil)
 	}
@@ -173,7 +173,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	if err := json.Unmarshal(service.Payload, &serviceProfile); err != nil || serviceProfile.Profile != "nmap-light-v1" || serviceProfile.TimeoutSeconds != 60 || serviceProfile.ExecutionTimeoutSeconds != 90 {
 		t.Fatalf("Nmap batch requires a 60-second tool budget within a 90-second task: %s (%v)", service.Payload, err)
 	}
-	callAPI(t, h, "POST", "/api/tasks/"+service.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": service.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "service", IP: "192.0.2.1", Target: "192.0.2.1", Port: 80, Service: "http", Outcome: "identified"}}}, 200, nil)
+	callAPI(t, h, "POST", "/api/tasks/"+service.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": service.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "service", IP: "93.184.216.1", Target: "93.184.216.1", Port: 80, Service: "http", Outcome: "identified"}}}, 200, nil)
 	complete := map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": service.AttemptNo, "last_batch_seq": 0}
 	callAPI(t, h, "POST", "/api/tasks/"+service.ID+"/complete", w.Token, complete, 200, nil)
 	complete["last_batch_seq"] = -1
@@ -187,7 +187,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	if len(ep.Endpoints) != 1 {
 		t.Fatal("Web unit is not one entry")
 	}
-	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "http", IP: "192.0.2.1", Target: "192.0.2.1", Port: 80, URL: "http://192.0.2.1:80/", Error: "fixture timeout", Outcome: "error", Coverage: "partial"}}}, 200, nil)
+	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "http", IP: "93.184.216.1", Target: "93.184.216.1", Port: 80, URL: "http://93.184.216.1:80/", Error: "fixture timeout", Outcome: "error", Coverage: "partial"}}}, 200, nil)
 	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "last_batch_seq": 0}, 200, nil)
 	callAPI(t, h, "GET", "/api/runs/"+run.ID, "admin-policy", nil, 200, &run)
 	if run.Status != "partial" {
@@ -195,7 +195,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	}
 	// An expired external process is not made safe by an expired lease or cancel.
 	var run2 Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "quota recovery", "targets": []string{"192.0.2.2"}, "modes": []string{"port"}}, 201, &run2)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "quota recovery", "targets": []string{"93.184.216.2"}, "modes": []string{"port"}}, 201, &run2)
 	old := claim("port")
 	if old == nil {
 		t.Fatal("port start missing")
@@ -226,7 +226,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	if retry == nil || retry.ID != old.ID || retry.AttemptNo != old.AttemptNo+1 {
 		t.Fatalf("same range not retried after stop proof: %#v", retry)
 	}
-	callAPI(t, h, "POST", "/api/tasks/"+old.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": old.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "port", IP: "192.0.2.2", Port: 443}}}, http.StatusConflict, nil)
+	callAPI(t, h, "POST", "/api/tasks/"+old.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": old.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "port", IP: "93.184.216.2", Port: 443}}}, http.StatusConflict, nil)
 }
 
 // fullHTTPFixture mirrors the normalized primary evidence a real Agent sends
@@ -331,29 +331,29 @@ func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
 	s, _ := newPolicyTestServer(t, "p0_flood_web")
 	ctx := context.Background()
 	var run Run
-	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "flood web dispatch", "targets": []string{"192.0.2.21", "192.0.2.22"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "flood web dispatch", "targets": []string{"93.184.216.21", "93.184.216.22"}, "modes": []string{"port", "http"}}, 201, &run)
 	var parentID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND type='port' ORDER BY target_key LIMIT 1`, run.ID).Scan(&parentID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO run_target_policies(run_id,target_key,open_flood,open_port_count,fingerprint_limit) VALUES($1,'192.0.2.21',true,2000,$2)`, run.ID, defaultOpenFloodFingerprintLimit); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO run_target_policies(run_id,target_key,open_flood,open_port_count,fingerprint_limit) VALUES($1,'93.184.216.21',true,2000,$2)`, run.ID, defaultOpenFloodFingerprintLimit); err != nil {
 		t.Fatal(err)
 	}
 	no, yes := false, true
 	cases := []Observation{
 		// Open flood: confirmed SSH is never Web work, unknown ports only keep
 		// conventional Web entry points, and explicit HTTP evidence is kept.
-		{Kind: "service", IP: "192.0.2.21", Port: 22, Service: "ssh", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &no},
-		{Kind: "service", IP: "192.0.2.21", Port: 80, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
-		{Kind: "service", IP: "192.0.2.21", Port: 8080, Service: "http", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
-		{Kind: "service", IP: "192.0.2.21", Port: 8443, Service: "http", ServiceTunnel: "ssl", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.21", Port: 22, Service: "ssh", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &no},
+		{Kind: "service", IP: "93.184.216.21", Port: 80, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.21", Port: 8080, Service: "http", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.21", Port: 8443, Service: "http", ServiceTunnel: "ssl", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
 		// An unidentified inner protocol behind TLS is still a plausible HTTPS
 		// entry point and must survive the bounded flood queue.
-		{Kind: "service", IP: "192.0.2.21", Port: 18443, Service: "unknown", ServiceTunnel: "tls", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
-		{Kind: "service", IP: "192.0.2.21", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
-		{Kind: "service", IP: "192.0.2.21", Port: 2375, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.21", Port: 18443, Service: "unknown", ServiceTunnel: "tls", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.21", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.21", Port: 2375, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
 		// A dense host below the flood threshold keeps its unknown findings.
-		{Kind: "service", IP: "192.0.2.22", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.22", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
 	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -391,13 +391,13 @@ func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
 	if err = rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(derived["192.0.2.21"]); got != "[80 8080 8443 18443]" {
+	if got := fmt.Sprint(derived["93.184.216.21"]); got != "[80 8080 8443 18443]" {
 		t.Fatalf("open-flood HTTP dispatch = %s", got)
 	}
-	if got := derivedURL[18443]; got != "https://192.0.2.21:18443/" {
+	if got := derivedURL[18443]; got != "https://93.184.216.21:18443/" {
 		t.Fatalf("TLS-wrapped unknown was not queued as HTTPS: %q", got)
 	}
-	if got := fmt.Sprint(derived["192.0.2.22"]); got != "[12345]" {
+	if got := fmt.Sprint(derived["93.184.216.22"]); got != "[12345]" {
 		t.Fatalf("bounded target lost its unknown endpoint: %s", got)
 	}
 }
@@ -417,13 +417,13 @@ func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
 		callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": fmt.Sprintf("takeover-%d", i), "hostname": "local", "session_id": "s1"}, 200, w)
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "expired startup", "targets": []string{"192.0.2.9"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "expired startup", "targets": []string{"93.184.216.9"}, "modes": []string{"port"}}, 201, &run)
 	var taskID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&taskID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.Exec(ctx, `INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until)
-        SELECT 'expired-ticket',$1,1,id,instance_id,'s1','192.0.2.9','discovery_pps',5000,'reserved',now()-interval '1 second' FROM workers WHERE id=$2`, taskID, a.ID); err != nil {
+        SELECT 'expired-ticket',$1,1,id,instance_id,'s1','93.184.216.9','discovery_pps',5000,'reserved',now()-interval '1 second' FROM workers WHERE id=$2`, taskID, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	var out struct {
@@ -440,7 +440,7 @@ func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
 	}
 	// A previous session of B is also historical, even with the same worker ID.
 	if _, err := s.db.Exec(ctx, `INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until,stop_evidence)
-        SELECT 'old-session',$1,1,id,instance_id,'s0','192.0.2.9','discovery_pps',5000,'released',$3,'old session stopped' FROM workers WHERE id=$2`, taskID, b.ID, oldUntil); err != nil {
+        SELECT 'old-session',$1,1,id,instance_id,'s0','93.184.216.9','discovery_pps',5000,'released',$3,'old session stopped' FROM workers WHERE id=$2`, taskID, b.ID, oldUntil); err != nil {
 		t.Fatal(err)
 	}
 	identity := map[string]any{"worker_id": b.ID, "session_id": "s1", "attempt_no": 1}
@@ -551,7 +551,7 @@ func TestP0ServiceWebDispatchPreservesSchemeEvidence(t *testing.T) {
 	s, h := newPolicyTestServer(t, "p0_web_scheme")
 	ctx := context.Background()
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "scheme evidence", "targets": []string{"192.0.2.19"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "scheme evidence", "targets": []string{"93.184.216.19"}, "modes": []string{"port", "http"}}, 201, &run)
 	var parentID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&parentID); err != nil {
 		t.Fatal(err)
@@ -566,15 +566,15 @@ func TestP0ServiceWebDispatchPreservesSchemeEvidence(t *testing.T) {
 		port            int
 		url             string
 	}{
-		{"http", "ssl", 18081, "https://192.0.2.19:18081/"},
-		{"http", "tls", 18082, "https://192.0.2.19:18082/"},
-		{"https", "", 18083, "https://192.0.2.19:18083/"},
-		{"ssl/http", "", 18084, "https://192.0.2.19:18084/"},
-		{"http", "", 443, "http://192.0.2.19:443/"},
+		{"http", "ssl", 18081, "https://93.184.216.19:18081/"},
+		{"http", "tls", 18082, "https://93.184.216.19:18082/"},
+		{"https", "", 18083, "https://93.184.216.19:18083/"},
+		{"ssl/http", "", 18084, "https://93.184.216.19:18084/"},
+		{"http", "", 443, "http://93.184.216.19:443/"},
 		{"unknown", "", 18085, ""},
 	}
 	for i, test := range cases {
-		o := Observation{Kind: "service", IP: "192.0.2.19", Port: test.port, Service: test.service, ServiceTunnel: test.tunnel, Outcome: "identified"}
+		o := Observation{Kind: "service", IP: "93.184.216.19", Port: test.port, Service: test.service, ServiceTunnel: test.tunnel, Outcome: "identified"}
 		raw, _ := json.Marshal(o)
 		if _, err := tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation) VALUES($1,$2,$3,1,0,$4,$5)`, newID(), run.ID, parentID, i, raw); err != nil {
 			t.Fatal(err)

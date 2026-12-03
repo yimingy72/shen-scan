@@ -28,7 +28,7 @@ func TestEarlyQueuedServiceCoalescing(t *testing.T) {
 		call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": instance, "hostname": "fixture", "session_id": "session"}, 200, &workers[i])
 	}
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "queued coalescing fixture", "targets": []string{"192.0.2.63"}, "modes": []string{"port"}}, 201, &run)
+	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "queued coalescing fixture", "targets": []string{"93.184.216.63"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(i int, stage string) *Task {
 		var out struct {
 			Task *Task `json:"task"`
@@ -41,7 +41,7 @@ func TestEarlyQueuedServiceCoalescing(t *testing.T) {
 	}
 	source := claim(0, "port")
 	submit := func(seq, port int) {
-		call("POST", "/api/tasks/"+source.ID+"/batches", workers[0].Token, map[string]any{"worker_id": workers[0].ID, "session_id": "session", "attempt_no": source.AttemptNo, "batch_seq": seq, "items": []Observation{{Kind: "port", IP: "192.0.2.63", Port: port}}}, 200, nil)
+		call("POST", "/api/tasks/"+source.ID+"/batches", workers[0].Token, map[string]any{"worker_id": workers[0].ID, "session_id": "session", "attempt_no": source.AttemptNo, "batch_seq": seq, "items": []Observation{{Kind: "port", IP: "93.184.216.63", Port: port}}}, 200, nil)
 	}
 	submit(0, 80)
 	var firstID, firstReceipt string
@@ -106,7 +106,7 @@ func TestQueuedServiceCoalescingProfileAndCapacity(t *testing.T) {
 	s, _ := newPolicyTestServer(t, "queued_service_isolation")
 	ctx := context.Background()
 	var run Run
-	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "coalescing isolation fixture", "targets": []string{"192.0.2.64"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "coalescing isolation fixture", "targets": []string{"93.184.216.64"}, "modes": []string{"port"}}, 201, &run)
 	var parentID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&parentID); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestQueuedServiceCoalescingProfileAndCapacity(t *testing.T) {
 		profile string
 		http    bool
 	}{{80, "a", true}, {443, "b", true}, {8080, "a", false}, {8443, "a", true}, {9000, "a", true}} {
-		if err = insertPortServiceBatch(ctx, tx, run.ID, parentID, "192.0.2.64", batch.profile, 1, []int{batch.port}, batch.http, 2); err != nil {
+		if err = insertPortServiceBatch(ctx, tx, run.ID, parentID, "93.184.216.64", batch.profile, 1, []int{batch.port}, batch.http, 2); err != nil {
 			t.Fatal(err)
 		}
 	}

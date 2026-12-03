@@ -1,0 +1,8 @@
+public
+results_test_0af24c1f108e4b86b470f3e2dcf6b3bb
+results_test_b593d5b3a9464f3495e8ac3271d5cf7e
+results_test_c9c000fadcbd43088f8ad7fd8cc34fa0
+waiting for server to shut down.... done
+server stopped
+Owned PostgreSQL cluster removed after confirmed stop.
+cluster_directory_exists=false; TCP_15453_listeners=0; owned_postgres_processes=0; exit_code=0

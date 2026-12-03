@@ -70,7 +70,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 		call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": fmt.Sprintf("early-%d", i), "hostname": "fixture", "session_id": "session"}, 200, &workers[i])
 	}
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "early positive evidence fixture", "targets": []string{"192.0.2.61"}, "modes": []string{"port"}}, 201, &run)
+	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "early positive evidence fixture", "targets": []string{"93.184.216.61"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(i int, stage, request string) *Task {
 		var out struct {
 			Task *Task `json:"task"`
@@ -85,7 +85,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 	batch := func(task *Task, seq int, ports ...int) map[string]any {
 		items := []Observation{}
 		for _, port := range ports {
-			items = append(items, Observation{Kind: "port", IP: "192.0.2.61", Port: port, Protocol: "tcp"})
+			items = append(items, Observation{Kind: "port", IP: "93.184.216.61", Port: port, Protocol: "tcp"})
 		}
 		return map[string]any{"worker_id": workers[0].ID, "session_id": "session", "attempt_no": task.AttemptNo, "batch_seq": seq, "items": items}
 	}
@@ -166,7 +166,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 			ObservationID string `json:"port_observation_id"`
 		} `json:"items"`
 	}
-	call("GET", "/api/runs/"+run.ID+"/ports?target=192.0.2.61", "admin-policy", nil, 200, &ports)
+	call("GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.61", "admin-policy", nil, 200, &ports)
 	if ports.Total != 3 {
 		t.Fatal(ports)
 	}
@@ -206,7 +206,7 @@ func TestEarlyPortSharedFingerprintBudget(t *testing.T) {
 	}
 	call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "early-dense", "hostname": "fixture", "session_id": "session"}, 200, &worker)
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "dense accepted positive fixture", "targets": []string{"192.0.2.62"}, "modes": []string{"port"}}, 201, &run)
+	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "dense accepted positive fixture", "targets": []string{"93.184.216.62"}, "modes": []string{"port"}}, 201, &run)
 	var claim struct {
 		Task *Task `json:"task"`
 	}
@@ -216,13 +216,13 @@ func TestEarlyPortSharedFingerprintBudget(t *testing.T) {
 	}
 	items := make([]Observation, 1100)
 	for i := range items {
-		items[i] = Observation{Kind: "port", IP: "192.0.2.62", Port: i + 1, Protocol: "tcp"}
+		items[i] = Observation{Kind: "port", IP: "93.184.216.62", Port: i + 1, Protocol: "tcp"}
 	}
 	batch := map[string]any{"worker_id": worker.ID, "session_id": "session", "attempt_no": claim.Task.AttemptNo, "batch_seq": 0, "items": items}
 	path := "/api/tasks/" + claim.Task.ID
 	call("POST", path+"/batches", worker.Token, batch, 200, nil)
 	call("POST", path+"/batches", worker.Token, batch, 200, nil)
-	items = append(items, Observation{Kind: "port", IP: "192.0.2.62", Port: 2000, Protocol: "tcp"})
+	items = append(items, Observation{Kind: "port", IP: "93.184.216.62", Port: 2000, Protocol: "tcp"})
 	batch["batch_seq"] = 1
 	batch["items"] = items
 	call("POST", path+"/batches", worker.Token, batch, 200, nil)
