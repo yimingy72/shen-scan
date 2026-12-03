@@ -5,15 +5,21 @@ import (
 	"time"
 )
 
-// Obscura hashes its installed native binary on every wrapper invocation. Allow
-// load-dependent verification time without consuming the entire 10s screenshot
-// budget (the subsequent renderer launch still has its own 4s limit).
-const ObscuraIsolationCheckTimeout = 3 * time.Second
+const (
+	// Chrome preflight verifies ready marker, minimum version and UID firewall chains.
+	ChromeIsolationCheckTimeout     = 5 * time.Second
+	ChromeRendererCapabilityTimeout = 6 * time.Second
+	ChromeHelperCapabilityTimeout   = 8 * time.Second
 
-// Capability discovery checks Chrome (2s) then Obscura, without launching either.
-// Leave room for check cleanup and helper startup/JSON around the inner budgets.
-const ObscuraRendererCapabilityTimeout = ObscuraIsolationCheckTimeout + time.Second
-const ObscuraHelperCapabilityTimeout = 2*time.Second + ObscuraRendererCapabilityTimeout + time.Second
+	// Obscura hashes its installed native binary on every wrapper invocation. Allow
+	// load-dependent verification time without consuming the screenshot budget.
+	ObscuraIsolationCheckTimeout = 3 * time.Second
+
+	// Capability discovery checks Chrome then Obscura, without launching either.
+	// Leave room for check cleanup and helper startup/JSON around the inner budgets.
+	ObscuraRendererCapabilityTimeout = ObscuraIsolationCheckTimeout + time.Second
+	ObscuraHelperCapabilityTimeout   = ChromeRendererCapabilityTimeout + ObscuraRendererCapabilityTimeout + 2*time.Second
+)
 
 // Legacy fields describe availability of both selected workloads. Missing
 // per-runtime information is unknown, never proof that either engine is ready.

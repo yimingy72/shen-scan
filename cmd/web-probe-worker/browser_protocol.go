@@ -47,9 +47,9 @@ func serveBrowser(input io.Reader, output io.Writer) error {
 func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result webevidence.BrowserResult, err error) {
 	jsEnabled := input.WebScanOptions == nil || input.WebScanOptions.JSDOM
 	shotEnabled := input.WebScanOptions != nil && input.WebScanOptions.Screenshot
-	deadline := 5 * time.Second
+	deadline := 10 * time.Second
 	if shotEnabled {
-		deadline = 10 * time.Second
+		deadline = 20 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
@@ -100,7 +100,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		}
 		if jsEnabled {
 			result.PlanSHA256 = executionPlan.planSHA256
-			result.SampleWindow = "DOMContentLoaded and +400ms; later asynchronous mutations outside sampled coverage"
+			result.SampleWindow = "DOMContentLoaded and settled load/in-flight window (up to 2.5s); later asynchronous mutations outside sampled coverage"
 			if !executionPlan.hasRules {
 				jsEnabled = false
 				result.JSDOM = &webevidence.WebStage{State: "not_applicable"}
@@ -151,6 +151,26 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 	result.Requests = len(observed.Attempts)
 	for _, blocked := range observed.Blocked {
 		result.Blocked = append(result.Blocked, webevidence.BrowserBlockedRequest{URL: blocked.URL, Method: blocked.Method, Reason: blocked.Reason})
+	}
+	if observed.NotApplicable && runErr == nil {
+		reason := observed.NotApplicableReason
+		if reason == "" {
+			reason = "not-applicable"
+		}
+		stageReason := reason
+		if observed.RedirectTarget != "" {
+			stageReason = reason + ": " + observed.RedirectTarget
+		}
+		if jsEnabled {
+			result.JSDOM = &webevidence.WebStage{State: "not_applicable", StopReason: stageReason}
+		}
+		if shotEnabled {
+			result.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "not_applicable", StopReason: stageReason}}
+		}
+		result.Complete = true
+		result.StopReason = reason
+		compactBrowserResult(&result)
+		return result, nil
 	}
 	if !jsEnabled {
 		result.Complete = runErr == nil && result.JSDOM.State != "failed" && (!shotEnabled || result.Screenshot.State == "complete")
@@ -221,7 +241,11 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		if len(merged.Evidence) > 0 {
 			merged.Confidence = min(100, confidence)
 		}
-		evidence, _ := json.Marshal(map[string]any{"source": "wappalyzer-js-dom", "sample_window": "DOMContentLoaded and +400ms; later changes outside sampled coverage", "match": merged})
+		evidencePayload := map[string]any{"source": "wappalyzer-js-dom", "sample_window": result.SampleWindow, "match": merged}
+		if observed.FinalURL != "" {
+			evidencePayload["final_url"] = observed.FinalURL
+		}
+		evidence, _ := json.Marshal(evidencePayload)
 		match := webevidence.Match{Name: name, Version: merged.Version, Engine: result.Engine, Evidence: evidence}
 		raw, _ := json.Marshal(match)
 		if evidenceBytes+len(raw) > 384<<10 {
@@ -257,11 +281,14 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 			continue
 		}
 		status := rule.Status
-		if status == "incomplete" || status == "unsupported" {
+		switch status {
+		case "incomplete":
 			status = "partial"
+		case "unsupported":
+			status = "not_applicable"
 		}
 		reason := rule.Reason
-		if status == "partial" {
+		if status == "partial" || status == "not_applicable" {
 			reason = fmt.Sprintf("%s %s selector/path=%q operation=%s field=%q: %s", rule.Name, rule.Source, rule.Key, rule.Operation, rule.Field, reason)
 		}
 		execution := webevidence.RuleExecution{RuleID: fmt.Sprintf("wapp-browser:%d", id), Status: status, Error: reason}

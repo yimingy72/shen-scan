@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"time"
 
 	"scanplatform/internal/webevidence"
 )
@@ -24,7 +23,7 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 		if !ok {
 			status.UnavailableReason = "web browser helper is not installed"
 		} else {
-			timeout := 3 * time.Second
+			timeout := webevidence.ChromeHelperCapabilityTimeout
 			if browserTaskEngine(true) == "obscura" {
 				timeout = webevidence.ObscuraHelperCapabilityTimeout
 			}

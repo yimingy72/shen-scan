@@ -18,6 +18,7 @@ const (
 	httpBudgetRPS      = 10
 	httpClusterRPS     = 250
 	httpPermitLifetime = 500 * time.Millisecond
+	browserMaxRequests = 96
 )
 
 // Admission is paced at 10 grants/second/IP and 250/second/cluster, burst one. A worker must
@@ -274,7 +275,7 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	}
 	var browser webevidence.BrowserAssignment
 	_ = json.Unmarshal(taskPayload, &browser)
-	if browser.Phase == "browser" && (browser.BrowserRequestsUsed >= 32 || browser.BrowserDeadline.IsZero() || !browser.BrowserDeadline.After(out.ServerTime)) {
+	if browser.Phase == "browser" && (browser.BrowserRequestsUsed >= browserMaxRequests || browser.BrowserDeadline.IsZero() || !browser.BrowserDeadline.After(out.ServerTime)) {
 		return out, 409, errors.New("browser cumulative budget or deadline exhausted")
 	}
 	if full.Profile == webevidence.FullProfile {

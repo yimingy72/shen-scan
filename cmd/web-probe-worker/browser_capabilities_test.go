@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"scanplatform/internal/webevidence"
 	"strings"
@@ -98,5 +99,56 @@ func TestObscuraCapabilityPreflightFailure(t *testing.T) {
 	})
 	if status.Ready || status.Version != "" || !strings.Contains(status.UnavailableReason, "exit status 23") {
 		t.Fatalf("failed check reported ready: %+v", status)
+	}
+}
+
+func TestChromeCapabilityAllowsSlowPreflight(t *testing.T) {
+	t.Setenv("PATH", "/usr/local/bin:/usr/bin:/bin")
+	if got := rendererCapabilityTimeout("chrome"); got != webevidence.ChromeRendererCapabilityTimeout {
+		t.Fatalf("full-env Chrome capability timeout = %s, want %s", got, webevidence.ChromeRendererCapabilityTimeout)
+	}
+	if minCombined := webevidence.ChromeRendererCapabilityTimeout + webevidence.ObscuraRendererCapabilityTimeout + time.Second; webevidence.ObscuraHelperCapabilityTimeout < minCombined {
+		t.Fatalf("ObscuraHelperCapabilityTimeout (%s) < Chrome+Obscura+1s (%s)", webevidence.ObscuraHelperCapabilityTimeout, minCombined)
+	}
+	wrapper := isolationCheckFixture(t, "sleep 2.2\necho '"+validIsolationProof+"'\n")
+	started := time.Now()
+	status := rendererCapabilityStatusWithLauncher(context.Background(), "chrome", func(ctx context.Context, _, backend string) (string, error) {
+		_, err := browserIsolationCheck(ctx, wrapper, backend)
+		return wrapper, err
+	})
+	t.Logf("elapsed=%s ready=%v reason=%q", time.Since(started), status.Ready, status.UnavailableReason)
+	if strings.Contains(status.UnavailableReason, "deadline exceeded") {
+		t.Fatalf("slow Chrome preflight was truncated by capability timeout: %+v", status)
+	}
+}
+
+func TestChromeCapabilityMinimalEnvBoundedUnderThreeSeconds(t *testing.T) {
+	sleepBin, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("sleep binary unavailable")
+	}
+	t.Setenv("PATH", "")
+	t.Setenv("WEB_BROWSER_EXECUTABLE", "")
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "")
+	if !isMinimalHelperCapabilityEnv() {
+		t.Fatal("expected minimal helper capability environment detection")
+	}
+	if got := rendererCapabilityTimeout("chrome"); got != minimalCapabilitiesChromeTimeout {
+		t.Fatalf("minimal-env Chrome capability timeout = %s, want %s", got, minimalCapabilitiesChromeTimeout)
+	}
+	// Simulate a slow preflight exceeding HTTP helper's 3s --capabilities timeout.
+	wrapper := isolationCheckFixture(t, sleepBin+" 4\nprintf '%s\\n' '"+validIsolationProof+"'\n")
+	started := time.Now()
+	status := rendererCapabilityStatusWithLauncher(context.Background(), "chrome", func(ctx context.Context, _, backend string) (string, error) {
+		_, err := browserIsolationCheck(ctx, wrapper, backend)
+		return wrapper, err
+	})
+	elapsed := time.Since(started)
+	t.Logf("minimal-env elapsed=%s ready=%v reason=%q", elapsed, status.Ready, status.UnavailableReason)
+	if status.Ready || !strings.Contains(status.UnavailableReason, "deadline exceeded") {
+		t.Fatalf("minimal-env slow preflight should fail cleanly on deadline: %+v", status)
+	}
+	if elapsed < minimalCapabilitiesChromeTimeout || elapsed >= 3*time.Second {
+		t.Fatalf("minimal-env capability check elapsed %s, want within [2s, 3s)", elapsed)
 	}
 }

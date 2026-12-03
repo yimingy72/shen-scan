@@ -90,8 +90,26 @@ func TestBrowserRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	unsupported := bad.Match(Observations{})
-	if unsupported.Complete || unsupported.UnsupportedRules != 3 {
+	if !unsupported.Complete || unsupported.UnsupportedRules != 3 {
 		t.Fatalf("unsupported = %+v", unsupported)
+	}
+	selectorFixture, err := Compile([]byte(`{"apps":{"InvalidSel":{"dom":{"form[action='x']\\;confidence:40":{"exists":""}}},"ValidSel":{"dom":{"#ok":{"exists":""}}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectorResult := selectorFixture.Match(Observations{DOM: map[string]DOMObservation{
+		"form[action='x']\\;confidence:40": {Error: "is not a valid selector", InvalidSelector: true},
+		"#ok":                              {Nodes: []Node{}},
+	}})
+	if !selectorResult.Complete || selectorResult.UnsupportedRules != 1 || selectorResult.EvaluatedRules != 1 {
+		t.Fatalf("static invalid selector marked scan incomplete: %+v", selectorResult)
+	}
+	runtimeErrorResult := selectorFixture.Match(Observations{DOM: map[string]DOMObservation{
+		"form[action='x']\\;confidence:40": {Error: "DOM query runtime error"},
+		"#ok":                              {Nodes: []Node{}},
+	}})
+	if runtimeErrorResult.Complete || runtimeErrorResult.UnsupportedRules != 0 {
+		t.Fatalf("runtime DOM error reported complete: %+v", runtimeErrorResult)
 	}
 	full, err := Compile([]byte(wapp.GetFingerprints()))
 	if err != nil {
@@ -234,8 +252,8 @@ func TestBrowserRules(t *testing.T) {
 		absent.DOM[sel.Selector] = DOMObservation{Nodes: []Node{}}
 	}
 	inventory := full.Match(absent)
-	if inventory.Complete || len(inventory.Matches) != 0 || inventory.EvaluatedRules+inventory.UnsupportedRules != inventory.TotalRules {
-		t.Fatalf("full library coverage: evaluated=%d unsupported=%d total=%d matches=%+v", inventory.EvaluatedRules, inventory.UnsupportedRules, inventory.TotalRules, inventory.Matches)
+	if !inventory.Complete || len(inventory.Matches) != 0 || inventory.EvaluatedRules+inventory.UnsupportedRules != inventory.TotalRules {
+		t.Fatalf("full library coverage: complete=%v evaluated=%d unsupported=%d total=%d matches=%+v", inventory.Complete, inventory.EvaluatedRules, inventory.UnsupportedRules, inventory.TotalRules, inventory.Matches)
 	}
 	t.Logf("ECMAScript fallbacks=%d, each actual raw rule positive+negative passed; timeout/cancellation passed", fallbackCount)
 	t.Logf("v0.2.96 apps=%d JS-apps=%d DOM-apps=%d JS-paths=%d DOM-selectors=%d rules=%d evaluated=%d unsupported=%d", len(library.Apps), jsApps, domApps, len(fullPlan.JS), len(fullPlan.DOM), inventory.TotalRules, inventory.EvaluatedRules, inventory.UnsupportedRules)

@@ -18,6 +18,8 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
+const browserMaxRequests = 96
+
 func browserTask(payload []byte) bool {
 	var p webevidence.BrowserAssignment
 	return json.Unmarshal(payload, &p) == nil && p.Phase == "browser"
@@ -127,16 +129,16 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if err != nil || ip != p.BrowserConnectIP {
 		return finish("browser pinned address is not authorized", "browser-assignment-error")
 	}
-	remaining := 32 - p.BrowserRequestsUsed
+	remaining := browserMaxRequests - p.BrowserRequestsUsed
 	if remaining <= 0 {
 		return finish("browser cumulative request budget exhausted", "cumulative-budget")
 	}
 	if p.BrowserDeadline.IsZero() || !time.Now().Before(p.BrowserDeadline) {
 		return finish("browser cumulative deadline exhausted", "cumulative-deadline")
 	}
-	pageTimeout := 5 * time.Second
+	pageTimeout := 10 * time.Second
 	if p.WebScanOptions != nil && p.WebScanOptions.Screenshot {
-		pageTimeout = 10 * time.Second
+		pageTimeout = 20 * time.Second
 	}
 	pageCtx, cancel := context.WithTimeout(a.withHTTPBudget(ctx, task), pageTimeout)
 	defer cancel()
@@ -153,12 +155,12 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		inputOptions = &copyOptions
 	}
 	result.JSDOMEnabled = &jsEnabled
-	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, AdmissionURL: admission, AdmissionToken: token, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 5000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
+	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, AdmissionURL: admission, AdmissionToken: token, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
 	binary, ok := webProbeBinary()
 	if !ok {
 		return finish("web browser helper is not installed", "browser-unavailable")
 	}
-	helperCtx, stopHelper := context.WithTimeout(ctx, pageTimeout+time.Second)
+	helperCtx, stopHelper := context.WithTimeout(ctx, pageTimeout+2*time.Second)
 	defer stopHelper()
 	output, err := a.browser.run(helperCtx, binary, input, a.resources)
 	if err != nil {

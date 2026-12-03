@@ -128,6 +128,10 @@ After=shen-browser-network.service
 
 [Service]
 Type=simple
+CacheDirectory=scan-agent
+Environment=HOME=/root
+Environment=XDG_CACHE_HOME=/var/cache/scan-agent
+Environment=FINGERPRINT_CACHE_DIR=/var/cache/scan-agent
 EnvironmentFile=/opt/scan-agent/agent.env
 EnvironmentFile=-/opt/scan-agent/fixture.env
 Environment=WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome

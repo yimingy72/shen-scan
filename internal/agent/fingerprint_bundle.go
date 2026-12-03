@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
@@ -79,22 +81,9 @@ func (cache *fingerprintBundleCache) get(ctx context.Context, c *Client, workerI
 	if !fingerprintDigestPattern.MatchString(digest) {
 		return "", fmt.Errorf("invalid fingerprint bundle digest")
 	}
-	dir := os.Getenv("FINGERPRINT_CACHE_DIR")
-	if dir == "" {
-		root, err := os.UserCacheDir()
-		if err != nil {
-			return "", err
-		}
-		dir = filepath.Join(root, "shen-scan", "fingerprints")
-	}
-	dir, err := filepath.Abs(dir)
+	dir, usedTempFallback := fingerprintCacheDir()
+	dir, err := prepareFingerprintCacheDir(dir, usedTempFallback)
 	if err != nil {
-		return "", err
-	}
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return "", err
-	}
-	if err = os.Chmod(dir, 0700); err != nil {
 		return "", err
 	}
 	path := filepath.Join(dir, digest+".json")
@@ -170,6 +159,61 @@ func (cache *fingerprintBundleCache) get(ctx context.Context, c *Client, workerI
 	}
 	cache.path, cache.digest, cache.info = path, digest, info
 	return path, nil
+}
+
+func fingerprintCacheDir() (string, bool) {
+	if dir := strings.TrimSpace(os.Getenv("FINGERPRINT_CACHE_DIR")); dir != "" {
+		return dir, false
+	}
+	if root, err := os.UserCacheDir(); err == nil && strings.TrimSpace(root) != "" {
+		return filepath.Join(root, "shen-scan", "fingerprints"), false
+	}
+	return filepath.Join(os.TempDir(), "shen-scan-fingerprint-cache"), true
+}
+
+func validateFingerprintCacheDirInfo(info os.FileInfo, euid int) error {
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("fingerprint cache path is not a regular directory")
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok && int(stat.Uid) != euid {
+		return fmt.Errorf("fingerprint cache directory is not owned by current user")
+	}
+	return nil
+}
+
+func prepareFingerprintCacheDir(dir string, validateTempOwnership bool) (string, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	euid := os.Geteuid()
+	info, statErr := os.Lstat(absDir)
+	if statErr == nil {
+		if err = validateFingerprintCacheDirInfo(info, euid); err != nil {
+			return "", err
+		}
+	} else if os.IsNotExist(statErr) {
+		if err = os.MkdirAll(absDir, 0o700); err != nil {
+			return "", err
+		}
+		info, err = os.Lstat(absDir)
+		if err != nil {
+			return "", err
+		}
+		if validateTempOwnership {
+			if err = validateFingerprintCacheDirInfo(info, euid); err != nil {
+				return "", err
+			}
+		} else if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return "", fmt.Errorf("fingerprint cache path is not a regular directory")
+		}
+	} else {
+		return "", statErr
+	}
+	if err = os.Chmod(absDir, 0o700); err != nil {
+		return "", err
+	}
+	return absDir, nil
 }
 
 func pruneFingerprintCache(dir, keep string) error {

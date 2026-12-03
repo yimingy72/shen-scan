@@ -58,7 +58,7 @@ func browserCollector(plan browserfp.Plan) (string, error) {
     for(const key of selector.properties||[])try{ob.properties[key]=property(node,key,true);}catch(e){ob.properties[key]={exists:false,type:'undefined',error:error(e)};}
     observation.nodes.push(ob);
    }
-  }catch(e){observation.error=error(e);}
+  }catch(e){observation.error=error(e);if(e&&(e.name==='SyntaxError'||String(e.message||e).includes('not a valid selector')))observation.invalid_selector=true;}
  }
  return output;
 }`, string(raw)), nil

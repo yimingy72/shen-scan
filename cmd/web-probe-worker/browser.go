@@ -39,17 +39,21 @@ type browserBlockedRequest struct {
 	Reason string `json:"reason"`
 }
 type browserRunOutput struct {
-	Observation    json.RawMessage
-	Samples        []json.RawMessage
-	Attempts       []webevidence.Response
-	Blocked        []browserBlockedRequest
-	BlockedCount   int
-	Partial        bool
-	Error          string
-	BrowserVersion string
-	JSDOMError     string
-	Screenshot     *webevidence.BrowserScreenshot
-	ResourceTypes  map[string]int
+	Observation         json.RawMessage
+	Samples             []json.RawMessage
+	Attempts            []webevidence.Response
+	Blocked             []browserBlockedRequest
+	BlockedCount        int
+	Partial             bool
+	Error               string
+	BrowserVersion      string
+	JSDOMError          string
+	Screenshot          *webevidence.BrowserScreenshot
+	ResourceTypes       map[string]int
+	FinalURL            string
+	NotApplicable       bool
+	NotApplicableReason string
+	RedirectTarget      string
 }
 type browserRuntime struct {
 	mu             sync.Mutex
@@ -65,7 +69,15 @@ type browserRuntime struct {
 	idleGeneration uint64
 }
 
-const browserCDPPort = 19222
+const (
+	browserCDPPort                = 19222
+	browserMaxRequests            = 96
+	browserMaxConcurrentResources = 8
+	browserMaxDocumentHops        = 5
+	browserSettleMinWait          = 400 * time.Millisecond
+	browserSettleQuietWait        = 250 * time.Millisecond
+	browserSettleMaxWait          = 2500 * time.Millisecond
+)
 
 var controlledBrowser browserRuntime
 var errBrowserRuntimeUnavailable = errors.New("browser runtime unavailable")
@@ -163,7 +175,7 @@ func (b *browserRuntime) startBackend(ctx context.Context, backend string) error
 		Set("block-new-web-contents").Set("js-flags", "--max-old-space-size=128").
 		Delete("disable-popup-blocking").Delete("disable-site-isolation-trials").Delete("disable-ipc-flooding-protection")
 	// Launcher lifetime is independent from entries; startup itself remains bounded.
-	launchCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	launchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	type launchResult struct {
 		url string
@@ -216,10 +228,21 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	if target.Fragment != "" || len(target.String()) > 4096 || (input.Eval == "" && !input.Screenshot) {
 		return output, errors.New("browser requires fixed URL and observation plan")
 	}
-	seedOK := input.Seed.URL == target.String() && input.Seed.Completeness == "full" && input.Seed.StatusCode >= 200 && input.Seed.StatusCode < 600 && (input.Screenshot || input.Seed.StatusCode < 300) && len(input.Seed.Body) <= webevidence.MaxBody && input.Seed.DecodedBytes == len(input.Seed.Body) && input.Seed.BodySHA256 == webevidence.SHA256(input.Seed.Body)
-	timeout := 5 * time.Second
+	seedOK := input.Seed.URL == target.String() && input.Seed.Completeness == "full" && input.Seed.StatusCode >= 200 && input.Seed.StatusCode < 600 && len(input.Seed.Body) <= webevidence.MaxBody && input.Seed.DecodedBytes == len(input.Seed.Body) && input.Seed.BodySHA256 == webevidence.SHA256(input.Seed.Body)
+	if seedOK {
+		if dest, isRedirect, sameOrig := classifyBrowserRedirect(target, input.Seed.StatusCode, input.Seed.Headers); isRedirect && !sameOrig {
+			output.NotApplicable = true
+			output.NotApplicableReason = "cross-origin-redirect"
+			output.RedirectTarget = dest
+			if input.Screenshot {
+				output.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "not_applicable", StopReason: "cross-origin-redirect: " + dest}}
+			}
+			return output, nil
+		}
+	}
+	timeout := 10 * time.Second
 	if input.Screenshot {
-		timeout = 10 * time.Second
+		timeout = 20 * time.Second
 	}
 	if requested := time.Duration(input.Request.EntryTimeoutMillis) * time.Millisecond; requested > 0 && requested < timeout {
 		timeout = requested
@@ -291,9 +314,11 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		return output, err
 	}
 	navigationURL := canonical.Value.Str()
-	if len(navigationURL) == 0 || len(navigationURL) > 4096 {
+	parsedNav, navParseErr := url.Parse(navigationURL)
+	if len(navigationURL) == 0 || len(navigationURL) > 4096 || navParseErr != nil || parsedNav.Scheme == "" || parsedNav.Host == "" {
 		return output, errors.New("invalid browser navigation URL")
 	}
+	expectedOrigin := strings.ToLower(parsedNav.Scheme) + "://" + strings.ToLower(parsedNav.Host)
 	if input.Screenshot {
 		if err = (proto.EmulationSetScrollbarsHidden{Hidden: true}).Call(page); err != nil {
 			return output, err
@@ -329,8 +354,8 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		return output, errors.New("invalid fixed browser Host/SNI")
 	}
 	budget := input.Request.MaxRequests
-	if budget <= 0 || budget > 32 {
-		budget = 32
+	if budget <= 0 || budget > browserMaxRequests {
+		budget = browserMaxRequests
 	}
 	input.Request.MaxRequests = budget
 	input.Request.AlternateScheme = false
@@ -365,24 +390,38 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Lock()
 		input.Seed = capture.attempts[len(capture.attempts)-1]
 		capture.mu.Unlock()
-		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 || (!input.Screenshot && input.Seed.StatusCode >= 300) {
+		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 {
 			return output, errors.New("browser primary recollection incomplete or unsupported status")
 		}
 	}
-	// Obscura 0.2.8 renders fulfilled 3xx bodies without issuing a new Document
-	// Fetch event. Never mislabel that redirect body as the requested screenshot.
-	// The HTTP parent resolves redirects; the browser lane binds one fixed URL.
-	if input.Screenshot && input.Seed.StatusCode >= 300 && input.Seed.StatusCode < 400 && input.Seed.Headers.Get("Location") != "" {
-		return output, errors.New("screenshot redirect requires a resolved fixed document URL")
+	redirectDest, isSeedRedirect, seedSameOrigin := classifyBrowserRedirect(target, input.Seed.StatusCode, input.Seed.Headers)
+	if isSeedRedirect {
+		if !seedSameOrigin {
+			output.NotApplicable = true
+			output.NotApplicableReason = "cross-origin-redirect"
+			output.RedirectTarget = redirectDest
+			if input.Screenshot {
+				output.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "not_applicable", StopReason: "cross-origin-redirect: " + redirectDest}}
+			}
+			return output, nil
+		}
+		// Obscura 0.2.8 renders fulfilled 3xx bodies without issuing a new Document
+		// Fetch event. Never mislabel that redirect body as the requested screenshot.
+		if backend == "obscura" {
+			return output, errors.New("screenshot redirect requires a resolved fixed document URL")
+		}
 	}
 	contentType := strings.ToLower(input.Seed.Headers.Get("Content-Type"))
-	if !input.Screenshot && !strings.Contains(contentType, "text/html") && !strings.Contains(contentType, "application/xhtml+xml") {
+	if !input.Screenshot && !isSeedRedirect && !strings.Contains(contentType, "text/html") && !strings.Contains(contentType, "application/xhtml+xml") {
 		return output, errors.New("browser seed is not HTML")
 	}
 	var stateMu sync.Mutex
 	var requests sync.WaitGroup
+	var inFlight atomic.Int32
 	seeded, closed := false, false
-	active := make(chan struct{}, 4)
+	var mainFrameID proto.PageFrameID
+	documentHops := 0
+	active := make(chan struct{}, browserMaxConcurrentResources)
 	nonce := make([]byte, 8)
 	if _, err = rand.Read(nonce); err != nil {
 		return output, err
@@ -426,24 +465,30 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			output.ResourceTypes = map[string]int{}
 		}
 		output.ResourceTypes[string(e.ResourceType)]++
-		select {
-		case active <- struct{}{}:
-		default:
-			stateMu.Unlock()
-			fail(e, "resource_concurrency_limit")
-			return
-		}
 		requests.Add(1)
+		inFlight.Add(1)
 		stateMu.Unlock()
 		go func() {
 			defer requests.Done()
+			defer inFlight.Add(-1)
+			select {
+			case active <- struct{}{}:
+			case <-requestCtx.Done():
+				return
+			}
 			defer func() { <-active }()
+			stateMu.Lock()
+			isClosed := closed
+			stateMu.Unlock()
+			if isClosed {
+				return
+			}
 			if len(e.Request.URL) > 4096 {
 				fail(e, "request_url_limit")
 				return
 			}
 			u, parseErr := url.Parse(e.Request.URL)
-			if parseErr != nil || u.User != nil || !strings.EqualFold(u.Scheme, target.Scheme) || !strings.EqualFold(u.Hostname(), target.Hostname()) || portOf(u) != portOf(target) {
+			if parseErr != nil || u.User != nil || !sameOriginURL(u, target) {
 				fail(e, "outside_fixed_origin")
 				return
 			}
@@ -451,10 +496,27 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				fail(e, "method_blocked")
 				return
 			}
+			isDocument := e.ResourceType == proto.NetworkResourceTypeDocument
 			stateMu.Lock()
-			seed := !seeded && e.ResourceType == proto.NetworkResourceTypeDocument && e.Request.URL == navigationURL && e.Request.Method == http.MethodGet
+			seed := !seeded && isDocument && e.Request.URL == navigationURL && e.Request.Method == http.MethodGet
 			if seed {
 				seeded = true
+				mainFrameID = e.FrameID
+			}
+			hopAllowed := false
+			hopBlockReason := ""
+			if !seed && isDocument {
+				switch {
+				case e.Request.Method != http.MethodGet:
+					hopBlockReason = "document_method_blocked"
+				case mainFrameID != "" && e.FrameID != "" && e.FrameID != mainFrameID:
+					hopBlockReason = "subframe_document_blocked"
+				case documentHops >= browserMaxDocumentHops:
+					hopBlockReason = "document_redirect_limit"
+				default:
+					documentHops++
+					hopAllowed = true
+				}
 			}
 			stateMu.Unlock()
 			if seed {
@@ -463,16 +525,23 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				}
 				return
 			}
-			switch e.ResourceType {
-			case proto.NetworkResourceTypeScript, proto.NetworkResourceTypeStylesheet, proto.NetworkResourceTypeXHR, proto.NetworkResourceTypeFetch:
-			case proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont, proto.NetworkResourceTypeOther:
-				if !input.Screenshot {
+			if isDocument {
+				if !hopAllowed {
+					fail(e, hopBlockReason)
+					return
+				}
+			} else {
+				switch e.ResourceType {
+				case proto.NetworkResourceTypeScript, proto.NetworkResourceTypeStylesheet, proto.NetworkResourceTypeXHR, proto.NetworkResourceTypeFetch:
+				case proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont, proto.NetworkResourceTypeOther:
+					if !input.Screenshot {
+						fail(e, "resource_type_blocked: "+string(e.ResourceType))
+						return
+					}
+				default:
 					fail(e, "resource_type_blocked: "+string(e.ResourceType))
 					return
 				}
-			default:
-				fail(e, "resource_type_blocked: "+string(e.ResourceType))
-				return
 			}
 			request, requestErr := http.NewRequestWithContext(requestCtx, e.Request.Method, u.String(), nil)
 			if requestErr != nil {
@@ -501,10 +570,14 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				return
 			}
 			defer response.Body.Close()
-			// The pinned Obscura engine does not follow fulfilled subresource
-			// redirects. Fail before handing it a redirect body as a valid asset.
+			// The pinned Obscura engine does not follow fulfilled subresource or
+			// document redirects. Fail before handing it a redirect body as valid.
 			if backend == "obscura" && response.StatusCode >= 300 && response.StatusCode < 400 && response.Header.Get("Location") != "" {
-				fail(e, "obscura_subresource_redirect_unsupported")
+				if isDocument {
+					fail(e, "obscura_document_redirect_unsupported")
+				} else {
+					fail(e, "obscura_subresource_redirect_unsupported")
+				}
 				return
 			}
 			body, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
@@ -524,7 +597,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				fail(e, "incomplete_resource")
 				return
 			}
-			if fulfillErr := browserFulfill(page, e, response.StatusCode, response.Header, body, false); fulfillErr != nil {
+			if fulfillErr := browserFulfill(page, e, response.StatusCode, response.Header, body, isDocument); fulfillErr != nil {
 				block(u.String(), e.Request.Method, "resource_fulfill_failed: "+fulfillErr.Error())
 			}
 		}()
@@ -617,40 +690,219 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	if err = page.Navigate(navigationURL); err != nil {
 		return output, err
 	}
-	// Each sample collects the entire plan in one CDP call. The bounded window is
-	// DOMContentLoaded followed by 400ms; later asynchronous changes are outside it.
-	for sample := 0; input.Eval != "" && sample < 2; sample++ {
-		waitJS := `if(document.readyState==='loading') await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));`
-		if sample > 0 {
-			waitJS = `await new Promise(resolve=>setTimeout(resolve,400));`
-		}
-		fixedURL, _ := json.Marshal(navigationURL)
-		options := rod.Eval("async () => {" + waitJS + "if(location.href!==" + string(fixedURL) + ") throw new Error('browser document escaped fixed URL'); return (" + input.Eval + ")(); }")
-		options.AwaitPromise = true
-		observed, evalErr := page.Evaluate(options)
+	// Sample 0 runs at DOMContentLoaded; Sample 1 and Screenshot run after a
+	// bounded SPA settle window (load + same-origin in-flight convergence + paint).
+	waitDOMReadyJS := `if(document.readyState==='loading') await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));`
+	if input.Eval != "" {
+		href, raw, evalErr := evalBrowserSample(ctx, page, waitDOMReadyJS, expectedOrigin, input.Eval)
 		if evalErr != nil {
 			output.JSDOMError = evalErr.Error()
-			break
-		}
-		raw, marshalErr := observed.Value.MarshalJSON()
-		if marshalErr != nil {
-			output.JSDOMError = marshalErr.Error()
-			break
-		}
-		if len(raw) > 2<<20 {
+		} else if len(raw) > 2<<20 {
 			output.JSDOMError = "browser observation exceeds limit"
-			break
+		} else {
+			output.FinalURL = href
+			output.Observation = json.RawMessage(raw)
+			output.Samples = append(output.Samples, json.RawMessage(raw))
+			waitBrowserSettle(ctx, page, &inFlight, browserSettleMinWait)
+			href2, raw2, evalErr2 := evalBrowserSample(ctx, page, "", expectedOrigin, input.Eval)
+			if evalErr2 != nil {
+				output.JSDOMError = evalErr2.Error()
+			} else if len(raw2) > 2<<20 {
+				output.JSDOMError = "browser observation exceeds limit"
+			} else {
+				output.FinalURL = href2
+				output.Observation = json.RawMessage(raw2)
+				output.Samples = append(output.Samples, json.RawMessage(raw2))
+			}
 		}
-		output.Observation = json.RawMessage(raw)
-		output.Samples = append(output.Samples, json.RawMessage(raw))
+	} else if input.Screenshot {
+		waitBrowserSettle(ctx, page, &inFlight, browserSettleMinWait)
 	}
 	if input.Screenshot {
-		output.Screenshot = browserCaptureScreenshot(page)
+		href, originErr := verifyBrowserOrigin(ctx, page, expectedOrigin)
+		if originErr != nil {
+			output.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed", Error: originErr.Error(), StopReason: "screenshot-origin-error"}}
+			if output.JSDOMError == "" {
+				output.JSDOMError = originErr.Error()
+			}
+		} else {
+			if href != "" {
+				output.FinalURL = href
+			}
+			output.Screenshot = browserCaptureScreenshot(page)
+		}
 	}
 	if output.JSDOMError != "" && !input.Screenshot {
 		return output, errors.New(output.JSDOMError)
 	}
 	return output, nil
+}
+
+func sameOriginURL(a, b *url.URL) bool {
+	return a != nil && b != nil &&
+		strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(a.Hostname(), b.Hostname()) &&
+		portOf(a) == portOf(b)
+}
+
+func classifyBrowserRedirect(base *url.URL, status int, headers http.Header) (dest string, isRedirect bool, sameOrigin bool) {
+	if status < 300 || status >= 400 {
+		return "", false, false
+	}
+	loc := strings.TrimSpace(headers.Get("Location"))
+	if loc == "" {
+		return "", false, false
+	}
+	parsed, err := base.Parse(loc)
+	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return loc, true, false
+	}
+	return parsed.String(), true, sameOriginURL(base, parsed)
+}
+
+func isTransientNavError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "Execution context was destroyed") ||
+		strings.Contains(msg, "Cannot find context with specified id") ||
+		strings.Contains(msg, "Inspected target navigated or closed")
+}
+
+func evalBrowserSample(ctx context.Context, page *rod.Page, waitJS, expectedOrigin, collector string) (string, []byte, error) {
+	originJSON, _ := json.Marshal(expectedOrigin)
+	script := "async () => {" + waitJS + "if(location.origin!==" + string(originJSON) + ") throw new Error('browser document escaped fixed origin'); return {href: location.href, value: (" + collector + ")()}; }"
+	var lastErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		options := rod.Eval(script)
+		options.AwaitPromise = true
+		observed, err := page.Evaluate(options)
+		if err == nil {
+			raw, marshalErr := observed.Value.MarshalJSON()
+			if marshalErr != nil {
+				return "", nil, marshalErr
+			}
+			var envelope struct {
+				Href  string          `json:"href"`
+				Value json.RawMessage `json:"value"`
+			}
+			if unmarshalErr := json.Unmarshal(raw, &envelope); unmarshalErr != nil {
+				return "", nil, unmarshalErr
+			}
+			return envelope.Href, envelope.Value, nil
+		}
+		lastErr = err
+		if !isTransientNavError(err) || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			return "", nil, context.Cause(ctx)
+		}
+	}
+	return "", nil, lastErr
+}
+
+func verifyBrowserOrigin(ctx context.Context, page *rod.Page, expectedOrigin string) (string, error) {
+	originJSON, _ := json.Marshal(expectedOrigin)
+	script := "() => { if(location.origin!==" + string(originJSON) + ") throw new Error('browser document escaped fixed origin'); return location.href; }"
+	var lastErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		res, err := page.Evaluate(rod.Eval(script))
+		if err == nil {
+			return res.Value.Str(), nil
+		}
+		lastErr = err
+		if !isTransientNavError(err) || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			return "", context.Cause(ctx)
+		}
+	}
+	return "", lastErr
+}
+
+func waitBrowserSettle(ctx context.Context, page *rod.Page, inFlight *atomic.Int32, minWait time.Duration) {
+	if ctx.Err() != nil {
+		return
+	}
+	maxWait := browserSettleMaxWait
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return
+		}
+		if capWait := remaining / 2; capWait < maxWait {
+			maxWait = capWait
+		}
+		if reserve := remaining - 1500*time.Millisecond; reserve > 0 && reserve < maxWait {
+			maxWait = reserve
+		}
+	}
+	if maxWait < 100*time.Millisecond {
+		maxWait = 100 * time.Millisecond
+	}
+	if minWait > maxWait {
+		minWait = maxWait
+	}
+	started := time.Now()
+	settleCtx, cancel := context.WithTimeout(ctx, maxWait)
+	defer cancel()
+
+	// Step 1: wait for window load (document.readyState === 'complete'),
+	// tolerating same-origin meta-refresh / location navigations.
+	waitLoadJS := `async () => { if (document.readyState !== 'complete') { await new Promise(resolve => { window.addEventListener('load', resolve, {once:true}); if (document.readyState === 'complete') resolve(); }); } }`
+	for attempt := 0; attempt < 5 && settleCtx.Err() == nil; attempt++ {
+		opts := rod.Eval(waitLoadJS)
+		opts.AwaitPromise = true
+		_, err := page.Context(settleCtx).Evaluate(opts)
+		if err == nil || !isTransientNavError(err) {
+			break
+		}
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-settleCtx.Done():
+			return
+		}
+	}
+
+	// Step 2: wait until at least minWait has passed and same-origin in-flight
+	// fetches have remained zero for a quiet window (or settleCtx expires).
+	var quietSince time.Time
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for settleCtx.Err() == nil {
+		if inFlight.Load() == 0 {
+			if quietSince.IsZero() {
+				quietSince = time.Now()
+			}
+			if time.Since(started) >= minWait && time.Since(quietSince) >= browserSettleQuietWait {
+				break
+			}
+		} else {
+			quietSince = time.Time{}
+		}
+		select {
+		case <-ticker.C:
+		case <-settleCtx.Done():
+			return
+		}
+	}
+
+	// Step 3: wait briefly for paint stabilization (2 animation frames, bounded).
+	if settleCtx.Err() == nil {
+		paintCtx, cancelPaint := context.WithTimeout(settleCtx, 250*time.Millisecond)
+		defer cancelPaint()
+		paintJS := `async () => { await new Promise(resolve => { let done = false; const finish = () => { if (!done) { done = true; resolve(); } }; setTimeout(finish, 150); if (typeof requestAnimationFrame === 'function') { requestAnimationFrame(() => requestAnimationFrame(finish)); } }); }`
+		opts := rod.Eval(paintJS)
+		opts.AwaitPromise = true
+		_, _ = page.Context(paintCtx).Evaluate(opts)
+	}
 }
 
 func browserFulfill(page *rod.Page, e *proto.FetchRequestPaused, status int, headers http.Header, body []byte, document bool) error {

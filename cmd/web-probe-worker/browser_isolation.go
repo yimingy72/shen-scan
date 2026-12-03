@@ -87,31 +87,29 @@ func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (s
 
 // The caller checks wrapper ownership before executing this trusted preflight.
 func browserIsolationCheck(ctx context.Context, wrapper, backend string) (int, error) {
-	timeout := time.Second
+	timeout := webevidence.ChromeIsolationCheckTimeout
 	if backend == "obscura" {
 		timeout = webevidence.ObscuraIsolationCheckTimeout
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(checkCtx, wrapper, "--shen-browser-isolation-check")
-	if backend == "obscura" {
-		// Keep the inherited Agent process group, so an outer helper kill still
-		// reaches this check. On local cancellation, also stop the shell's checksum
-		// descendants; killing only the shell leaves them running with open pipes.
-		cmd.Cancel = func() error {
-			if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
-				return err
-			}
-			if p, err := process.NewProcess(int32(cmd.Process.Pid)); err == nil {
-				killIsolationCheckChildren(p)
-			}
-			return cmd.Process.Kill()
+	// Keep the inherited Agent process group, so an outer helper kill still
+	// reaches this check. On local cancellation, also stop the shell's
+	// descendants; killing only the shell leaves them running with open pipes.
+	cmd.Cancel = func() error {
+		if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+			return err
 		}
-		cmd.WaitDelay = 100 * time.Millisecond
+		if p, err := process.NewProcess(int32(cmd.Process.Pid)); err == nil {
+			killIsolationCheckChildren(p)
+		}
+		return cmd.Process.Kill()
 	}
+	cmd.WaitDelay = 100 * time.Millisecond
 	raw, err := cmd.Output()
 	if err != nil {
-		if backend == "obscura" && checkCtx.Err() != nil {
+		if checkCtx.Err() != nil {
 			err = context.Cause(checkCtx)
 		}
 		return 0, fmt.Errorf("browser egress isolation verification failed: %w", err)

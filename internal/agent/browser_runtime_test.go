@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -144,5 +145,29 @@ func TestRuntimeCapabilityRegisterAndHeartbeatAgree(t *testing.T) {
 	defer mu.Unlock()
 	if len(beats) != 2 || !beats[1].Ready || beats[1].JSDOM.Version != "Chrome fixture" || beats[1].Screenshot.Version != "Obscura restored" {
 		t.Fatalf("wrong recovered heartbeat: %+v", beats)
+	}
+}
+
+func TestChromeCapabilityQueryAllowsSlowPreflight(t *testing.T) {
+	if minCombined := webevidence.ChromeRendererCapabilityTimeout + webevidence.ObscuraRendererCapabilityTimeout + time.Second; webevidence.ObscuraHelperCapabilityTimeout < minCombined {
+		t.Fatalf("ObscuraHelperCapabilityTimeout (%s) < combined inner timeouts + 1s (%s)", webevidence.ObscuraHelperCapabilityTimeout, minCombined)
+	}
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "chrome")
+	helper := filepath.Join(t.TempDir(), "helper")
+	// Exceeds the old 3s Agent capability timeout; succeeds under the raised 8s bound.
+	script := `#!/bin/sh
+sleep 3.3
+printf '{"js_dom_runtime":{"engine":"chrome","ready":true,"version":"Google Chrome 145"},"screenshot_runtime":{"engine":"chrome","ready":true,"version":"Google Chrome 145"}}\n'
+`
+	if err := os.WriteFile(helper, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEB_PROBE_BINARY", helper)
+	a := &Agent{}
+	started := time.Now()
+	status := a.browserAvailability()
+	t.Logf("elapsed=%s ready=%v reason=%q", time.Since(started), status.Ready, status.UnavailableReason)
+	if !status.Ready || status.JSDOM == nil || !status.JSDOM.Ready || status.Screenshot == nil || !status.Screenshot.Ready {
+		t.Fatalf("slow Chrome capability query failed: %+v", status)
 	}
 }

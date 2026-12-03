@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -234,8 +235,8 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			_, _ = s.db.Exec(ctx, `UPDATE tasks SET completion_id='changed-parent-execution' WHERE id='browser-parent'`)
 			batch(child, obs, 422)
 			_, _ = s.db.Exec(ctx, `UPDATE tasks SET completion_id=$1 WHERE id='browser-parent'`, p.BrowserParent.CompletionID)
-			// Grant accounting remains capped even across retries (do not issue 32 paced requests).
-			_, _ = s.db.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{browser_requests_used}','32'::jsonb) WHERE id=$1`, child.ID)
+			// Grant accounting remains capped even across retries (do not issue 96 paced requests).
+			_, _ = s.db.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{browser_requests_used}','96'::jsonb) WHERE id=$1`, child.ID)
 			time.Sleep(110 * time.Millisecond)
 			permit(child, 1, 409)
 			_, _ = s.db.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{browser_requests_used}','1'::jsonb) WHERE id=$1`, child.ID)
@@ -354,4 +355,190 @@ func TestPostgresBrowserMetadataFrozenForMultipleEntries(t *testing.T) {
 		t.Fatalf("same-run metadata changed entry scope: count=%d consistent=%v err=%v", count, consistent, err)
 	}
 	t.Logf("PASS run creation froze CFF sha256=%s; two entry derivations reused metadata without decoding HTTP rules; URL/IP/Host/parent scope unchanged", snapshot.BrowserCFFSHA256)
+}
+
+func TestBrowserCrossOriginRedirectHelper(t *testing.T) {
+	base, err := url.Parse("http://192.0.2.10:8080/start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name            string
+		status          int
+		location        string
+		wantCrossOrigin bool
+		wantDest        string
+	}{
+		{"200-not-redirect", 200, "https://other.example/", false, ""},
+		{"same-origin-relative", 302, "/login", false, ""},
+		{"same-origin-absolute", 301, "http://192.0.2.10:8080/dashboard", false, ""},
+		{"cross-host", 302, "http://other.example:8080/login", true, "http://other.example:8080/login"},
+		{"cross-scheme", 301, "https://192.0.2.10:8080/login", true, "https://192.0.2.10:8080/login"},
+		{"cross-port", 307, "http://192.0.2.10:8443/login", true, "http://192.0.2.10:8443/login"},
+		{"no-location", 302, "", false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := http.Header{}
+			if tc.location != "" {
+				headers.Set("Location", tc.location)
+			}
+			dest, got := browserCrossOriginRedirect(base, webevidence.Response{StatusCode: tc.status, Headers: headers})
+			if got != tc.wantCrossOrigin || dest != tc.wantDest {
+				t.Fatalf("got=(%q,%v) want=(%q,%v)", dest, got, tc.wantDest, tc.wantCrossOrigin)
+			}
+		})
+	}
+}
+
+func TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable(t *testing.T) {
+	s, h := newPolicyTestServer(t, "browser_unsupported_and_cross_origin")
+	ctx := context.Background()
+	_, _ = s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`)
+	call := func(method, path, token string, body any, want int) []byte {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(method, "http://control.test"+path, bytes.NewReader(raw))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: %d want %d: %s", method, path, w.Code, want, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	var worker struct {
+		ID    string `json:"worker_id"`
+		Token string `json:"worker_token"`
+	}
+	_ = json.Unmarshal(call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "browser-fix-worker", "hostname": "local", "session_id": "s1"}, 200), &worker)
+	rule := rulelib.Rule{ID: "browser-source", Kind: "http", Name: "Browser fixture", Severity: "info", Revision: 1, Engine: "httpx-cff", Enabled: true, Definition: rulelib.Definition{Product: "BrowserFixture"}, Fingerprint: json.RawMessage(`{"js":{"fixture.version":"^1\\.0$"}}`)}
+	snapshot := ruleSnapshot{HTTP: []rulelib.Rule{rule}, FingerprintBundle: webevidence.FingerprintBundle, WebExecutionProfile: webevidence.FullProfile, WebBrowserProfile: webevidence.BrowserProfile}
+	cff, _, _ := browserCFF(snapshot)
+	snapshotRaw, _ := json.Marshal(snapshot)
+	_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('browser-fix-run','browser-fix','["192.0.2.91","192.0.2.92"]','{http}','running',$1)`, snapshotRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := &webevidence.WebScanOptions{Passive: true, Active: true, JSDOM: true, Screenshot: true}
+
+	// Case 1: Cross-origin 302 parent does not spawn doomed browser child and marks not_applicable.
+	epCross := taskEndpoint{IP: "192.0.2.91", URL: "http://192.0.2.91/", WorkKey: "cross-entry"}
+	crossPayload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{epCross}, "web_scan_options": opts, "web_execution_profile": webevidence.FullProfile, "web_browser_profile": webevidence.BrowserProfile, "fingerprint_bundle": webevidence.FingerprintBundle})
+	_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,accepted_attempt_no,completion_id,derived_key,target_key) VALUES('parent-cross','browser-fix-run','http',$1,'completed',1,1,'comp-cross','parent-cross','192.0.2.91')`, crossPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crossResp := webevidence.Response{URL: epCross.URL, ConnectIP: epCross.IP, Host: epCross.IP, StatusCode: 302, Headers: http.Header{"Location": {"https://sso.external.example/login"}, "Content-Type": {"text/html"}}, Completeness: "full"}
+	crossProbe := webevidence.ProbeResult{Response: crossResp, CFFSHA256: webevidence.SHA256(cff), Identity: webevidence.ExecutionIdentity{TaskID: "parent-cross", AttemptNo: 1, EntryID: epCross.WorkKey}, CapabilityGaps: []string{"wappalyzer-browser-js-dom"}}
+	crossMatch := webevidence.MatchResult{Active: &webevidence.ActiveResult{Complete: true}}
+	crossEv, _ := json.Marshal(map[string]any{"probe": crossProbe, "fingerprint": crossMatch})
+	crossObs, _ := json.Marshal(Observation{Kind: "http", Target: epCross.IP, IP: epCross.IP, URL: epCross.URL, WorkKey: epCross.WorkKey, StatusCode: 302, Coverage: "partial", Outcome: "incomplete", HTTPProgress: &webevidence.EntryProgress{Complete: true}, WebScanOptions: opts, Browser: &webevidence.BrowserStage{Profile: webevidence.BrowserProfile, State: "pending"}, Screenshot: &webevidence.ScreenshotMetadata{WebStage: webevidence.WebStage{State: "pending"}}, Evidence: string(crossEv)})
+	_, err = s.db.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES('asset-cross','browser-fix-run','parent-cross',1,0,0,'192.0.2.91',$1)`, crossObs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = deriveBrowserTasks(ctx, tx, "parent-cross", "browser-fix-run", 1, "comp-cross", crossPayload); err != nil {
+		tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var childCount int
+	_ = s.db.QueryRow(ctx, `SELECT count(*) FROM tasks WHERE run_id='browser-fix-run' AND payload->>'phase'='browser'`).Scan(&childCount)
+	if childCount != 0 {
+		t.Fatalf("cross-origin 302 unexpectedly spawned %d browser child tasks", childCount)
+	}
+	var updatedRaw []byte
+	_ = s.db.QueryRow(ctx, `SELECT observation FROM assets WHERE id='asset-cross'`).Scan(&updatedRaw)
+	var updatedObs Observation
+	if err = json.Unmarshal(updatedRaw, &updatedObs); err != nil {
+		t.Fatal(err)
+	}
+	if updatedObs.Screenshot == nil || updatedObs.Screenshot.State != "not_applicable" || updatedObs.Screenshot.StopReason != "cross-origin-redirect" || updatedObs.Screenshot.URL != "https://sso.external.example/login" {
+		t.Fatalf("cross-origin screenshot metadata invalid: %+v", updatedObs.Screenshot)
+	}
+	if updatedObs.Browser == nil || updatedObs.Browser.State != "not_applicable" || updatedObs.Coverage != "complete" {
+		t.Fatalf("cross-origin browser/coverage not cleanly marked not_applicable/complete: browser=%+v coverage=%s", updatedObs.Browser, updatedObs.Coverage)
+	}
+
+	// Case 2: Static unsupported rules with 0 incomplete rules and up to 96 requests merge as complete.
+	epOK := taskEndpoint{IP: "192.0.2.92", URL: "http://192.0.2.92/", WorkKey: "ok-entry"}
+	okOpts := &webevidence.WebScanOptions{Passive: true, Active: true, JSDOM: true}
+	okPayload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{epOK}, "web_scan_options": okOpts, "web_execution_profile": webevidence.FullProfile, "web_browser_profile": webevidence.BrowserProfile, "fingerprint_bundle": webevidence.FingerprintBundle})
+	_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,accepted_attempt_no,completion_id,derived_key,target_key) VALUES('parent-ok','browser-fix-run','http',$1,'completed',1,1,'comp-ok','parent-ok','192.0.2.92')`, okPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	okIdentity := webevidence.ExecutionIdentity{TaskID: "parent-ok", AttemptNo: 1, EntryID: epOK.WorkKey}
+	okResp := webevidence.Response{URL: epOK.URL, ConnectIP: epOK.IP, Host: epOK.IP, StatusCode: 200, Headers: http.Header{"Content-Type": {"text/html"}}, Completeness: "full"}
+	okProbe := webevidence.ProbeResult{Response: okResp, CFFSHA256: webevidence.SHA256(cff), Identity: okIdentity, CapabilityGaps: []string{"wappalyzer-browser-js-dom"}}
+	okMatch := webevidence.MatchResult{Active: &webevidence.ActiveResult{Complete: true}}
+	okEv, _ := json.Marshal(map[string]any{"probe": okProbe, "fingerprint": okMatch})
+	okObs, _ := json.Marshal(Observation{Kind: "http", Target: epOK.IP, IP: epOK.IP, URL: epOK.URL, WorkKey: epOK.WorkKey, StatusCode: 200, Coverage: "partial", Outcome: "incomplete", HTTPProgress: &webevidence.EntryProgress{Complete: true}, WebScanOptions: okOpts, Evidence: string(okEv)})
+	_, err = s.db.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES('asset-ok','browser-fix-run','parent-ok',1,0,0,'192.0.2.92',$1)`, okObs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx2, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = deriveBrowserTasks(ctx, tx2, "parent-ok", "browser-fix-run", 1, "comp-ok", okPayload); err != nil {
+		tx2.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err = tx2.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var childID string
+	var childPayload []byte
+	if err = s.db.QueryRow(ctx, `SELECT id,payload FROM tasks WHERE run_id='browser-fix-run' AND payload->>'phase'='browser'`).Scan(&childID, &childPayload); err != nil {
+		t.Fatal(err)
+	}
+	var p webevidence.BrowserAssignment
+	_ = json.Unmarshal(childPayload, &p)
+	p.BrowserDeadline = time.Now().Add(time.Minute)
+	p.BrowserRequestsUsed = 48
+	childPayloadWithDeadline, _ := json.Marshal(p)
+	childIdentity := okIdentity
+	childIdentity.TaskID, childIdentity.AttemptNo, childIdentity.Segment = childID, 1, 0
+	browserRes := webevidence.BrowserResult{
+		ID:               "res-unsupported-ok",
+		Protocol:         webevidence.Protocol,
+		Profile:          webevidence.BrowserProfile,
+		Identity:         childIdentity,
+		Parent:           p.BrowserParent,
+		CFFSHA256:        p.BrowserCFFSHA256,
+		Engine:           "fixture-browser",
+		Complete:         true,
+		PlanSHA256:       webevidence.SHA256([]byte("fixture-plan")),
+		TotalRules:       7075,
+		EvaluatedRules:   7072,
+		UnsupportedRules: 3,
+		IncompleteRules:  0,
+		Requests:         48,
+		StopReason:       "sample-window-complete",
+		JSDOM:            &webevidence.WebStage{State: "complete"},
+		Rules:            []webevidence.RuleExecution{{RuleID: "wapp-browser:1", Status: "not_applicable", Error: "unsupported upstream rule"}},
+	}
+	resEv, _ := json.Marshal(map[string]any{"browser": browserRes})
+	item := Observation{Kind: "http", Target: epOK.IP, IP: epOK.IP, URL: epOK.URL, Evidence: string(resEv)}
+	tx3, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx3.Rollback(ctx)
+	if err = mergeBrowserObservation(ctx, tx3, childID, 1, childPayloadWithDeadline, &item); err != nil {
+		t.Fatalf("mergeBrowserObservation rejected 48 requests or static unsupported rules: %v", err)
+	}
+	if item.Browser == nil || item.Browser.State != "complete" || item.Coverage != "complete" || item.Outcome != "identified" {
+		t.Fatalf("static unsupported rules falsely marked observation incomplete: browser=%+v coverage=%s outcome=%s", item.Browser, item.Coverage, item.Outcome)
+	}
 }
