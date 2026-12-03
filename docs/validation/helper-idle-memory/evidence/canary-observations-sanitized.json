@@ -1,0 +1,96 @@
+{
+  "utc": "2026-12-03T18:04:00.599104+00:00",
+  "tasks": [
+    {
+      "id": "643daebb-67e9-4d2b-b677-f65098330772",
+      "type": "http",
+      "phase": null,
+      "state": "completed",
+      "run_id": "74775cc3-4fea-4916-afc1-b90f61f268ce",
+      "outcome": "incomplete",
+      "coverage": "partial",
+      "attempt_no": 1,
+      "created_at": "2026-12-03T18:02:59.551597+00:00",
+      "updated_at": "2026-12-03T18:03:12.411907+00:00",
+      "completed_at": "2026-12-03T18:03:12.411907+00:00",
+      "first_started_at": "2026-12-03T18:03:00.706573+00:00",
+      "requests_used": 5,
+      "browser_requests_used": null
+    },
+    {
+      "id": "ccf4c2da-1448-43f3-8214-9052069a1d85",
+      "type": "http",
+      "phase": null,
+      "state": "completed",
+      "run_id": "74775cc3-4fea-4916-afc1-b90f61f268ce",
+      "outcome": "incomplete",
+      "coverage": "partial",
+      "attempt_no": 1,
+      "created_at": "2026-12-03T18:02:59.551597+00:00",
+      "updated_at": "2026-12-03T18:03:12.051418+00:00",
+      "completed_at": "2026-12-03T18:03:12.051418+00:00",
+      "first_started_at": "2026-12-03T18:03:00.807256+00:00",
+      "requests_used": 2,
+      "browser_requests_used": null
+    },
+    {
+      "id": "e0249fdd-c1c7-47aa-99a8-4fa8cd50dbff",
+      "type": "http",
+      "phase": "browser",
+      "state": "queued",
+      "run_id": "74775cc3-4fea-4916-afc1-b90f61f268ce",
+      "outcome": "",
+      "coverage": "unconfirmed",
+      "attempt_no": 0,
+      "created_at": "2026-12-03T18:03:12.051418+00:00",
+      "updated_at": "2026-12-03T18:03:12.051418+00:00",
+      "completed_at": null,
+      "first_started_at": null,
+      "requests_used": null,
+      "browser_requests_used": 0
+    },
+    {
+      "id": "dd7f668e-2080-4ba1-a55e-3e7fd2d7e021",
+      "type": "http",
+      "phase": "browser",
+      "state": "queued",
+      "run_id": "74775cc3-4fea-4916-afc1-b90f61f268ce",
+      "outcome": "",
+      "coverage": "unconfirmed",
+      "attempt_no": 0,
+      "created_at": "2026-12-03T18:03:12.411907+00:00",
+      "updated_at": "2026-12-03T18:03:12.411907+00:00",
+      "completed_at": null,
+      "first_started_at": null,
+      "requests_used": null,
+      "browser_requests_used": 0
+    }
+  ],
+  "runs": [
+    {
+      "id": "74775cc3-4fea-4916-afc1-b90f61f268ce",
+      "status": "running",
+      "task_total": 4,
+      "task_done": 2,
+      "task_failed": 0
+    }
+  ],
+  "canary_metrics": [
+    {
+      "agent_version": "bundle-44071f404b17",
+      "last_heartbeat": "2026-12-03T18:03:51.328053Z",
+      "metrics": {
+        "active_tasks": 0,
+        "admission_paused": 1,
+        "mem_available_mib": 161.58203125,
+        "mem_total_mib": 1736.90625,
+        "agent_rss_mib": 146.69140625,
+        "fingerprint_rss_mib": 535.7578125,
+        "web_probe_rss_mib": 456.52734375,
+        "browser_rss_mib": 0,
+        "upload_queued_bytes": 0,
+        "cpu_percent": 0
+      }
+    }
+  ]
+}

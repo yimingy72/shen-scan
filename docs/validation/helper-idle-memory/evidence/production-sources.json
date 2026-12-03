@@ -1,0 +1,36 @@
+{
+  "read_at_utc": "2026-12-03T18:21:00.392459+00:00",
+  "source_directory": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-service-auth",
+  "files": [
+    {
+      "name": "canary-memory.json",
+      "bytes": 7595,
+      "mtime_utc": "2026-12-03T18:09:32.905481+00:00",
+      "sha256": "26c23bf70fb48c0fda983141ec769ddc264fc913b9673ae2b2fdbdbd6b93d5b2"
+    },
+    {
+      "name": "canary-memory-perpid.json",
+      "bytes": 14589,
+      "mtime_utc": "2026-12-03T18:16:34.468764+00:00",
+      "sha256": "2316953cfb6be663fcfb559d29b0f57bfa1662ff581b97599f8da63a288df8bf"
+    },
+    {
+      "name": "canary-observations.stdout",
+      "bytes": 52337,
+      "mtime_utc": "2026-12-03T18:04:01.519462+00:00",
+      "sha256": "df08ed1f36ccf1404d45d43f966047e3bde8966e41ebd4ed3259be73aea40fe7"
+    },
+    {
+      "name": "canary-after-3m.stdout",
+      "bytes": 52381,
+      "mtime_utc": "2026-12-03T18:05:53.155027+00:00",
+      "sha256": "8c065980c9117c592c74de45f99445bc194e8137ae4de20493650066245b020b"
+    },
+    {
+      "name": "after-cancel-state.stdout",
+      "bytes": 52401,
+      "mtime_utc": "2026-12-03T18:11:03.272295+00:00",
+      "sha256": "66ababbf4d1e9855f7a71ac90523e3963acae82a7296f67fd82698b85c35374b"
+    }
+  ]
+}

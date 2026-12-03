@@ -1,0 +1,22 @@
+{
+  "started_utc": "2026-12-03T18:21:28.747490+00:00",
+  "finished_utc": "2026-12-03T18:24:16.754556+00:00",
+  "command": [
+    "go",
+    "test",
+    "./internal/agent",
+    "-run",
+    "^Test(Fingerprint|HTTPFingerprints|ServiceFingerprints|RealWebProbeHelpers|WebProbe|P2|FullWebRealNavigation|HTTPPermit|HTTPSProxy|HTTPResponse|NormalizedWebResponse|HTTPX|RuleSet|Browser|Runtime|Chrome|Obscura|LegacyHelper|Screenshot|Resource|ProcessGroup|ToolTracker|Linux|HTTPConnection|ServicePreference|HeartbeatService)",
+    "-count=1",
+    "-v",
+    "-timeout=300s"
+  ],
+  "exit_code": 0,
+  "test_cff_file": "single small fixture CFF",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off"
+}

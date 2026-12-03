@@ -18,7 +18,10 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
-const browserMaxRequests = 96
+const (
+	browserMaxRequests     = 96
+	browserMinAvailableMiB = 768
+)
 
 func browserTask(payload []byte) bool {
 	var p webevidence.BrowserAssignment
@@ -42,7 +45,7 @@ func (a *Agent) canAdmitBrowser() bool {
 		return false
 	}
 	metrics := a.resources.metrics()
-	if available, ok := metrics["mem_available_mib"].(float64); ok && available < 768 {
+	if available, ok := metrics["mem_available_mib"].(float64); ok && available < browserMinAvailableMiB {
 		return false
 	}
 	if cpu, ok := metrics["cpu_percent"].(float64); ok && cpu >= 75 {

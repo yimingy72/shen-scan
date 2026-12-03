@@ -1,0 +1,58 @@
+=== RUN   TestClientCustomCAAndTimeouts
+--- PASS: TestClientCustomCAAndTimeouts (0.08s)
+=== RUN   TestExecutionGuards
+--- PASS: TestExecutionGuards (0.00s)
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/408
+2026/12/03 18:24:25 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 408 Request Timeout: retry"
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/409
+2026/12/03 18:24:26 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 409 Conflict: retry"
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/429
+2026/12/03 18:24:27 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 429 Too Many Requests: retry"
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/503
+2026/12/03 18:24:28 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 503 Service Unavailable: retry"
+--- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously (4.03s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/408 (1.01s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/409 (1.01s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/429 (1.01s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/503 (1.01s)
+=== RUN   TestReportingPermanentRejectionReleasesExecution
+=== RUN   TestReportingPermanentRejectionReleasesExecution/batches
+2026/12/03 18:24:29 WARN task released task_id=task reason="batch_seq=0 items=1 items_sha256=b9f69acefb5dab762ca18c31960a881de9a1ec3be866968b8ca8f0aeb11f9d54 rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry" retryable=false
+    agent_test.go:367: rejections=1 elapsed=3.046162ms error=batch_seq=0 items=1 items_sha256=b9f69acefb5dab762ca18c31960a881de9a1ec3be866968b8ca8f0aeb11f9d54 rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry
+=== RUN   TestReportingPermanentRejectionReleasesExecution/complete
+2026/12/03 18:24:29 WARN task released task_id=task reason="completion last_batch_seq=0 rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry" retryable=false
+    agent_test.go:367: rejections=1 elapsed=2.1921ms error=completion last_batch_seq=0 rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry
+--- PASS: TestReportingPermanentRejectionReleasesExecution (0.01s)
+    --- PASS: TestReportingPermanentRejectionReleasesExecution/batches (0.00s)
+    --- PASS: TestReportingPermanentRejectionReleasesExecution/complete (0.00s)
+=== RUN   TestBufferedResultsDrainBeforeComplete
+--- PASS: TestBufferedResultsDrainBeforeComplete (0.13s)
+=== RUN   TestTaskExecutionTimeout
+--- PASS: TestTaskExecutionTimeout (0.00s)
+=== RUN   TestTargetPolicy
+--- PASS: TestTargetPolicy (0.00s)
+=== RUN   TestHTTPObservationEvidenceAndTruncation
+--- PASS: TestHTTPObservationEvidenceAndTruncation (0.01s)
+=== RUN   TestHTTPRedirectUsesFinalRequestAndRemoteIP
+--- PASS: TestHTTPRedirectUsesFinalRequestAndRemoteIP (0.00s)
+=== RUN   TestHTTPProtocolFallbackSharesEndpointTimeout
+--- PASS: TestHTTPProtocolFallbackSharesEndpointTimeout (0.22s)
+=== RUN   TestHTTPProtocolFallbackAfterFastMismatch
+--- PASS: TestHTTPProtocolFallbackAfterFastMismatch (0.01s)
+=== RUN   TestWebAdmissionReportsQueueTime
+--- PASS: TestWebAdmissionReportsQueueTime (0.70s)
+=== RUN   TestHTTPAdmissionQueueBeforeNativeAndProxyConnections
+=== RUN   TestHTTPAdmissionQueueBeforeNativeAndProxyConnections/native
+=== RUN   TestHTTPAdmissionQueueBeforeNativeAndProxyConnections/nuclei-proxy
+=== RUN   TestHTTPAdmissionQueueBeforeNativeAndProxyConnections/httpx-proxy
+--- PASS: TestHTTPAdmissionQueueBeforeNativeAndProxyConnections (2.11s)
+    --- PASS: TestHTTPAdmissionQueueBeforeNativeAndProxyConnections/native (0.70s)
+    --- PASS: TestHTTPAdmissionQueueBeforeNativeAndProxyConnections/nuclei-proxy (0.70s)
+    --- PASS: TestHTTPAdmissionQueueBeforeNativeAndProxyConnections/httpx-proxy (0.70s)
+=== RUN   TestFetchHTTPOnce600KiBControlBytesStaysWithinBatchLimit
+--- PASS: TestFetchHTTPOnce600KiBControlBytesStaysWithinBatchLimit (0.19s)
+=== RUN   TestFetchHTTPOnce400KiBChineseFullCapture
+--- PASS: TestFetchHTTPOnce400KiBChineseFullCapture (0.02s)
+PASS
+ok  	scanplatform/internal/agent	7.515s

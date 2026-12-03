@@ -621,6 +621,9 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 	case <-ctx.Done():
 		return webevidence.MatchResult{}, context.Cause(ctx)
 	}
+	if ctx.Err() != nil {
+		return webevidence.MatchResult{}, context.Cause(ctx)
+	}
 	binary := os.Getenv("FINGERPRINT_WORKER_BINARY")
 	if binary == "" {
 		binary = "fingerprint-worker"
