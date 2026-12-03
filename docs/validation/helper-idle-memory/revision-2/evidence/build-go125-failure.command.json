@@ -1,0 +1,21 @@
+{
+  "started_utc": "2026-12-03T18:59:11.786629+00:00",
+  "finished_utc": "2026-12-03T18:59:11.858992+00:00",
+  "command": [
+    "sh",
+    "deploy/build-web-helpers.sh"
+  ],
+  "exit_code": 1,
+  "test_cff_file": "single small fixture CFF",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off",
+  "GOTOOLCHAIN": "local",
+  "go_executable": "/var/lib/orca/.local/go/bin/go",
+  "go_version": "go version go1.25.3 linux/amd64",
+  "PATH": "/var/lib/orca/.local/go/bin:/var/lib/orca/.codex/packages/standalone/releases/0.173.0-x86_64-unknown-linux-musl/codex-path:/var/lib/orca/.local/bin:/var/lib/orca/.local/bin:/var/lib/orca/.local/bin:/var/lib/orca/.codex/tmp/arg0-linux/codex-arg0NzlmuO:/var/lib/orca/.codex/packages/standalone/releases/0.173.0-x86_64-unknown-linux-musl/codex-path:/var/lib/orca/.config/orca/cli/bin:/var/lib/orca/.local/bin:/var/lib/orca/.grok/bin:/var/lib/orca/.pi/agent/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin",
+  "artifacts": {}
+}

@@ -1,0 +1,16 @@
+{
+  "started_utc": "2026-12-03T18:33:56.128481+00:00",
+  "finished_utc": "2026-12-03T18:34:48.605488+00:00",
+  "command": [
+    "sh",
+    "deploy/build-web-helpers.sh"
+  ],
+  "exit_code": 1,
+  "test_cff_file": "/var/lib/orca/go/pkg/mod/github.com/projectdiscovery/wappalyzergo@v0.2.96/fingerprints_data.json",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off"
+}

@@ -1,0 +1,8 @@
+=== RUN   TestHelperMemoryPressureRealWarmCycles
+    helper_idle_memory_test.go:89: real Wappalyzer corpus apps=7607 bytes=3769604 SHA256=349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc
+    helper_idle_memory_test.go:157: utc=2026-12-03T19:03:01.085748593Z cycle=0 warm pids=[726216 726223 726231] web_rss_mib=384.52734375 fingerprint_rss_mib=608.79296875 real_host=map[mem_available_mib:1631.25390625 mem_total_mib:3905.703125 test_process_rss_mib:39.2421875]
+    helper_idle_memory_test.go:174: idle helpers prevent progress: map[browser_processes:0 browser_rss_mib:0 fingerprint_processes:1 fingerprint_rss_mib:608.79296875 httpx_processes:0 httpx_rss_mib:0 masscan_processes:0 masscan_rss_mib:0 mem_available_mib:170 mem_total_mib:1736.90625 min_mem_available_mib:0 nmap_processes:0 nmap_rss_mib:0 nuclei_processes:0 nuclei_rss_mib:0 peak_masscan_rss_mib:0 peak_tools_rss_mib:993.3203125 tools_processes:3 tools_rss_mib:993.3203125 web_probe_processes:2 web_probe_rss_mib:384.52734375] pool=2/2
+--- FAIL: TestHelperMemoryPressureRealWarmCycles (6.79s)
+FAIL
+FAIL	scanplatform/internal/agent	6.801s
+FAIL

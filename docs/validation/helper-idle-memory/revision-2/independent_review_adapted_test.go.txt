@@ -1,0 +1,552 @@
+//go:build linux
+
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/rulelib"
+	"scanplatform/internal/webevidence"
+)
+
+func reviewWeb(a *Agent, ctx context.Context, binary, id string) error {
+	_, err := a.runWebHelper(ctx, binary, webevidence.ProbeRequest{ID: id, Protocol: webevidence.Protocol, CFFSHA256: webevidence.SHA256(nil)})
+	return err
+}
+func reviewMatch(a *Agent, ctx context.Context, id string) error {
+	_, err := a.fingerprints.match(ctx, webevidence.MatchRequest{ID: id, Protocol: webevidence.Protocol, ExpectedBundle: fb.EmbeddedBundle})
+	return err
+}
+func reviewClean(t *testing.T, a *Agent, dir string) {
+	t.Helper()
+	a.stopWebProbes()
+	a.fingerprints.stop()
+	if len(a.webProbes) != cap(a.webProbes) || len(a.fingerprints.slot) != 0 || a.resources.metrics()["tools_processes"] != 0 {
+		t.Fatal("capacity/tracker leak")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "processes"))
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		f := strings.Fields(row)
+		for _, p := range f[:2] {
+			pid, _ := strconv.Atoi(p)
+			deadline := time.Now().Add(time.Second)
+			for readToolProcess(pid).alive && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			if readToolProcess(pid).alive {
+				t.Errorf("owned PID %d survived", pid)
+			}
+		}
+		if strings.Contains(f[2], "shen-web-") {
+			if _, err := os.Stat(f[2]); !os.IsNotExist(err) {
+				t.Errorf("retained private dir %s", f[2])
+			}
+		}
+	}
+}
+
+func TestReviewCancelColdWarmAndQueuedHandoff(t *testing.T) {
+	binary, dir := memoryIPCHelper(t)
+	t.Setenv("FINGERPRINT_WORKER_BINARY", binary)
+	a := newHTTPXTestAgent(t, "unused")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, warm := range []bool{false, true} {
+		if warm {
+			for _, id := range []string{"warm-one", "warm-two"} {
+				if err := reviewWeb(a, context.Background(), binary, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := reviewMatch(a, context.Background(), "warm-match"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for n := 0; n < 128; n++ {
+			if err := reviewWeb(a, ctx, binary, "canceled-web"); !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			if err := reviewMatch(a, ctx, "canceled-match"); !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+		}
+		if !warm {
+			if _, err := os.Stat(filepath.Join(dir, "processes")); !os.IsNotExist(err) {
+				t.Fatal("cold canceled call launched process")
+			}
+		}
+	}
+	for n := 0; n < 32; n++ {
+		first, second := <-a.webProbes, <-a.webProbes
+		a.fingerprints.slot <- struct{}{}
+		waiting, stop := context.WithCancel(context.Background())
+		wdone, fdone := make(chan error, 1), make(chan error, 1)
+		go func() { wdone <- reviewWeb(a, waiting, binary, "handoff-web") }()
+		go func() { fdone <- reviewMatch(a, waiting, "handoff-match") }()
+		stop()
+		a.webProbes <- first
+		a.webProbes <- second
+		<-a.fingerprints.slot
+		if err := <-wdone; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		if err := <-fdone; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	}
+	journal, err := os.ReadFile(filepath.Join(dir, "requests"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(string(journal)); len(got) != 3 {
+		t.Fatalf("cancel emitted IPC: %v", got)
+	}
+	reviewClean(t, a, dir)
+	t.Log("576 canceled web/matcher calls, cold/warm and queued handoff: zero IPC/start; 3 warm requests; pool 2/2, tracker/descendants zero")
+}
+
+func TestReviewResolveOwnershipAndIdleExit(t *testing.T) {
+	binary, dir := memoryIPCHelper(t)
+	t.Setenv("FINGERPRINT_WORKER_BINARY", binary)
+	a := newHTTPXTestAgent(t, "unused")
+	bystander := exec.Command("sleep", "120")
+	setProcessGroup(bystander)
+	if err := bystander.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { killProcessGroup(bystander.Process); bystander.Wait() }()
+	if err := reviewWeb(a, context.Background(), binary, "warm-web"); err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	done := make(chan error, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, err := a.fingerprints.matchBundle(ctx, webevidence.MatchRequest{ID: "resolve-canceled", Protocol: webevidence.Protocol, ExpectedBundle: strings.Repeat("0", 64)}, fb.Schema, func(ctx context.Context) (string, error) { close(entered); <-ctx.Done(); return "", context.Cause(ctx) })
+		done <- err
+	}()
+	<-entered
+	memoryFixtureSample(a, 700)
+	begin := time.Now()
+	if !a.reclaimIdleHelpers() {
+		t.Fatal("idle web not reclaimed")
+	}
+	if time.Since(begin) > time.Second {
+		t.Fatal("claim waited for resolve owner")
+	}
+	if len(a.fingerprints.slot) != 1 {
+		t.Fatal("resolver token was stolen")
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := reviewMatch(a, context.Background(), "after-resolve"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reviewWeb(a, context.Background(), binary, "after-web"); err != nil {
+		t.Fatal(err)
+	}
+	// Exit AFTER a successful response and return to pool, before reclamation.
+	commands := memoryFixtureProcesses(a)
+	for _, cmd := range commands {
+		killProcessGroup(cmd.Process)
+	}
+	if !a.reclaimIdleHelpers() {
+		t.Fatal("dead idle command metadata not reclaimed")
+	}
+	for _, cmd := range commands {
+		if cmd.ProcessState == nil || readToolProcess(cmd.Process.Pid).alive {
+			t.Fatal("Wait/reap missing")
+		}
+	}
+	if !readToolProcess(bystander.Process.Pid).alive {
+		t.Fatal("unrelated process killed")
+	}
+	if err := reviewWeb(a, context.Background(), binary, "rebuilt-web"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reviewMatch(a, context.Background(), "rebuilt-match"); err != nil {
+		t.Fatal(err)
+	}
+	reviewClean(t, a, dir)
+	t.Log("resolve token preserved, cancellation no IPC, idle abnormal exit reaped/rebuilt, unrelated process survived, pool 2/2 and descendants zero")
+}
+
+func TestReviewConcurrentBorrowReclaimShutdown(t *testing.T) {
+	binary, dir := memoryIPCHelper(t)
+	t.Setenv("FINGERPRINT_WORKER_BINARY", binary)
+	a := newHTTPXTestAgent(t, "unused")
+	memoryFixtureSample(a, 700)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	var workers, reapers sync.WaitGroup
+	halt := make(chan struct{})
+	for n := 0; n < 3; n++ {
+		reapers.Add(1)
+		go func() {
+			defer reapers.Done()
+			for {
+				select {
+				case <-halt:
+					return
+				case <-time.After(time.Millisecond):
+					a.reclaimIdleHelpers()
+				}
+			}
+		}()
+	}
+	for n := 0; n < 6; n++ {
+		workers.Add(1)
+		go func(n int) {
+			defer workers.Done()
+			for k := 0; k < 12; k++ {
+				id := fmt.Sprintf("owner-%d-%d", n, k)
+				var err error
+				if n%2 == 0 {
+					err = reviewWeb(a, ctx, binary, id)
+				} else {
+					err = reviewMatch(a, ctx, id)
+				}
+				if err != nil {
+					t.Error(id, err)
+					return
+				}
+			}
+		}(n)
+	}
+	workers.Wait()
+	close(halt)
+	reapers.Wait()
+	// Actual Run shutdown joins task owners and exits the serial claim loop first.
+	reviewClean(t, a, dir)
+	data, err := os.ReadFile(filepath.Join(dir, "requests"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, id := range strings.Fields(string(data)) {
+		counts[id]++
+	}
+	if len(counts) != 72 {
+		t.Fatal("lost request", len(counts))
+	}
+	for id, n := range counts {
+		if n != 1 {
+			t.Fatal("duplicate", id, n)
+		}
+	}
+	t.Log("72 unique successful IPC requests, 6 producers / 3 reclaimers; joined shutdown, capacity 2/2 and descendants zero")
+}
+
+func TestReviewThresholdAndNonMemoryGuards(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	for _, tc := range []struct {
+		m                 float64
+		ordinary, browser bool
+	}{{0, false, false}, {255.999, false, false}, {256, true, false}, {767.999, true, false}, {768, true, true}, {1400, true, true}} {
+		memoryFixtureSample(a, tc.m)
+		if a.canAdmitWork() != tc.ordinary || a.canAdmitBrowser() != tc.browser {
+			t.Fatalf("memory boundary %+v", tc)
+		}
+	}
+	a.resources.mu.Lock()
+	a.resources.memoryKnown = false
+	a.resources.mu.Unlock()
+	if !a.canAdmitBrowser() {
+		t.Fatal("unknown behavior changed")
+	}
+	memoryFixtureSample(a, 1400)
+	for _, cpu := range []float64{75, 89.999, 90} {
+		a.resources.mu.Lock()
+		a.resources.cpuKnown = true
+		a.resources.cpu = cpu
+		a.resources.mu.Unlock()
+		if a.canAdmitBrowser() || a.canAdmitWork() != (cpu < 90) {
+			t.Fatal("cpu boundary", cpu)
+		}
+	}
+	a.resources.mu.Lock()
+	a.resources.cpuKnown = false
+	a.resources.mu.Unlock()
+	a.uploadQueuedBytes.Store(maxQueuedResultBytes / 2)
+	if a.canAdmitBrowser() || a.canAdmitWork() {
+		t.Fatal("upload guard")
+	}
+	a.uploadQueuedBytes.Store(0)
+	a.draining.Store(true)
+	if a.canAdmitWork() {
+		t.Fatal("draining guard")
+	}
+	a.draining.Store(false)
+	a.cfg.EndpointConcurrency = 2
+	if a.canAdmitBrowser() {
+		t.Fatal("connection reserve guard")
+	}
+	t.Log("256/768 exact and fractional boundaries, known-zero/unknown, 75/90 CPU, upload, drain and connection guards retained")
+}
+
+// Independent stable-sample scenario: no injection of a fresh/high sample between
+// reclaim and ordinary admission. Real full CFF/matcher; Control is httptest.
+func TestReviewStablePressureRealHTTPAccounting(t *testing.T) {
+	binary, matcher := os.Getenv("TEST_WEB_PROBE_BINARY"), os.Getenv("TEST_FINGERPRINT_BINARY")
+	if binary == "" || matcher == "" {
+		t.Fatal("real binaries required")
+	}
+	t.Setenv("WEB_PROBE_BINARY", binary)
+	t.Setenv("FINGERPRINT_WORKER_BINARY", matcher)
+	corpus, err := os.ReadFile(os.Getenv("TEST_WEB_CFF_FILE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Apps map[string]json.RawMessage `json:"apps"`
+	}
+	if err := json.Unmarshal(corpus, &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Apps) != 7607 || webevidence.SHA256(corpus) != "349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc" {
+		t.Fatal("wrong corpus")
+	}
+	rules := []rulelib.Rule{httpxRule("review-fixture", "Fixture", true, `{"html":["review-fixture"]}`)}
+	for name, data := range c.Apps {
+		rules = append(rules, httpxRule("review-"+name, name, true, string(data)))
+	}
+	a := newHTTPXTestAgent(t, "unused")
+	a.workerID = "review-worker"
+	a.client.webCapabilityOnce.Do(func() {})
+	a.client.serviceCapabilityOnce.Do(func() {})
+	a.browserCapabilityOnce.Do(func() {})
+	var mu sync.Mutex
+	paths, receipts := map[string]int{}, map[string]int{}
+	claims, observations := 0, 0
+	current := ""
+	browserClaimed := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths[current+":"+r.URL.Path]++
+		mu.Unlock()
+		if r.URL.Path == "/favicon.ico" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "review-fixture")
+	}))
+	defer target.Close()
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tasks/claim" {
+			var in struct {
+				Phase string   `json:"http_phase"`
+				Types []string `json:"types"`
+			}
+			json.NewDecoder(r.Body).Decode(&in)
+			if in.Phase == "browser" {
+				browserClaimed = true
+				fmt.Fprint(w, `{"task":{"id":"queued-browser","type":"http","attempt_no":1,"payload":{"phase":"browser"}}}`)
+				return
+			}
+			allowsHTTP := false
+			for _, kind := range in.Types {
+				if kind == "http" {
+					allowsHTTP = true
+				}
+			}
+			if !allowsHTTP {
+				fmt.Fprint(w, `{"task":null}`)
+				return
+			}
+			claims++
+			fmt.Fprintf(w, `{"task":{"id":"review-%d","type":"http","attempt_no":1}}`, claims)
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/http-permit") {
+			t.Errorf("unexpected Control route %s", r.URL.Path)
+			http.Error(w, "unexpected", 500)
+			return
+		}
+		var in struct {
+			ID      string `json:"request_id"`
+			Attempt int    `json:"attempt_no"`
+			IP      string `json:"connect_ip"`
+			Worker  string `json:"worker_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			t.Error(err)
+		}
+		if in.Attempt != 1 || in.IP != "127.0.0.1" || in.Worker != "review-worker" {
+			t.Errorf("permit identity %+v", in)
+		}
+		mu.Lock()
+		receipts[r.URL.Path+":"+in.ID]++
+		mu.Unlock()
+		now := time.Now().UTC()
+		json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(500 * time.Millisecond)})
+	}))
+	defer control.Close()
+	a.client.baseURL = control.URL
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	memoryFixtureSample(a, 700)
+	for n := 1; n <= 3; n++ {
+		task, err := a.claimAvailable(ctx)
+		if err != nil || task == nil || task.ID != fmt.Sprintf("review-%d", n) {
+			t.Fatalf("ordinary lane starved: task=%+v err=%v", task, err)
+		}
+		mu.Lock()
+		current = task.ID
+		mu.Unlock()
+		started := time.Now()
+		payload := httpPayload{Rules: rules, Endpoints: []Endpoint{{URL: target.URL + "/" + task.ID, IP: "127.0.0.1", WorkKey: task.ID}}}
+		err = a.runWebProbe(a.withHTTPBudget(ctx, *task), *task, payload, binary, func(o Observation) error {
+			if o.WorkKey != task.ID || o.Error != "" || o.StatusCode != 200 || len(o.Technologies) == 0 {
+				return fmt.Errorf("bad observation %+v", o)
+			}
+			observations++
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("stable_700 cycle=%d real_full_corpus_cold_HTTP=%s metrics=%v", n, time.Since(started), a.resources.metrics())
+		old := memoryFixtureProcesses(a)
+		if len(old) != 2 {
+			t.Fatal("expected web + matcher", len(old))
+		}
+		task, err = a.claimAvailable(ctx)
+		if err != nil || task != nil || claims != n {
+			t.Fatal("reclaim pass did not yield", task, err, claims)
+		}
+		if a.resources.metrics()["mem_available_mib"] != float64(700) {
+			t.Fatal("invented available RAM")
+		}
+		for _, cmd := range old {
+			if cmd.ProcessState == nil || readToolProcess(cmd.Process.Pid).alive {
+				t.Fatal("not reaped")
+			}
+		}
+	}
+	if browserClaimed {
+		t.Fatal("browser admitted below 768")
+	}
+	memoryFixtureSample(a, 170)
+	for n := 0; n < 3; n++ {
+		task, err := a.claimAvailable(ctx)
+		if task != nil || err != nil {
+			t.Fatal("unsafe low-memory admission", task, err)
+		}
+	}
+	if claims != 3 {
+		t.Fatal("pressure still present but claimed")
+	}
+	memoryFixtureSample(a, 1100)
+	task, err := a.claimAvailable(ctx)
+	if err != nil || task == nil || task.ID != "queued-browser" {
+		t.Fatal("browser failed after genuine later sample", task, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if observations != 3 || len(receipts) != 6 || len(paths) != 6 {
+		t.Fatal("lost accounting", observations, receipts, paths)
+	}
+	for n := 1; n <= 3; n++ {
+		id := fmt.Sprintf("review-%d", n)
+		for _, seq := range []string{"1", "2"} {
+			if receipts["/api/tasks/"+id+"/http-permit:"+seq] != 1 {
+				t.Fatal("permit loss/duplication", receipts)
+			}
+		}
+		if paths[id+":/"+id] != 1 || paths[id+":/favicon.ico"] != 1 {
+			t.Fatal("target loss/duplication", paths)
+		}
+	}
+	t.Logf("3 stable-700 ordinary claims/observations, 6 target requests = 6 distinct per-task permit receipts; browser blocked until 1100; paths=%v receipts=%v", paths, receipts)
+}
+
+// Exercise the taskFinished branch in Run's post-reclaim wait, rather than
+// assuming that returning nil guarantees the sampler's next one-second tick.
+func TestReviewFreshSampleFence(t *testing.T) {
+	binary, dir := memoryIPCHelper(t)
+	t.Setenv("FINGERPRINT_WORKER_BINARY", binary)
+	a := newHTTPXTestAgent(t, "unused")
+	a.client.webCapabilityOnce.Do(func() {})
+	a.client.serviceCapabilityOnce.Do(func() {})
+	a.browserCapabilityOnce.Do(func() {})
+	ordinary, browser := memoryClaimControl(t, a)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for n, fresh := range []float64{700, 170, 700, 1100} {
+		if err := reviewWeb(a, ctx, binary, fmt.Sprintf("refill-web-%d", n)); err != nil {
+			t.Fatal(err)
+		}
+		if err := reviewMatch(a, ctx, fmt.Sprintf("refill-match-%d", n)); err != nil {
+			t.Fatal(err)
+		}
+		memoryFixtureSample(a, 700) // Last sample while helpers were resident.
+		a.taskFinished <- struct{}{}
+		oldOrdinary, oldBrowser := ordinary.Load(), browser.Load()
+		// Adaptation: reclamation now waits inside claimAvailable, so observe it
+		// asynchronously. No synthetic new sample is published before this check.
+		done := memoryClaimAsync(a, ctx)
+		waitMemorySampleWaiter(t, ctx, a.resources)
+		assertMemoryClaimBlocked(t, done)
+		if ordinary.Load() != oldOrdinary || browser.Load() != oldBrowser {
+			t.Fatal("stale sample refilled before new memory sample")
+		}
+		if len(memoryFixtureProcesses(a)) != 0 {
+			t.Fatal("warm helpers not reclaimed")
+		}
+		memoryFixtureSample(a, fresh) // A new sampler publication, not just a value edit.
+		if reply := <-done; reply.err != nil || reply.task != nil {
+			t.Fatal("expected reclamation yield after fresh sample", reply)
+		}
+		// Preserve the exact ready branch of Run and immediate next claim.
+		select {
+		case <-a.taskFinished:
+		default:
+			t.Fatal("missing completion wakeup")
+		}
+		task, err := a.claimAvailable(ctx)
+		if err != nil { t.Fatal(err) }
+		switch fresh {
+		case 700:
+			if task == nil || !strings.HasPrefix(task.ID, "ordinary-") || ordinary.Load() != oldOrdinary+1 || browser.Load() != oldBrowser {
+				t.Fatal("fresh 700 must allow ordinary, not browser", task)
+			}
+		case 170:
+			if task != nil || ordinary.Load() != oldOrdinary || browser.Load() != oldBrowser {
+				t.Fatal("fresh 170 must reject both lanes", task)
+			}
+		case 1100:
+			if task == nil || task.ID != "queued-browser" || browser.Load() != oldBrowser+1 || ordinary.Load() != oldOrdinary {
+				t.Fatal("fixture failed positive control at new 1100 sample", task)
+			}
+		}
+		t.Logf("cycle=%d stale refills=0 fresh=%.0f ordinary=%d browser=%d", n, fresh, ordinary.Load(), browser.Load())
+	}
+	reviewClean(t, a, dir)
+	if ordinary.Load() != 2 || browser.Load() != 1 {
+		t.Fatal("lost/duplicate fresh-sample claims")
+	}
+}

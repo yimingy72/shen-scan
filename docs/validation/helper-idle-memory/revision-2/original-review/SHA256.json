@@ -1,0 +1,11 @@
+{
+  "REPORT.md": "3e0aa77e27c9052e0abab579e24139ea3454caeef933ce54f46e30d5035d6564",
+  "AUTHOR_HANDOFF.md": "676586bd8eda1ac36594861c450fed79b52c12c5b64f48df998e590e7b5b56e4",
+  "independent_review_test.go": "a4c7a0a93be5bfe889063355b25404a4d837ea318d595369ad3edb07d9355cca",
+  "fresh-sample.txt": "03728267fd37a09c983e3ffe2833c599a68cc42a712a88a800ce909264b7fce9",
+  "fresh-sample.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+  "fresh-sample.review-command.json": "5f293e25bff52544a5eec7861fc8eb0019f328f4abce314a10f5b98136fcc724",
+  "initial-build-go125.txt": "bb7327f2f5c34f656ec37bad98b18eebf259c907b352d46367fddffb7a633f04",
+  "initial-build-go125.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+  "initial-build-go125.command.json": "a7843205f574cc64521d9495889ef8ac95e804e052ed76fe87fecbd5ba2fb3e5"
+}

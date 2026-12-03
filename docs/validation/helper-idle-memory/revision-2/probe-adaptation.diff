@@ -1,0 +1,94 @@
+--- original-review/independent_review_test.go.txt
++++ independent_review_adapted_test.go.txt
+@@ -496,23 +496 @@
+-	ordinary, browser := 0, 0
+-	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-		var in struct {
+-			Phase string   `json:"http_phase"`
+-			Types []string `json:"types"`
+-		}
+-		json.NewDecoder(r.Body).Decode(&in)
+-		if in.Phase == "browser" {
+-			browser++
+-			fmt.Fprint(w, `{"task":{"id":"queued-browser","type":"http","attempt_no":1,"payload":{"phase":"browser"}}}`)
+-			return
+-		}
+-		for _, kind := range in.Types {
+-			if kind == "http" {
+-				ordinary++
+-				fmt.Fprintf(w, `{"task":{"id":"ordinary-%d","type":"http","attempt_no":1}}`, ordinary)
+-				return
+-			}
+-		}
+-		fmt.Fprint(w, `{"task":null}`)
+-	}))
+-	defer control.Close()
+-	a.client.baseURL = control.URL
++	ordinary, browser := memoryClaimControl(t, a)
+@@ -521 +499 @@
+-	for n := 0; n < 4; n++ {
++	for n, fresh := range []float64{700, 170, 700, 1100} {
+@@ -528,4 +506,10 @@
+-		memoryFixtureSample(a, 700)  // Last sample while helpers were resident.
+-		a.taskFinished <- struct{}{} // Completion arriving before/during this claim pass.
+-		if task, err := a.claimAvailable(ctx); err != nil || task != nil {
+-			t.Fatal("expected reclamation yield", task, err)
++		memoryFixtureSample(a, 700) // Last sample while helpers were resident.
++		a.taskFinished <- struct{}{}
++		oldOrdinary, oldBrowser := ordinary.Load(), browser.Load()
++		// Adaptation: reclamation now waits inside claimAvailable, so observe it
++		// asynchronously. No synthetic new sample is published before this check.
++		done := memoryClaimAsync(a, ctx)
++		waitMemorySampleWaiter(t, ctx, a.resources)
++		assertMemoryClaimBlocked(t, done)
++		if ordinary.Load() != oldOrdinary || browser.Load() != oldBrowser {
++			t.Fatal("stale sample refilled before new memory sample")
+@@ -536 +520,5 @@
+-		// Exact ready branch of Agent.Run's nil-task wait; no sample has occurred.
++		memoryFixtureSample(a, fresh) // A new sampler publication, not just a value edit.
++		if reply := <-done; reply.err != nil || reply.task != nil {
++			t.Fatal("expected reclamation yield after fresh sample", reply)
++		}
++		// Preserve the exact ready branch of Run and immediate next claim.
+@@ -542 +529,0 @@
+-		begin := time.Now()
+@@ -544,8 +531,16 @@
+-		if err != nil {
+-			t.Fatal(err)
+-		}
+-		if task == nil {
+-			t.Log("refill fenced pending next sample")
+-			return
+-		}
+-		t.Logf("cycle=%d no new sampler tick, stored available=700, warm helpers reaped, completion wake consumed, ordinary refill=%s after=%s, queued browser claims=%d", n, task.ID, time.Since(begin), browser)
++		if err != nil { t.Fatal(err) }
++		switch fresh {
++		case 700:
++			if task == nil || !strings.HasPrefix(task.ID, "ordinary-") || ordinary.Load() != oldOrdinary+1 || browser.Load() != oldBrowser {
++				t.Fatal("fresh 700 must allow ordinary, not browser", task)
++			}
++		case 170:
++			if task != nil || ordinary.Load() != oldOrdinary || browser.Load() != oldBrowser {
++				t.Fatal("fresh 170 must reject both lanes", task)
++			}
++		case 1100:
++			if task == nil || task.ID != "queued-browser" || browser.Load() != oldBrowser+1 || ordinary.Load() != oldOrdinary {
++				t.Fatal("fixture failed positive control at new 1100 sample", task)
++			}
++		}
++		t.Logf("cycle=%d stale refills=0 fresh=%.0f ordinary=%d browser=%d", n, fresh, ordinary.Load(), browser.Load())
+@@ -554,10 +549,4 @@
+-	if ordinary > 0 {
+-		staleBrowser := browser
+-		memoryFixtureSample(a, 1100)
+-		task, err := a.claimAvailable(ctx)
+-		if err != nil || task == nil || task.ID != "queued-browser" {
+-			t.Fatal("fixture failed positive control at new 1100 sample", task, err)
+-		}
+-		t.Fatalf("no fresh-sample fence: %d ordinary refills after reclaim at unchanged sampler input; browser claims before/after new 1100 sample=%d/%d", ordinary, staleBrowser, browser)
+-	}
+-}
++	if ordinary.Load() != 2 || browser.Load() != 1 {
++		t.Fatal("lost/duplicate fresh-sample claims")
++	}
++}

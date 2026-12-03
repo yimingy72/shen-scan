@@ -17,6 +17,9 @@ const toolRSSSupported = true
 type resourceSampler struct {
 	mu                                               sync.Mutex
 	tools                                            toolTracker
+	readMeminfo                                      func() ([]byte, error) // nil reads /proc/meminfo; tests may gate the read.
+	memoryReadStarted                                time.Time
+	memoryUpdated                                    chan struct{}
 	memorySampled                                    bool
 	lastTotal, lastIdle                              uint64
 	cpu, peakCPU                                     float64
@@ -40,11 +43,15 @@ func (s *resourceSampler) run(ctx context.Context) {
 }
 func (s *resourceSampler) sample() {
 	stat, statErr := os.ReadFile("/proc/stat")
-	mem, memErr := os.ReadFile("/proc/meminfo")
+	read := s.readMeminfo
+	if read == nil {
+		read = func() ([]byte, error) { return os.ReadFile("/proc/meminfo") }
+	}
+	memoryStarted := time.Now()
+	mem, memErr := read()
 	agentRSS, agentKnown := readRSSMiB("/proc/self/status")
 	s.mu.Lock()
 	s.cpuKnown = false
-	s.memoryKnown = false
 	if statErr == nil {
 		line, _, _ := strings.Cut(string(stat), "\n")
 		if total, idle, ok := parseCPUTotals(line); ok {
@@ -58,7 +65,27 @@ func (s *resourceSampler) sample() {
 			s.lastTotal, s.lastIdle = total, idle
 		}
 	}
-	if memErr == nil {
+	s.updateMemorySampleLocked(memoryStarted, mem, memErr)
+	s.agentKnown = agentKnown
+	if agentKnown {
+		s.agentRSS = agentRSS
+		if agentRSS > s.peakAgentRSS {
+			s.peakAgentRSS = agentRSS
+		}
+	}
+	s.mu.Unlock()
+	s.tools.metrics() // Preserve sampled peaks even between heartbeats.
+}
+
+// Also publish failed/unknown reads: they follow the existing unknown-memory
+// admission policy rather than stranding a waiter. Reject late older samples.
+func (s *resourceSampler) updateMemorySampleLocked(started time.Time, mem []byte, err error) {
+	if started.Before(s.memoryReadStarted) {
+		return
+	}
+	s.memoryReadStarted = started
+	s.memoryKnown = false
+	if err == nil {
 		total, available := parseMemoryKiB(string(mem))
 		if total > 0 {
 			s.memoryKnown = true
@@ -69,15 +96,33 @@ func (s *resourceSampler) sample() {
 			s.memorySampled = true
 		}
 	}
-	s.agentKnown = agentKnown
-	if agentKnown {
-		s.agentRSS = agentRSS
-		if agentRSS > s.peakAgentRSS {
-			s.peakAgentRSS = agentRSS
+	if s.memoryUpdated != nil {
+		close(s.memoryUpdated)
+		s.memoryUpdated = nil
+	}
+}
+
+func (s *resourceSampler) waitForMemorySample(ctx context.Context, after time.Time) error {
+	for {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		s.mu.Lock()
+		if s.memoryReadStarted.After(after) {
+			s.mu.Unlock()
+			return nil
+		}
+		if s.memoryUpdated == nil {
+			s.memoryUpdated = make(chan struct{})
+		}
+		updated := s.memoryUpdated
+		s.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-updated:
 		}
 	}
-	s.mu.Unlock()
-	s.tools.metrics() // Preserve sampled peaks even between heartbeats.
 }
 func readRSSMiB(path string) (float64, bool) {
 	contents, err := os.ReadFile(path)

@@ -86,6 +86,7 @@ func TestHelperMemoryPressureBusyCancelExitAndRaces(t *testing.T) {
 	binary, dir := memoryIPCHelper(t)
 	t.Setenv("FINGERPRINT_WORKER_BINARY", binary)
 	a := newHTTPXTestAgent(t, "unused")
+	startMemoryFixtureSampler(t, a)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	web := func(ctx context.Context, id string) error {
@@ -261,6 +262,7 @@ func TestHelperMemoryPressureThresholdsAndHeartbeat(t *testing.T) {
 	binary, _ := memoryIPCHelper(t)
 	t.Setenv("WEB_PROBE_BINARY", binary)
 	a := newHTTPXTestAgent(t, "unused")
+	startMemoryFixtureSampler(t, a)
 	a.client.webCapabilityOnce.Do(func() {})
 	a.client.serviceCapabilityOnce.Do(func() {})
 	a.browserCapabilityOnce.Do(func() {})

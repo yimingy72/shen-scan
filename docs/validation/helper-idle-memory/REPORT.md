@@ -1,5 +1,7 @@
 # 工作项 47：闲置 helper 占用导致多分钟内存准入停滞
 
+> 本文记录首轮 `4582ed9` 的实现与证据，原证据文件保持不变。独立审核发现 R1 采样屏障缺失及 R2 工具链说明错误；追加修正、准确新产物与命令见 [revision-2/REPORT.md](revision-2/REPORT.md)。下方复现段已修正工具链选择，首轮运行结果不冒充修订 2 验证。
+
 ## 候选与范围
 
 - 起点（修改前工作区干净）：`df098a8af8f23f93a8c8d40a7d08a9efb4d2df87`，tree `aed09007fc6bbfe30584b8560cd376bdc5a74cde`。
@@ -38,7 +40,7 @@ MemTotal 两段均 1736.906 MiB；单位下表均为 MiB，时间为 2026-12-03 
 1. 非阻塞借出 web 池当前可用的槽，先收集、后停止、最后归还，避免反复取到同一已空槽。busy 借用者拥有的槽不在队列，绝不等待或碰它。槽对象和容量不变，下次请求沿原 `start` 惰性重建。
 2. 非阻塞获取 fingerprint 请求使用的同一独占 token；请求、bundle 解析/初始化、读写 IPC 全程都持有它。获得 token 才能停止闲置 matcher，不清磁盘 bundle 缓存，不改变下载授权、0600 文件/私有目录与 digest 检查。
 3. 停止复用原来的进程组 kill + Wait + tracker 释放及 web 私有目录清理。没有重试请求、转移任务或创造结果。只处理 Agent 自有 web/fingerprint；browser runtime 原有一分钟空闲清理仍保持不变。
-4. 有回收时让出当前领取轮，给正常采样/轮询观察释放的机会，避免马上补充普通 HTTP。**不把回收 RSS 加到 MemAvailable、不手工打开准入**；后续领取仍使用真实采样和全部原准入条件。已空闲状态通常在下一次领取遍历处理，Run 空闲轮询间隔为一秒、采样间隔为一秒；调度/系统繁忙或资源仍不足时不承诺硬实时领取。
+4. 首轮有回收时仅让出一次领取轮；独立 R1 证明这不能阻止 `taskFinished` 在旧样本上立即重填。修订 2 已改为等待采样开始时间严格晚于回收完成，再返回当前领取轮；见修订报告。**不把回收 RSS 加到 MemAvailable、不手工打开准入**；领取仍使用全部原准入条件，调度/系统繁忙或资源仍不足时不承诺硬实时领取。
 
 `idle_helpers_reclaimed_total` 心跳累计已回收进程数；`browser_memory_paused` 指示已知采样低于 browser 门槛；原 `mem_available_mib`、`admission_paused` 和进程计数继续提供原因。回收日志带数量、触发采样与门槛，仅实际回收时记录。
 
@@ -86,11 +88,12 @@ MemTotal 两段均 1736.906 MiB；单位下表均为 MiB，时间为 2026-12-03 
 
 ### 本地复现
 
-在候选根目录、已安装 Go 1.25+ 和依赖缓存的环境运行（本次 Go 1.25.3；Python3 和 Linux /proc）：
+在候选根目录、已安装 Python3、Linux /proc、两套工具链及依赖缓存的环境运行。根模块测试/Agent 可用 Go 1.25.3，web 模块明确要求 Go >=1.26.0；`GOTOOLCHAIN=local` 不自动下载或切换。首轮实际 web 由 Go 1.26.0、fingerprint 由 Go 1.25.3 构建，先前“本次 Go 1.25.3”的笼统描述有误；修订 2 两个 helper 都明确使用缓存 Go 1.26.0，产物 SHA/buildinfo 分开记录。
 
 ```sh
-export PATH=/var/lib/orca/.local/go/bin:$PATH
-export TEST_WEB_CFF_FILE="$(go env GOPATH)/pkg/mod/github.com/projectdiscovery/wappalyzergo@v0.2.96/fingerprints_data.json"
+export VALIDATION_GO=/var/lib/orca/.local/go/bin/go
+export VALIDATION_HELPER_GO=/var/lib/orca/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go
+export TEST_WEB_CFF_FILE=/var/lib/orca/go/pkg/mod/github.com/projectdiscovery/wappalyzergo@v0.2.96/fingerprints_data.json
 python3 docs/validation/helper-idle-memory/validate.py build
 python3 docs/validation/helper-idle-memory/validate.py build-agent
 python3 docs/validation/helper-idle-memory/validate.py before
@@ -100,10 +103,12 @@ python3 docs/validation/helper-idle-memory/validate.py race
 python3 docs/validation/helper-idle-memory/validate.py regression
 python3 docs/validation/helper-idle-memory/validate.py transactions
 python3 docs/validation/helper-idle-memory/validate.py switches
+python3 docs/validation/helper-idle-memory/validate.py fence
+python3 docs/validation/helper-idle-memory/validate.py review-fence
 git diff --check
 ```
 
-runner 禁止依赖下载（GOPROXY/GOSUMDB=off），输出只落本工作区 `.cache/helper-idle-memory`；TEST_WEB_CFF_FILE 不设则仅小 CFF fixture，不能冒称全语料验证。helper 二进制路径由 runner 设置，测试临时 HTTP 服务和子进程均自行清理。证据目录中的日志是本次已完成运行的固定副本；regression.txt 的 HTTP dump 中 CR 转为可见的字面 `\r` 便于文本审核，原始输出仍在 .cache/helper-idle-memory/regression.txt（原始 SHA256 `81da26a3a30c0c333b68ecf9a565c65c609f007607b5302e754df4efe3245f5a`），没有改变请求或响应测试的断言。
+runner 禁止依赖下载（GOPROXY/GOSUMDB=off），修订 2 输出默认落本工作区 `.cache/helper-idle-memory-r2`（可用 HELPER_VALIDATION_OUTPUT 指定），不覆盖首轮 `.cache/helper-idle-memory`；TEST_WEB_CFF_FILE 不设则仅小 CFF fixture，不能冒称全语料验证。工具链路径须替换为验收机器已有的对应版本，runner 记录实际版本、路径、命令与各产物 SHA/buildinfo。helper 二进制路径由 runner 设置，测试临时 HTTP 服务和子进程均自行清理。首轮证据目录中的日志保留原结果；regression.txt 的 HTTP dump 中 CR 转为可见的字面 `\r` 便于文本审核，原始输出仍在 .cache/helper-idle-memory/regression.txt（原始 SHA256 `81da26a3a30c0c333b68ecf9a565c65c609f007607b5302e754df4efe3245f5a`），没有改变请求或响应测试的断言。
 
 ## 部署复验与回退边界（仅部署 worker 获准后执行）
 

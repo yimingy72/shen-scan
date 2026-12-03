@@ -315,9 +315,10 @@ func (a *Agent) claim(ctx context.Context, types []string) (*Task, error) {
 
 func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 	if a.reclaimIdleHelpers() {
-		// Yield this claim pass so normal polling/sampling can observe reclaimed
-		// memory, instead of immediately refilling the ordinary HTTP lane.
-		return nil, nil
+		// taskFinished can wake Run immediately. Only a read started after all
+		// reclaimed processes exited may unblock the next claim, even if an
+		// older in-flight sample is published while we wait.
+		return nil, a.resources.waitForMemorySample(ctx, time.Now())
 	}
 	if a.canAdmitBrowser() {
 		id, err := RandomID()

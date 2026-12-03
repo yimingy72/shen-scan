@@ -1,0 +1,14 @@
+=== RUN   TestReviewFreshSampleFence
+2026/12/03 18:42:23 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    independent_review_test.go:551: cycle=0 no new sampler tick, stored available=700, warm helpers reaped, completion wake consumed, ordinary refill=ordinary-1 after=1.325874ms, queued browser claims=0
+2026/12/03 18:42:24 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    independent_review_test.go:551: cycle=1 no new sampler tick, stored available=700, warm helpers reaped, completion wake consumed, ordinary refill=ordinary-2 after=863.723µs, queued browser claims=0
+2026/12/03 18:42:24 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    independent_review_test.go:551: cycle=2 no new sampler tick, stored available=700, warm helpers reaped, completion wake consumed, ordinary refill=ordinary-3 after=783.199µs, queued browser claims=0
+2026/12/03 18:42:24 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    independent_review_test.go:551: cycle=3 no new sampler tick, stored available=700, warm helpers reaped, completion wake consumed, ordinary refill=ordinary-4 after=697.542µs, queued browser claims=0
+    independent_review_test.go:561: no fresh-sample fence: 4 ordinary refills after reclaim at unchanged sampler input; browser claims before/after new 1100 sample=0/1
+--- FAIL: TestReviewFreshSampleFence (1.02s)
+FAIL
+FAIL	scanplatform/internal/agent	1.026s
+FAIL

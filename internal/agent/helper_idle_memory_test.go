@@ -22,10 +22,37 @@ import (
 
 func memoryFixtureSample(a *Agent, available float64) {
 	a.resources.mu.Lock()
-	a.resources.memoryKnown = true
-	a.resources.memoryTotal = 1736.90625
-	a.resources.memoryAvailable = available
+	a.resources.updateMemorySampleLocked(time.Now(), memoryFixtureBytes(available), nil)
 	a.resources.mu.Unlock()
+}
+
+func memoryFixtureBytes(available float64) []byte {
+	return []byte(fmt.Sprintf("MemTotal: 1778592 kB\nMemAvailable: %.0f kB\n", available*1024))
+}
+
+// Publish repeated controlled samples, like the production one-second sampler.
+// Values remain synthetic; process/RSS and IPC in these tests remain real.
+func startMemoryFixtureSampler(t *testing.T, a *Agent) {
+	t.Helper()
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(5 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				a.resources.mu.Lock()
+				if a.resources.memoryKnown {
+					a.resources.updateMemorySampleLocked(time.Now(), memoryFixtureBytes(a.resources.memoryAvailable), nil)
+				}
+				a.resources.mu.Unlock()
+			}
+		}
+	}()
+	t.Cleanup(func() { close(stop); <-done })
 }
 
 // Only call when no request/reclaimer is running. Borrow every token before
@@ -60,6 +87,7 @@ func TestHelperMemoryPressureRealWarmCycles(t *testing.T) {
 	t.Setenv("WEB_PROBE_BINARY", binary)
 	t.Setenv("FINGERPRINT_WORKER_BINARY", fingerprint)
 	a := newHTTPXTestAgent(t, "unused")
+	startMemoryFixtureSampler(t, a)
 	a.workerID = "memory-fixture"
 	a.client.webCapabilityOnce.Do(func() {})
 	a.client.serviceCapabilityOnce.Do(func() {})
