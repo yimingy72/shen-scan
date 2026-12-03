@@ -286,8 +286,12 @@ func TestEnrichmentBlocksCrossOriginAndLimitsHops(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertEnrichmentAccounting(t, result, 1)
-			if result.Requests != 1 || requested.Load() != 1 || outside.Load() != 0 || len(result.Redirects) != 1 || result.Redirects[0].Outcome != "blocked_cross_origin" {
-				t.Fatalf("cross-origin request escaped: %+v outside=%d", result, outside.Load())
+			wantOutcome := "blocked_cross_origin"
+			if kind == "scheme_downgrade" {
+				wantOutcome = "blocked_downgrade"
+			}
+			if result.Requests != 1 || requested.Load() != 1 || outside.Load() != 0 || len(result.Redirects) != 1 || result.Redirects[0].Outcome != wantOutcome {
+				t.Fatalf("cross-origin/downgrade request escaped: %+v outside=%d want=%s", result, outside.Load(), wantOutcome)
 			}
 		})
 	}

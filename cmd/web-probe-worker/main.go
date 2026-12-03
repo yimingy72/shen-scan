@@ -175,11 +175,15 @@ func probe(ctx context.Context, input webevidence.ProbeRequest) (webevidence.Pro
 	}
 	if enriched && result.Response.StatusCode > 0 {
 		visited := map[string]bool{redirectIdentity(target): true}
+		httpsLocked := target.Scheme == "https"
 		followed := 0
 		for redirectStatus(result.Response.StatusCode) {
 			source := result.Response
 			step := webevidence.RedirectStep{FromURL: source.URL, StatusCode: source.StatusCode, AttemptIndex: len(result.Attempts) - 1}
 			next, outcome := redirectDestination(target, source.Headers.Get("Location"))
+			if outcome == "" && next != nil && httpsLocked && next.Scheme == "http" {
+				outcome = "blocked_downgrade"
+			}
 			step.Outcome = outcome
 			if next != nil {
 				step.ToURL = next.String()
@@ -195,6 +199,9 @@ func probe(ctx context.Context, input webevidence.ProbeRequest) (webevidence.Pro
 				case result.Requests >= budget:
 					step.Outcome = "skipped_budget"
 				default:
+					if next.Scheme == "https" {
+						httpsLocked = true
+					}
 					response, attempted := fetch(next, webevidence.MaxBody, false)
 					if !attempted {
 						if ctx.Err() != nil {
@@ -260,6 +267,13 @@ func redirectIdentity(value *url.URL) string {
 	}
 	return value.Scheme + "://" + net.JoinHostPort(strings.ToLower(value.Hostname()), portOf(value)) + path
 }
+func isHTTPSDowngrade(base, next *url.URL) bool {
+	if base == nil || next == nil {
+		return false
+	}
+	return base.Scheme == "https" && next.Scheme == "http" && strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(base.Hostname(), "."))
+}
+
 func sameOriginOrHTTPSUpgrade(base, next *url.URL) bool {
 	if base == nil || next == nil {
 		return false
@@ -293,6 +307,9 @@ func redirectDestination(base *url.URL, location string) (*url.URL, string) {
 	}
 	if len(next.String()) > maxRedirectLocation {
 		return nil, "location_too_long"
+	}
+	if isHTTPSDowngrade(base, next) {
+		return next, "blocked_downgrade"
 	}
 	if !sameOriginOrHTTPSUpgrade(base, next) {
 		return next, "blocked_cross_origin"

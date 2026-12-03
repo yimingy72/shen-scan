@@ -221,6 +221,9 @@ func TestFullWebControlledHTTPSUpgradeValidationAndAdmission(t *testing.T) {
 	if code := post(2, "https://60.205.145.231/login"); code != 200 {
 		t.Fatalf("https upgrade request got %d", code)
 	}
+	if code := post(3, "http://60.205.145.231/downgraded"); code != 400 {
+		t.Fatalf("https->http downgrade admission got %d, want 400", code)
+	}
 	if code := post(3, "https://60.205.145.231:8443/bad"); code != 400 {
 		t.Fatalf("cross-port upgrade got %d, want 400", code)
 	}
@@ -231,6 +234,53 @@ func TestFullWebControlledHTTPSUpgradeValidationAndAdmission(t *testing.T) {
 	defer mu.Unlock()
 	if len(permitPorts) != 2 || permitPorts[0] != 80 || permitPorts[1] != 80 {
 		t.Fatalf("unexpected central permit ports: %v", permitPorts)
+	}
+
+	// Verify validateFullWebResult rejects http -> https -> http downgrade chains
+	// and rejects contradictory blocked redirects whose target was still fetched.
+	downgraded := webevidence.Response{
+		URL:          "http://60.205.145.231/downgraded",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   200,
+		Completeness: "full",
+		Body:         []byte("plain"),
+		DecodedBytes: 5,
+		BodySHA256:   webevidence.SHA256([]byte("plain")),
+	}
+	downgradeChain := result
+	downgradeChain.Attempts = []webevidence.Response{first, upgraded, downgraded}
+	downgradeChain.Response = downgraded
+	downgradeChain.Icons = nil
+	downgradeChain.Redirects = []webevidence.RedirectStep{
+		{FromURL: first.URL, ToURL: upgraded.URL, StatusCode: 301, Outcome: "followed", AttemptIndex: 0},
+		{FromURL: upgraded.URL, ToURL: downgraded.URL, StatusCode: 302, Outcome: "blocked_downgrade", AttemptIndex: 1},
+	}
+	if validateFullWebResult(input, downgradeChain) == nil {
+		t.Fatal("validateFullWebResult accepted http -> https -> http downgrade chain")
+	}
+
+	// Valid chain that stops cleanly at the HTTPS 302 with blocked_downgrade must pass.
+	stoppedHTTPS := webevidence.Response{
+		URL:          "https://60.205.145.231/step2",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   302,
+		Headers:      http.Header{"Location": []string{"http://60.205.145.231/downgraded"}},
+		Completeness: "full",
+		Body:         []byte("redirect"),
+		DecodedBytes: 8,
+		BodySHA256:   webevidence.SHA256([]byte("redirect")),
+	}
+	validStopped := result
+	validStopped.Attempts = []webevidence.Response{first, stoppedHTTPS}
+	validStopped.Response = stoppedHTTPS
+	validStopped.Icons = nil
+	validStopped.Requests = 2
+	validStopped.Redirects = []webevidence.RedirectStep{
+		{FromURL: first.URL, ToURL: stoppedHTTPS.URL, StatusCode: 301, Outcome: "followed", AttemptIndex: 0},
+		{FromURL: stoppedHTTPS.URL, ToURL: downgraded.URL, StatusCode: 302, Outcome: "blocked_downgrade", AttemptIndex: 1},
+	}
+	if err := validateFullWebResult(input, validStopped); err != nil {
+		t.Fatalf("valid stopped downgrade chain rejected: %v", err)
 	}
 }
 

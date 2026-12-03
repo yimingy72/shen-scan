@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -338,6 +339,96 @@ func TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock(t *testing.T) {
 		step := result.Redirects[0]
 		if step.FromURL != input.URL || step.StatusCode != 302 || !strings.HasPrefix(step.ToURL, "http://outside.invalid:") || step.Outcome != "blocked_cross_origin" {
 			t.Fatalf("cross-host redirect metadata incomplete: %+v", step)
+		}
+	})
+
+	t.Run("http_to_https_to_http_downgrade_blocked_before_network", func(t *testing.T) {
+		var downgradedHits atomic.Int32
+		httpServer, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/downgraded" {
+				downgradedHits.Add(1)
+				w.WriteHeader(200)
+				fmt.Fprint(w, "must-not-be-fetched")
+				return
+			}
+			w.Header().Set("Location", "https://fixture.test/step2")
+			w.WriteHeader(301)
+			fmt.Fprint(w, "upgrade")
+		})
+		httpsServer, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "http://fixture.test/downgraded")
+			w.WriteHeader(302)
+			fmt.Fprint(w, "downgrade-attempt")
+		})
+		httpAddr := strings.TrimPrefix(httpServer.URL, "http://")
+		httpsAddr := strings.TrimPrefix(httpsServer.URL, "https://")
+		target, _ := url.Parse("http://fixture.test/")
+		capture := &fullCapture{
+			ctx:     context.Background(),
+			input:   webevidence.ProbeRequest{ID: "dg", Protocol: webevidence.Protocol, URL: target.String(), ConnectIP: "127.0.0.1", MaxRequests: 6},
+			target:  target,
+			timeout: 3 * time.Second,
+			host:    "fixture.test",
+		}
+		baseTransport := &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				_, port, err := net.SplitHostPort(address)
+				if err != nil {
+					return nil, err
+				}
+				dest := httpAddr
+				if port == "443" {
+					dest = httpsAddr
+				}
+				return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, dest)
+			},
+		}
+		client := &http.Client{Transport: capture.wrap(baseTransport)}
+		_, err := client.Get("http://fixture.test/")
+		if !errors.Is(err, errBlockedDowngrade) {
+			t.Fatalf("expected errBlockedDowngrade on http->https->http chain, got %v", err)
+		}
+		if downgradedHits.Load() != 0 {
+			t.Fatalf("downgraded HTTP endpoint was contacted %d times", downgradedHits.Load())
+		}
+		if len(capture.attempts) != 2 || capture.attempts[0].StatusCode != 301 || capture.attempts[1].StatusCode != 302 {
+			t.Fatalf("unexpected attempts (downgrade must not be recorded/fetched): %+v", capture.attempts)
+		}
+		redirects, err := reconcileFullRedirects(context.Background(), target, false, capture.attempts)
+		if err != nil {
+			t.Fatalf("reconcileFullRedirects failed: %v", err)
+		}
+		if len(redirects) != 2 || redirects[0].Outcome != "followed" || redirects[1].Outcome != "blocked_downgrade" || redirects[1].ToURL != "http://fixture.test/downgraded" {
+			t.Fatalf("unexpected reconciled redirects: %+v", redirects)
+		}
+	})
+
+	t.Run("probeFull_https_to_http_downgrade_retains_terminal_302", func(t *testing.T) {
+		var downgradedHits atomic.Int32
+		httpsServer, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/downgraded" {
+				downgradedHits.Add(1)
+				fmt.Fprint(w, "must-not-reach")
+				return
+			}
+			w.Header().Set("Location", "http://"+r.Host+"/downgraded")
+			w.WriteHeader(302)
+			fmt.Fprint(w, "<title>HTTPS Redirect</title>full-marker")
+		})
+		input := fullInput(strings.Replace(httpsServer.URL, "127.0.0.1", "secure.fixture.test", 1) + "/start")
+		result, err := probe(context.Background(), input)
+		if err != nil {
+			t.Fatalf("probeFull failed instead of preserving terminal 302: %v", err)
+		}
+		if downgradedHits.Load() != 0 {
+			t.Fatalf("downgraded URL was fetched %d times", downgradedHits.Load())
+		}
+		if result.Response.StatusCode != 302 || len(result.Attempts) != 1 || len(result.Redirects) != 1 {
+			t.Fatalf("unexpected result on blocked downgrade: status=%d attempts=%d redirects=%+v", result.Response.StatusCode, len(result.Attempts), result.Redirects)
+		}
+		if result.Redirects[0].Outcome != "blocked_downgrade" || !strings.HasPrefix(result.Redirects[0].ToURL, "http://secure.fixture.test:") {
+			t.Fatalf("wrong downgrade redirect trace: %+v", result.Redirects[0])
 		}
 	})
 }

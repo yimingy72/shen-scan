@@ -2,8 +2,13 @@ package agent
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -63,5 +68,30 @@ func TestTruncateBytesUTF8Boundaries(t *testing.T) {
 	kept, trunc := truncateUTF8Bytes(bin, 16)
 	if !trunc || len(kept) != 16 {
 		t.Fatalf("binary truncation got len=%d trunc=%v, want len=16 trunc=true", len(kept), trunc)
+	}
+}
+
+func TestFetchHTTPOnce600KiBControlBytesStaysWithinBatchLimit(t *testing.T) {
+	payload := append(bytes.Repeat([]byte{0x01}, 600<<10), []byte("应付职工薪酬")...)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	a := newHTTPXTestAgent(t, "unused")
+	obs := a.fetchHTTPOnce(context.Background(), Endpoint{URL: server.URL + "/"}, 5*time.Second)
+	if obs.StatusCode != 200 || !obs.Truncated {
+		t.Fatalf("unexpected status/truncated: status=%d truncated=%v err=%s", obs.StatusCode, obs.Truncated, obs.Error)
+	}
+	raw, err := json.Marshal(obs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw)+2 > maxBatchBytes-4096 {
+		t.Fatalf("fetchHTTPOnce observation exceeded 2 MiB batch limit: %d > %d", len(raw)+2, maxBatchBytes-4096)
+	}
+	if !utf8.ValidString(obs.ResponseRaw) || !utf8.ValidString(obs.BodyExcerpt) || strings.ContainsRune(obs.ResponseRaw, utf8.RuneError) || strings.ContainsRune(obs.BodyExcerpt, utf8.RuneError) {
+		t.Fatal("truncated observation contains invalid UTF-8 or U+FFFD")
 	}
 }

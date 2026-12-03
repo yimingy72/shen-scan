@@ -112,7 +112,7 @@ function BrowserEvidence({ value, stage }: { value?: Envelope['browser']; stage?
   </section>
 }
 const labels: Record<string, string> = {
-  followed: '已跟随', not_followed: '未跟随', blocked_cross_origin: '跨源阻止', cross_origin: '跨源阻止', blocked_origin: '跨源阻止', blocked_scope: '超出范围', loop: '跳转循环', hop_limit: '已达跳转上限',
+  followed: '已跟随', not_followed: '未跟随', blocked_downgrade: '协议降级阻止', blocked_cross_origin: '跨源阻止', cross_origin: '跨源阻止', blocked_origin: '跨源阻止', blocked_scope: '超出范围', loop: '跳转循环', hop_limit: '已达跳转上限',
   skipped_budget: '请求预算已用完', skipped_limit: '补采数量受限', skipped_incomplete_reuse: '已有证据不完整',
   missing_location: '缺少跳转地址', invalid_location: '跳转地址无效', location_too_long: '跳转地址过长', canceled: '已停止', fetch_failed: '后续请求失败',
   matched: '产品确认', not_matched: '未匹配', partial: '响应不完整', error: '采集异常',
@@ -163,13 +163,16 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?:
     const selected = options || value.probe.web_scan_options
     const redirects = Array.isArray(value.probe.redirects) ? value.probe.redirects : []
     const followedCount = redirects.filter(step => step.outcome === 'followed').length
-    const hasBlockedRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin')
+    const hasBlockedRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin' || step.outcome === 'blocked_downgrade')
+    const hasDowngradeRedirect = redirects.some(step => step.outcome === 'blocked_downgrade')
+    const hasCrossOriginRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin')
+    const blockedSummary = hasDowngradeRedirect && hasCrossOriginRedirect ? ' · 含跨源与降级阻止' : hasDowngradeRedirect ? ' · 含降级阻止' : hasCrossOriginRedirect ? ' · 含跨源阻止' : ''
     const gaps = (value.probe.capability_gaps || []).filter(gap => !['http2-probe', 'unsafe', 'ztls', 'headless'].includes(gap) && !(gap === 'wappalyzer-browser-js-dom' && (selected?.js_dom === false || value.browser || stage)))
     const allResponses = [...(value.probe.attempts || []), ...(active?.responses || [])]
     return <section><div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{!!redirects.length && <Tag color={hasBlockedRedirect ? 'orange' : 'green'}>跳转 {followedCount}/{redirects.length}</Tag>}{selected?.active === false ? <Tag>主动指纹未开启</Tag> : <Tag color={active?.complete ? 'success' : 'warning'}>主动指纹{active?.complete ? '完成' : '未完成'}</Tag>}{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
       {value.probe.input_url && finalURL && value.probe.input_url !== finalURL && <Descriptions size="small" column={1} items={[{ key: 'entry', label: '原始入口', children: <Typography.Text copyable className="mono break-text">{value.probe.input_url}</Typography.Text> }]} />}
       {!!redirects.length && <div className="redirect-chain">
-        <div className="compact-note">跳转链 · 共 {redirects.length} 跳（已跟随 {followedCount} 跳{hasBlockedRedirect ? ' · 含跨源阻止' : ''}）</div>
+        <div className="compact-note">跳转链 · 共 {redirects.length} 跳（已跟随 {followedCount} 跳{blockedSummary}）</div>
         {redirects.map((step, index) => <details className="verification-check" key={`full-redirect-${index}`}>
           <summary><Space size={4} wrap><Tag color={color(step.outcome)}>{label(step.outcome)}</Tag><Tag>{step.status_code}</Tag><span className="mono break-text">{step.from_url} → {step.to_url || '—'}</span></Space></summary>
           <ResponseDetails response={value.probe.attempts?.[step.attempt_index]} />

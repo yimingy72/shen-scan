@@ -304,59 +304,7 @@ func fullWebObservation(base Observation, probe webevidence.ProbeResult, match w
 
 func storeFullWebEvidence(obs *Observation, evidence *webEvidenceEnvelope) {
 	storeWebEvidence(obs, evidence, false)
-	raw, _ := json.Marshal(obs)
-	limit := maxBatchBytes - 8192
-	if len(raw) < limit {
-		return
-	}
-	if evidence.Fingerprint.Active != nil {
-		changed := false
-		for i := len(evidence.Fingerprint.Active.Responses) - 1; i >= 0 && len(raw) >= limit; i-- {
-			if len(evidence.Fingerprint.Active.Responses[i].Body) > 0 {
-				evidence.Fingerprint.Active.Responses[i].Body = nil
-				evidence.Fingerprint.Active.Responses[i].BodyStorage = "hash_only"
-				changed = true
-			}
-		}
-		if changed {
-			storeWebEvidence(obs, evidence, false)
-			raw, _ = json.Marshal(obs)
-			if len(raw) < limit {
-				return
-			}
-		}
-	}
-	for i := len(evidence.Probe.Attempts) - 1; i >= 0 && len(raw) >= limit; i-- {
-		if len(evidence.Probe.Attempts[i].Body) > 0 {
-			evidence.Probe.Attempts[i].Body = nil
-			evidence.Probe.Attempts[i].BodyStorage = "hash_only"
-			storeWebEvidence(obs, evidence, false)
-			raw, _ = json.Marshal(obs)
-		}
-	}
-	if len(raw) < limit {
-		return
-	}
-	if len(evidence.Probe.SDKResult) > 16<<10 {
-		evidence.Probe.SDKResult = nil
-		storeWebEvidence(obs, evidence, false)
-		raw, _ = json.Marshal(obs)
-		if len(raw) < limit {
-			return
-		}
-	}
-	if len(obs.BodyExcerpt) > 32<<10 {
-		obs.BodyExcerpt, _ = truncateBytes([]byte(obs.BodyExcerpt), 32<<10)
-		obs.Truncated = true
-		raw, _ = json.Marshal(obs)
-		if len(raw) < limit {
-			return
-		}
-	}
-	if len(obs.ResponseRaw) > 192<<10 {
-		obs.ResponseRaw, _ = truncateBytes([]byte(obs.ResponseRaw), 192<<10)
-		obs.Truncated = true
-	}
+	enforceObservationBatchLimit(obs, evidence)
 }
 func mergeFullIDs(old, next []string) []string {
 	seen := map[string]bool{}
@@ -397,13 +345,53 @@ func validateFullWebResult(input webevidence.ProbeRequest, result webevidence.Pr
 		return fmt.Errorf("full web helper request budget mismatch")
 	}
 	base, _ := url.Parse(input.URL)
-	for _, r := range append(append([]webevidence.Response{result.Response}, result.Attempts...), result.Icons...) {
+	httpsLocked := base != nil && base.Scheme == "https" && !input.AlternateScheme
+	checkResponse := func(r webevidence.Response, updateLock bool) error {
 		u, err := parseWebURL(r.URL)
 		if err != nil || r.ConnectIP != input.ConnectIP || !allowedWebEntryURL(base, u, input.AlternateScheme) {
 			return fmt.Errorf("full web helper response escaped assigned entry")
 		}
+		if httpsLocked && u.Scheme == "http" {
+			return fmt.Errorf("full web helper downgraded from https to http")
+		}
+		if updateLock && u.Scheme == "https" && (base.Scheme == "http" || r.StatusCode > 0) {
+			httpsLocked = true
+		}
 		if r.Completeness == "full" && (len(r.Body) > webevidence.MaxBody || r.DecodedBytes != len(r.Body) || webevidence.SHA256(r.Body) != r.BodySHA256) {
 			return fmt.Errorf("full response body integrity mismatch")
+		}
+		return nil
+	}
+	for _, r := range result.Attempts {
+		if err := checkResponse(r, true); err != nil {
+			return err
+		}
+	}
+	if err := checkResponse(result.Response, true); err != nil {
+		return err
+	}
+	for _, r := range result.Icons {
+		if err := checkResponse(r, false); err != nil {
+			return err
+		}
+	}
+	for _, step := range result.Redirects {
+		if step.AttemptIndex < 0 || step.AttemptIndex >= len(result.Attempts) {
+			return fmt.Errorf("full web helper redirect index out of range")
+		}
+		fromURL, fromErr := parseWebURL(step.FromURL)
+		if step.Outcome == "followed" {
+			toURL, toErr := parseWebURL(step.ToURL)
+			if fromErr != nil || toErr != nil || !sameOriginOrHTTPSUpgrade(fromURL, toURL) {
+				return fmt.Errorf("full web helper followed disallowed redirect")
+			}
+		}
+		if (step.Outcome == "blocked_downgrade" || step.Outcome == "blocked_cross_origin") && step.ToURL != "" {
+			for _, later := range result.Attempts[step.AttemptIndex+1:] {
+				if sameWebURL(later.URL, step.ToURL) {
+					return fmt.Errorf("full web helper fetched blocked redirect destination")
+				}
+			}
 		}
 	}
 	return nil

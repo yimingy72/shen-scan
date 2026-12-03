@@ -292,6 +292,9 @@ func TestCompactProbePreservesBoundedUTF8AttemptBodies(t *testing.T) {
 }
 
 func TestWebCapabilityTimeoutRetryAndErrorDistinction(t *testing.T) {
+	if webCapabilityTimeout != 12*time.Second {
+		t.Fatalf("webCapabilityTimeout = %v, want 12s", webCapabilityTimeout)
+	}
 	oldTimeout := webCapabilityTimeout
 	webCapabilityTimeout = 150 * time.Millisecond
 	t.Cleanup(func() { webCapabilityTimeout = oldTimeout })
@@ -326,7 +329,7 @@ echo '{"request_admission":"loopback-v2","stream_protocol":"jsonl-item-v1"}'
 			t.Fatal(err)
 		}
 		var proc webProbeProcess
-		err := proc.start(slow)
+		err := proc.start(context.Background(), slow)
 		if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "timed out") {
 			t.Fatalf("expected timeout error distinct from capability mismatch, got %v", err)
 		}
@@ -335,9 +338,98 @@ echo '{"request_admission":"loopback-v2","stream_protocol":"jsonl-item-v1"}'
 		if err := os.WriteFile(missing, []byte("#!/bin/sh\necho '{}'\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
-		err = proc.start(missing)
+		err = proc.start(context.Background(), missing)
 		if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "lacks request admission/item isolation capability") {
 			t.Fatalf("expected real capability mismatch error, got %v", err)
 		}
 	})
+}
+
+func TestControlBytes600KiBObservationStaysWithinBatchLimit(t *testing.T) {
+	// 600 KiB of 0x01 control bytes expands ~6x in JSON (\u0001 -> ~3.6 MiB before shrinking).
+	body600K := bytes.Repeat([]byte{0x01}, 600<<10)
+	// Mix Chinese UTF-8 characters near boundaries to verify UTF-8 safety too.
+	mixedBody := append(append([]byte("<html><title>财务</title>"), bytes.Repeat([]byte("应付职工薪酬\x01\x02"), 32000)...), []byte("</html>")...)
+
+	for _, tc := range []struct {
+		name string
+		body []byte
+	}{
+		{name: "600KiB_0x01", body: body600K},
+		{name: "mixed_utf8_and_control", body: mixedBody},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := webevidence.Response{
+				URL:          "https://60.205.145.231/",
+				ConnectIP:    "60.205.145.231",
+				StatusCode:   200,
+				Proto:        "HTTP/1.1",
+				HeaderRaw:    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Encoding: gzip\r\n\r\n",
+				Headers:      http.Header{"Content-Type": []string{"text/html; charset=utf-8"}, "Server": []string{"nginx"}},
+				RequestRaw:   "GET / HTTP/1.1\r\nHost: 60.205.145.231\r\n\r\n",
+				Body:         tc.body,
+				DecodedBytes: len(tc.body),
+				BodySHA256:   webevidence.SHA256(tc.body),
+				Completeness: "full",
+			}
+			probe := webevidence.ProbeResult{
+				ID:               "ctrl-600k",
+				Protocol:         webevidence.Protocol,
+				Profile:          webevidence.FullProfile,
+				ExecutionProfile: webevidence.FullProfile,
+				Response:         resp,
+				Attempts:         []webevidence.Response{resp, resp},
+				Requests:         2,
+			}
+
+			// 1. Direct webProbeObservation (non-enriched path).
+			obs := webProbeObservation(Endpoint{URL: resp.URL}, probe, nil)
+			raw, err := json.Marshal(obs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(raw)+2 > maxBatchBytes-4096 {
+				t.Fatalf("webProbeObservation exceeded batch limit: %d > %d", len(raw)+2, maxBatchBytes-4096)
+			}
+			if !obs.Truncated || obs.StatusCode != 200 || obs.URL != resp.URL {
+				t.Fatalf("unexpected observation metadata: truncated=%v status=%d url=%s", obs.Truncated, obs.StatusCode, obs.URL)
+			}
+			if !utf8.ValidString(obs.ResponseRaw) || !utf8.ValidString(obs.BodyExcerpt) || strings.ContainsRune(obs.ResponseRaw, utf8.RuneError) || strings.ContainsRune(obs.BodyExcerpt, utf8.RuneError) {
+				t.Fatal("webProbeObservation produced invalid UTF-8 or U+FFFD")
+			}
+
+			// 2. Enriched & non-enriched storeWebEvidence + enforceObservationBatchLimit.
+			for _, bounded := range []bool{false, true} {
+				obsCopy := obs
+				obsCopy.ResponseRaw, _ = truncateBytes(normalizedWebResponse(resp), maxRawResponse)
+				obsCopy.BodyExcerpt, _ = truncateBytes(resp.Body, maxBodyExcerpt)
+				env := webEvidenceEnvelope{Probe: compactProbe(probe), AssignedBundle: webevidence.FingerprintBundle}
+				storeWebEvidence(&obsCopy, &env, bounded)
+				enforceObservationBatchLimit(&obsCopy, &env)
+				raw, err = json.Marshal(obsCopy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(raw)+2 > maxBatchBytes-4096 {
+					t.Fatalf("storeWebEvidence(bounded=%v) exceeded batch limit: %d > %d", bounded, len(raw)+2, maxBatchBytes-4096)
+				}
+				if !utf8.ValidString(obsCopy.ResponseRaw) || !utf8.ValidString(obsCopy.BodyExcerpt) || strings.ContainsRune(obsCopy.ResponseRaw, utf8.RuneError) || strings.ContainsRune(obsCopy.BodyExcerpt, utf8.RuneError) {
+					t.Fatalf("storeWebEvidence(bounded=%v) produced invalid UTF-8 or U+FFFD", bounded)
+				}
+			}
+
+			// 3. Full web observation (web-full-v2).
+			fullObs := fullWebObservation(obs, probe, webevidence.MatchResult{}, httpPayload{FingerprintBundle: webevidence.FingerprintBundle}, webevidence.EntryProgress{Complete: true})
+			raw, err = json.Marshal(fullObs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(raw)+2 > maxBatchBytes-4096 {
+				t.Fatalf("fullWebObservation exceeded batch limit: %d > %d", len(raw)+2, maxBatchBytes-4096)
+			}
+			if !utf8.ValidString(fullObs.ResponseRaw) || !utf8.ValidString(fullObs.BodyExcerpt) || strings.ContainsRune(fullObs.ResponseRaw, utf8.RuneError) || strings.ContainsRune(fullObs.BodyExcerpt, utf8.RuneError) {
+				t.Fatal("fullWebObservation produced invalid UTF-8 or U+FFFD")
+			}
+		})
+	}
 }

@@ -32,7 +32,7 @@ const (
 	maxAttemptHeaderRaw      = 32 << 10
 )
 
-var webCapabilityTimeout = 10 * time.Second
+var webCapabilityTimeout = 12 * time.Second
 
 func webProbeBinary() (string, bool) {
 	value := strings.TrimSpace(os.Getenv("WEB_PROBE_BINARY"))
@@ -188,6 +188,7 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 			evidence.RequestsBudgetUsed = entryBudget.count()
 		}
 		storeWebEvidence(&obs, &evidence, payload.WebEnrichmentProfile != "")
+		enforceObservationBatchLimit(&obs, &evidence)
 		return obs
 	}, emit)
 }
@@ -284,6 +285,7 @@ func webProbeObservation(ep Endpoint, result webevidence.ProbeResult, rules []ru
 	}
 	encoded, _ := json.Marshal(compactProbe(result))
 	obs.Evidence = string(encoded)
+	enforceObservationBatchLimit(&obs, nil)
 	return obs
 }
 
@@ -394,7 +396,7 @@ func (p *webProbeProcess) run(ctx context.Context, binary string, request webevi
 		p.stop()
 	}
 	if p.cmd == nil {
-		if err := p.start(binary); err != nil {
+		if err := p.start(ctx, binary); err != nil {
 			return nil, err
 		}
 	}
@@ -451,9 +453,12 @@ func (p *webProbeProcess) run(ctx context.Context, binary string, request webevi
 	}
 }
 func runHelperCapabilities(parent context.Context, path string, args ...string) ([]byte, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
 	timeout := webCapabilityTimeout
 	if timeout <= 0 {
-		timeout = 10 * time.Second
+		timeout = 12 * time.Second
 	}
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
@@ -493,12 +498,12 @@ func runHelperCapabilities(parent context.Context, path string, args ...string) 
 	return nil, lastErr
 }
 
-func (p *webProbeProcess) start(binary string) (err error) {
+func (p *webProbeProcess) start(ctx context.Context, binary string) (err error) {
 	path, err := exec.LookPath(binary)
 	if err != nil {
 		return err
 	}
-	rawCap, err := runHelperCapabilities(context.Background(), path, "--capabilities")
+	rawCap, err := runHelperCapabilities(ctx, path, "--capabilities")
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return fmt.Errorf("web helper --capabilities timed out: %w", err)
@@ -837,6 +842,13 @@ func discoverFullExecutionProfile() string {
 // sameOriginOrHTTPSUpgrade permits same-origin navigation as well as controlled
 // same-host HTTP->HTTPS upgrades (80->443 or same-port upgrade) while keeping
 // all connections strictly pinned to ConnectIP.
+func isHTTPSDowngrade(from, to *url.URL) bool {
+	if from == nil || to == nil {
+		return false
+	}
+	return from.Scheme == "https" && to.Scheme == "http" && equalHost(from.Hostname(), to.Hostname())
+}
+
 func sameOriginOrHTTPSUpgrade(base, target *url.URL) bool {
 	if base == nil || target == nil || !equalHost(target.Hostname(), base.Hostname()) {
 		return false
@@ -869,6 +881,7 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 	}
 	server := &http.Server{ReadHeaderTimeout: time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	localOperations := map[int]string{}
+	httpsLocked := base != nil && base.Scheme == "https" && !alternate
 	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		if r.Method != http.MethodPost || r.URL.Path != "/admit" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
@@ -901,6 +914,13 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 			}
 			limit.entry.mu.Lock()
 			defer limit.entry.mu.Unlock()
+			if httpsLocked && target.Scheme == "http" {
+				http.Error(w, "https downgrade blocked", 400)
+				return
+			}
+			if base.Scheme == "http" && target.Scheme == "https" {
+				httpsLocked = true
+			}
 			maximum := limit.entry.maximum
 			if maximum <= 0 {
 				maximum = 8
@@ -1027,7 +1047,7 @@ func validateWebProbeResult(input webevidence.ProbeRequest, result webevidence.P
 			}
 		} else {
 			switch edge.Outcome {
-			case "blocked_cross_origin", "invalid_location", "missing_location", "location_too_long", "loop", "hop_limit", "skipped_budget", "canceled", "fetch_failed":
+			case "blocked_cross_origin", "blocked_downgrade", "invalid_location", "missing_location", "location_too_long", "loop", "hop_limit", "skipped_budget", "canceled", "fetch_failed":
 			default:
 				return fmt.Errorf("unknown stopped redirect outcome")
 			}
@@ -1035,6 +1055,10 @@ func validateWebProbeResult(input webevidence.ProbeRequest, result webevidence.P
 			case "blocked_cross_origin":
 				if target == nil || sameOriginOrHTTPSUpgrade(u, target) {
 					return fmt.Errorf("cross-origin stop has no cross-origin destination")
+				}
+			case "blocked_downgrade":
+				if target == nil || !isHTTPSDowngrade(u, target) {
+					return fmt.Errorf("downgrade stop has no https->http destination")
 				}
 			case "loop":
 				seen := false
@@ -1076,6 +1100,7 @@ func validateWebProbeResult(input webevidence.ProbeRequest, result webevidence.P
 		}
 		edges[edge.AttemptIndex] = edge
 	}
+	httpsLocked := base.Scheme == "https" && !input.AlternateScheme
 	for index, response := range result.Attempts[:primaryCount] {
 		if redirectStatus(response.StatusCode) {
 			if _, ok := edges[index]; !ok {
@@ -1085,6 +1110,12 @@ func validateWebProbeResult(input webevidence.ProbeRequest, result webevidence.P
 		u, err := parseWebURL(response.URL)
 		if err != nil || response.ConnectIP != input.ConnectIP || !allowedWebEntryURL(base, u, input.AlternateScheme) {
 			return fmt.Errorf("attempt escaped fixed endpoint")
+		}
+		if httpsLocked && u.Scheme == "http" {
+			return fmt.Errorf("web helper downgraded from https to http")
+		}
+		if u.Scheme == "https" && (base.Scheme == "http" || response.StatusCode > 0) {
+			httpsLocked = true
 		}
 		if index == 0 {
 			if !sameWebURL(response.URL, input.URL) {
