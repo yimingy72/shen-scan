@@ -259,6 +259,9 @@ var workerMetricLimits = map[string]float64{
 	"upload_queued_bytes":    1_000_000_000,
 	"admission_paused":       1,
 	"browser_ready":          1, "browser_processes": 1000, "browser_rss_mib": 1_000_000_000, "browser_cpu_percent": 1_000_000,
+
+	"idle_helpers_reclaimed_total": 1_000_000_000,
+	"browser_memory_paused":        1,
 }
 
 func validateWorkerMetrics(raw json.RawMessage) (map[string]float64, error) {
@@ -269,10 +272,16 @@ func validateWorkerMetrics(raw json.RawMessage) (map[string]float64, error) {
 	if len(raw) > 4096 {
 		return nil, errors.New("metrics exceeds 4096 bytes")
 	}
-	if err := json.Unmarshal(raw, &metrics); err != nil {
+	// Reject null values instead of decoding them as a healthy zero.
+	var values map[string]*float64
+	if err := json.Unmarshal(raw, &values); err != nil {
 		return nil, errors.New("metrics must be a numeric JSON object")
 	}
-	for name, value := range metrics {
+	for name, number := range values {
+		if number == nil {
+			return nil, errors.New("metrics must be a numeric JSON object")
+		}
+		value := *number
 		limit, allowed := workerMetricLimits[name]
 		if !allowed {
 			return nil, fmt.Errorf("unsupported metrics field %q", name)
@@ -281,10 +290,12 @@ func validateWorkerMetrics(raw json.RawMessage) (map[string]float64, error) {
 			return nil, fmt.Errorf("metrics field %q is out of range", name)
 		}
 		integer := name == "active_tasks" || strings.HasSuffix(name, "_processes") ||
-			strings.HasPrefix(name, "connection_slots_") || name == "upload_queued_bytes" || name == "admission_paused"
+			strings.HasPrefix(name, "connection_slots_") || name == "upload_queued_bytes" || name == "admission_paused" ||
+			name == "idle_helpers_reclaimed_total" || name == "browser_memory_paused"
 		if integer && value != math.Trunc(value) {
 			return nil, fmt.Errorf("metrics field %q must be an integer", name)
 		}
+		metrics[name] = value
 	}
 	return metrics, nil
 }
