@@ -79,7 +79,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		return err
 	}
 	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
-	admission, token, closeAdmission, err := startWebAdmissionLimited(segmentCtx, id, ip, parsed, input.AlternateScheme, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
+	admission, token, closeAdmission, err := startWebProbeAdmission(segmentCtx, id, ip, parsed, input.AlternateScheme, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
 	if err != nil {
 		return emit(failure(err))
 	}
@@ -162,7 +162,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		if segmentDeadline.After(progress.Deadline) {
 			segmentDeadline = progress.Deadline
 		}
-		admission, token, closeAdmission, err = startWebAdmissionLimited(segmentCtx, matchID, ip, parsed, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining)})
+		admission, token, closeAdmission, err = startWebProbeAdmission(segmentCtx, matchID, ip, parsed, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining)})
 		if err != nil {
 			return err
 		}
@@ -298,8 +298,13 @@ func fullWebObservation(base Observation, probe webevidence.ProbeResult, match w
 		}
 	}
 	evidence := webEvidenceEnvelope{Probe: compactProbe(probe), Fingerprint: compactFullMatch(match), AssignedBundle: payload.FingerprintBundle, BundleSchema: payload.FingerprintBundleSchema, RequestsBudgetUsed: progress.RequestsUsed}
-	storeWebEvidence(&base, &evidence, false)
+	storeFullWebEvidence(&base, &evidence)
 	return base
+}
+
+func storeFullWebEvidence(obs *Observation, evidence *webEvidenceEnvelope) {
+	storeWebEvidence(obs, evidence, false)
+	enforceObservationBatchLimit(obs, evidence)
 }
 func mergeFullIDs(old, next []string) []string {
 	seen := map[string]bool{}
@@ -340,13 +345,53 @@ func validateFullWebResult(input webevidence.ProbeRequest, result webevidence.Pr
 		return fmt.Errorf("full web helper request budget mismatch")
 	}
 	base, _ := url.Parse(input.URL)
-	for _, r := range append(append([]webevidence.Response{result.Response}, result.Attempts...), result.Icons...) {
+	httpsLocked := base != nil && base.Scheme == "https" && !input.AlternateScheme
+	checkResponse := func(r webevidence.Response, updateLock bool) error {
 		u, err := parseWebURL(r.URL)
-		if err != nil || r.ConnectIP != input.ConnectIP || !sameAuthority(u, base) || u.Scheme != base.Scheme && !input.AlternateScheme {
+		if err != nil || r.ConnectIP != input.ConnectIP || !allowedWebEntryURL(base, u, input.AlternateScheme) {
 			return fmt.Errorf("full web helper response escaped assigned entry")
+		}
+		if httpsLocked && u.Scheme == "http" {
+			return fmt.Errorf("full web helper downgraded from https to http")
+		}
+		if updateLock && u.Scheme == "https" && (base.Scheme == "http" || r.StatusCode > 0) {
+			httpsLocked = true
 		}
 		if r.Completeness == "full" && (len(r.Body) > webevidence.MaxBody || r.DecodedBytes != len(r.Body) || webevidence.SHA256(r.Body) != r.BodySHA256) {
 			return fmt.Errorf("full response body integrity mismatch")
+		}
+		return nil
+	}
+	for _, r := range result.Attempts {
+		if err := checkResponse(r, true); err != nil {
+			return err
+		}
+	}
+	if err := checkResponse(result.Response, true); err != nil {
+		return err
+	}
+	for _, r := range result.Icons {
+		if err := checkResponse(r, false); err != nil {
+			return err
+		}
+	}
+	for _, step := range result.Redirects {
+		if step.AttemptIndex < 0 || step.AttemptIndex >= len(result.Attempts) {
+			return fmt.Errorf("full web helper redirect index out of range")
+		}
+		fromURL, fromErr := parseWebURL(step.FromURL)
+		if step.Outcome == "followed" {
+			toURL, toErr := parseWebURL(step.ToURL)
+			if fromErr != nil || toErr != nil || !sameOriginOrHTTPSUpgrade(fromURL, toURL) {
+				return fmt.Errorf("full web helper followed disallowed redirect")
+			}
+		}
+		if (step.Outcome == "blocked_downgrade" || step.Outcome == "blocked_cross_origin") && step.ToURL != "" {
+			for _, later := range result.Attempts[step.AttemptIndex+1:] {
+				if sameWebURL(later.URL, step.ToURL) {
+					return fmt.Errorf("full web helper fetched blocked redirect destination")
+				}
+			}
 		}
 	}
 	return nil
@@ -357,10 +402,8 @@ func compactFullMatch(match webevidence.MatchResult) webevidence.MatchResult {
 		return match
 	}
 	active := *match.Active
-	active.Responses = append([]webevidence.Response(nil), active.Responses...)
+	active.Responses = compactInlineResponses(active.Responses, 16<<10, 64<<10)
 	for i := range active.Responses {
-		active.Responses[i].Body = nil
-		active.Responses[i].BodyStorage = "hash_only"
 		active.Responses[i].RequestRaw, _ = truncateBytes([]byte(active.Responses[i].RequestRaw), 16<<10)
 		active.Responses[i].HeaderRaw, _ = truncateBytes([]byte(active.Responses[i].HeaderRaw), 16<<10)
 		active.Responses[i].TLS = nil

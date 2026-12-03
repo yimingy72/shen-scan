@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -123,7 +127,7 @@ func TestFullRunnerTruncationAndCancellation(t *testing.T) {
 }
 
 func TestFullRunnerRetryAndSlowTLSPermits(t *testing.T) {
-	t.Run("retry", func(t *testing.T) {
+	t.Run("no_retry_on_close", func(t *testing.T) {
 		target, rec := enrichmentFixture(t, false, func(http.ResponseWriter, *http.Request) {})
 		var permits atomic.Int32
 		callback, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
@@ -132,7 +136,7 @@ func TestFullRunnerRetryAndSlowTLSPermits(t *testing.T) {
 			}
 			json.NewDecoder(r.Body).Decode(&frame)
 			if frame.Seq != int(permits.Add(1)) {
-				t.Errorf("retry not independently gated: %+v", frame)
+				t.Errorf("request not independently gated: %+v", frame)
 			}
 			json.NewEncoder(w).Encode(map[string]int64{"valid_for_ms": 475, "waited_ms": 0})
 		})
@@ -143,8 +147,22 @@ func TestFullRunnerRetryAndSlowTLSPermits(t *testing.T) {
 		rec.mu.Lock()
 		actual := len(rec.exchanges)
 		rec.mu.Unlock()
-		if err == nil || result.Requests != 2 || permits.Load() != 2 || actual != 2 {
-			t.Fatalf("retry admission mismatch: %v result=%d actual=%d permits=%d", err, result.Requests, actual, permits.Load())
+		if err == nil || result.Requests != 1 || permits.Load() != 1 || actual != 1 {
+			t.Fatalf("dead-port retry should be disabled (Retries=0): %v result=%d actual=%d permits=%d", err, result.Requests, actual, permits.Load())
+		}
+	})
+	t.Run("alternate_scheme_timeout_cap", func(t *testing.T) {
+		explicit := fullRequestTimeout(webevidence.ProbeRequest{TimeoutMillis: 8000, AlternateScheme: false})
+		if explicit != 8*time.Second {
+			t.Fatalf("explicit timeout = %v, want 8s", explicit)
+		}
+		alt := fullRequestTimeout(webevidence.ProbeRequest{TimeoutMillis: 8000, AlternateScheme: true})
+		if alt != 5*time.Second {
+			t.Fatalf("alternate scheme timeout = %v, want 5s", alt)
+		}
+		altSmall := fullRequestTimeout(webevidence.ProbeRequest{TimeoutMillis: 2000, AlternateScheme: true})
+		if altSmall != 2*time.Second {
+			t.Fatalf("alternate scheme custom smaller timeout = %v, want 2s", altSmall)
 		}
 	})
 	t.Run("slow_tls", func(t *testing.T) {
@@ -197,4 +215,220 @@ func TestFullRunnerCapabilityGaps(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock(t *testing.T) {
+	t.Run("policy_matrix", func(t *testing.T) {
+		base80, _ := url.Parse("http://60.205.145.231/")
+		u443, _ := url.Parse("https://60.205.145.231/login")
+		u8443, _ := url.Parse("https://60.205.145.231:8443/")
+		uOther, _ := url.Parse("https://outside.invalid/")
+		if !allowedFullRequestURL(base80, u443, false) || !allowedFullDialPort(base80, "443") {
+			t.Fatal("http:80 -> https:443 same-host upgrade should be allowed")
+		}
+		if allowedFullRequestURL(base80, u8443, false) || allowedFullDialPort(base80, "8443") {
+			t.Fatal("http:80 -> https:8443 arbitrary port upgrade must be blocked")
+		}
+		if allowedFullRequestURL(base80, uOther, false) {
+			t.Fatal("cross-host upgrade must be blocked")
+		}
+		if allowedFullRequestURL(u443, base80, false) {
+			t.Fatal("https -> http downgrade must be blocked when AlternateScheme is false")
+		}
+		baseSamePort, _ := url.Parse("http://60.205.145.231:8443/")
+		if !allowedFullRequestURL(baseSamePort, u8443, false) {
+			t.Fatal("same-port http -> https upgrade should be allowed")
+		}
+		if next, outcome := redirectDestination(base80, "https://60.205.145.231/login"); outcome != "" || next == nil || next.String() != "https://60.205.145.231/login" {
+			t.Fatalf("redirectDestination rejected 80->443 upgrade: next=%v outcome=%q", next, outcome)
+		}
+		if next, outcome := redirectDestination(base80, "https://outside.invalid/x"); outcome != "blocked_cross_origin" || next == nil || next.String() != "https://outside.invalid/x" {
+			t.Fatalf("redirectDestination failed to report cross-origin block: next=%v outcome=%q", next, outcome)
+		}
+		capture := &fullCapture{target: base80, host: "60.205.145.231:80"}
+		if got := capture.requestHost(u443); got != "60.205.145.231" {
+			t.Fatalf("requestHost did not strip :80 on 443 upgrade: %q", got)
+		}
+	})
+
+	t.Run("end_to_end_80_to_443_with_fixed_ip", func(t *testing.T) {
+		httpServer, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "https://fixture.test/secure")
+			w.WriteHeader(301)
+			fmt.Fprint(w, "upgrade-to-https")
+		})
+		httpsServer, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/secure" {
+				t.Errorf("unexpected upgraded path: %s", r.URL.Path)
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, "<html><title>安全页</title>应付职工薪酬</html>")
+		})
+		httpAddr := strings.TrimPrefix(httpServer.URL, "http://")
+		httpsAddr := strings.TrimPrefix(httpsServer.URL, "https://")
+		target, _ := url.Parse("http://fixture.test/")
+		capture := &fullCapture{
+			ctx:     context.Background(),
+			input:   webevidence.ProbeRequest{ID: "up", Protocol: webevidence.Protocol, URL: target.String(), ConnectIP: "127.0.0.1", MaxRequests: 4},
+			target:  target,
+			timeout: 3 * time.Second,
+			host:    "fixture.test:80",
+		}
+		baseTransport := &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				_, port, err := net.SplitHostPort(address)
+				if err != nil {
+					return nil, err
+				}
+				dest := httpAddr
+				if port == "443" {
+					dest = httpsAddr
+				}
+				return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, dest)
+			},
+		}
+		rt := capture.wrap(baseTransport)
+		client := &http.Client{Transport: rt}
+		resp, err := client.Get("http://fixture.test/")
+		if err != nil {
+			t.Fatalf("http:80 -> https:443 follow failed: %v", err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 200 || resp.Request.URL.String() != "https://fixture.test/secure" {
+			t.Fatalf("unexpected final response: status=%d url=%s", resp.StatusCode, resp.Request.URL)
+		}
+		if len(capture.attempts) != 2 || capture.attempts[0].StatusCode != 301 || capture.attempts[1].StatusCode != 200 || capture.attempts[1].TLS == nil {
+			t.Fatalf("attempts/TLS mismatch: %+v", capture.attempts)
+		}
+		if string(capture.attempts[1].Body) != "<html><title>安全页</title>应付职工薪酬</html>" {
+			t.Fatalf("upgraded attempt body mismatch: %q", string(capture.attempts[1].Body))
+		}
+		// Ensure cross-host request through the wrapped transport is still blocked.
+		if _, err := client.Get("https://outside.invalid/"); err == nil {
+			t.Fatal("cross-host request was not blocked")
+		}
+	})
+
+	t.Run("cross_host_redirect_recorded_without_connecting", func(t *testing.T) {
+		var outsideHits atomic.Int32
+		outside, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			outsideHits.Add(1)
+			fmt.Fprint(w, "should-not-be-fetched")
+		})
+		target, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/favicon.ico" {
+				w.WriteHeader(404)
+				return
+			}
+			w.Header().Set("Location", strings.Replace(outside.URL, "127.0.0.1", "outside.invalid", 1)+"/landing")
+			w.WriteHeader(302)
+			fmt.Fprint(w, "redirect-notice")
+		})
+		input := fullInput(strings.Replace(target.URL, "127.0.0.1", "origin.fixture.test", 1) + "/start")
+		result, err := probe(context.Background(), input)
+		if err != nil {
+			t.Fatalf("probeFull failed on cross-host redirect: %v", err)
+		}
+		if outsideHits.Load() != 0 {
+			t.Fatalf("cross-host target was contacted %d times", outsideHits.Load())
+		}
+		if len(result.Redirects) != 1 {
+			t.Fatalf("expected 1 recorded redirect, got %+v", result.Redirects)
+		}
+		step := result.Redirects[0]
+		if step.FromURL != input.URL || step.StatusCode != 302 || !strings.HasPrefix(step.ToURL, "http://outside.invalid:") || step.Outcome != "blocked_cross_origin" {
+			t.Fatalf("cross-host redirect metadata incomplete: %+v", step)
+		}
+	})
+
+	t.Run("http_to_https_to_http_downgrade_blocked_before_network", func(t *testing.T) {
+		var downgradedHits atomic.Int32
+		httpServer, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/downgraded" {
+				downgradedHits.Add(1)
+				w.WriteHeader(200)
+				fmt.Fprint(w, "must-not-be-fetched")
+				return
+			}
+			w.Header().Set("Location", "https://fixture.test/step2")
+			w.WriteHeader(301)
+			fmt.Fprint(w, "upgrade")
+		})
+		httpsServer, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "http://fixture.test/downgraded")
+			w.WriteHeader(302)
+			fmt.Fprint(w, "downgrade-attempt")
+		})
+		httpAddr := strings.TrimPrefix(httpServer.URL, "http://")
+		httpsAddr := strings.TrimPrefix(httpsServer.URL, "https://")
+		target, _ := url.Parse("http://fixture.test/")
+		capture := &fullCapture{
+			ctx:     context.Background(),
+			input:   webevidence.ProbeRequest{ID: "dg", Protocol: webevidence.Protocol, URL: target.String(), ConnectIP: "127.0.0.1", MaxRequests: 6},
+			target:  target,
+			timeout: 3 * time.Second,
+			host:    "fixture.test",
+		}
+		baseTransport := &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				_, port, err := net.SplitHostPort(address)
+				if err != nil {
+					return nil, err
+				}
+				dest := httpAddr
+				if port == "443" {
+					dest = httpsAddr
+				}
+				return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, dest)
+			},
+		}
+		client := &http.Client{Transport: capture.wrap(baseTransport)}
+		_, err := client.Get("http://fixture.test/")
+		if !errors.Is(err, errBlockedDowngrade) {
+			t.Fatalf("expected errBlockedDowngrade on http->https->http chain, got %v", err)
+		}
+		if downgradedHits.Load() != 0 {
+			t.Fatalf("downgraded HTTP endpoint was contacted %d times", downgradedHits.Load())
+		}
+		if len(capture.attempts) != 2 || capture.attempts[0].StatusCode != 301 || capture.attempts[1].StatusCode != 302 {
+			t.Fatalf("unexpected attempts (downgrade must not be recorded/fetched): %+v", capture.attempts)
+		}
+		redirects, err := reconcileFullRedirects(context.Background(), target, false, capture.attempts)
+		if err != nil {
+			t.Fatalf("reconcileFullRedirects failed: %v", err)
+		}
+		if len(redirects) != 2 || redirects[0].Outcome != "followed" || redirects[1].Outcome != "blocked_downgrade" || redirects[1].ToURL != "http://fixture.test/downgraded" {
+			t.Fatalf("unexpected reconciled redirects: %+v", redirects)
+		}
+	})
+
+	t.Run("probeFull_https_to_http_downgrade_retains_terminal_302", func(t *testing.T) {
+		var downgradedHits atomic.Int32
+		httpsServer, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/downgraded" {
+				downgradedHits.Add(1)
+				fmt.Fprint(w, "must-not-reach")
+				return
+			}
+			w.Header().Set("Location", "http://"+r.Host+"/downgraded")
+			w.WriteHeader(302)
+			fmt.Fprint(w, "<title>HTTPS Redirect</title>full-marker")
+		})
+		input := fullInput(strings.Replace(httpsServer.URL, "127.0.0.1", "secure.fixture.test", 1) + "/start")
+		result, err := probe(context.Background(), input)
+		if err != nil {
+			t.Fatalf("probeFull failed instead of preserving terminal 302: %v", err)
+		}
+		if downgradedHits.Load() != 0 {
+			t.Fatalf("downgraded URL was fetched %d times", downgradedHits.Load())
+		}
+		if result.Response.StatusCode != 302 || len(result.Attempts) != 1 || len(result.Redirects) != 1 {
+			t.Fatalf("unexpected result on blocked downgrade: status=%d attempts=%d redirects=%+v", result.Response.StatusCode, len(result.Attempts), result.Redirects)
+		}
+		if result.Redirects[0].Outcome != "blocked_downgrade" || !strings.HasPrefix(result.Redirects[0].ToURL, "http://secure.fixture.test:") {
+			t.Fatalf("wrong downgrade redirect trace: %+v", result.Redirects[0])
+		}
+	})
 }

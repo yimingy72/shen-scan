@@ -292,7 +292,7 @@ func (s *Server) getObservation(w http.ResponseWriter, r *http.Request) {
 	var item Asset
 	var raw, taskPayload []byte
 	var positiveReceipt json.RawMessage
-	err := s.db.QueryRow(r.Context(), `SELECT a.id,a.run_id,a.observed_at,COALESCE(a.observation_raw,convert_to(a.observation::text,'UTF8')),t.payload,
+	err := s.db.QueryRow(r.Context(), `SELECT a.id,a.run_id,a.observed_at,COALESCE(NULLIF(a.observation_raw,''::bytea),convert_to(a.observation::text,'UTF8')),t.payload,
  (SELECT jsonb_build_object('id',p.id,'source_task_id',p.source_task_id,'source_attempt_no',p.source_attempt_no,'batch_seq',p.batch_seq,'batch_sha256',encode(p.batch_digest,'hex'),'accepted_at',p.accepted_at,'coverage_independent',true) FROM port_positive_receipts p WHERE p.observation_id=a.id)
 		FROM assets a JOIN tasks t ON t.id=a.task_id WHERE a.id=$1`, r.PathValue("id")).Scan(&item.ID, &item.RunID, &item.ObservedAt, &raw, &taskPayload, &positiveReceipt)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -84,5 +86,229 @@ func TestCandidateTechnologyPromotesOnlyWithConfirmedEvidence(t *testing.T) {
 	native := mergeFullMatches([]webevidence.Match{{Name: "rdp", Engine: "goby", Candidate: true, Evidence: json.RawMessage(`{"feature":"rdp"}`)}}, []webevidence.Match{{Name: "rdp", Engine: "goby", Evidence: json.RawMessage(`{"confirmed":true}`)}})
 	if len(native) != 2 || !native[0].Candidate || native[1].Candidate {
 		t.Fatalf("native source evidence was collapsed: %+v", native)
+	}
+}
+
+func TestFullWebControlledHTTPSUpgradeValidationAndAdmission(t *testing.T) {
+	identity := webevidence.ExecutionIdentity{TaskID: "task", AttemptNo: 1, EntryID: "entry", Segment: 1}
+	input := webevidence.ProbeRequest{
+		ID:               "upgrade-id",
+		Protocol:         webevidence.Protocol,
+		ExecutionProfile: webevidence.FullProfile,
+		Identity:         identity,
+		URL:              "http://60.205.145.231/",
+		ConnectIP:        "60.205.145.231",
+		MaxRequests:      16,
+		CFFSHA256:        webevidence.SHA256(nil),
+	}
+	first := webevidence.Response{
+		URL:          "http://60.205.145.231/",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   301,
+		Completeness: "full",
+		Body:         []byte("redirect"),
+		DecodedBytes: 8,
+		BodySHA256:   webevidence.SHA256([]byte("redirect")),
+	}
+	upgraded := webevidence.Response{
+		URL:          "https://60.205.145.231/login",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   200,
+		Completeness: "full",
+		Body:         []byte("ok"),
+		DecodedBytes: 2,
+		BodySHA256:   webevidence.SHA256([]byte("ok")),
+	}
+	icon := webevidence.Response{
+		URL:          "https://60.205.145.231/favicon.ico",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   200,
+		Completeness: "full",
+		Body:         []byte("ico"),
+		DecodedBytes: 3,
+		BodySHA256:   webevidence.SHA256([]byte("ico")),
+	}
+	result := webevidence.ProbeResult{
+		ID:               input.ID,
+		Protocol:         input.Protocol,
+		Profile:          webevidence.FullProfile,
+		ExecutionProfile: webevidence.FullProfile,
+		Identity:         identity,
+		Response:         upgraded,
+		Attempts:         []webevidence.Response{first, upgraded, icon},
+		Icons:            []webevidence.Response{icon},
+		Requests:         3,
+		CFFSHA256:        input.CFFSHA256,
+	}
+	if err := validateFullWebResult(input, result); err != nil {
+		t.Fatalf("http:80 -> https:443 upgrade rejected: %v", err)
+	}
+
+	// Same-port HTTP -> HTTPS upgrade is also allowed.
+	samePortInput := input
+	samePortInput.URL = "http://60.205.145.231:8443/"
+	samePortResult := result
+	samePortResult.Attempts = []webevidence.Response{
+		{URL: "http://60.205.145.231:8443/", ConnectIP: input.ConnectIP, StatusCode: 302, Completeness: "full", Body: []byte("r"), DecodedBytes: 1, BodySHA256: webevidence.SHA256([]byte("r"))},
+		{URL: "https://60.205.145.231:8443/", ConnectIP: input.ConnectIP, StatusCode: 200, Completeness: "full", Body: []byte("ok"), DecodedBytes: 2, BodySHA256: webevidence.SHA256([]byte("ok"))},
+	}
+	samePortResult.Response = samePortResult.Attempts[1]
+	samePortResult.Icons = nil
+	if err := validateFullWebResult(samePortInput, samePortResult); err != nil {
+		t.Fatalf("same-port http -> https upgrade rejected: %v", err)
+	}
+
+	// Cross-port (80 -> 8443), cross-host, and HTTPS -> HTTP downgrade must be rejected.
+	for _, badURL := range []string{"https://60.205.145.231:8443/", "https://other.example/", "http://60.205.145.231:8080/"} {
+		bad := result
+		bad.Response.URL = badURL
+		if validateFullWebResult(input, bad) == nil {
+			t.Fatalf("unexpectedly accepted forbidden URL %s", badURL)
+		}
+	}
+	downgradeInput := input
+	downgradeInput.URL = "https://60.205.145.231/"
+	downgradeResult := result
+	downgradeResult.Attempts = []webevidence.Response{first}
+	downgradeResult.Response = first
+	downgradeResult.Icons = nil
+	if validateFullWebResult(downgradeInput, downgradeResult) == nil {
+		t.Fatal("unexpectedly accepted https -> http downgrade")
+	}
+
+	// Verify upgrade-aware admission permits http:80 -> https:443, blocks cross-host/port,
+	// and bills the base task port (80) on central admission with the fixed ConnectIP.
+	var mu sync.Mutex
+	var permitPorts []int
+	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ConnectIP string `json:"connect_ip"`
+			Port      int    `json:"port"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		permitPorts = append(permitPorts, body.Port)
+		mu.Unlock()
+		now := time.Now().UTC()
+		_ = json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(500 * time.Millisecond)})
+	}))
+	defer central.Close()
+	a := newHTTPXTestAgent(t, "unused")
+	a.client.baseURL = central.URL
+	ctx := a.withHTTPBudget(context.Background(), Task{ID: "upgrade-task", AttemptNo: 1})
+	base, _ := url.Parse("http://60.205.145.231/")
+	budget := &webEntryBudget{maximum: 10}
+	endpoint, token, closeAdmission, err := startWebProbeAdmission(ctx, "upgrade-id", "60.205.145.231", base, false, &webAdmissionLimit{entry: budget, maxRequests: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAdmission()
+
+	post := func(seq int, rawURL string) int {
+		body := []byte(fmt.Sprintf(`{"id":"upgrade-id","url":%q,"request_seq":%d}`, rawURL, seq))
+		req, _ := http.NewRequest("POST", endpoint, bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post(1, "http://60.205.145.231/"); code != 200 {
+		t.Fatalf("base http request got %d", code)
+	}
+	if code := post(2, "https://60.205.145.231/login"); code != 200 {
+		t.Fatalf("https upgrade request got %d", code)
+	}
+	if code := post(3, "http://60.205.145.231/downgraded"); code != 400 {
+		t.Fatalf("https->http downgrade admission got %d, want 400", code)
+	}
+	if code := post(3, "https://60.205.145.231:8443/bad"); code != 400 {
+		t.Fatalf("cross-port upgrade got %d, want 400", code)
+	}
+	if code := post(3, "https://outside.invalid/"); code != 400 {
+		t.Fatalf("cross-host redirect got %d, want 400", code)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(permitPorts) != 2 || permitPorts[0] != 80 || permitPorts[1] != 80 {
+		t.Fatalf("unexpected central permit ports: %v", permitPorts)
+	}
+
+	// Verify validateFullWebResult rejects http -> https -> http downgrade chains
+	// and rejects contradictory blocked redirects whose target was still fetched.
+	downgraded := webevidence.Response{
+		URL:          "http://60.205.145.231/downgraded",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   200,
+		Completeness: "full",
+		Body:         []byte("plain"),
+		DecodedBytes: 5,
+		BodySHA256:   webevidence.SHA256([]byte("plain")),
+	}
+	downgradeChain := result
+	downgradeChain.Attempts = []webevidence.Response{first, upgraded, downgraded}
+	downgradeChain.Response = downgraded
+	downgradeChain.Icons = nil
+	downgradeChain.Redirects = []webevidence.RedirectStep{
+		{FromURL: first.URL, ToURL: upgraded.URL, StatusCode: 301, Outcome: "followed", AttemptIndex: 0},
+		{FromURL: upgraded.URL, ToURL: downgraded.URL, StatusCode: 302, Outcome: "blocked_downgrade", AttemptIndex: 1},
+	}
+	if validateFullWebResult(input, downgradeChain) == nil {
+		t.Fatal("validateFullWebResult accepted http -> https -> http downgrade chain")
+	}
+
+	// Valid chain that stops cleanly at the HTTPS 302 with blocked_downgrade must pass.
+	stoppedHTTPS := webevidence.Response{
+		URL:          "https://60.205.145.231/step2",
+		ConnectIP:    "60.205.145.231",
+		StatusCode:   302,
+		Headers:      http.Header{"Location": []string{"http://60.205.145.231/downgraded"}},
+		Completeness: "full",
+		Body:         []byte("redirect"),
+		DecodedBytes: 8,
+		BodySHA256:   webevidence.SHA256([]byte("redirect")),
+	}
+	validStopped := result
+	validStopped.Attempts = []webevidence.Response{first, stoppedHTTPS}
+	validStopped.Response = stoppedHTTPS
+	validStopped.Icons = nil
+	validStopped.Requests = 2
+	validStopped.Redirects = []webevidence.RedirectStep{
+		{FromURL: first.URL, ToURL: stoppedHTTPS.URL, StatusCode: 301, Outcome: "followed", AttemptIndex: 0},
+		{FromURL: stoppedHTTPS.URL, ToURL: downgraded.URL, StatusCode: 302, Outcome: "blocked_downgrade", AttemptIndex: 1},
+	}
+	if err := validateFullWebResult(input, validStopped); err != nil {
+		t.Fatalf("valid stopped downgrade chain rejected: %v", err)
+	}
+}
+
+func TestStoreFullWebEvidenceStaysBelowBatchLimit(t *testing.T) {
+	obs := Observation{
+		Kind:        "http",
+		StatusCode:  200,
+		ResponseRaw: strings.Repeat("<", maxWebRawResponse), // expands ~6x in JSON escaping
+		BodyExcerpt: strings.Repeat("<", maxWebBodyExcerpt),
+	}
+	attempts := make([]webevidence.Response, 6)
+	for i := range attempts {
+		attempts[i] = webevidence.Response{
+			URL:          fmt.Sprintf("http://example.com/%d", i),
+			Body:         bytes.Repeat([]byte("A"), maxAttemptBodyBytes),
+			DecodedBytes: maxAttemptBodyBytes,
+			BodyStorage:  "inline",
+		}
+	}
+	env := webEvidenceEnvelope{
+		Probe: webevidence.ProbeResult{Attempts: attempts},
+	}
+	storeFullWebEvidence(&obs, &env)
+	raw, err := json.Marshal(obs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw)+2 > maxBatchBytes-4096 {
+		t.Fatalf("full observation exceeded batch limit: %d > %d", len(raw), maxBatchBytes-4096)
 	}
 }

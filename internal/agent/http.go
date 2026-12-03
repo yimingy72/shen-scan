@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/rulelib"
@@ -23,10 +24,12 @@ import (
 )
 
 const (
-	maxHTTPBody    = 1 << 20
-	maxRawRequest  = 64 << 10
-	maxRawResponse = 192 << 10
-	maxBodyExcerpt = 32 << 10
+	maxHTTPBody       = 1 << 20
+	maxRawRequest     = 64 << 10
+	maxRawResponse    = 192 << 10
+	maxBodyExcerpt    = 32 << 10
+	maxWebRawResponse = 512 << 10
+	maxWebBodyExcerpt = 128 << 10
 )
 
 var titlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
@@ -322,7 +325,7 @@ func (a *Agent) fetchHTTPOnce(ctx context.Context, ep Endpoint, timeout time.Dur
 		obs.Error = readErr.Error()
 	}
 	respRaw := rawHTTPResponse(resp, body)
-	obs.ResponseRaw, reqTruncated = truncateBytes(respRaw, maxRawResponse)
+	obs.ResponseRaw, reqTruncated = truncateBytes(respRaw, maxWebRawResponse)
 	obs.Truncated = obs.Truncated || reqTruncated
 	obs.StatusCode = resp.StatusCode
 	obs.Headers = resp.Header.Clone()
@@ -330,9 +333,10 @@ func (a *Agent) fetchHTTPOnce(ctx context.Context, ep Endpoint, timeout time.Dur
 	_ = resp.Header.Write(&header)
 	obs.httpBody, obs.httpHeader = string(body), header.String()
 	obs.Server = resp.Header.Get("Server")
-	obs.BodyExcerpt, _ = truncateBytes(body, maxBodyExcerpt)
+	obs.BodyExcerpt, _ = truncateBytes(body, maxWebBodyExcerpt)
 	obs.Title = htmlTitle(body)
 	obs.Technologies = detectTechnologies(resp.Header, body)
+	enforceObservationBatchLimit(&obs, nil)
 	return obs
 }
 
@@ -483,11 +487,303 @@ func rawHTTPResponse(resp *http.Response, body []byte) []byte {
 	return out.Bytes()
 }
 
-func truncateBytes(in []byte, limit int) (string, bool) {
-	if len(in) <= limit {
-		return string(in), false
+// truncateUTF8Bytes caps in to at most limit bytes. For valid UTF-8 input, it
+// aligns the cut point backward to utf8.RuneStart (at most 3 bytes) so multi-byte
+// runes are never split and no U+FFFD replacement character is introduced.
+func truncateUTF8Bytes(in []byte, limit int) ([]byte, bool) {
+	if limit <= 0 {
+		return nil, len(in) > 0
 	}
-	return string(in[:limit]), true
+	if len(in) <= limit {
+		return in, false
+	}
+	cut := limit
+	if !utf8.RuneStart(in[cut]) {
+		minCut := cut - 3
+		if minCut < 0 {
+			minCut = 0
+		}
+		for cut > minCut && !utf8.RuneStart(in[cut]) {
+			cut--
+		}
+		if !utf8.RuneStart(in[cut]) {
+			cut = limit
+		}
+	}
+	return in[:cut], true
+}
+
+// truncateBytes returns a UTF-8-safe prefix of in within limit bytes. When in
+// is valid UTF-8, the returned string is guaranteed valid UTF-8 without U+FFFD.
+func truncateBytes(in []byte, limit int) (string, bool) {
+	kept, truncated := truncateUTF8Bytes(in, limit)
+	return string(kept), truncated
+}
+
+const observationBatchLimit = maxBatchBytes - 8192
+
+func jsonStringBytes(s string) int {
+	enc, err := json.Marshal(s)
+	if err != nil {
+		return len(s)
+	}
+	return len(enc)
+}
+
+// truncateJSONString returns the longest UTF-8-safe prefix of s whose JSON
+// encoding (including quotes and \u00XX escapes) is at most maxJSONBytes.
+func truncateJSONString(s string, maxJSONBytes int) (string, bool) {
+	if maxJSONBytes <= 2 {
+		return "", len(s) > 0
+	}
+	if jsonStringBytes(s) <= maxJSONBytes {
+		return s, false
+	}
+	raw := []byte(s)
+	lo, hi := 0, len(raw)
+	best := ""
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		candidate, _ := truncateBytes(raw, mid)
+		if jsonStringBytes(candidate) <= maxJSONBytes {
+			best = candidate
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	return best, len(best) < len(s)
+}
+
+func observationEncodedBytes(obs *Observation) int {
+	raw, err := json.Marshal(obs)
+	if err != nil {
+		return 0
+	}
+	return len(raw)
+}
+
+// enforceObservationBatchLimit guarantees len(json.Marshal(obs))+2 stays
+// strictly within maxBatchBytes-4096 even under worst-case JSON escaping (e.g.
+// 6x expansion on control bytes). Non-primary evidence bodies/headers are shed
+// first (setting Truncated=true), followed by UTF-8-safe truncation of
+// ResponseRaw before BodyExcerpt and RequestRaw so oversized ResponseRaw does
+// not wipe normal RequestRaw/BodyExcerpt tabs, and finally redundant header or
+// secondary evidence fields while preserving primary identity and fingerprints.
+func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelope) {
+	const limit = observationBatchLimit
+	if observationEncodedBytes(obs) <= limit {
+		return
+	}
+	reencodeEvidence := func() bool {
+		if evidence == nil {
+			return observationEncodedBytes(obs) <= limit
+		}
+		encoded, _ := json.Marshal(evidence)
+		obs.Evidence = string(encoded)
+		return observationEncodedBytes(obs) <= limit
+	}
+	stripResponseHeaders := func(r *webevidence.Response) bool {
+		if r.Headers == nil && r.HeaderRaw == "" && r.RequestRaw == "" && r.TLS == nil {
+			return false
+		}
+		r.Headers = nil
+		r.HeaderRaw = ""
+		r.RequestRaw = ""
+		r.TLS = nil
+		return true
+	}
+
+	// Stage 1: shed non-primary attempt/icon/active bodies and headers in evidence.
+	if evidence != nil {
+		if evidence.Fingerprint.Active != nil {
+			changed := false
+			for i := len(evidence.Fingerprint.Active.Responses) - 1; i >= 0; i-- {
+				if len(evidence.Fingerprint.Active.Responses[i].Body) > 0 {
+					evidence.Fingerprint.Active.Responses[i].Body = nil
+					evidence.Fingerprint.Active.Responses[i].BodyStorage = "hash_only"
+					changed = true
+				}
+			}
+			if changed {
+				obs.Truncated = true
+				if reencodeEvidence() {
+					return
+				}
+			}
+		}
+		for i := len(evidence.Probe.Attempts) - 1; i >= 0; i-- {
+			if len(evidence.Probe.Attempts[i].Body) > 0 {
+				evidence.Probe.Attempts[i].Body = nil
+				evidence.Probe.Attempts[i].BodyStorage = "hash_only"
+				obs.Truncated = true
+				if reencodeEvidence() {
+					return
+				}
+			}
+		}
+		changed := false
+		for i := range evidence.Probe.Icons {
+			if len(evidence.Probe.Icons[i].Body) > 0 {
+				evidence.Probe.Icons[i].Body = nil
+				evidence.Probe.Icons[i].BodyStorage = "hash_only"
+				changed = true
+			}
+			if stripResponseHeaders(&evidence.Probe.Icons[i]) {
+				changed = true
+			}
+		}
+		if changed {
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+		changed = false
+		for i := range evidence.Probe.Attempts {
+			if stripResponseHeaders(&evidence.Probe.Attempts[i]) {
+				changed = true
+			}
+		}
+		if evidence.Fingerprint.Active != nil {
+			for i := range evidence.Fingerprint.Active.Responses {
+				if stripResponseHeaders(&evidence.Fingerprint.Active.Responses[i]) {
+					changed = true
+				}
+			}
+		}
+		if changed {
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+		if len(evidence.Probe.SDKResult) > 0 {
+			evidence.Probe.SDKResult = nil
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+		if stripResponseHeaders(&evidence.Probe.Response) {
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+	} else if obs.Evidence != "" {
+		var probe webevidence.ProbeResult
+		if json.Unmarshal([]byte(obs.Evidence), &probe) == nil && probe.Protocol != "" {
+			changed := false
+			for i := len(probe.Attempts) - 1; i >= 0; i-- {
+				if len(probe.Attempts[i].Body) > 0 {
+					probe.Attempts[i].Body = nil
+					probe.Attempts[i].BodyStorage = "hash_only"
+					changed = true
+				}
+			}
+			if changed {
+				obs.Truncated = true
+				if encoded, err := json.Marshal(probe); err == nil {
+					obs.Evidence = string(encoded)
+					if observationEncodedBytes(obs) <= limit {
+						return
+					}
+				}
+			}
+			changed = false
+			for i := range probe.Icons {
+				if stripResponseHeaders(&probe.Icons[i]) {
+					changed = true
+				}
+			}
+			for i := range probe.Attempts {
+				if stripResponseHeaders(&probe.Attempts[i]) {
+					changed = true
+				}
+			}
+			if stripResponseHeaders(&probe.Response) {
+				changed = true
+			}
+			if len(probe.SDKResult) > 0 {
+				probe.SDKResult = nil
+				changed = true
+			}
+			if changed {
+				obs.Truncated = true
+				if encoded, err := json.Marshal(probe); err == nil {
+					obs.Evidence = string(encoded)
+					if observationEncodedBytes(obs) <= limit {
+						return
+					}
+				}
+			}
+		}
+	}
+
+	// Stage 2: shrink oversized ResponseRaw first so normal RequestRaw and
+	// BodyExcerpt tabs remain intact; only trim BodyExcerpt/RequestRaw if needed.
+	shrinkField := func(field *string) bool {
+		if *field == "" {
+			return false
+		}
+		total := observationEncodedBytes(obs)
+		if total <= limit {
+			return true
+		}
+		excess := total - limit
+		curJSON := jsonStringBytes(*field)
+		targetJSON := curJSON - excess
+		if targetJSON < 2 {
+			targetJSON = 2
+		}
+		shrunk, cut := truncateJSONString(*field, targetJSON)
+		if cut {
+			*field = shrunk
+			obs.Truncated = true
+		}
+		return observationEncodedBytes(obs) <= limit
+	}
+
+	if shrinkField(&obs.ResponseRaw) {
+		return
+	}
+	if shrinkField(&obs.BodyExcerpt) {
+		return
+	}
+	if shrinkField(&obs.RequestRaw) {
+		return
+	}
+
+	// Stage 3: drop redundant headers and secondary evidence payloads if still over limit.
+	if len(obs.Headers) > 0 {
+		obs.Headers = nil
+		obs.Truncated = true
+		if observationEncodedBytes(obs) <= limit {
+			return
+		}
+	}
+	if evidence != nil {
+		if len(evidence.Supplements) > 0 {
+			evidence.Supplements = nil
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+		if evidence.Fingerprint.Active != nil && (len(evidence.Fingerprint.Active.Rules) > 0 || len(evidence.Fingerprint.Active.Responses) > 0) {
+			evidence.Fingerprint.Active.Rules = nil
+			evidence.Fingerprint.Active.Responses = nil
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+	}
+	if obs.Evidence != "" && observationEncodedBytes(obs) > limit {
+		obs.Evidence = ""
+		obs.Truncated = true
+	}
 }
 
 func minDuration(a, b time.Duration) time.Duration {

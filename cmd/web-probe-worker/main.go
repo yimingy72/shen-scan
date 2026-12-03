@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	hx "github.com/projectdiscovery/httpx/common/httpx"
 	wapp "github.com/projectdiscovery/wappalyzergo"
@@ -147,7 +148,11 @@ func probe(ctx context.Context, input webevidence.ProbeRequest) (webevidence.Pro
 			return localHTTPPermit(ctx, input, u, wait, sequence)
 		})
 		if enriched || !icon {
-			result.Attempts = append(result.Attempts, metadata(response))
+			if icon {
+				result.Attempts = append(result.Attempts, metadata(response))
+			} else {
+				result.Attempts = append(result.Attempts, attemptPreview(response))
+			}
 		}
 		return response, true
 	}
@@ -170,11 +175,15 @@ func probe(ctx context.Context, input webevidence.ProbeRequest) (webevidence.Pro
 	}
 	if enriched && result.Response.StatusCode > 0 {
 		visited := map[string]bool{redirectIdentity(target): true}
+		httpsLocked := target.Scheme == "https"
 		followed := 0
 		for redirectStatus(result.Response.StatusCode) {
 			source := result.Response
 			step := webevidence.RedirectStep{FromURL: source.URL, StatusCode: source.StatusCode, AttemptIndex: len(result.Attempts) - 1}
 			next, outcome := redirectDestination(target, source.Headers.Get("Location"))
+			if outcome == "" && next != nil && httpsLocked && next.Scheme == "http" {
+				outcome = "blocked_downgrade"
+			}
 			step.Outcome = outcome
 			if next != nil {
 				step.ToURL = next.String()
@@ -190,6 +199,9 @@ func probe(ctx context.Context, input webevidence.ProbeRequest) (webevidence.Pro
 				case result.Requests >= budget:
 					step.Outcome = "skipped_budget"
 				default:
+					if next.Scheme == "https" {
+						httpsLocked = true
+					}
 					response, attempted := fetch(next, webevidence.MaxBody, false)
 					if !attempted {
 						if ctx.Err() != nil {
@@ -255,6 +267,26 @@ func redirectIdentity(value *url.URL) string {
 	}
 	return value.Scheme + "://" + net.JoinHostPort(strings.ToLower(value.Hostname()), portOf(value)) + path
 }
+func isHTTPSDowngrade(base, next *url.URL) bool {
+	if base == nil || next == nil {
+		return false
+	}
+	return base.Scheme == "https" && next.Scheme == "http" && strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(base.Hostname(), "."))
+}
+
+func sameOriginOrHTTPSUpgrade(base, next *url.URL) bool {
+	if base == nil || next == nil {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(base.Hostname(), ".")) {
+		return false
+	}
+	if next.Scheme == base.Scheme && portOf(next) == portOf(base) {
+		return true
+	}
+	return base.Scheme == "http" && next.Scheme == "https" && (portOf(base) == portOf(next) || (portOf(base) == "80" && portOf(next) == "443"))
+}
+
 func redirectDestination(base *url.URL, location string) (*url.URL, string) {
 	if len(location) > maxRedirectLocation {
 		return nil, "location_too_long"
@@ -276,10 +308,58 @@ func redirectDestination(base *url.URL, location string) (*url.URL, string) {
 	if len(next.String()) > maxRedirectLocation {
 		return nil, "location_too_long"
 	}
-	if next.Scheme != base.Scheme || !strings.EqualFold(next.Hostname(), base.Hostname()) || portOf(next) != portOf(base) {
+	if isHTTPSDowngrade(base, next) {
+		return next, "blocked_downgrade"
+	}
+	if !sameOriginOrHTTPSUpgrade(base, next) {
 		return next, "blocked_cross_origin"
 	}
 	return next, ""
+}
+
+const maxAttemptPreviewBody = 64 << 10
+
+func truncateUTF8(in []byte, limit int) ([]byte, bool) {
+	if limit <= 0 {
+		return nil, len(in) > 0
+	}
+	if len(in) <= limit {
+		return in, false
+	}
+	cut := limit
+	if !utf8.RuneStart(in[cut]) {
+		minCut := cut - 3
+		if minCut < 0 {
+			minCut = 0
+		}
+		for cut > minCut && !utf8.RuneStart(in[cut]) {
+			cut--
+		}
+		if !utf8.RuneStart(in[cut]) {
+			cut = limit
+		}
+	}
+	return in[:cut], true
+}
+
+func attemptPreview(response webevidence.Response) webevidence.Response {
+	if len(response.Body) == 0 {
+		response.Body = nil
+		if response.DecodedBytes > 0 {
+			response.BodyStorage = "hash_only"
+		} else {
+			response.BodyStorage = "inline"
+		}
+		return response
+	}
+	kept, cut := truncateUTF8(response.Body, maxAttemptPreviewBody)
+	response.Body = append([]byte(nil), kept...)
+	if cut || response.Completeness == "partial" || (response.DecodedBytes > 0 && len(kept) < response.DecodedBytes) {
+		response.BodyStorage = "inline_truncated"
+	} else {
+		response.BodyStorage = "inline"
+	}
+	return response
 }
 
 func metadata(response webevidence.Response) webevidence.Response {

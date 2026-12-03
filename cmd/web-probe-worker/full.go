@@ -19,6 +19,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	"github.com/projectdiscovery/fastdialer/fastdialer"
+	hx "github.com/projectdiscovery/httpx/common/httpx"
 	"github.com/projectdiscovery/httpx/runner"
 	wapp "github.com/projectdiscovery/wappalyzergo"
 	"scanplatform/internal/httpadmission"
@@ -26,6 +27,11 @@ import (
 )
 
 const fullEngine = "httpx-runner-v1.12.0/wappalyzergo-v0.2.96"
+
+var (
+	errBlockedDowngrade = errors.New("https to http downgrade blocked")
+	errBlockedOrigin    = errors.New("request outside fixed HTTP origin")
+)
 
 func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence.ProbeResult, error) {
 	passive := input.WebScanOptions == nil || input.WebScanOptions.Passive
@@ -56,10 +62,8 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 			}
 		}
 	}
-	timeout := time.Duration(input.TimeoutMillis) * time.Millisecond
-	if timeout <= 0 || timeout > 8*time.Second {
-		timeout = 8 * time.Second
-	}
+	maxTimeout := fullRequestTimeout(input)
+	timeout := maxTimeout
 	entryTimeout := time.Duration(input.EntryTimeoutMillis) * time.Millisecond
 	if entryTimeout <= 0 || entryTimeout > 90*time.Second {
 		entryTimeout = 90 * time.Second
@@ -82,11 +86,11 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	if strings.ContainsAny(host, "\r\n/\t ") || (strings.ContainsAny(sni, "\r\n/:\t ") && net.ParseIP(sni) == nil) {
 		return result, errors.New("invalid fixed Host/SNI identity")
 	}
-	capture := &fullCapture{ctx: ctx, input: input, target: target, timeout: timeout, host: host}
+	capture := &fullCapture{ctx: ctx, input: input, target: target, timeout: timeout, host: host, httpsLocked: target.Scheme == "https" && !input.AlternateScheme}
 	var native *runner.Result
 	options := &runner.Options{
 		Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
-		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 1, Delay: -1,
+		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
 		NoFallbackScheme: !input.AlternateScheme, DisableStdin: true, DisableStdout: true,
 		Silent: true, NoColor: true, HostMaxErrors: -1, OutputCDN: "false",
 		ExtractTitle: true, TechDetect: passive, Wappalyzer: matcher, Favicon: true,
@@ -107,27 +111,60 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	instance.RunEnumeration()
 	result.Attempts = capture.attempts
 	result.Requests = len(result.Attempts)
+	capture.mu.Lock()
+	blockedErr := capture.blockedErr
+	capture.mu.Unlock()
+	blockedTerminated := false
+	if (blockedErr != nil || (native != nil && (errors.Is(native.Err, errBlockedDowngrade) || errors.Is(native.Err, errBlockedOrigin)))) && len(result.Attempts) > 0 && result.Attempts[len(result.Attempts)-1].StatusCode > 0 {
+		blockedTerminated = true
+		result.Response = result.Attempts[len(result.Attempts)-1]
+		result.Title = hx.ExtractTitle(&hx.Response{Data: result.Response.Body, Raw: result.Response.HeaderRaw + string(result.Response.Body)})
+		if passive && matcher != nil && result.Response.Completeness == "full" {
+			for name := range matcher.Fingerprint(result.Response.Headers, result.Response.Body) {
+				result.Technologies = append(result.Technologies, name)
+			}
+			sort.Strings(result.Technologies)
+		}
+		if native == nil {
+			native = &runner.Result{URL: result.Response.URL, FinalURL: result.Response.URL, StatusCode: result.Response.StatusCode, Title: result.Title, Technologies: result.Technologies}
+		} else {
+			native.Err = nil
+			native.Failed = false
+		}
+	}
 	if native == nil {
 		return result, errors.New("httpx runner completed without OnResult")
 	}
-	result.Title = native.Title
-	if !passive {
-		native.Technologies = nil
-		native.TechnologyDetails = nil
-		native.CPE = nil
-		native.WordPress = nil
+	if !blockedTerminated {
+		result.Title = native.Title
+		if !passive {
+			native.Technologies = nil
+			native.TechnologyDetails = nil
+			native.CPE = nil
+			native.WordPress = nil
+		}
+		result.Technologies = append([]string(nil), native.Technologies...)
+		sort.Strings(result.Technologies)
 	}
-	result.Technologies = append([]string(nil), native.Technologies...)
-	sort.Strings(result.Technologies)
 	// Copy the native json:"-" bytes before any SDK JSON serialization.
-	if native.Response != nil {
+	if !blockedTerminated && native.Response != nil {
 		finalURL := native.FinalURL
 		if finalURL == "" {
 			finalURL = native.URL
 		}
+		finalParsed, _ := url.Parse(finalURL)
 		for _, attempt := range result.Attempts {
-			if attempt.URL == finalURL && attempt.StatusCode == native.Response.StatusCode {
+			if attempt.StatusCode != native.Response.StatusCode {
+				continue
+			}
+			if attempt.URL == finalURL {
 				result.Response = attempt
+				continue
+			}
+			if finalParsed != nil {
+				if attemptParsed, err := url.Parse(attempt.URL); err == nil && redirectIdentity(attemptParsed) == redirectIdentity(finalParsed) {
+					result.Response = attempt
+				}
 			}
 		}
 		if result.Response.StatusCode == 0 {
@@ -160,27 +197,9 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 			result.Icons = append(result.Icons, webevidence.Response{URL: input.URL, Host: host, ConnectIP: input.ConnectIP, BodyStorage: "inline-favicon-data-url", Body: append([]byte(nil), native.FaviconData...), DecodedBytes: len(native.FaviconData), BodySHA256: webevidence.SHA256(native.FaviconData), Completeness: "full"})
 		}
 	}
-	for i, attempt := range result.Attempts {
-		if !redirectStatus(attempt.StatusCode) {
-			continue
-		}
-		step := webevidence.RedirectStep{FromURL: attempt.URL, StatusCode: attempt.StatusCode, AttemptIndex: i}
-		source, _ := url.Parse(attempt.URL)
-		next, outcome := redirectDestination(source, attempt.Headers.Get("Location"))
-		if next != nil {
-			step.ToURL = next.String()
-		}
-		step.Outcome = outcome
-		if step.Outcome == "" {
-			step.Outcome = "not_followed"
-			for _, following := range result.Attempts[i+1:] {
-				if following.URL == step.ToURL {
-					step.Outcome = "followed"
-					break
-				}
-			}
-		}
-		result.Redirects = append(result.Redirects, step)
+	result.Redirects, err = reconcileFullRedirects(ctx, target, input.AlternateScheme, result.Attempts)
+	if err != nil {
+		return result, err
 	}
 	result.SDKResult, err = json.Marshal(native)
 	if err != nil {
@@ -195,6 +214,101 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	return result, nil
 }
 
+func reconcileFullRedirects(ctx context.Context, target *url.URL, alternate bool, attempts []webevidence.Response) ([]webevidence.RedirectStep, error) {
+	var redirects []webevidence.RedirectStep
+	seenHTTPS := target != nil && target.Scheme == "https" && !alternate
+	for i, attempt := range attempts {
+		source, _ := url.Parse(attempt.URL)
+		if source != nil && source.Scheme == "https" && ((target != nil && target.Scheme == "http") || attempt.StatusCode > 0) {
+			seenHTTPS = true
+		}
+		if !redirectStatus(attempt.StatusCode) {
+			continue
+		}
+		step := webevidence.RedirectStep{FromURL: attempt.URL, StatusCode: attempt.StatusCode, AttemptIndex: i}
+		next, outcome := redirectDestination(source, attempt.Headers.Get("Location"))
+		if next != nil {
+			step.ToURL = next.String()
+		}
+		if outcome == "" && next != nil && seenHTTPS && next.Scheme == "http" {
+			outcome = "blocked_downgrade"
+		}
+		var matched *webevidence.Response
+		for j := i + 1; j < len(attempts); j++ {
+			following := &attempts[j]
+			if following.URL == step.ToURL {
+				matched = following
+				break
+			}
+			if next != nil {
+				if followingURL, err := url.Parse(following.URL); err == nil && redirectIdentity(followingURL) == redirectIdentity(next) {
+					matched = following
+					break
+				}
+			}
+		}
+		if outcome != "" {
+			if matched != nil {
+				return nil, fmt.Errorf("blocked redirect %s -> %s unexpectedly fetched", step.FromURL, step.ToURL)
+			}
+			step.Outcome = outcome
+		} else if matched != nil {
+			if matched.StatusCode > 0 {
+				step.Outcome = "followed"
+			} else if ctx.Err() != nil {
+				step.Outcome = "canceled"
+			} else {
+				step.Outcome = "fetch_failed"
+			}
+		} else {
+			step.Outcome = "not_followed"
+		}
+		redirects = append(redirects, step)
+	}
+	return redirects, nil
+}
+
+func fullRequestTimeout(input webevidence.ProbeRequest) time.Duration {
+	maxTimeout := 8 * time.Second
+	if input.AlternateScheme {
+		maxTimeout = 5 * time.Second
+	}
+	timeout := time.Duration(input.TimeoutMillis) * time.Millisecond
+	if timeout <= 0 || timeout > maxTimeout {
+		return maxTimeout
+	}
+	return timeout
+}
+
+func allowedFullDialPort(target *url.URL, port string) bool {
+	if target == nil {
+		return false
+	}
+	if port == portOf(target) {
+		return true
+	}
+	return target.Scheme == "http" && portOf(target) == "80" && port == "443"
+}
+
+func allowedFullRequestURL(target, next *url.URL, alternate bool) bool {
+	if target == nil || next == nil || next.User != nil || (next.Scheme != "http" && next.Scheme != "https") {
+		return false
+	}
+	if sameOriginOrHTTPSUpgrade(target, next) {
+		return true
+	}
+	return alternate && strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(target.Hostname(), ".")) && portOf(next) == portOf(target)
+}
+
+func (capture *fullCapture) requestHost(u *url.URL) string {
+	if capture.target != nil && u != nil && capture.target.Scheme == "http" && portOf(capture.target) == "80" && u.Scheme == "https" && portOf(u) == "443" {
+		if h, p, err := net.SplitHostPort(capture.host); err == nil && p == "80" {
+			return h
+		}
+	}
+	return capture.host
+}
+
 type fullCapture struct {
 	ctx             context.Context
 	input           webevidence.ProbeRequest
@@ -203,6 +317,8 @@ type fullCapture struct {
 	host            string
 	nativeTransport *http.Transport
 	mu              sync.Mutex
+	httpsLocked     bool
+	blockedErr      error
 	attempts        []webevidence.Response
 }
 
@@ -229,9 +345,17 @@ func (capture *fullCapture) wrap(base http.RoundTripper) http.RoundTripper {
 		return func(ctx context.Context, network, address string) (net.Conn, error) {
 			ctx = httpadmission.RequestContext(ctx)
 			host, port, err := net.SplitHostPort(address)
-			if err != nil || !strings.EqualFold(host, capture.target.Hostname()) || port != portOf(capture.target) {
+			if err != nil || !strings.EqualFold(strings.TrimSuffix(host, "."), strings.TrimSuffix(capture.target.Hostname(), ".")) || !allowedFullDialPort(capture.target, port) {
 				return nil, errors.New("dial outside fixed HTTP entry")
 			}
+			capture.mu.Lock()
+			locked := capture.httpsLocked
+			if locked && capture.target.Scheme == "http" && portOf(capture.target) == "80" && port == "80" {
+				capture.blockedErr = errBlockedDowngrade
+				capture.mu.Unlock()
+				return nil, errBlockedDowngrade
+			}
+			capture.mu.Unlock()
 			ctx, err = httpadmission.BeforeDial(ctx, capture.input.ConnectIP, host, port)
 			if err != nil {
 				return nil, err
@@ -258,20 +382,37 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 	if capture.ctx.Err() != nil {
 		return nil, context.Cause(capture.ctx)
 	}
-	if request.URL.User != nil || !strings.EqualFold(request.URL.Hostname(), capture.target.Hostname()) || portOf(request.URL) != portOf(capture.target) || (request.URL.Scheme != capture.target.Scheme && !capture.input.AlternateScheme) {
-		return nil, errors.New("request outside fixed HTTP origin")
+	if !allowedFullRequestURL(capture.target, request.URL, capture.input.AlternateScheme) {
+		capture.mu.Lock()
+		if capture.httpsLocked && request.URL.Scheme == "http" {
+			capture.blockedErr = errBlockedDowngrade
+			capture.mu.Unlock()
+			return nil, errBlockedDowngrade
+		}
+		capture.blockedErr = errBlockedOrigin
+		capture.mu.Unlock()
+		return nil, errBlockedOrigin
 	}
+	reqHost := capture.requestHost(request.URL)
 	capture.mu.Lock()
+	if capture.httpsLocked && request.URL.Scheme == "http" {
+		capture.blockedErr = errBlockedDowngrade
+		capture.mu.Unlock()
+		return nil, errBlockedDowngrade
+	}
+	if request.URL.Scheme == "https" && capture.target.Scheme == "http" {
+		capture.httpsLocked = true
+	}
 	if capture.input.MaxRequests > 0 && len(capture.attempts) >= capture.input.MaxRequests {
 		capture.mu.Unlock()
 		return nil, errors.New("explicit HTTP request budget exhausted")
 	}
 	sequence := len(capture.attempts) + 1
-	attempt := webevidence.Response{URL: request.URL.String(), Host: request.Host, ConnectIP: capture.input.ConnectIP, ObservedAt: time.Now().UTC(), Completeness: "missing"}
+	attempt := webevidence.Response{URL: request.URL.String(), Host: reqHost, ConnectIP: capture.input.ConnectIP, ObservedAt: time.Now().UTC(), Completeness: "missing"}
 	capture.attempts = append(capture.attempts, attempt)
 	capture.mu.Unlock()
 	request = request.Clone(capture.ctx)
-	request.Host = capture.host
+	request.Host = reqHost
 	request.Close = true
 	request = request.WithContext(context.WithValue(request.Context(), fastdialer.IP, capture.input.ConnectIP))
 	raw, _ := httputil.DumpRequestOut(request, true)
@@ -322,6 +463,9 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 		response.Header.Set("Content-Length", fmt.Sprint(len(body)))
 	}
 	capture.mu.Lock()
+	if err == nil && response != nil && response.StatusCode > 0 && request.URL.Scheme == "https" {
+		capture.httpsLocked = true
+	}
 	capture.attempts[sequence-1] = attempt
 	capture.mu.Unlock()
 	return response, err

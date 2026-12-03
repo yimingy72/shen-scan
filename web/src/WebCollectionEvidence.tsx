@@ -1,7 +1,21 @@
-import { Descriptions, Space, Tag, Typography } from 'antd'
+import { useState } from 'react'
+import { Button, Descriptions, Space, Tag, Typography } from 'antd'
+import { CheckOutlined, CopyOutlined } from '@ant-design/icons'
 import type { Asset, WebScanOptions, WebStage } from './api'
 
-type Response = { url?: string; status_code?: number; request_raw?: string; header_raw?: string; body?: string; body_storage?: string; body_sha256?: string; completeness?: string; error?: string }
+type Response = {
+  url?: string
+  status_code?: number
+  request_raw?: string
+  header_raw?: string
+  body?: string
+  body_storage?: string
+  body_sha256?: string
+  encoded_bytes?: number
+  decoded_bytes?: number
+  completeness?: string
+  error?: string
+}
 type Redirect = { from_url: string; to_url?: string; status_code: number; outcome: string; attempt_index: number }
 type Supplement = { url: string; outcome: string; reused?: boolean; error?: string; response?: Response; rule_results?: { rule_id: string; rule_revision: number; outcome: string }[]; storage?: { request_truncated?: boolean; headers_truncated?: boolean } }
 type Envelope = {
@@ -14,6 +28,74 @@ type Envelope = {
 }
 type BrowserStage = NonNullable<Asset['browser']>
 const browserReasons: Record<string, string> = { 'browser-unavailable': '浏览器依赖或隔离不可用', 'browser-timeout': '观测时间已用完', 'browser-error': '浏览器执行异常', 'browser-network-partial': '部分页面资源未取得', 'browser-rules-partial': '部分规则未完成', 'browser-output-partial': '证据超过存储上限', 'sample-window-complete': '观测窗口内完成', 'cumulative-budget': '累计请求额度已用完', 'cumulative-deadline': '执行截止时间已到' }
+
+const utf8Encoder = new TextEncoder()
+const utf8Decoder = new TextDecoder('utf-8', { fatal: false })
+
+function utf8Bytes(text: string): number {
+  return utf8Encoder.encode(text).length
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
+}
+
+function decodeResponseBody(raw?: string): { text: string; bytes: number } {
+  if (!raw) return { text: '', bytes: 0 }
+  try {
+    const bin = atob(raw)
+    const buf = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
+    return { text: utf8Decoder.decode(buf), bytes: buf.length }
+  } catch {
+    return { text: raw, bytes: utf8Bytes(raw) }
+  }
+}
+
+function CopyPacketButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const handleCopy = () => {
+    const done = () => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    }
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).then(done).catch(() => undefined)
+      return
+    }
+    try {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      document.body.removeChild(area)
+      done()
+    } catch {
+      // ignore clipboard fallback errors
+    }
+  }
+  return <Button type="text" size="small" icon={copied ? <CheckOutlined /> : <CopyOutlined />} onClick={handleCopy}>{copied ? '已复制' : '复制'}</Button>
+}
+
+function PacketSection({ title, text, truncated, extra }: { title: string; text: string; truncated?: boolean; extra?: string }) {
+  return <>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+      <Space size={6} wrap>
+        <span className="muted">{title}</span>
+        <span className="cell-secondary mono">{formatBytes(utf8Bytes(text))}</span>
+        {truncated && <Tag color="orange">已截断预览</Tag>}
+        {extra && <span className="cell-secondary">{extra}</span>}
+      </Space>
+      <CopyPacketButton text={text} />
+    </div>
+    <pre className="evidence-block">{text}</pre>
+  </>
+}
 
 function BrowserEvidence({ value, stage }: { value?: Envelope['browser']; stage?: BrowserStage }) {
   if ((!value && !stage) || value?.js_dom_enabled === false) return null
@@ -30,7 +112,7 @@ function BrowserEvidence({ value, stage }: { value?: Envelope['browser']; stage?
   </section>
 }
 const labels: Record<string, string> = {
-  followed: '已跟随', blocked_cross_origin: '超出同源范围', cross_origin: '超出同源范围', blocked_origin: '超出同源范围', blocked_scope: '超出范围', loop: '跳转循环', hop_limit: '已达跳转上限',
+  followed: '已跟随', not_followed: '未跟随', blocked_downgrade: '协议降级阻止', blocked_cross_origin: '跨源阻止', cross_origin: '跨源阻止', blocked_origin: '跨源阻止', blocked_scope: '超出范围', loop: '跳转循环', hop_limit: '已达跳转上限',
   skipped_budget: '请求预算已用完', skipped_limit: '补采数量受限', skipped_incomplete_reuse: '已有证据不完整',
   missing_location: '缺少跳转地址', invalid_location: '跳转地址无效', location_too_long: '跳转地址过长', canceled: '已停止', fetch_failed: '后续请求失败',
   matched: '产品确认', not_matched: '未匹配', partial: '响应不完整', error: '采集异常',
@@ -38,19 +120,38 @@ const labels: Record<string, string> = {
 const label = (value: string) => labels[value] || value
 const color = (value: string) => value === 'followed' || value === 'matched' ? 'green' : value === 'error' || value === 'fetch_failed' ? 'red' : value === 'not_matched' ? undefined : 'orange'
 
+function bodyStorageTag(response: Response) {
+  if (response.body) {
+    if (response.body_storage === 'inline_truncated' || response.body_storage === 'prefix') {
+      return <Tag color="orange">正文预览</Tag>
+    }
+    return <Tag color="blue">含正文</Tag>
+  }
+  if (response.body_storage === 'hash_only') {
+    return <Tag>仅摘要</Tag>
+  }
+  return null
+}
+
 function ResponseDetails({ response, requestTruncated, headersTruncated }: { response?: Response; requestTruncated?: boolean; headersTruncated?: boolean }) {
   if (!response) return null
-  let body = ''
-  if (response.body) {
-    try { body = new TextDecoder().decode(Uint8Array.from(atob(response.body), char => char.charCodeAt(0))) }
-    catch { body = '正文编码无法解析' }
-  }
+  const decoded = decodeResponseBody(response.body)
+  const bodyTruncated = response.body_storage === 'inline_truncated' || response.body_storage === 'prefix' || (!!response.decoded_bytes && decoded.bytes > 0 && decoded.bytes < response.decoded_bytes)
+  const bodyExtra = response.decoded_bytes && decoded.bytes > 0 && response.decoded_bytes !== decoded.bytes
+    ? `原始共 ${formatBytes(response.decoded_bytes)}`
+    : undefined
   return <>
     {response.error && <div className="error-text">{response.error}</div>}
-    {response.request_raw && <><div className="muted">请求{requestTruncated ? ' · 预览' : ''}</div><pre className="evidence-block">{response.request_raw}</pre></>}
-    {response.header_raw && <><div className="muted">响应头{headersTruncated ? ' · 预览' : ''}</div><pre className="evidence-block">{response.header_raw}</pre></>}
-    {body && <><div className="muted">已解码正文{response.body_storage === 'prefix' ? ' · 预览' : ''}</div><pre className="evidence-block">{body}</pre></>}
-    {response.body_sha256 && <div className="cell-secondary mono break-text">正文 SHA-256 {response.body_sha256}</div>}
+    {response.request_raw && <PacketSection title="请求报文" text={response.request_raw} truncated={requestTruncated} />}
+    {response.header_raw && <PacketSection title="响应头" text={response.header_raw} truncated={headersTruncated} />}
+    {decoded.text ? (
+      <PacketSection title="响应正文" text={decoded.text} truncated={bodyTruncated} extra={bodyExtra} />
+    ) : response.body_storage === 'hash_only' ? (
+      <div className="compact-note">该条请求正文未内联保存（hash_only{response.decoded_bytes ? ` · 原始大小 ${formatBytes(response.decoded_bytes)}` : ''}），主响应完整报文请在下方「响应报文」标签查看。</div>
+    ) : response.status_code ? (
+      <div className="compact-note">响应正文为空。</div>
+    ) : null}
+    {response.body_sha256 && <div className="cell-secondary mono break-text">正文 SHA-256 {response.body_sha256}{response.decoded_bytes ? ` · 解码 ${formatBytes(response.decoded_bytes)}` : ''}</div>}
   </>
 }
 
@@ -60,15 +161,30 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?:
   if (value?.probe?.execution_profile === 'web-full-v2') {
     const active = value.fingerprint?.active
     const selected = options || value.probe.web_scan_options
+    const redirects = Array.isArray(value.probe.redirects) ? value.probe.redirects : []
+    const followedCount = redirects.filter(step => step.outcome === 'followed').length
+    const hasBlockedRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin' || step.outcome === 'blocked_downgrade')
+    const hasDowngradeRedirect = redirects.some(step => step.outcome === 'blocked_downgrade')
+    const hasCrossOriginRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin')
+    const blockedSummary = hasDowngradeRedirect && hasCrossOriginRedirect ? ' · 含跨源与降级阻止' : hasDowngradeRedirect ? ' · 含降级阻止' : hasCrossOriginRedirect ? ' · 含跨源阻止' : ''
     const gaps = (value.probe.capability_gaps || []).filter(gap => !['http2-probe', 'unsafe', 'ztls', 'headless'].includes(gap) && !(gap === 'wappalyzer-browser-js-dom' && (selected?.js_dom === false || value.browser || stage)))
-    return <section><div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{selected?.active === false ? <Tag>主动指纹未开启</Tag> : <Tag color={active?.complete ? 'success' : 'warning'}>主动指纹{active?.complete ? '完成' : '未完成'}</Tag>}{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
+    const allResponses = [...(value.probe.attempts || []), ...(active?.responses || [])]
+    return <section><div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{!!redirects.length && <Tag color={hasBlockedRedirect ? 'orange' : 'green'}>跳转 {followedCount}/{redirects.length}</Tag>}{selected?.active === false ? <Tag>主动指纹未开启</Tag> : <Tag color={active?.complete ? 'success' : 'warning'}>主动指纹{active?.complete ? '完成' : '未完成'}</Tag>}{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
+      {value.probe.input_url && finalURL && value.probe.input_url !== finalURL && <Descriptions size="small" column={1} items={[{ key: 'entry', label: '原始入口', children: <Typography.Text copyable className="mono break-text">{value.probe.input_url}</Typography.Text> }]} />}
+      {!!redirects.length && <div className="redirect-chain">
+        <div className="compact-note">跳转链 · 共 {redirects.length} 跳（已跟随 {followedCount} 跳{blockedSummary}）</div>
+        {redirects.map((step, index) => <details className="verification-check" key={`full-redirect-${index}`}>
+          <summary><Space size={4} wrap><Tag color={color(step.outcome)}>{label(step.outcome)}</Tag><Tag>{step.status_code}</Tag><span className="mono break-text">{step.from_url} → {step.to_url || '—'}</span></Space></summary>
+          <ResponseDetails response={value.probe.attempts?.[step.attempt_index]} />
+        </details>)}
+      </div>}
       {selected?.active !== false && <div className="compact-note">主动执行单元：已完成 {active?.completed_rule_ids?.length || 0} · 剩余 {active?.remaining_rule_ids?.length || 0} · 本段网络请求 {active?.requests || 0}{active?.stop_reason ? ` · ${active.stop_reason}` : ''}</div>}
       {!!gaps.length && <div className="compact-note amber">{gaps.map(gap => gap === 'wappalyzer-browser-js-dom' ? 'Wappalyzer 的浏览器 JS / DOM 条件未执行；已取得的响应指纹仍然有效。' : gap).join(' · ')}</div>}
       {selected?.js_dom !== false && <BrowserEvidence value={value.browser} stage={stage} />}
       {!!value.fingerprint?.matches?.some(match => match.candidate) && <div className="compact-note amber">候选指纹不触发 PoC：{value.fingerprint.matches.filter(match => match.candidate).map(match => `${match.name}（${match.candidate_reason === 'goby_rdp_inside_word_required' ? '仅命中单词内部 rdp 子串' : match.candidate_reason || '需独立证据确认'}）`).join(' · ')}</div>}
       <details className="verification-check"><summary>httpx 元信息</summary><pre className="evidence-block">{JSON.stringify(value.probe.sdk_result, null, 2)}</pre></details>
       {selected?.active !== false && <details className="verification-check"><summary>主动规则执行结局</summary><pre className="evidence-block">{JSON.stringify(active?.rules || [], null, 2)}</pre></details>}
-      <details className="verification-check"><summary>逐请求报文 · {(value.probe.attempts?.length || 0) + (active?.responses?.length || 0)} 条</summary>{[...(value.probe.attempts || []), ...(active?.responses || [])].map((response, index) => <details className="verification-check" key={index}><summary><Tag>{response.status_code || '异常'}</Tag><span className="mono break-text">{response.url}</span></summary><ResponseDetails response={response} /></details>)}</details>
+      <details className="verification-check"><summary>逐请求报文 · {allResponses.length} 条</summary>{allResponses.map((response, index) => <details className="verification-check" key={index}><summary><Space size={4} wrap><Tag>{response.status_code || '异常'}</Tag>{bodyStorageTag(response)}<span className="mono break-text">{response.url}</span></Space></summary><ResponseDetails response={response} /></details>)}</details>
     </section>
   }
   if (value?.probe?.enrichment_profile !== 'bounded-enrichment-v1') return null
@@ -82,7 +198,7 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?:
     </Space></div>
     {value.probe.input_url && value.probe.input_url !== finalURL && <Descriptions size="small" column={1} items={[{ key: 'entry', label: '原始入口', children: <Typography.Text copyable className="mono break-text">{value.probe.input_url}</Typography.Text> }]} />}
     {redirects.map((step, index) => <details className="verification-check" key={`redirect-${index}`}>
-      <summary><Tag color={color(step.outcome)}>{label(step.outcome)}</Tag><span className="mono break-text">{step.status_code} {step.from_url} → {step.to_url || '—'}</span></summary>
+      <summary><Space size={4} wrap><Tag color={color(step.outcome)}>{label(step.outcome)}</Tag><Tag>{step.status_code}</Tag><span className="mono break-text">{step.from_url} → {step.to_url || '—'}</span></Space></summary>
       <ResponseDetails response={value.probe.attempts?.[step.attempt_index]} headersTruncated={value.storage?.headers_omitted} requestTruncated={value.storage?.headers_omitted} />
     </details>)}
     {supplements.map((item, index) => <details className="verification-check" key={`supplement-${index}`}>

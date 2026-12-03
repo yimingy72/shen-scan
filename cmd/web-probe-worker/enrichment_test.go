@@ -263,17 +263,18 @@ func TestEnrichmentStopsAndRetainsLastResponse(t *testing.T) {
 func TestEnrichmentBlocksCrossOriginAndLimitsHops(t *testing.T) {
 	var outside atomic.Int32
 	foreign, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) { outside.Add(1) })
-	for _, kind := range []string{"port", "host", "scheme"} {
+	for _, kind := range []string{"port", "host", "scheme_downgrade"} {
 		t.Run(kind, func(t *testing.T) {
 			var requested atomic.Int32
-			target, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			secure := kind == "scheme_downgrade"
+			target, _ := enrichmentFixture(t, secure, func(w http.ResponseWriter, r *http.Request) {
 				requested.Add(1)
 				destination := foreign.URL + "/outside"
 				if kind == "host" {
 					destination = "http://outside.invalid:" + strings.Split(r.Host, ":")[1] + "/outside"
 				}
-				if kind == "scheme" {
-					destination = "https://" + r.Host + "/outside"
+				if kind == "scheme_downgrade" {
+					destination = "http://" + r.Host + "/outside"
 				}
 				w.Header().Set("Location", destination)
 				w.WriteHeader(302)
@@ -285,8 +286,12 @@ func TestEnrichmentBlocksCrossOriginAndLimitsHops(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertEnrichmentAccounting(t, result, 1)
-			if result.Requests != 1 || requested.Load() != 1 || outside.Load() != 0 || len(result.Redirects) != 1 || result.Redirects[0].Outcome != "blocked_cross_origin" {
-				t.Fatalf("cross-origin request escaped: %+v outside=%d", result, outside.Load())
+			wantOutcome := "blocked_cross_origin"
+			if kind == "scheme_downgrade" {
+				wantOutcome = "blocked_downgrade"
+			}
+			if result.Requests != 1 || requested.Load() != 1 || outside.Load() != 0 || len(result.Redirects) != 1 || result.Redirects[0].Outcome != wantOutcome {
+				t.Fatalf("cross-origin/downgrade request escaped: %+v outside=%d want=%s", result, outside.Load(), wantOutcome)
 			}
 		})
 	}
