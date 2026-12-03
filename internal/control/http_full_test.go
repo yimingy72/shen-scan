@@ -82,6 +82,14 @@ func TestFullHTTPUpgradeEvidenceContract(t *testing.T) {
 		{"same_port", "http://192.0.2.99:8080/start", "https://192.0.2.99:8080/final", nil, true},
 		{"cross_host", "http://192.0.2.99/start", "https://192.0.2.98/final", nil, false},
 		{"arbitrary_port", "http://192.0.2.99/start", "https://192.0.2.99:8443/final", nil, false},
+		{"port_change_after_upgrade", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) {
+			middle := webevidence.Response{URL: "https://192.0.2.99:80/secure", ConnectIP: "192.0.2.99", StatusCode: 302, Headers: http.Header{"Location": {p.Response.URL}}}
+			p.Attempts[0].Headers.Set("Location", middle.URL)
+			p.Attempts = []webevidence.Response{p.Attempts[0], middle, p.Response}
+			p.Redirects[0].ToURL = middle.URL
+			p.Redirects = append(p.Redirects, webevidence.RedirectStep{FromURL: middle.URL, ToURL: p.Response.URL, StatusCode: 302, AttemptIndex: 1, Outcome: "followed"})
+			p.Requests = 3
+		}, false},
 		{"no_chain", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Redirects = nil }, false},
 		{"forged_location", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Attempts[0].Headers.Set("Location", "https://elsewhere.example/") }, false},
 		{"forged_index", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Redirects[0].AttemptIndex = 1 }, false},

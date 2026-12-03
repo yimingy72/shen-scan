@@ -176,6 +176,29 @@ func sameHTTPPath(a, b *url.URL) bool {
 	return sameHTTPEntry(a.String(), copy.String())
 }
 
+// Main navigation is sequential. A matching resource fetched later does not
+// establish that the next navigation hop was followed.
+func fullHTTPRedirectFollowed(p *webevidence.ProbeResult, index int) bool {
+	if index+1 >= len(p.Attempts) {
+		return false
+	}
+	from, next := p.Attempts[index], p.Attempts[index+1]
+	source, ok := httpEvidenceURL(from.URL)
+	location, err := url.Parse(from.Headers.Get("Location"))
+	if !ok || err != nil || location.String() == "" || !fullHTTPURLAllowed(taskEndpoint{URL: from.URL}, next.URL) ||
+		(from.StatusCode != 301 && from.StatusCode != 302 && from.StatusCode != 303 && from.StatusCode != 307 && from.StatusCode != 308) {
+		return false
+	}
+	for _, step := range p.Redirects {
+		if step.Outcome == "followed" && step.AttemptIndex == index && step.StatusCode == from.StatusCode &&
+			sameHTTPEntry(step.FromURL, from.URL) && sameHTTPEntry(step.ToURL, next.URL) &&
+			sameHTTPEntry(source.ResolveReference(location).String(), next.URL) {
+			return true
+		}
+	}
+	return false
+}
+
 func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) error {
 	input, valid := httpEvidenceURL(p.InputURL)
 	if !valid {
@@ -210,20 +233,11 @@ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) 
 				if !ok {
 					return errors.New("invalid HTTPS upgrade source")
 				}
-				followed := false
-				for _, step := range p.Redirects {
-					location, err := url.Parse(previous.Headers.Get("Location"))
-					if err == nil && location.String() != "" && step.Outcome == "followed" && step.AttemptIndex == i-1 &&
-						step.StatusCode == previous.StatusCode && (previous.StatusCode == 301 || previous.StatusCode == 302 || previous.StatusCode == 303 || previous.StatusCode == 307 || previous.StatusCode == 308) &&
-						sameHTTPEntry(step.FromURL, previous.URL) && sameHTTPEntry(step.ToURL, r.URL) && sameHTTPEntry(from.ResolveReference(location).String(), r.URL) {
-						followed = true
-					}
-				}
 				// The pinned implicit endpoint may confirm TLS after a connection
 				// failure or the SDK's plaintext-to-TLS 400 response. The attempt
 				// evidence remains required, within the same permitted port scope.
 				fallback := endpoint.URL == "" && (previous.StatusCode == 0 && previous.Error != "" || previous.StatusCode == 400) && sameHTTPPath(from, u)
-				if !followed && !fallback {
+				if !fullHTTPRedirectFollowed(p, i-1) && !fallback {
 					return errors.New("HTTPS upgrade lacks bound redirect evidence")
 				}
 				upgraded = true
@@ -242,6 +256,20 @@ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) 
 	}
 	if input.Scheme == "http" && final.Scheme == "https" && (!upgraded || !finalObserved) {
 		return errors.New("HTTPS final response lacks observed upgrade chain")
+	}
+	if endpoint.URL != "" && input.Scheme == "http" && final.Scheme == "https" {
+		// The trusted explicit entry must reach the primary response through
+		// every hop, including those before and after the HTTPS upgrade. Stop
+		// at the first terminal response; favicon/resource chains stay nested.
+		terminal := 0
+		for fullHTTPRedirectFollowed(p, terminal) {
+			terminal++
+		}
+		response := p.Attempts[terminal] // upgraded above requires an observed attempt
+		if !sameHTTPEntry(response.URL, p.Response.URL) || response.StatusCode != p.Response.StatusCode ||
+			!response.ObservedAt.Equal(p.Response.ObservedAt) || response.BodySHA256 != p.Response.BodySHA256 {
+			return errors.New("full HTTP primary response is not the navigation terminal")
+		}
 	}
 	return nil
 }

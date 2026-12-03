@@ -161,11 +161,12 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 			}
 			if attempt.URL == finalURL {
 				result.Response = attempt
-				continue
+				break // navigation precedes favicon requests, even at the same URL
 			}
 			if finalParsed != nil {
 				if attemptParsed, err := url.Parse(attempt.URL); err == nil && redirectIdentity(attemptParsed) == redirectIdentity(finalParsed) {
 					result.Response = attempt
+					break
 				}
 			}
 		}
@@ -183,7 +184,10 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	}
 	if len(native.FaviconData) > 0 {
 		found := false
-		for _, attempt := range result.Attempts {
+		// Favicon collection follows navigation. Bind its bytes to that last
+		// request, not every earlier navigation response with the same URL.
+		for i := len(result.Attempts) - 1; i >= 0; i-- {
+			attempt := result.Attempts[i]
 			if attempt.URL == native.FaviconURL {
 				icon := attempt
 				if icon.Completeness == "full" {
@@ -193,6 +197,7 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 				}
 				result.Icons = append(result.Icons, icon)
 				found = true
+				break
 			}
 		}
 		if !found && native.FaviconPath == "data:" {
