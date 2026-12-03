@@ -1,0 +1,19 @@
+2026/12/03 14:45:14 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 14:45:14 INFO http_timing route="GET /api/health" status=200 duration_us=548 request_bytes=0 response_bytes=52
+2026/12/03 14:45:15 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=3039 request_bytes=0 response_bytes=64
+2026/12/03 14:45:15 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=576 request_bytes=0 response_bytes=64
+2026/12/03 14:45:15 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=334 request_bytes=0 response_bytes=64
+2026/12/03 14:45:15 INFO http_timing route="GET /api/runs" status=401 duration_us=6533 request_bytes=0 response_bytes=64
+2026/12/03 14:45:15 INFO http_timing route="GET /api/runs" status=401 duration_us=292 request_bytes=0 response_bytes=64
+2026/12/03 14:45:15 INFO http_timing route="GET /api/runs" status=401 duration_us=523 request_bytes=0 response_bytes=64
+2026/12/03 14:45:15 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=10 request_bytes=0 response_bytes=40
+2026/12/03 14:45:15 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=10 request_bytes=0 response_bytes=40
+2026/12/03 14:45:15 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=10 request_bytes=0 response_bytes=40
+2026/12/03 14:45:16 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=10746 request_bytes=0 response_bytes=64
+2026/12/03 14:45:16 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2027 request_bytes=0 response_bytes=131
+2026/12/03 14:45:16 INFO http_timing route="GET /api/runs" status=200 duration_us=28391 request_bytes=0 response_bytes=313
+2026/12/03 14:45:17 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 14:45:17 INFO http_timing route="GET /api/health" status=200 duration_us=543 request_bytes=0 response_bytes=52
+2026/12/03 14:45:17 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 14:45:17 INFO http_timing route="GET /api/health" status=200 duration_us=584 request_bytes=0 response_bytes=52
+2026/12/03 14:45:17 INFO http_timing route="GET /api/runs" status=401 duration_us=1423 request_bytes=0 response_bytes=64

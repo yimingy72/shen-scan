@@ -1,0 +1,6 @@
+=== RUN   TestPlatformAuthBoundaries
+--- PASS: TestPlatformAuthBoundaries (0.34s)
+=== RUN   TestPostgresScreenshotArtifactServing
+--- PASS: TestPostgresScreenshotArtifactServing (0.36s)
+PASS
+ok  	scanplatform/internal/control	0.705s

@@ -1,0 +1,47 @@
+[
+  {
+    "name": "initial page without credentials stays at login",
+    "passed": true
+  },
+  {
+    "name": "missing, invalid and join credentials rejected by real admin and screenshot endpoints",
+    "passed": true
+  },
+  {
+    "name": "invalid credential submission is not persisted",
+    "passed": true
+  },
+  {
+    "name": "real backend accepts fixture token and UI displays seeded cancelled run",
+    "passed": true
+  },
+  {
+    "name": "refresh before verification",
+    "passed": true,
+    "oldBugReproduced": true,
+    "workspaceVisible": true,
+    "cachedResultVisible": true
+  },
+  {
+    "name": "refresh with valid saved credential succeeds after verification",
+    "passed": true
+  },
+  {
+    "name": "backend restart with unchanged static token preserves login",
+    "passed": true
+  },
+  {
+    "name": "old credential 401 leaves stale admin workspace and saved credential",
+    "passed": true,
+    "oldBugReproduced": true
+  },
+  {
+    "name": "HTML 200 from wrong API base is falsely treated as successful login",
+    "passed": true,
+    "oldBugReproduced": true
+  },
+  {
+    "name": "server logs contain no fixture credentials",
+    "passed": true
+  }
+]

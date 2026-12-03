@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "test": "tsc src/api.ts --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --outDir ../.cache/platform-auth-api && node --test tests/*.test.mjs",
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build && node scripts/compress.mjs",
     "preview": "vite preview"
