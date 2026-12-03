@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type config struct {
@@ -33,6 +34,7 @@ type config struct {
 	priceLimit        *float64
 	minMemoryGiB      float64
 	publicBandwidth   int
+	registrationLimit string
 	validationFixture bool
 }
 
@@ -67,10 +69,14 @@ func configFromEnv() (config, error) {
 		joinToken:         os.Getenv("SCAN_JOIN_TOKEN"),
 		minMemoryGiB:      2,
 		publicBandwidth:   10,
+		registrationLimit: strings.TrimSpace(os.Getenv("SCAN_ALI_REGISTRATION_TIMEOUT")),
 		validationFixture: parseBool(os.Getenv("SCAN_AGENT_VALIDATION_FIXTURE")),
 	}
 	if c.provider != "manual" && c.provider != "aliyun" {
 		return c, fmt.Errorf("unsupported SCAN_CLOUD_PROVIDER %q", c.provider)
+	}
+	if _, err := c.registrationWait(); err != nil {
+		return c, err
 	}
 	if value := strings.TrimSpace(os.Getenv("SCAN_ALI_PRICE_LIMIT")); value != "" {
 		price, err := strconv.ParseFloat(value, 64)
@@ -104,6 +110,10 @@ func (c *config) validate() error {
 	if c.provider == "manual" {
 		return nil
 	}
+	// Revalidate after loading a stored account as well as at process startup.
+	if _, err := c.registrationWait(); err != nil {
+		return err
+	}
 	var missing []string
 	for name, value := range map[string]string{
 		"ALIBABA_CLOUD_ACCESS_KEY_ID":     c.accessKeyID,
@@ -133,6 +143,19 @@ func (c *config) validate() error {
 		AgentPackageHash: c.agentPackageHash, JoinToken: c.joinToken, ValidationFixture: c.validationFixture,
 	})
 	return err
+}
+
+// The budget includes cloud-init download and tool installation, measured from
+// the ECS creation time. Empty preserves the original twelve-minute default.
+func (c config) registrationWait() (time.Duration, error) {
+	if c.registrationLimit == "" {
+		return 12 * time.Minute, nil
+	}
+	wait, err := time.ParseDuration(c.registrationLimit)
+	if err != nil || wait < 5*time.Minute || wait > time.Hour {
+		return 0, errors.New("SCAN_ALI_REGISTRATION_TIMEOUT must be a duration between 5m and 60m")
+	}
+	return wait, nil
 }
 
 func (c config) readyError() error {

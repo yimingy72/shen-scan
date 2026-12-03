@@ -20,9 +20,6 @@ test -x "$source_dir/cloud-fixture.sh"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y --no-install-recommends masscan nmap iproute2 python3 ca-certificates
-if ! "$source_dir/browser/install.sh" "$source_dir/browser"; then
-  printf '%s\n' 'Browser setup unavailable; Agent and ordinary scanning will continue. See /var/lib/shen-browser-install-status.json.' >&2
-fi
 install -m 0755 "$source_dir/masscan" /usr/local/bin/masscan.next
 mv -f /usr/local/bin/masscan.next /usr/local/bin/masscan
 install -m 0755 "$source_dir/nuclei" /usr/local/bin/nuclei.next
@@ -107,6 +104,20 @@ case "$fixture_enabled" in
     rm -f "$install_dir/fixture.env" /etc/systemd/system/scan-agent.service.d/validation-fixture.conf
     ;;
 esac
+
+# Bound the optional installer after required tools and instance identity are
+# ready. Kill its entire process group at the deadline: TERM plus kill-after
+# can leave grandchildren behind if the installer exits before the grace ends.
+browser_status=0
+timeout --signal=KILL 5m "$source_dir/browser/install.sh" "$source_dir/browser" || browser_status=$?
+if [ "$browser_status" -ne 0 ]; then
+  rm -f /var/lib/shen-browser-runtime.ready
+  if [ "$browser_status" -eq 137 ]; then
+    printf '%s\n' '{"browser_ready":false,"stage":"bootstrap-timeout","required_version":"","installed_version":""}' > /var/lib/shen-browser-install-status.json
+    chmod 0644 /var/lib/shen-browser-install-status.json
+  fi
+  printf '%s\n' 'Browser setup unavailable; Agent and ordinary scanning will continue. See /var/lib/shen-browser-install-status.json.' >&2
+fi
 
 cat > /etc/systemd/system/scan-agent.service <<'UNIT'
 [Unit]

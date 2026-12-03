@@ -1,0 +1,3 @@
+Removed only the optional browser timeout wrapper in a temporary script.
+The descendant-timeout regression failed with subprocess.TimeoutExpired at 6 seconds as expected; fixture processes were cleaned up.
+Unmodified bootstrap passes the same test in less than one second.

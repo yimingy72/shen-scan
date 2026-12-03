@@ -56,6 +56,44 @@ func TestBootstrapScript(t *testing.T) {
 	}
 }
 
+func TestRegistrationTimeoutConfig(t *testing.T) {
+	t.Setenv("SCAN_CLOUD_PROVIDER", "manual")
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", 12 * time.Minute}, {"  ", 12 * time.Minute},
+		{"5m", 5 * time.Minute}, {" 30m ", 30 * time.Minute},
+		{"1800s", 30 * time.Minute}, {"1h", time.Hour},
+		{"4m59s", 0}, {"60m1s", 0}, {"0", 0}, {"-5m", 0},
+		{"30", 0}, {"unlimited", 0}, {"999999999999999999h", 0},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Setenv("SCAN_ALI_REGISTRATION_TIMEOUT", tc.value)
+			cfg, err := configFromEnv()
+			if tc.want == 0 {
+				if err == nil || !strings.Contains(err.Error(), "SCAN_ALI_REGISTRATION_TIMEOUT") {
+					t.Fatalf("invalid timeout accepted: %v", err)
+				}
+				// A saved account must not erase the invalid environment setting
+				// when startup validates again after restoring its credentials.
+				cfg.provider = "aliyun"
+				if err := cfg.validate(); err == nil || !strings.Contains(err.Error(), "SCAN_ALI_REGISTRATION_TIMEOUT") {
+					t.Fatalf("account revalidation lost timeout error: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := cfg.registrationWait()
+			if err != nil || got != tc.want {
+				t.Fatalf("registrationWait = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 type assertError string
 
 func (e assertError) Error() string { return string(e) }
