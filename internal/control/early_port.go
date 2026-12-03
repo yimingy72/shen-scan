@@ -93,7 +93,9 @@ func acceptPortPositives(ctx context.Context, tx pgx.Tx, taskID, runID string, a
 // Logical endpoint work never changes. A batch that has never been claimed can
 // accept additional independently proven endpoints until its current size cap.
 func insertPortServiceBatch(ctx context.Context, tx pgx.Tx, runID, parentID, target, profile string, attempt int, ports []int, httpEnabled bool, maximum int) error {
-	maximum = max(1, min(32, maximum))
+	// The adaptive size is advisory; the hard per-batch bound keeps every Nmap
+	// process well inside its 60-second host timeout.
+	maximum = max(1, min(serviceBatchMaximum, maximum))
 	endpoints := make([]map[string]any, 0, len(ports))
 	for _, port := range ports {
 		endpoint := map[string]any{"ip": target, "port": port, "work_key": fmt.Sprintf("service:%s:%d:%s", target, port, profile)}

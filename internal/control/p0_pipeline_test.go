@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	scanagent "scanplatform/internal/agent"
 	"scanplatform/internal/webevidence"
 	"sort"
 	"sync"
@@ -157,7 +158,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 		var out struct {
 			Task *Task `json:"task"`
 		}
-		callAPI(t, h, "POST", "/api/tasks/claim", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": fmt.Sprintf("next-%d", request), "types": types, "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "fingerprint_bundle": webevidence.FingerprintBundle}, 200, &out)
+		callAPI(t, h, "POST", "/api/tasks/claim", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": fmt.Sprintf("next-%d", request), "types": types, "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile, "supports_web_scan_options": true, "fingerprint_bundle": webevidence.FingerprintBundle}, 200, &out)
 		return out.Task
 	}
 	service := claim("service")
@@ -186,7 +187,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	if len(ep.Endpoints) != 1 {
 		t.Fatal("Web unit is not one entry")
 	}
-	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "http", IP: "192.0.2.1", Target: "192.0.2.1", Port: 80, URL: "http://192.0.2.1:80/", Error: "fixture timeout", Outcome: "incomplete", Coverage: "partial"}}}, 200, nil)
+	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "http", IP: "192.0.2.1", Target: "192.0.2.1", Port: 80, URL: "http://192.0.2.1:80/", Error: "fixture timeout", Outcome: "error", Coverage: "partial"}}}, 200, nil)
 	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "last_batch_seq": 0}, 200, nil)
 	callAPI(t, h, "GET", "/api/runs/"+run.ID, "admin-policy", nil, 200, &run)
 	if run.Status != "partial" {
@@ -226,6 +227,179 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 		t.Fatalf("same range not retried after stop proof: %#v", retry)
 	}
 	callAPI(t, h, "POST", "/api/tasks/"+old.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": old.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "port", IP: "192.0.2.2", Port: 443}}}, http.StatusConflict, nil)
+}
+
+// fullHTTPFixture mirrors the normalized primary evidence a real Agent sends
+// for the frozen full execution profile. Storage, receipt and library fixtures
+// must satisfy that contract instead of bypassing it with legacy evidence.
+func fullHTTPFixture(t *testing.T, task Task, o Observation) Observation {
+	t.Helper()
+	var payload fullHTTPPayload
+	if err := json.Unmarshal(task.Payload, &payload); err != nil || len(payload.Endpoints) != 1 || payload.Progress == nil {
+		t.Fatalf("full HTTP fixture requires one initialized entry: %v %s", err, task.Payload)
+	}
+	entry := payload.Endpoints[0]
+	progress := *payload.Progress
+	if o.Coverage == "complete" {
+		progress.Complete = true
+	}
+	inputURL := entry.URL
+	if inputURL == "" {
+		inputURL = progress.EntryURL
+	}
+	url := o.URL
+	if url == "" {
+		url = inputURL
+	}
+	response := webevidence.Response{URL: url, StatusCode: o.StatusCode, Completeness: "full"}
+	if o.IP != "" {
+		response.ConnectIP = o.IP
+	}
+	identity := webevidence.ExecutionIdentity{EntryURL: progress.EntryURL, RulesRef: progress.RulesRef,
+		ManifestHash: progress.ManifestHash, SelectionProfileHash: progress.SelectionProfileHash,
+		TaskID: task.ID, AttemptNo: task.AttemptNo, EntryID: entry.WorkKey, Segment: max(1, progress.Segment)}
+	probe := webevidence.ProbeResult{ID: "fixture-probe", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile,
+		ExecutionProfile: webevidence.FullProfile, Identity: identity, InputURL: inputURL, Response: response,
+		Attempts: []webevidence.Response{response}, Requests: 1}
+	match := webevidence.MatchResult{ID: "fixture-match", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile,
+		Identity: identity, Active: &webevidence.ActiveResult{Complete: progress.Complete}}
+	evidence, err := json.Marshal(map[string]any{"probe": probe, "fingerprint": match})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Evidence = string(evidence)
+	o.ExecutionProfile = webevidence.FullProfile
+	o.WebScanOptions = payload.WebScanOptions
+	o.HTTPProgress = &progress
+	return o
+}
+
+func TestServiceNeedsWebRequiresProtocolEvidence(t *testing.T) {
+	yes, no := true, false
+	cases := []struct {
+		name string
+		o    Observation
+		want bool
+	}{
+		{"protocol-confirmed ssh", Observation{Service: "ssh", ServiceConfidence: "protocol_confirmed", WebCandidate: &no, Outcome: "identified"}, false},
+		{"legacy probed label", Observation{Service: "ms-wbt-server", ServiceConfidence: "nmap_probed", WebCandidate: &no, Outcome: "identified"}, false},
+		{"false without protocol evidence", Observation{Service: "ssh", ServiceConfidence: "nmap_table", WebCandidate: &no, Outcome: "identified"}, true},
+		{"unknown stays a candidate", Observation{Service: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes, Outcome: "unknown"}, true},
+		{"legacy record keeps candidacy", Observation{Service: "ssh", ServiceConfidence: "nmap_probed"}, true},
+		{"https stays a candidate", Observation{Service: "https", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes, Outcome: "identified"}, true},
+		{"pipeline error is never dispatched", Observation{Service: "ssh", ServiceConfidence: "protocol_confirmed", WebCandidate: &no, Outcome: "identified", Error: "nmap timeout"}, false},
+		{"skipped is never dispatched", Observation{Service: "unknown", Outcome: "skipped_by_policy"}, false},
+	}
+	for _, test := range cases {
+		if got := serviceNeedsWeb(test.o); got != test.want {
+			t.Fatalf("%s: serviceNeedsWeb=%t want %t", test.name, got, test.want)
+		}
+	}
+}
+
+func TestServiceWebDispatchHonoursAgentProtocolRejection(t *testing.T) {
+	rejected := false
+	encoded, err := json.Marshal(scanagent.Observation{Kind: "service", Target: "192.0.2.23", IP: "192.0.2.23", Port: 22,
+		Service: "ssh", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &rejected})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Observation
+	if err = json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.WebCandidate == nil {
+		t.Fatalf("agent explicit false was lost in transit: %s", encoded)
+	}
+	if serviceNeedsWeb(decoded) {
+		t.Fatalf("protocol-confirmed SSH dispatched to the HTTP queue: %s", encoded)
+	}
+	undecided, err := json.Marshal(scanagent.Observation{Kind: "service", Target: "192.0.2.23", IP: "192.0.2.23", Port: 8080, Service: "unknown", Outcome: "unknown"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded = Observation{}
+	if err = json.Unmarshal(undecided, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.WebCandidate != nil || !serviceNeedsWeb(decoded) {
+		t.Fatalf("undecided endpoint lost candidacy: %s", undecided)
+	}
+}
+
+func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
+	s, _ := newPolicyTestServer(t, "p0_flood_web")
+	ctx := context.Background()
+	var run Run
+	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "flood web dispatch", "targets": []string{"192.0.2.21", "192.0.2.22"}, "modes": []string{"port", "http"}}, 201, &run)
+	var parentID string
+	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND type='port' ORDER BY target_key LIMIT 1`, run.ID).Scan(&parentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO run_target_policies(run_id,target_key,open_flood,open_port_count,fingerprint_limit) VALUES($1,'192.0.2.21',true,2000,$2)`, run.ID, defaultOpenFloodFingerprintLimit); err != nil {
+		t.Fatal(err)
+	}
+	no, yes := false, true
+	cases := []Observation{
+		// Open flood: confirmed SSH is never Web work, unknown ports only keep
+		// conventional Web entry points, and explicit HTTP evidence is kept.
+		{Kind: "service", IP: "192.0.2.21", Port: 22, Service: "ssh", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &no},
+		{Kind: "service", IP: "192.0.2.21", Port: 80, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "192.0.2.21", Port: 8080, Service: "http", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
+		{Kind: "service", IP: "192.0.2.21", Port: 8443, Service: "http", ServiceTunnel: "ssl", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
+		// An unidentified inner protocol behind TLS is still a plausible HTTPS
+		// entry point and must survive the bounded flood queue.
+		{Kind: "service", IP: "192.0.2.21", Port: 18443, Service: "unknown", ServiceTunnel: "tls", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "192.0.2.21", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		{Kind: "service", IP: "192.0.2.21", Port: 2375, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+		// A dense host below the flood threshold keeps its unknown findings.
+		{Kind: "service", IP: "192.0.2.22", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for i, o := range cases {
+		raw, marshalErr := json.Marshal(o)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation) VALUES($1,$2,$3,1,0,$4,$5)`, newID(), run.ID, parentID, i, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = deriveServiceWebTasks(ctx, tx, parentID, run.ID, 1, []byte(`{"http_enabled":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(ctx, `SELECT target_key,(payload->'endpoints'->0->>'port')::int,COALESCE(payload->'endpoints'->0->>'url','') FROM tasks WHERE run_id=$1 AND type='http' ORDER BY target_key,(payload->'endpoints'->0->>'port')::int`, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	derived := map[string][]int{}
+	derivedURL := map[int]string{}
+	for rows.Next() {
+		var target, url string
+		var port int
+		if err = rows.Scan(&target, &port, &url); err != nil {
+			t.Fatal(err)
+		}
+		derived[target] = append(derived[target], port)
+		derivedURL[port] = url
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(derived["192.0.2.21"]); got != "[80 8080 8443 18443]" {
+		t.Fatalf("open-flood HTTP dispatch = %s", got)
+	}
+	if got := derivedURL[18443]; got != "https://192.0.2.21:18443/" {
+		t.Fatalf("TLS-wrapped unknown was not queued as HTTPS: %q", got)
+	}
+	if got := fmt.Sprint(derived["192.0.2.22"]); got != "[12345]" {
+		t.Fatalf("bounded target lost its unknown endpoint: %s", got)
+	}
 }
 
 func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
@@ -311,7 +485,7 @@ func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
 	}
 }
 
-func TestP0IndependentWebEntriesShareTwoTargetSlots(t *testing.T) {
+func TestP0IndependentWebEntriesShareTargetSlots(t *testing.T) {
 	s, h := newPolicyTestServer(t, "p0_web_slots")
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
@@ -335,7 +509,7 @@ func TestP0IndependentWebEntriesShareTwoTargetSlots(t *testing.T) {
 		var out struct {
 			Task *Task `json:"task"`
 		}
-		callAPI(t, h, "POST", "/api/tasks/claim", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": fmt.Sprintf("web-%d", request), "types": []string{stage}, "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "fingerprint_bundle": webevidence.FingerprintBundle}, 200, &out)
+		callAPI(t, h, "POST", "/api/tasks/claim", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": fmt.Sprintf("web-%d", request), "types": []string{stage}, "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile, "supports_web_scan_options": true, "fingerprint_bundle": webevidence.FingerprintBundle}, 200, &out)
 		return out.Task
 	}
 	slow := create("slow")
@@ -346,13 +520,21 @@ func TestP0IndependentWebEntriesShareTwoTargetSlots(t *testing.T) {
 	if task := claim("http"); task != nil {
 		t.Fatalf("duplicate entry claimed concurrently: %+v", task)
 	}
-	fast := create("fast")
-	if task := claim("http"); task == nil || task.RunID != fast.ID {
-		t.Fatalf("slow entry blocked independent fast entry: %+v", task)
+	// Independent entries of one host share the bounded per-target Web quota.
+	// A hard lock of two left most of a ten-node pool idle behind dense targets.
+	limit := webTargetQuota()
+	if limit != 4 {
+		t.Fatalf("unexpected default Web target quota %d", limit)
 	}
-	create("third")
+	for i := 1; i < limit; i++ {
+		run := create(fmt.Sprintf("entry-%d", i))
+		if task := claim("http"); task == nil || task.RunID != run.ID {
+			t.Fatalf("Web target slot %d/%d not used: %+v", i+1, limit, task)
+		}
+	}
+	create("overflow")
 	if task := claim("http"); task != nil {
-		t.Fatalf("exceeded two global target Web slots: %+v", task)
+		t.Fatalf("exceeded %d per-target Web slots: %+v", limit, task)
 	}
 	for _, stage := range []string{"service", "poc"} {
 		payload, _ := json.Marshal(map[string]any{"endpoints": []map[string]any{{"host": "example.com", "port": 80}}})

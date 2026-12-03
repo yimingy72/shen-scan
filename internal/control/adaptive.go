@@ -30,6 +30,12 @@ const (
 	portBatchWaitSeconds   = 15
 	portBatchTargetSeconds = 135
 	portBatchHardSeconds   = 180
+	// Every service batch shares one 60-second Nmap host timeout. Cold batches
+	// stay small and any optimistic batch is capped, so a single dense target
+	// cannot truncate dozens of endpoints at the deadline.
+	serviceBatchColdSize      = 12
+	serviceBatchMaximum       = 16
+	serviceBatchTargetSeconds = 30
 )
 
 // Port batches pay one known receive tail per process, not once per IP.
@@ -94,6 +100,19 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 	return t
 }
 
+// tuneServiceBatch starts cold at a bounded size and treats a sample that burns
+// half of the 60-second Nmap budget as already unsafe. Service batches share one
+// Nmap host timeout, so the requested target is clamped to
+// serviceBatchTargetSeconds: no caller may compute an unhealthy threshold above
+// 45 seconds (target*1.5), which would silently disagree with real dispatch.
+func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
+	maximum = max(1, min(serviceBatchMaximum, maximum))
+	if !finitePositive(target) || target > serviceBatchTargetSeconds {
+		target = serviceBatchTargetSeconds
+	}
+	return tuneBatchFrom(samples, min(serviceBatchColdSize, maximum), maximum, target)
+}
+
 func validPortCostProfile(profile string) bool {
 	digest, ok := strings.CutPrefix(profile, "masscan-sha256:")
 	if !ok || len(digest) != 64 {
@@ -128,12 +147,20 @@ type batchCostSample struct {
 }
 
 func tuneBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
-	tuning := BatchTuning{Size: maximum, Reason: "cold"}
+	return tuneBatchFrom(samples, maximum, maximum, target)
+}
+
+// tuneBatchFrom smooths from an explicit cold size while keeping maximum as the
+// hard cap. Starting at the cold size makes the first one or two samples move
+// predictably instead of just shrinking an optimistic maximum.
+func tuneBatchFrom(samples []batchCostSample, cold, maximum int, target float64) BatchTuning {
+	cold = max(1, min(maximum, cold))
+	tuning := BatchTuning{Size: cold, Reason: "cold"}
 	if maximum < 1 || !finitePositive(target) {
 		tuning.Size = 1
 		return tuning
 	}
-	size := float64(maximum)
+	size := float64(cold)
 	unhealthy := false
 	for _, sample := range samples {
 		if sample.items < 1 || !finitePositive(sample.seconds) {
@@ -246,7 +273,7 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 		t.CostProfile = costProfile
 		return t, nil
 	}
-	return tuneBatch(samples, maximum, target), nil
+	return tuneServiceBatch(samples, maximum, target), nil
 }
 
 func (s *Server) adaptivePortSeeds(ctx context.Context, seeds []taskSeed, width int) ([]taskSeed, error) {

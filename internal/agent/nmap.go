@@ -16,6 +16,53 @@ import (
 
 const maxNmapXMLBytes = 8 << 20
 
+// One Nmap process covers a bounded endpoint set so a high-open target cannot
+// spend the whole 60-second tool budget inside a single process.
+const maxNmapBatchEndpoints = 16
+
+// Nmap reports "probed" when a protocol parser matched. Confidence 8 or higher
+// is the parser-backed range; table guesses (conf 3/4) are not protocol evidence.
+const (
+	minProbedServiceConfidence = 8
+	confirmedServiceConfidence = "protocol_confirmed"
+)
+
+// Protocol-confirmed non-HTTP services must never be dispatched as HTTP work: a
+// banner such as "SSH-2.0-..." is not an HTTP response. The list is lowercase
+// Nmap service names; unknown, tcpwrapped, http*, ssl and tls stay candidates.
+var nonWebServices = map[string]bool{
+	"amqp": true, "ftp": true, "ftp-data": true, "imap": true, "imaps": true,
+	"kafka": true, "ldap": true, "ldaps": true, "memcached": true, "microsoft-ds": true,
+	"mongodb": true, "ms-sql-m": true, "ms-sql-s": true, "ms-wbt-server": true, "msrpc": true,
+	"mysql": true, "netbios-ns": true, "netbios-ssn": true, "nfs": true, "ntp": true,
+	"oracle-tns": true, "pop3": true, "pop3s": true, "postgresql": true, "rdp": true,
+	"redis": true, "rpcbind": true, "rsync": true, "smtp": true, "smtps": true,
+	"snmp": true, "ssh": true, "submission": true, "telnet": true, "vnc": true,
+	"zookeeper": true, "domain": true,
+}
+
+// classifyNmapService separates protocol evidence from table guesses. A
+// confirmed non-Web protocol returns web=false and confirmed=true so the
+// observation can carry an explicit rejected candidate. Everything without a
+// parser-backed decision stays a candidate: a table guess or a low-confidence
+// probe is not proof that the endpoint speaks a non-Web protocol.
+func classifyNmapService(name, method, tunnel string, confidence int) (web, confirmed bool) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	tunnel = strings.ToLower(strings.TrimSpace(tunnel))
+	if method != "probed" || confidence < minProbedServiceConfidence || name == "" || name == "unknown" || name == "tcpwrapped" {
+		return true, false
+	}
+	if nonWebServices[name] {
+		return false, true
+	}
+	if strings.Contains(name, "http") || name == "ssl" || name == "tls" || tunnel == "ssl" || tunnel == "tls" {
+		return true, true
+	}
+	// A probed name outside both sets is real evidence but not a protocol
+	// decision, so it keeps the legacy confidence and remains a candidate.
+	return true, false
+}
+
 // A batch is grouped by exact IP, never by the union of different hosts' ports.
 // This also pins the connection address rather than asking Nmap to resolve a name.
 func (a *Agent) runNmapService(ctx context.Context, payload servicePayload, emit func(Observation) error) error {
@@ -51,7 +98,7 @@ func (a *Agent) runNmapService(ctx context.Context, payload servicePayload, emit
 		// Keep Nmap's one-process working set bounded even for high-open targets.
 		endpoints := groups[host]
 		for len(endpoints) > 0 {
-			n := min(len(endpoints), 32)
+			n := min(len(endpoints), maxNmapBatchEndpoints)
 			if err := a.runNmapBatch(ctx, path, endpoints[:n], boundedTimeout(payload.TimeoutSeconds, 90*time.Second), emit); err != nil {
 				return err
 			}
@@ -125,10 +172,10 @@ func (a *Agent) runNmapBatch(ctx context.Context, path string, endpoints []Endpo
 			continue
 		}
 		obs := nmapObservation(ep)
-		obs.Outcome, obs.Coverage, obs.Error, obs.WebCandidate = outcome, "incomplete", problem, true
+		obs.Outcome, obs.Coverage, obs.Error, obs.WebCandidate = outcome, "incomplete", problem, webCandidate(true)
 		// Nmap intentionally excludes raw printing ports from version detection.
 		if ep.Port == 9100 {
-			obs.Outcome, obs.Error, obs.WebCandidate = "skipped_by_policy", "excluded by nmap version-detection profile", false
+			obs.Outcome, obs.Error, obs.WebCandidate = "skipped_by_policy", "excluded by nmap version-detection profile", webCandidate(false)
 		}
 		if err := emit(obs); err != nil {
 			return err
@@ -240,9 +287,13 @@ func parseNmapXML(reader io.Reader, endpoints []Endpoint, emit func(Observation)
 					obs.Outcome, obs.Service, obs.Product, obs.Version = "unknown", "unknown", "", ""
 				}
 				name := strings.ToLower(value.Service.Name)
-				obs.WebCandidate = obs.Outcome == "unknown" || strings.Contains(name, "http") || name == "ssl" || name == "tls"
+				web, confirmed := classifyNmapService(name, value.Service.Method, value.Service.Tunnel, value.Service.Confidence)
+				obs.WebCandidate = webCandidate(web || obs.Outcome == "unknown")
+				if confirmed {
+					obs.ServiceConfidence = confirmedServiceConfidence
+				}
 				if ep.Port == 9100 && value.Service.Method != "probed" {
-					obs.Outcome, obs.Coverage, obs.WebCandidate = "skipped_by_policy", "incomplete", false
+					obs.Outcome, obs.Coverage, obs.WebCandidate = "skipped_by_policy", "incomplete", webCandidate(false)
 					obs.Error = "excluded by nmap version-detection profile"
 				}
 			}

@@ -227,8 +227,151 @@ func TestEarlyPortSharedFingerprintBudget(t *testing.T) {
 	batch["items"] = items
 	call("POST", path+"/batches", worker.Token, batch, 200, nil)
 	call("POST", path+"/complete", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "session", "attempt_no": claim.Task.AttemptNo, "last_batch_seq": 1}, 200, nil)
-	var evidence, work, selected, open, services int
-	if err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM port_positive_receipts WHERE run_id=$1),(SELECT count(*) FROM port_service_work WHERE run_id=$1),fingerprint_count,open_port_count,(SELECT count(*) FROM tasks WHERE run_id=$1 AND type='service') FROM run_target_policies WHERE run_id=$1`, run.ID).Scan(&evidence, &work, &selected, &open, &services); err != nil || evidence != 1101 || open != 1101 || work != 1024 || selected != 1024 || services != 32 {
-		t.Fatal(evidence, work, selected, open, services, err)
+	// Every positive port stays a receipt; only the fingerprint queue is bounded.
+	wantSelected := min(1101, defaultOpenFloodFingerprintLimit)
+	wantServices := (wantSelected + serviceBatchColdSize - 1) / serviceBatchColdSize
+	var evidence, work, selected, open, services, limit int
+	if err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM port_positive_receipts WHERE run_id=$1),(SELECT count(*) FROM port_service_work WHERE run_id=$1),fingerprint_count,open_port_count,(SELECT count(*) FROM tasks WHERE run_id=$1 AND type='service'),fingerprint_limit FROM run_target_policies WHERE run_id=$1`, run.ID).Scan(&evidence, &work, &selected, &open, &services, &limit); err != nil || evidence != 1101 || open != 1101 || work != wantSelected || selected != wantSelected || services != wantServices || limit != wantSelected {
+		t.Fatal(evidence, work, selected, open, services, limit, err)
+	}
+	var oversized int
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(max(jsonb_array_length(payload->'endpoints')),0) FROM tasks WHERE run_id=$1 AND type='service'`, run.ID).Scan(&oversized); err != nil || oversized > serviceBatchMaximum || oversized < 1 {
+		t.Fatal(oversized, err)
+	}
+	// The bounded subset must still prefer Web and high-value service ports
+	// instead of truncating at the lowest numbers.
+	var prioritized []int
+	for _, port := range fingerprintPriorityPorts {
+		if port <= 1100 || port == 2000 {
+			prioritized = append(prioritized, port)
+		}
+	}
+	var preferred int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM port_service_work WHERE run_id=$1 AND port=ANY($2)`, run.ID, prioritized).Scan(&preferred); err != nil || preferred != len(prioritized) {
+		t.Fatal("priority ports culled by the fingerprint budget", preferred, len(prioritized), err)
+	}
+	var unselectedPorts int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM (SELECT port FROM port_positive_receipts WHERE run_id=$1 EXCEPT SELECT port FROM port_service_work WHERE run_id=$1) missing`, run.ID).Scan(&unselectedPorts); err != nil || unselectedPorts != 1101-wantSelected {
+		t.Fatal(unselectedPorts, err)
+	}
+}
+
+func TestOpenFloodFingerprintSelection(t *testing.T) {
+	t.Setenv("SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT", "")
+	if got := openFloodFingerprintLimit(); got != defaultOpenFloodFingerprintLimit {
+		t.Fatalf("default open-flood fingerprint limit = %d", got)
+	}
+	for value, want := range map[string]int{"32": 32, " 128 ": 128, "1": 1, "0": defaultOpenFloodFingerprintLimit, "4096": defaultOpenFloodFingerprintLimit, "text": defaultOpenFloodFingerprintLimit} {
+		t.Setenv("SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT", value)
+		if got := openFloodFingerprintLimit(); got != want {
+			t.Fatalf("%q => %d want %d", value, got, want)
+		}
+	}
+	t.Setenv("SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT", "")
+	ports := make([]int, 2000)
+	for i := range ports {
+		ports[i] = i + 1
+	}
+	selected := sampleFingerprintPorts(ports, defaultOpenFloodFingerprintLimit)
+	if len(selected) != defaultOpenFloodFingerprintLimit {
+		t.Fatalf("bounded selection = %d", len(selected))
+	}
+	chosen := make(map[int]bool, len(selected))
+	for _, port := range selected {
+		if chosen[port] {
+			t.Fatalf("duplicate selected port %d", port)
+		}
+		chosen[port] = true
+	}
+	for _, port := range fingerprintPriorityPorts {
+		if port <= len(ports) && !chosen[port] {
+			t.Fatalf("common port %d was culled by the fingerprint budget", port)
+		}
+	}
+	if all := sampleFingerprintPorts([]int{80, 443}, 8); len(all) != 2 || all[0] != 80 || all[1] != 443 {
+		t.Fatalf("small target lost ports: %v", all)
+	}
+	if none := sampleFingerprintPorts(nil, 8); len(none) != 0 {
+		t.Fatalf("empty ports produced selection: %v", none)
+	}
+}
+
+func TestOpenFloodFingerprintLimitEnvironment(t *testing.T) {
+	s, _ := newPolicyTestServer(t, "open_flood_limit")
+	ctx := context.Background()
+	t.Setenv("SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT", "8")
+	if _, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status) VALUES('flood-limit-run','flood','["192.0.2.63"]','{port}','running')`); err != nil {
+		t.Fatal(err)
+	}
+	ports := make([]int, 1100)
+	for i := range ports {
+		ports[i] = i + 1
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	selected, err := fingerprintPorts(ctx, tx, "flood-limit-run", "192.0.2.63", ports)
+	if err != nil || len(selected) != 8 {
+		t.Fatalf("configured open-flood subset = %v, %v", selected, err)
+	}
+	chosen := map[int]bool{}
+	for _, port := range selected {
+		chosen[port] = true
+	}
+	if !chosen[80] || !chosen[443] {
+		t.Fatalf("web ports were culled by the configured budget: %v", selected)
+	}
+	// A later intake can never exceed the configured total for the target.
+	more, err := fingerprintPorts(ctx, tx, "flood-limit-run", "192.0.2.63", []int{2001, 2002, 2003})
+	if err != nil || len(more) != 0 {
+		t.Fatalf("configured budget was exceeded: %v, %v", more, err)
+	}
+	var flood bool
+	var limit, count, open int
+	if err := tx.QueryRow(ctx, `SELECT open_flood,fingerprint_limit,fingerprint_count,open_port_count FROM run_target_policies WHERE run_id='flood-limit-run'`).Scan(&flood, &limit, &count, &open); err != nil || !flood || limit != 8 || count != 8 || open != 1100 {
+		t.Fatalf("policy row = %t/%d/%d/%d, %v", flood, limit, count, open, err)
+	}
+}
+
+func TestServiceBatchHardCap(t *testing.T) {
+	s, _ := newPolicyTestServer(t, "service_batch_cap")
+	ctx := context.Background()
+	if _, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status) VALUES('service-cap-run','cap','["192.0.2.64"]','{port}','running')`); err != nil {
+		t.Fatal(err)
+	}
+	ports := make([]int, serviceBatchMaximum+4)
+	for i := range ports {
+		ports[i] = 1000 + i
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// The adaptive caller may ask for more; the hard bound keeps Nmap inside one
+	// 60-second host budget.
+	if err = insertPortServiceBatch(ctx, tx, "service-cap-run", "parent", "192.0.2.64", "nmap-light-v1", 1, ports, true, 32); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(ctx, `SELECT jsonb_array_length(payload->'endpoints') FROM tasks WHERE run_id='service-cap-run' AND type='service' ORDER BY derived_key`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var sizes []int
+	for rows.Next() {
+		var size int
+		if err = rows.Scan(&size); err != nil {
+			t.Fatal(err)
+		}
+		sizes = append(sizes, size)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(sizes) != fmt.Sprintf("[%d 4]", serviceBatchMaximum) {
+		t.Fatalf("service batches = %v", sizes)
 	}
 }

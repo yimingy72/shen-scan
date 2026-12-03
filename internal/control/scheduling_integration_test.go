@@ -66,7 +66,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	}, http.StatusOK, &registered)
 	claimBody := func(requestID string, types []string) map[string]any {
 		return map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": requestID, "types": types,
-			"service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "fingerprint_bundle": webevidence.FingerprintBundle}
+			"service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile, "supports_web_scan_options": true, "fingerprint_bundle": webevidence.FingerprintBundle}
 	}
 	// Logical cancellation does not prove a fixture executor has stopped. Model
 	// that acknowledgement before reusing this worker for the next scenario.
@@ -150,10 +150,15 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	identity := map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "attempt_no": firstClaim.Task.AttemptNo, "last_batch_seq": 0}
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+firstClaim.Task.ID+"/complete", registered.WorkerToken, identity, http.StatusOK, nil)
 	for index, target := range portTargets {
-		wantService, wantHTTP, wantPorts := 1, 0, 1
+		wantHTTP, wantPorts := 0, 1
+		wantSelected := wantPorts
 		if index == 0 {
-			wantService, wantHTTP, wantPorts = 32, 0, 1025
+			// The dense target exceeds the flood threshold: its fingerprint queue
+			// keeps a bounded subset and its cold service batches stay small.
+			wantHTTP, wantPorts = 0, 1025
+			wantSelected = min(wantPorts, defaultOpenFloodFingerprintLimit)
 		}
+		wantService := (wantSelected + serviceBatchColdSize - 1) / serviceBatchColdSize
 		var serviceTasks, httpTasks int
 		if err := server.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE type='service'),count(*) FILTER (WHERE type='http')
 			FROM tasks WHERE run_id=$1 AND target_key=$2 AND id<>$3`, portRun.ID, target, firstClaim.Task.ID).Scan(&serviceTasks, &httpTasks); err != nil {
@@ -164,10 +169,10 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 		}
 		var invalidPayloads int
 		if err := server.db.QueryRow(ctx, `SELECT count(*) FROM tasks WHERE run_id=$1 AND target_key=$2 AND id<>$3 AND
-			((type='service' AND (jsonb_array_length(payload->'endpoints')>32 OR (payload->>'timeout_seconds')::int<>60 OR payload->>'service_profile'<>'nmap-light-v1')) OR
+			((type='service' AND (jsonb_array_length(payload->'endpoints')>$4 OR (payload->>'timeout_seconds')::int<>60 OR payload->>'service_profile'<>'nmap-light-v1')) OR
 		 (type='http' AND (jsonb_array_length(payload->'endpoints')<>1 OR (payload->>'timeout_seconds')::int<>8)) OR
 			 (payload->>'execution_timeout_seconds')::int<>90 OR payload->'endpoints'->0->>'ip'<>target_key)`,
-			portRun.ID, target, firstClaim.Task.ID).Scan(&invalidPayloads); err != nil {
+			portRun.ID, target, firstClaim.Task.ID, serviceBatchMaximum).Scan(&invalidPayloads); err != nil {
 			t.Fatal(err)
 		}
 		if invalidPayloads != 0 {
@@ -180,7 +185,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
             WHERE t.run_id=$1 AND t.target_key=$2 AND t.type='service'`, portRun.ID, target).Scan(&selectedEndpoints, &distinctEndpoints, &allSameIP); err != nil {
 			t.Fatal(err)
 		}
-		if selectedEndpoints != min(wantPorts, 1024) || distinctEndpoints != selectedEndpoints || !allSameIP {
+		if selectedEndpoints != wantSelected || distinctEndpoints != selectedEndpoints || !allSameIP {
 			t.Fatalf("service batches lost, duplicated or mixed endpoints for %s: %d/%d same_ip=%v", target, selectedEndpoints, distinctEndpoints, allSameIP)
 		}
 		var openFlood bool
@@ -189,7 +194,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 			portRun.ID, target).Scan(&openFlood, &openPortCount, &fingerprintCount); err != nil {
 			t.Fatal(err)
 		}
-		if openPortCount != wantPorts || fingerprintCount != min(wantPorts, 1024) || openFlood != (index == 0) {
+		if openPortCount != wantPorts || fingerprintCount != wantSelected || openFlood != (index == 0) {
 			t.Fatalf("open flood policy for %s = %t/%d/%d", target, openFlood, openPortCount, fingerprintCount)
 		}
 	}
@@ -381,7 +386,14 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	if receiptAttempt1.Task == nil {
 		t.Fatal("expected receipt test task")
 	}
-	receiptItems := []Observation{controlHTTPFixture(Observation{Kind: "http", Target: "https://receipt.example.com", URL: "https://receipt.example.com/", StatusCode: 200})}
+	var receiptPlan struct {
+		Endpoints []taskEndpoint `json:"endpoints"`
+	}
+	if json.Unmarshal(receiptAttempt1.Task.Payload, &receiptPlan) != nil || len(receiptPlan.Endpoints) != 1 {
+		t.Fatalf("invalid receipt entry: %s", receiptAttempt1.Task.Payload)
+	}
+	receiptEntry := receiptPlan.Endpoints[0]
+	receiptItems := []Observation{fullHTTPFixture(t, *receiptAttempt1.Task, Observation{Kind: "http", Target: receiptEntry.IP, URL: receiptEntry.URL, StatusCode: 200})}
 	receiptBatch := map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "attempt_no": receiptAttempt1.Task.AttemptNo,
 		"batch_seq": 0, "items": receiptItems}
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+receiptAttempt1.Task.ID+"/batches", registered.WorkerToken, receiptBatch, http.StatusOK, nil)
@@ -408,7 +420,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 		t.Fatal("unsealed receipt attempt appeared in accepted result view")
 	}
 	currentBatch := map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "attempt_no": receiptAttempt2.Task.AttemptNo, "batch_seq": 0,
-		"items": []Observation{controlHTTPFixture(Observation{Kind: "http", Target: "https://receipt.example.com/", URL: "https://receipt.example.com/", StatusCode: 201, Coverage: "complete", Outcome: "identified"})}}
+		"items": []Observation{fullHTTPFixture(t, *receiptAttempt2.Task, Observation{Kind: "http", Target: receiptEntry.IP, URL: receiptEntry.URL, StatusCode: 201, Coverage: "complete", Outcome: "identified"})}}
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+receiptAttempt2.Task.ID+"/batches", registered.WorkerToken, currentBatch, http.StatusOK, nil)
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+receiptAttempt2.Task.ID+"/complete", registered.WorkerToken,
 		map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "attempt_no": receiptAttempt2.Task.AttemptNo, "last_batch_seq": 0}, http.StatusOK, nil)

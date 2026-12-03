@@ -183,7 +183,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 		callAPI(t, h, "POST", "/api/tasks/claim", worker.Token, map[string]any{
 			"worker_id": worker.ID, "session_id": "s1", "request_id": id, "types": []string{"http"}, "supports_confirmed_stop": true,
 			"supports_http_request_budget": true, "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile,
-			"fingerprint_bundle": webevidence.FingerprintBundle, "web_enrichment_profile": profile,
+			"fingerprint_bundle": webevidence.FingerprintBundle, "web_enrichment_profile": profile, "supports_web_scan_options": true,
 		}, 200, &out)
 		return out.Task
 	}

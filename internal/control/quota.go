@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -97,6 +100,18 @@ func (s *Server) ConfirmWorkerStopped(ctx context.Context, instanceID, sessionID
 	return tx.Commit(ctx)
 }
 
+// webTargetQuota bounds concurrent Web jobs per target. Each job holds one unit
+// of the unchanged per-target HTTP rate budget, so this only stops idle nodes;
+// it never raises the request rate. Two slots left most of a ten-node pool idle
+// behind a single dense target.
+func webTargetQuota() int {
+	limit := 4
+	if value, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SCAN_TARGET_WEB_JOBS"))); err == nil && value >= 1 && value <= 16 {
+		limit = value
+	}
+	return limit
+}
+
 type quotaNeed struct {
 	scope, dimension string
 	amount, limit    int
@@ -121,7 +136,7 @@ func taskQuotaNeeds(typeName string, payload []byte) ([]quotaNeed, error) {
 			return nil, errors.New("invalid discovery rate")
 		}
 	case "http", "poc":
-		dimension, amount, limit = "web_jobs", 1, 2
+		dimension, amount, limit = "web_jobs", 1, webTargetQuota()
 	}
 	out := make([]quotaNeed, 0, len(keys))
 	for _, key := range keys {
