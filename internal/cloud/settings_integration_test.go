@@ -244,3 +244,142 @@ INSERT INTO cloud_instances(instance_id,provider,state,generation) VALUES('fixtu
 		t.Fatal("public account view exposed ciphertext or an incorrect revision")
 	}
 }
+
+func TestZeroEnvAliyunDirectSetupAndCustomOverrides(t *testing.T) {
+	databaseURL := os.Getenv("CONTROL_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("CONTROL_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	adminDB, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adminDB.Close()
+	schema := "cloud_zero_env_test_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	if _, err = adminDB.Exec(ctx, `CREATE SCHEMA `+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer adminDB.Exec(ctx, `DROP SCHEMA `+schema+` CASCADE`)
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+
+	tempDir := t.TempDir()
+	downloadsDir := filepath.Join(tempDir, "downloads")
+	if err := os.MkdirAll(downloadsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(downloadsDir, "shen-scan-ca.crt"), []byte(testPublicCAPEM), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(downloadsDir, "scan-agent-linux-amd64.tar.gz"), []byte("zero-env-agent-pkg"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("SCAN_CLOUD_PROVIDER", "")
+	t.Setenv("SCAN_CLOUD_SKIP_METADATA", "1")
+	t.Setenv("SCAN_ALI_REGION", "")
+	t.Setenv("SCAN_ALI_ZONE_ID", "")
+	t.Setenv("SCAN_POOL_ID", "")
+	t.Setenv("SCAN_CONTROL_PUBLIC_URL", "")
+	t.Setenv("SCAN_CONTROL_CA_FILE", "")
+	t.Setenv("SCAN_AGENT_PACKAGE_URL", "")
+	t.Setenv("SCAN_AGENT_PACKAGE_SHA256", "")
+	t.Setenv("SCAN_JOIN_TOKEN", "fixture-join")
+	t.Setenv("SCAN_CREDENTIAL_KEY_FILE", filepath.Join(tempDir, "credentials.key"))
+
+	server, err := control.New(ctx, u.String(), "fixture-admin", "fixture-join")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	server.SetRuntimeHints(control.RuntimeHints{DownloadDir: downloadsDir})
+
+	closeCloud, err := Start(ctx, u.String(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeCloud()
+
+	useCloudFixture(t, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Query().Get("Action") {
+		case "DescribeEndpoints":
+			return cloudFixtureResponse(`{"Success":true,"Endpoints":{"Endpoint":[{"Endpoint":"metrics.cn-beijing.aliyuncs.com"}]}}`), nil
+		case "DescribeZones":
+			return cloudFixtureResponse(`{"Zones":{"Zone":[{"ZoneId":"cn-beijing-h"}]}}`), nil
+		case "DescribeVpcs":
+			return cloudFixtureResponse(`{"Vpcs":{"Vpc":[{"VpcId":"vpc-zero","CidrBlock":"10.77.0.0/16","Status":"Available","Tags":{"Tag":[{"Key":"scan-platform-pool","Value":"` + r.URL.Query().Get("Tag.1.Value") + `"}]}}]}}`), nil
+		case "DescribeVSwitches":
+			return cloudFixtureResponse(`{"VSwitches":{"VSwitch":[{"VSwitchId":"vsw-zero","CidrBlock":"10.77.1.0/24","ZoneId":"cn-beijing-h","Tags":{"Tag":[{"Key":"scan-platform-pool","Value":"` + r.URL.Query().Get("Tag.1.Value") + `"}]}}]}}`), nil
+		case "DescribeSecurityGroups":
+			return cloudFixtureResponse(`{"SecurityGroups":{"SecurityGroup":[{"SecurityGroupId":"sg-zero","Tags":{"Tag":[{"Key":"scan-platform-pool","Value":"` + r.URL.Query().Get("Tag.1.Value") + `"}]}}]}}`), nil
+		case "DescribeImages", "DescribeAvailableResource":
+			t.Errorf("Setup unexpectedly called auto-discovery %s despite custom image/types", r.URL.Query().Get("Action"))
+			return cloudFixtureResponse(`{}`), nil
+		default:
+			return successfulCloudResponse(r)
+		}
+	})
+
+	handler := server.Handler()
+	doReq := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Host = "47.99.9.9:8443"
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("Authorization", "Bearer fixture-admin")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+
+	// 1. Fresh zero-env startup starts in manual mode (auto unlocked).
+	w := doReq("GET", "/api/cloud/aliyun", "")
+	if w.Code != 200 {
+		t.Fatalf("GET /api/cloud/aliyun = %d %s", w.Code, w.Body.String())
+	}
+	var initial map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &initial); err != nil {
+		t.Fatal(err)
+	}
+	if initial["provider"] != "manual" || initial["provider_mode"] != "auto" || initial["manual_locked"] != false {
+		t.Fatalf("unexpected initial state: %+v", initial)
+	}
+	initialPoolID := initial["runtime"].(map[string]any)["pool_id"].(string)
+	if !strings.HasPrefix(initialPoolID, "shen-scan-pool-") {
+		t.Fatalf("expected auto pool_id, got %q", initialPoolID)
+	}
+
+	// 2. Direct AK/SK login + custom image & instance types without any cloud env vars.
+	w = doReq("PUT", "/api/cloud/aliyun", `{"access_key_id":"ak-zero","access_key_secret":"sk-zero","expected_revision":0,"image_id":"m-custom-ubuntu","instance_types":"ecs.c6.xlarge, ecs.g6.xlarge","public_bandwidth_mbit":20,"registration_timeout":"25m"}`)
+	if w.Code != 200 {
+		t.Fatalf("zero-env PUT /api/cloud/aliyun = %d %s", w.Code, w.Body.String())
+	}
+
+	// 3. Setup preserves custom image_id and instance_types and marks pool ready.
+	w = doReq("POST", "/api/worker-pool/setup-cloud", `{}`)
+	if w.Code != 200 {
+		t.Fatalf("POST /api/worker-pool/setup-cloud = %d %s", w.Code, w.Body.String())
+	}
+	var setupResp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &setupResp); err != nil {
+		t.Fatal(err)
+	}
+	if setupResp["image_id"] != "m-custom-ubuntu" || setupResp["custom_image"] != true || setupResp["custom_instance_types"] != true {
+		t.Fatalf("Setup did not preserve custom overrides: %+v", setupResp)
+	}
+
+	// 4. Disable switches back to manual cleanly.
+	w = doReq("DELETE", "/api/cloud/aliyun", "")
+	if w.Code != 200 {
+		t.Fatalf("DELETE /api/cloud/aliyun = %d %s", w.Code, w.Body.String())
+	}
+	w = doReq("GET", "/api/cloud/aliyun", "")
+	if !strings.Contains(w.Body.String(), `"provider":"manual"`) {
+		t.Fatalf("expected manual provider after DELETE, got %s", w.Body.String())
+	}
+}

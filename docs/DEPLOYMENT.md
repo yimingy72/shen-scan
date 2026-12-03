@@ -1,5 +1,20 @@
 # 部署说明
 
+## 一键部署与原地升级（推荐，零云环境变量）
+
+使用幂等部署脚本 `deploy/deploy-platform.sh` 可在新机器一键安装或对现有控制面执行非破坏性原地升级：
+
+```bash
+sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
+```
+
+脚本会自动完成：
+1. 若 `/opt/scan-platform/tls/` 下尚无证书，则自动生成 Root CA 与带 `--host` SAN 的 HTTPS 服务端证书，并校验后将公开 CA 同步到 `downloads/shen-scan-ca.crt`（原地升级时自动保留已有证书与私钥）。
+2. 仅生成/保留精简核心 `runtime.env`（`DATABASE_URL`、`SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN`、`SCAN_LISTEN_ADDR`、`SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE`、`SCAN_DOWNLOAD_DIR`、`SCAN_STATIC_DIR`），**不写入任何 `SCAN_CLOUD_*` / `SCAN_POOL_ID` / `SCAN_AGENT_PACKAGE_*` 云环境变量**；原地升级会备份并完整保留已有配置、令牌与数据库数据。
+3. 原子部署 `scan-server`、`tools/fingerprint-worker`、`web/dist` 与 `downloads/scan-agent-linux-amd64.tar.gz`，安装 systemd 单元并检查 `/api/health`。
+
+部署完成后直接通过 HTTPS 打开平台工作台 -> **Workers -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可直接启用阿里云弹性调度，无需修改服务器环境变量或重启控制面。
+
 ## 控制面
 
 控制面由一个 Go 进程和 PostgreSQL 组成。前端构建后由 Go 静态托管；`deploy/compose.yaml` 仅启动数据库，不包含控制面或 Worker。
@@ -9,14 +24,14 @@
 | `DATABASE_URL` | PostgreSQL 连接字符串 |
 | `SCAN_ADMIN_TOKEN` | 管理 API / 工作台令牌 |
 | `SCAN_JOIN_TOKEN` | Worker 注册引导令牌，须与管理员令牌不同 |
-| `SCAN_LISTEN_ADDR` | 监听地址；本地示例为 `127.0.0.1:8080` |
+| `SCAN_LISTEN_ADDR` | 监听地址；默认 `:8080`，一键脚本默认 `:8443` |
 | `SCAN_STATIC_DIR` | 前端构建目录，默认 `web/dist` |
-| `SCAN_DOWNLOAD_DIR` | Agent 包和对应扫描器源码的下载目录 |
+| `SCAN_DOWNLOAD_DIR` | Agent 包和对应扫描器源码的下载目录（未设置时若工作目录存在 `downloads/` 则自动启用） |
 | `SCAN_TLS_CERT` / `SCAN_TLS_KEY` | HTTPS 证书及私钥，必须同时设置 |
-| `SCAN_CONTROL_PUBLIC_URL` | 云 Worker 能访问的 HTTPS 地址 |
-| `SCAN_CONTROL_CA_FILE` | 用于 Worker 初始化信任的公开 CA 文件 |
-| `SCAN_CREDENTIAL_KEY_FILE` | 云凭据加密密钥文件；默认 `data/cloud-credentials.key` |
-| `SCAN_CLOUD_PROVIDER` | `manual` 或 `aliyun`；`.env.example` 默认 `aliyun` |
+| `SCAN_CONTROL_PUBLIC_URL` | 可选覆盖：云 Worker 访问的控制面 HTTPS 地址；留空时管理员通过 HTTPS 在 UI 保存/准备网络会自动推导并持久化 |
+| `SCAN_CONTROL_CA_FILE` | 可选覆盖：Worker 初始化信任的公开 CA 文件；留空时自动按序探测 `tls/ca.crt`、`downloads/shen-scan-ca.crt`、`downloads/ca.crt`、`SCAN_TLS_CERT`（严格校验不含私钥） |
+| `SCAN_CREDENTIAL_KEY_FILE` | 云凭据加密密钥文件；默认 `data/cloud-credentials.key`（自动创建 `0600`） |
+| `SCAN_CLOUD_PROVIDER` | 默认 `auto`（启动时若库中已有阿里云账号则自动启用 `aliyun`，否则以 `manual` 兜底并允许在平台直接配置阿里云）；显式设为 `manual` 可锁定手动模式，设为 `aliyun` 可锁定云模式 |
 
 参考 `deploy/scan-platform.service` 部署时，创建独立 `scanplatform` 用户，将程序放入 `/opt/scan-platform/scan-server`，环境文件放入 `/opt/scan-platform/runtime.env`，并确保该用户可读证书和静态文件、可写 `data/`。环境文件、凭据密钥及 TLS 私钥应限制权限。不要用示例令牌暴露服务。
 
@@ -24,26 +39,33 @@
 
 ## 阿里云
 
-新实例从创建到注册要走完整个 cloud-init：下载发布包（约 90 MB）、安装 Nmap / Masscan、按需安装 Chrome，最后才启动 Agent 注册。`SCAN_ALI_REGISTRATION_TIMEOUT` 控制整个冷启动的注册等待，默认 **12 分钟**，接受 `5m` 至 `60m` 的 Go duration（如 `30m`），非法值会使云配置不可用。它始终从真实 ECS 创建时间起算；控制面重启不会重置计时，已过期的未注册 Running 实例仍会排空并释放。停池和缩容不等待这个预算。
+默认采用零环境变量平台直配模式（`SCAN_CLOUD_PROVIDER` 未设置或为 `auto`）：
+1. 管理员在工作台 **Workers -> 阿里云账号** 直接输入 AccessKey ID / AccessKey Secret 并点击「验证并保存」，控制面验证通过后立即加密保存凭据、热切换到 `aliyun` 模式并生效，无需改环境变量或重启服务。若停池且无存活实例，也可在账号页一键切回手动模式。
+2. 地域与可用区自动探测阿里云 ECS 元数据（`<= 400ms` 超时），失败时默认 `cn-beijing` / `cn-beijing-h`，可在界面自由修改。
+3. 资源池标识（`pool_id`）、控制面公网地址（`control_public_url`）、公开 CA 证书与 Agent 发布包（自动扫描 `downloads/scan-agent-linux-amd64.tar.gz` 或最新 `scan-agent-*.tar.gz` 并流式缓存 SHA-256）均提供自动默认值，也可在「资源配置 -> 高级运行与安装包设置」或环境变量中按需覆盖（环境变量优先级最高）。
+4. 在 **Workers -> 资源配置** 中，**系统镜像 ID**（留空在准备网络时自动选择官方 Ubuntu 22.04 x86_64 cloud-init 镜像；填自定义镜像 ID 后优先保留且不被覆盖）、**候选实例规格**（留空自动筛选 2核+ 非突发抢占式规格；可填自定义规格列表）、**最小内存**（默认 `2 GiB`）、**公网出带宽**（默认 `10 Mbps`）、**抢占出价上限**（留空随市场价）、**节点注册超时**（平台默认 `30m`，允许 `5m`–`60m`）均为可选项并持久化在数据库中。
 
-多台同时下载会共享包服务器的公网出带宽，提高 Worker 的 `SCAN_ALI_PUBLIC_BANDWIDTH_MBIT` 不能解决该瓶颈。2026-12-03 的 10 台冷启动中，94,572,224 字节的包在下载 618 秒后仍只有 91,418,624 字节，12 分钟预算在安装完成前已耗尽。此类部署可先设置 `SCAN_ALI_REGISTRATION_TIMEOUT=30m` 并重启控制面，再启用节点池；按真实下载、系统工具和浏览器安装耗时验收，不把延长等待当作注册成功。持续超时应检查 cloud-init 日志、包服务总出带宽、APT 和浏览器安装状态；可把校验过的包放到同地域 HTTPS 存储或使用预装工具的镜像。URL、公开 CA 和 SHA-256 必须对应实际发布包，不应关闭 TLS 或内容校验。
+新实例从创建到注册要走完整个 cloud-init：下载发布包（约 90 MB）、安装 Nmap / Masscan、按需安装 Chrome，最后才启动 Agent 注册。`registration_timeout`（及兼容的 `SCAN_ALI_REGISTRATION_TIMEOUT`）控制整个冷启动的注册等待，平台默认 **30 分钟**，接受 `5m` 至 `60m` 的 Go duration。它始终从真实 ECS 创建时间起算；控制面重启不会重置计时，已过期的未注册 Running 实例仍会排空并释放。停池和缩容不等待这个预算。
 
-首次启用需要设置 `SCAN_CLOUD_PROVIDER=aliyun`、控制面 HTTPS 和下载包参数。控制面先检查这些参数，缺失时拒绝一键准备网络并列出缺项；同一检查也在 `/api/cloud/aliyun` 的 `error` 里返回。AK/SK 可以在工作台保存，也兼容从环境变量提供：
+多台同时下载会共享包服务器的公网出带宽，提高 Worker 的公网出带宽不能解决该瓶颈。持续超时应检查 cloud-init 日志、包服务总出带宽、APT 和浏览器安装状态；可把校验过的包放到同地域 HTTPS 存储并在界面覆盖包 URL 与 SHA-256，或填写预装工具的自定义镜像 ID。URL、公开 CA 和 SHA-256 必须对应实际发布包，不应关闭 TLS 或内容校验。
+
+如需兼容传统环境变量注入，仍支持以下可选覆盖（环境变量优先于数据库覆盖值与自动探测值）：
 
 ```dotenv
 ALIBABA_CLOUD_ACCESS_KEY_ID=
 ALIBABA_CLOUD_ACCESS_KEY_SECRET=
 ALIBABA_CLOUD_SECURITY_TOKEN=
-SCAN_ALI_REGION=cn-hangzhou
-SCAN_ALI_ZONE_ID=cn-hangzhou-h
+SCAN_ALI_REGION=cn-beijing
+SCAN_ALI_ZONE_ID=cn-beijing-h
 SCAN_POOL_ID=shen-scan
-SCAN_AGENT_PACKAGE_URL=https://scan.example.com/downloads/scan-agent-linux-amd64.tar.gz
+SCAN_CONTROL_PUBLIC_URL=https://scan.example.com:8443
+SCAN_AGENT_PACKAGE_URL=https://scan.example.com:8443/downloads/scan-agent-linux-amd64.tar.gz
 SCAN_AGENT_PACKAGE_SHA256=填写真实的64位SHA256
 ```
 
-界面保存的加密凭据优先于环境凭据。地域 / 可用区改变时需重新准备或绑定网络。`SCAN_POOL_ID` 用于资源归属识别，同一账号内不同部署使用不同值。
+界面保存的加密凭据优先于环境凭据。地域 / 可用区改变时需重新准备或绑定网络，已保存的 `pool_id`、控制面地址与自定义调度参数会被保留。`pool_id` 用于资源归属识别，同一账号内不同部署使用不同值。
 
-可选环境配置：`SCAN_ALI_IMAGE_ID`、`SCAN_ALI_INSTANCE_TYPES`、`SCAN_ALI_VSWITCH_IDS`、`SCAN_ALI_SECURITY_GROUP_ID`、`SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT`、`SCAN_ALI_REGISTRATION_TIMEOUT`、`SCAN_ALI_PRICE_LIMIT`。实例候选规格必须在目标可用区可用；内存默认最低 2 GiB，公网出带宽默认 10 Mbit/s，使用按流量计费。
+其他兼容可选环境变量：`SCAN_ALI_IMAGE_ID`、`SCAN_ALI_INSTANCE_TYPES`、`SCAN_ALI_VSWITCH_IDS`、`SCAN_ALI_SECURITY_GROUP_ID`、`SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT`、`SCAN_ALI_REGISTRATION_TIMEOUT`、`SCAN_ALI_PRICE_LIMIT`。
 
 自动准备网络只创建或复用该平台管理的网络资源，不会启动 Worker。点击启动后才申请抢占式实例。启动和停止应通过平台完成，避免数据库记录与云资源状态脱节。
 
@@ -51,8 +73,8 @@ SCAN_AGENT_PACKAGE_SHA256=填写真实的64位SHA256
 
 1. 在 Linux amd64 环境构建固定 Masscan，见 [构建说明](../deploy/masscan/README.md)。
 2. 运行 `deploy/nuclei/download.sh` 下载并校验固定 Nuclei v3.11.1；运行 `deploy/httpx/download.sh` 下载并校验 HTTPx v1.12.0。详见 [Nuclei 引擎](../deploy/nuclei/README.md) 和 [HTTPx 引擎](../deploy/httpx/README.md)。
-3. 准备公开 CA 文件；仓库不携带任何现有部署证书。执行 `CONTROL_CA_FILE=/path/to/public-ca.crt deploy/build-release.sh`。
-4. 发布生成的 `bin/release/scan-agent-linux-amd64.tar.gz`，将输出 SHA-256 填入配置。
+3. 准备公开 CA 文件（若已运行过 `deploy/deploy-platform.sh`，脚本会自动复用 `/opt/scan-platform/tls/ca.crt`）；仓库不携带任何现有部署证书。执行 `CONTROL_CA_FILE=/path/to/public-ca.crt deploy/build-release.sh`。
+4. 执行 `sudo deploy/deploy-platform.sh --host <公网IP或域名>`，或将生成的 `bin/release/scan-agent-linux-amd64.tar.gz` 放入控制面 `downloads/` 目录，控制面会自动识别并缓存其 SHA-256，无需手动改环境变量。
 5. 同时发布 `bin/masscan/masscan-source-1.3.2-scan-platform.tar.gz`，保留对应许可证。
 
 发布包包含 Agent、Masscan、Nuclei、HTTPx、web-probe-worker、fingerprint-worker、公开 CA，以及第三方声明和 Masscan 对应源码。bootstrap 安装系统 Nmap 与 probes 数据；两个 helper 使用独立 Go module 构建。cloud-init 下载并校验固定包，安装必要依赖并启动 Agent。包不应包含 AK/SK 或管理员令牌；Worker 只获得注册所需的引导配置。

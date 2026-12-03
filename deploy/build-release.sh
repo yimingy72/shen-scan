@@ -16,15 +16,30 @@ if [ "$target_arch" != amd64 ]; then
   printf '%s\n' 'The bundled Masscan build currently supports Linux amd64 only.' >&2
   exit 1
 fi
+if [ -z "${CONTROL_CA_FILE:-}" ]; then
+  for ca_candidate in "$project_dir/tls/ca.crt" "$project_dir/downloads/shen-scan-ca.crt" "/opt/scan-platform/tls/ca.crt"; do
+    if [ -s "$ca_candidate" ]; then
+      CONTROL_CA_FILE="$ca_candidate"
+      break
+    fi
+  done
+fi
 if [ ! -s "${CONTROL_CA_FILE:-}" ] || ! grep -q 'BEGIN CERTIFICATE' "$CONTROL_CA_FILE" || grep -q 'PRIVATE KEY' "$CONTROL_CA_FILE"; then
-  printf '%s\n' 'CONTROL_CA_FILE must name a public PEM CA certificate without a private key.' >&2
+  printf '%s\n' 'CONTROL_CA_FILE must name a public PEM CA certificate without a private key (or run deploy/deploy-platform.sh first to generate /opt/scan-platform/tls/ca.crt).' >&2
   exit 1
 fi
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
 verify_hash() {
   file=$1
   test -s "$file.sha256"
   expected=$(awk 'NR==1 {print $1}' "$file.sha256")
-  actual=$(shasum -a 256 "$file" | awk '{print $1}')
+  actual=$(sha256_file "$file")
   if [ "$actual" != "$expected" ]; then
     printf 'SHA-256 mismatch: %s\n' "$file" >&2
     exit 1
@@ -116,5 +131,6 @@ if find "$staging_dir" -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.dmg
 fi
 COPYFILE_DISABLE=1 tar -czf "$release_dir/scan-agent-linux-$target_arch.tar.gz.next" -C "$staging_dir" .
 mv "$release_dir/scan-agent-linux-$target_arch.tar.gz.next" "$release_dir/scan-agent-linux-$target_arch.tar.gz"
-shasum -a 256 "$release_dir/scan-agent-linux-$target_arch.tar.gz"
+printf '%s  %s\n' "$(sha256_file "$release_dir/scan-agent-linux-$target_arch.tar.gz")" "$release_dir/scan-agent-linux-$target_arch.tar.gz"
 printf 'Release files: %s\n' "$release_dir"
+printf 'Next step: run deploy/deploy-platform.sh --host <IP_OR_DOMAIN> (control plane auto-detects downloads/scan-agent-linux-%s.tar.gz and caches SHA-256).\n' "$target_arch"

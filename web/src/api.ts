@@ -116,9 +116,53 @@ export interface PortResult {
 export interface CloudAccount {
   name: string; account_id: string; region: string; zone: string; verified_at?: string; revision: number
 }
+export interface CloudOptions {
+  image_id?: string
+  effective_image_id?: string
+  instance_types?: string[]
+  effective_instance_types?: string[]
+  min_memory_gib?: number
+  public_bandwidth_mbit?: number
+  price_limit?: number | null
+  registration_timeout?: string
+}
+export interface CloudRuntimeInfo {
+  pool_id?: string
+  pool_id_source?: 'env' | 'saved' | 'auto' | 'missing'
+  control_public_url?: string
+  control_public_url_source?: 'env' | 'saved' | 'auto' | 'missing'
+  detected_control_public_url?: string
+  control_ca_file?: string
+  control_ca_source?: 'env' | 'auto' | 'inline' | 'missing'
+  control_ca_ready?: boolean
+  agent_package_url?: string
+  agent_package_url_source?: 'env' | 'saved' | 'auto' | 'missing'
+  agent_package_sha256?: string
+  agent_package_sha256_source?: 'env' | 'saved' | 'auto' | 'missing'
+  agent_package_file?: string
+  agent_package_detected?: boolean
+  download_dir?: string
+  join_token_ready?: boolean
+}
+export interface CloudDefaults {
+  region: string
+  zone: string
+  region_source?: string
+  min_memory_gib: number
+  public_bandwidth_mbit: number
+  registration_timeout: string
+  image_policy?: string
+  instance_types_policy?: string
+}
 export interface CloudConfig {
+  provider?: string
+  provider_mode?: string
+  manual_locked?: boolean
   account: CloudAccount; has_credentials: boolean; access_key_masked: string; ready: boolean; error?: string
   resources: { region: string; zone: string; vpc_id?: string; vswitch_ids?: string[]; security_group_id?: string; image_id?: string; instance_types?: string[]; vpc_cidr?: string; vswitch_cidr?: string }
+  options?: CloudOptions
+  runtime?: CloudRuntimeInfo
+  defaults?: CloudDefaults
 }
 export interface CloudInstance {
   instance_id: string; state: string; released: boolean; drain_started?: string; created_at: string; updated_at: string

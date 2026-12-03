@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,13 +45,23 @@ type accountCredentials struct {
 	Token  string `json:"token,omitempty"`
 }
 type accountRequest struct {
-	Name             string `json:"name"`
-	AccessKeyID      string `json:"access_key_id"`
-	AccessKeySecret  string `json:"access_key_secret"`
-	SecurityToken    string `json:"security_token"`
-	Region           string `json:"region"`
-	Zone             string `json:"zone"`
-	ExpectedRevision int64  `json:"expected_revision"`
+	Name                string        `json:"name"`
+	AccessKeyID         string        `json:"access_key_id"`
+	AccessKeySecret     string        `json:"access_key_secret"`
+	SecurityToken       string        `json:"security_token"`
+	Region              string        `json:"region"`
+	Zone                string        `json:"zone"`
+	ExpectedRevision    int64         `json:"expected_revision"`
+	ImageID             optString     `json:"image_id"`
+	InstanceTypes       optStringList `json:"instance_types"`
+	MinMemoryGiB        optFloat64    `json:"min_memory_gib"`
+	PublicBandwidthMbit optInt        `json:"public_bandwidth_mbit"`
+	PriceLimit          optFloat64    `json:"price_limit"`
+	RegistrationTimeout optString     `json:"registration_timeout"`
+	PoolID              optString     `json:"pool_id"`
+	ControlPublicURL    optString     `json:"control_public_url"`
+	AgentPackageURL     optString     `json:"agent_package_url"`
+	AgentPackageSHA256  optString     `json:"agent_package_sha256"`
 }
 
 func credentialKey(create bool) ([]byte, error) {
@@ -192,12 +203,17 @@ func safeAccountError(err error, c config) error {
 	}
 	return errors.New(shortError(errors.New(text)))
 }
+
 func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	c.cfgMu.RLock()
-	manual := c.cfg.provider == "manual"
+	manualLocked := c.cfg.isManualLocked()
 	c.cfgMu.RUnlock()
-	if manual && r.Method != http.MethodGet {
-		cloudError(w, 409, errors.New("当前为手动节点模式；请在部署配置中启用 SCAN_CLOUD_PROVIDER=aliyun 后配置云账号"))
+	if manualLocked && r.Method != http.MethodGet {
+		cloudError(w, 409, errors.New("当前已通过环境变量锁定为手动节点模式（SCAN_CLOUD_PROVIDER=manual）；移除该锁定或设为 auto 后即可在平台直接配置阿里云"))
+		return
+	}
+	if r.Method == http.MethodDelete {
+		c.disableAliyun(w, r)
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -209,35 +225,111 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 		cfg, a := c.cfg, c.account
 		cfgErr := c.configErr
 		c.cfgMu.RUnlock()
+
+		var resource providerSettings
+		if c.db != nil {
+			var raw []byte
+			err := c.db.QueryRow(r.Context(), `SELECT settings FROM cloud_provider_settings WHERE provider='aliyun'`).Scan(&raw)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				cloudError(w, 503, errors.New("读取云配置失败"))
+				return
+			}
+			if len(raw) > 0 && json.Unmarshal(raw, &resource) != nil {
+				cloudError(w, 500, errors.New("云资源配置无效"))
+				return
+			}
+		}
+
+		viewCfg := cfg
+		res := viewCfg.resolveRuntime(r.Context(), c.scanner(), requestOriginFromHTTP(r), false)
 		if a.Name == "" {
 			a.Name = "阿里云账号"
 		}
-		a.Region, a.Zone = cfg.region, cfg.zone
+		a.Region, a.Zone = viewCfg.region, viewCfg.zone
 		a.Encrypted = nil
-		var resource providerSettings
-		var raw []byte
-		err := c.db.QueryRow(r.Context(), `SELECT settings FROM cloud_provider_settings WHERE provider='aliyun'`).Scan(&raw)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			cloudError(w, 503, errors.New("读取云配置失败"))
-			return
+
+		resource.Region = viewCfg.region
+		resource.Zone = viewCfg.zone
+		resource.ImageID = viewCfg.imageID
+		resource.VSwitchIDs = viewCfg.vswitchIDs
+		resource.SecurityGroup = viewCfg.securityGroupID
+		resource.InstanceTypes = viewCfg.instanceTypes
+
+		effectiveErr := cfgErr
+		if viewCfg.provider == "aliyun" && viewCfg.providerMode != "" {
+			effectiveErr = viewCfg.validate()
 		}
-		if len(raw) > 0 && json.Unmarshal(raw, &resource) != nil {
-			cloudError(w, 500, errors.New("云资源配置无效"))
-			return
-		}
-		resource.Region = cfg.region
-		resource.Zone = cfg.zone
-		resource.ImageID = cfg.imageID
-		resource.VSwitchIDs = cfg.vswitchIDs
-		resource.SecurityGroup = cfg.securityGroupID
-		resource.InstanceTypes = cfg.instanceTypes
 		errorText := ""
-		if cfgErr != nil {
-			errorText = safeAccountError(cfgErr, cfg).Error()
+		if effectiveErr != nil {
+			errorText = safeAccountError(effectiveErr, viewCfg).Error()
 		}
-		cloudJSON(w, 200, map[string]any{"account": a, "has_credentials": cfg.accessKeyID != "" && cfg.accessKeySecret != "", "access_key_masked": maskedKey(cfg.accessKeyID), "resources": resource, "ready": cfgErr == nil && cfg.readyError() == nil, "error": errorText})
+		ready := viewCfg.provider == "aliyun" && effectiveErr == nil && viewCfg.readyError() == nil
+		providerMode := viewCfg.providerMode
+		if providerMode == "" {
+			providerMode = viewCfg.provider
+		}
+
+		customImage := viewCfg.customImageID
+		if customImage == "" {
+			customImage = viewCfg.envImageID
+		}
+		customTypes := viewCfg.customInstanceTypes
+		if len(customTypes) == 0 && len(viewCfg.envInstanceTypes) > 0 {
+			customTypes = viewCfg.envInstanceTypes
+		}
+
+		cloudJSON(w, 200, map[string]any{
+			"provider":          viewCfg.provider,
+			"provider_mode":     providerMode,
+			"manual_locked":     viewCfg.isManualLocked(),
+			"account":           a,
+			"has_credentials":   viewCfg.accessKeyID != "" && viewCfg.accessKeySecret != "",
+			"access_key_masked": maskedKey(viewCfg.accessKeyID),
+			"resources":         resource,
+			"ready":             ready,
+			"error":             errorText,
+			"options": map[string]any{
+				"image_id":                customImage,
+				"effective_image_id":      viewCfg.imageID,
+				"instance_types":          customTypes,
+				"effective_instance_types": viewCfg.instanceTypes,
+				"min_memory_gib":          viewCfg.minMemoryGiB,
+				"public_bandwidth_mbit":   viewCfg.publicBandwidth,
+				"price_limit":             viewCfg.priceLimit,
+				"registration_timeout":    viewCfg.registrationLimit,
+			},
+			"runtime": map[string]any{
+				"pool_id":                    res.PoolID,
+				"pool_id_source":             res.PoolIDSource,
+				"control_public_url":         res.ControlPublicURL,
+				"control_public_url_source":  res.ControlPublicURLSource,
+				"detected_control_public_url": res.DetectedControlPublicURL,
+				"control_ca_file":            res.ControlCAFile,
+				"control_ca_source":          res.ControlCASource,
+				"control_ca_ready":           res.ControlCAReady,
+				"agent_package_url":          res.AgentPackageURL,
+				"agent_package_url_source":   res.AgentPackageURLSource,
+				"agent_package_sha256":       res.AgentPackageSHA256,
+				"agent_package_sha256_source": res.AgentPackageSHA256Source,
+				"agent_package_file":         res.AgentPackageFile,
+				"agent_package_detected":     res.AgentPackageDetected,
+				"download_dir":               res.DownloadDir,
+				"join_token_ready":           res.JoinTokenReady,
+			},
+			"defaults": map[string]any{
+				"region":                defaultRegion,
+				"zone":                  defaultZone,
+				"region_source":         res.RegionSource,
+				"min_memory_gib":        defaultMinMemoryGiB,
+				"public_bandwidth_mbit": defaultPublicBandwidthMbit,
+				"registration_timeout":  defaultRegistrationTimeout,
+				"image_policy":          "自动选择官方 Ubuntu 22.04 x86_64 cloud-init 镜像",
+				"instance_types_policy": "自动筛选 2核+ / 非突发抢占式实例规格",
+			},
+		})
 		return
 	}
+
 	var input accountRequest
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
 	decoder.DisallowUnknownFields()
@@ -251,10 +343,11 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	// A read-only verification uses its own clients. Saves must not queue behind
-	// slow cloud operations beyond the browser/proxy timeout, then commit unseen.
+	// A read-only verification uses its own clients. Saves allow a brief bounded
+	// wait so transient manual-mode reconciles do not cause spurious 409s, while
+	// still failing promptly behind long-running cloud operations.
 	if r.Method == http.MethodPut {
-		if !c.reconcile.TryLock() {
+		if !c.tryLockReconcile(ctx, 120*time.Millisecond) {
 			cloudError(w, 409, errors.New("云调度或配置操作正在进行，请稍后重试保存"))
 			return
 		}
@@ -264,6 +357,8 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	candidate, oldAccount := c.cfg, c.account
 	c.cfgMu.RUnlock()
 	previous := candidate
+
+	origin := requestOriginFromHTTP(r)
 	if err := applyAccountInput(&candidate, input); err != nil {
 		cloudError(w, 400, err)
 		return
@@ -303,6 +398,18 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 		cloudError(w, 405, errors.New("不支持的操作"))
 		return
 	}
+
+	// Resolve runtime defaults and auto-detect control_public_url / pool_id for persistence.
+	res := candidate.resolveRuntime(ctx, c.scanner(), origin, false)
+	if candidate.envControlURL == "" && candidate.dbControlURL == "" && res.DetectedControlPublicURL != "" {
+		candidate.dbControlURL = res.DetectedControlPublicURL
+		candidate.controlURL = res.DetectedControlPublicURL
+		candidate.resolveRuntime(ctx, c.scanner(), origin, false)
+	}
+	if candidate.envPoolID == "" && candidate.dbPoolID == "" && candidate.poolID != "" {
+		candidate.dbPoolID = candidate.poolID
+	}
+
 	tx, err := c.db.Begin(ctx)
 	if err != nil {
 		cloudError(w, 503, errors.New("数据库暂不可用"))
@@ -327,19 +434,24 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	// Expired STS credentials cannot release instances. Permit renewal only when
 	// the newly verified identity and resource scope match the saved account.
 	sameScope := oldAccount.AccountID != "" && accountID == oldAccount.AccountID &&
-		candidate.region == previous.region && candidate.zone == previous.zone
+		candidate.region == previous.region && candidate.zone == previous.zone &&
+		(previous.poolID == "" || candidate.poolID == previous.poolID)
 	if (enabled || active > 0) && !sameScope {
 		cloudError(w, 409, errors.New("Worker 池或实例仍在使用中，仅可更新同一账号、地域和可用区的凭据；切换配置前请先停止并等待实例释放"))
 		return
 	}
-	changedScope := candidate.region != previous.region || candidate.zone != previous.zone ||
+	changedScope := previous.provider == "aliyun" && (candidate.region != previous.region || candidate.zone != previous.zone ||
 		(oldAccount.AccountID != "" && accountID != oldAccount.AccountID) ||
-		(oldAccount.AccountID == "" && candidate.accessKeyID != previous.accessKeyID)
+		(oldAccount.AccountID == "" && previous.accessKeyID != "" && candidate.accessKeyID != previous.accessKeyID))
 	if changedScope {
-		candidate.imageID = ""
+		if candidate.customImageID == "" {
+			candidate.imageID = ""
+		}
 		candidate.securityGroupID = ""
 		candidate.vswitchIDs = nil
-		candidate.instanceTypes = nil
+		if len(candidate.customInstanceTypes) == 0 {
+			candidate.instanceTypes = nil
+		}
 	}
 	key, err := credentialKey(true)
 	if err != nil {
@@ -354,15 +466,24 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	account := accountSettings{Name: name, AccountID: accountID, Region: candidate.region, Zone: candidate.zone, VerifiedAt: &now, Revision: oldAccount.Revision + 1, Encrypted: encrypted}
 	raw, _ := json.Marshal(account)
 	_, err = tx.Exec(ctx, `INSERT INTO cloud_account_settings(provider,settings) VALUES('aliyun',$1) ON CONFLICT(provider) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()`, raw)
-	if err == nil && changedScope {
-		_, err = tx.Exec(ctx, `DELETE FROM cloud_provider_settings WHERE provider='aliyun'`)
+
+	var prevSettings providerSettings
+	if err == nil {
+		var prevRaw []byte
+		scanErr := tx.QueryRow(ctx, `SELECT settings FROM cloud_provider_settings WHERE provider='aliyun'`).Scan(&prevRaw)
+		if scanErr != nil && !errors.Is(scanErr, pgx.ErrNoRows) {
+			err = scanErr
+		} else if len(prevRaw) > 0 {
+			_ = json.Unmarshal(prevRaw, &prevSettings)
+		}
 	}
-	if err == nil && !changedScope {
-		// Preserve environment-provided resources on the first save as well.
-		resources := providerSettings{Region: candidate.region, AccountID: accountID, Zone: candidate.zone, ImageID: candidate.imageID, SecurityGroup: candidate.securityGroupID, VSwitchIDs: candidate.vswitchIDs, InstanceTypes: candidate.instanceTypes}
-		resourceRaw, _ := json.Marshal(resources)
-		_, err = tx.Exec(ctx, `INSERT INTO cloud_provider_settings(provider,settings) VALUES('aliyun',$1) ON CONFLICT(provider) DO NOTHING`, resourceRaw)
+	if err == nil {
+		nextSettings := buildProviderSettings(prevSettings, candidate, accountID, changedScope)
+		resourceRaw, _ := json.Marshal(nextSettings)
+		_, err = tx.Exec(ctx, `INSERT INTO cloud_provider_settings(provider,settings) VALUES('aliyun',$1)
+			ON CONFLICT(provider) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()`, resourceRaw)
 	}
+
 	configurationErr := candidate.validate()
 	ready := configurationErr == nil && candidate.readyError() == nil
 	if err == nil {
@@ -385,10 +506,90 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	c.cfg, c.account, c.configErr = candidate, account, configurationErr
 	c.ecs, c.cms, c.vpc = ec, cm, vp
 	c.cfgMu.Unlock()
-	// Start already registered callbacks on this controller. The pool row was
-	// updated in the transaction; do not repeat that write outside this deadline.
+	if c.server != nil {
+		c.server.SetProviderName("aliyun")
+	}
+	// The pool row was updated in the transaction; do not repeat that write outside this deadline.
 	account.Encrypted = nil
-	cloudJSON(w, 200, map[string]any{"saved": true, "account": account, "ready": ready, "network_reset": changedScope})
+	errMsg := ""
+	if configurationErr != nil {
+		errMsg = safeAccountError(configurationErr, candidate).Error()
+	}
+	cloudJSON(w, 200, map[string]any{
+		"saved":         true,
+		"provider":      "aliyun",
+		"account":       account,
+		"ready":         ready,
+		"network_reset": changedScope,
+		"error":         errMsg,
+	})
+}
+
+func (c *controller) disableAliyun(w http.ResponseWriter, r *http.Request) {
+	c.cfgMu.RLock()
+	mode := c.cfg.providerMode
+	c.cfgMu.RUnlock()
+	if mode == "aliyun" {
+		cloudError(w, 409, errors.New("当前已通过环境变量 SCAN_CLOUD_PROVIDER=aliyun 锁定云模式，无法切回手动节点模式"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	if !c.tryLockReconcile(ctx, 120*time.Millisecond) {
+		cloudError(w, 409, errors.New("云调度或配置操作正在进行，请稍后重试"))
+		return
+	}
+	defer c.reconcile.Unlock()
+	tx, err := c.db.Begin(ctx)
+	if err != nil {
+		cloudError(w, 503, errors.New("数据库暂不可用"))
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(0x5343414e)); err != nil {
+		cloudError(w, 503, err)
+		return
+	}
+	var enabled bool
+	var active int
+	err = tx.QueryRow(ctx, `SELECT enabled FROM worker_pool WHERE singleton FOR UPDATE`).Scan(&enabled)
+	if err == nil {
+		err = tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM cloud_instances WHERE provider='aliyun' AND NOT release_confirmed)+
+ (SELECT count(*) FROM cloud_operations WHERE provider='aliyun' AND operation='create' AND state NOT IN('done','failed','abandoned'))`).Scan(&active)
+	}
+	if err != nil {
+		cloudError(w, 503, errors.New("无法确认 Worker 池状态"))
+		return
+	}
+	if enabled || active > 0 {
+		cloudError(w, 409, errors.New("请先停止 Worker 池并等待全部云实例释放后，再切回手动节点模式"))
+		return
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM cloud_account_settings WHERE provider='aliyun'`); err != nil {
+		cloudError(w, 500, errors.New("清除云账号失败"))
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE worker_pool SET provider='manual',configured=true,generation=generation+1,error='',updated_at=now() WHERE singleton`); err != nil {
+		cloudError(w, 500, errors.New("切回手动节点模式失败"))
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		cloudError(w, 503, errors.New("切回手动节点模式失败"))
+		return
+	}
+	c.cfgMu.Lock()
+	c.cfg.provider = "manual"
+	c.cfg.accessKeyID = ""
+	c.cfg.accessKeySecret = ""
+	c.cfg.securityToken = ""
+	c.account = accountSettings{}
+	c.configErr = c.cfg.envParseErr
+	c.ecs, c.cms, c.vpc = nil, nil, nil
+	c.cfgMu.Unlock()
+	if c.server != nil {
+		c.server.SetProviderName("manual")
+	}
+	cloudJSON(w, 200, map[string]any{"disabled": true, "provider": "manual"})
 }
 
 var regionPattern = regexp.MustCompile(`^[a-z]{2}-[a-z0-9-]{2,40}$`)
@@ -398,8 +599,21 @@ func applyAccountInput(c *config, in accountRequest) error {
 	if in.Region != "" {
 		c.region = strings.TrimSpace(in.Region)
 	}
+	if c.region == "" {
+		if c.detectedRegion != "" {
+			c.region = c.detectedRegion
+		} else {
+			c.region = defaultRegion
+		}
+	}
 	if in.Zone != "" {
 		c.zone = strings.TrimSpace(in.Zone)
+	} else if c.zone == "" || (in.Region != "" && !strings.HasPrefix(c.zone, c.region+"-")) {
+		if c.detectedZone != "" && strings.HasPrefix(c.detectedZone, c.region+"-") {
+			c.zone = c.detectedZone
+		} else {
+			c.zone = defaultZoneForRegion(c.region)
+		}
 	}
 	if !regionPattern.MatchString(c.region) || !strings.HasPrefix(c.zone, c.region+"-") || len(c.zone) > 60 {
 		return errors.New("地域或可用区格式不正确")
@@ -426,6 +640,168 @@ func applyAccountInput(c *config, in accountRequest) error {
 			return errors.New("凭据格式不正确")
 		}
 	}
+
+	// Optional image override.
+	if in.ImageID.Set {
+		trimmed := strings.TrimSpace(in.ImageID.Value)
+		if in.ImageID.Null || trimmed == "" {
+			if c.customImageID != "" {
+				c.imageID = ""
+			}
+			c.customImageID = ""
+		} else {
+			if err := validateImageID(trimmed); err != nil {
+				return err
+			}
+			c.customImageID = trimmed
+			c.imageID = trimmed
+		}
+	}
+
+	// Optional instance types override.
+	if in.InstanceTypes.Set {
+		if in.InstanceTypes.Null || len(in.InstanceTypes.Value) == 0 {
+			if len(c.customInstanceTypes) > 0 {
+				c.instanceTypes = nil
+			}
+			c.customInstanceTypes = nil
+		} else {
+			types, err := validateInstanceTypes(in.InstanceTypes.Value)
+			if err != nil {
+				return err
+			}
+			if len(types) == 0 {
+				if len(c.customInstanceTypes) > 0 {
+					c.instanceTypes = nil
+				}
+				c.customInstanceTypes = nil
+			} else {
+				c.customInstanceTypes = types
+				c.instanceTypes = append([]string(nil), types...)
+			}
+		}
+	}
+
+	// Optional scheduling parameters.
+	if in.MinMemoryGiB.Set {
+		if in.MinMemoryGiB.Null {
+			if c.envMinMemoryGiB != nil {
+				c.minMemoryGiB = *c.envMinMemoryGiB
+			} else {
+				c.minMemoryGiB = defaultMinMemoryGiB
+			}
+		} else if in.MinMemoryGiB.Value < 1 || in.MinMemoryGiB.Value > 64 {
+			return errors.New("最小内存必须在 1 到 64 GiB 之间")
+		} else {
+			c.minMemoryGiB = in.MinMemoryGiB.Value
+		}
+	}
+	if in.PublicBandwidthMbit.Set {
+		if in.PublicBandwidthMbit.Null {
+			if c.envPublicBandwidth != nil {
+				c.publicBandwidth = *c.envPublicBandwidth
+			} else {
+				c.publicBandwidth = defaultPublicBandwidthMbit
+			}
+		} else if in.PublicBandwidthMbit.Value < 1 || in.PublicBandwidthMbit.Value > 100 {
+			return errors.New("公网带宽必须在 1 到 100 Mbps 之间")
+		} else {
+			c.publicBandwidth = in.PublicBandwidthMbit.Value
+		}
+	}
+	if in.PriceLimit.Set {
+		if in.PriceLimit.Null || in.PriceLimit.Value == 0 {
+			c.priceLimit = nil
+		} else if in.PriceLimit.Value < 0 || in.PriceLimit.Value > 1000 {
+			return errors.New("抢占出价上限必须大于 0 且不超过 1000")
+		} else {
+			v := in.PriceLimit.Value
+			c.priceLimit = &v
+		}
+	}
+	if in.RegistrationTimeout.Set {
+		trimmed := strings.TrimSpace(in.RegistrationTimeout.Value)
+		if in.RegistrationTimeout.Null || trimmed == "" {
+			if c.envRegistrationLimit != "" {
+				c.registrationLimit = c.envRegistrationLimit
+			} else {
+				c.registrationLimit = defaultRegistrationTimeout
+			}
+		} else {
+			if err := validateRegistrationTimeoutString(trimmed); err != nil {
+				return err
+			}
+			c.registrationLimit = trimmed
+		}
+	}
+
+	// Optional runtime/package overrides (env still takes highest precedence).
+	if in.PoolID.Set {
+		trimmed := strings.TrimSpace(in.PoolID.Value)
+		if c.envPoolID != "" {
+			if trimmed != "" && trimmed != c.envPoolID {
+				return errors.New("Pool ID 已由环境变量 SCAN_POOL_ID 指定，无法在界面覆盖")
+			}
+		} else if !in.PoolID.Null && trimmed != "" {
+			if err := validatePoolID(trimmed); err != nil {
+				return err
+			}
+			c.dbPoolID = trimmed
+			c.poolID = trimmed
+		}
+	}
+	if in.ControlPublicURL.Set {
+		trimmed := strings.TrimRight(strings.TrimSpace(in.ControlPublicURL.Value), "/")
+		if c.envControlURL != "" {
+			if trimmed != "" && trimmed != c.envControlURL {
+				return errors.New("控制面公网地址已由环境变量 SCAN_CONTROL_PUBLIC_URL 指定，无法在界面覆盖")
+			}
+		} else if in.ControlPublicURL.Null || trimmed == "" {
+			c.dbControlURL = ""
+		} else {
+			if err := validHTTPURL("control_public_url", trimmed, false); err != nil {
+				return errors.New("控制面公网地址必须是合法的 HTTP(S) URL")
+			}
+			c.dbControlURL = trimmed
+			c.controlURL = trimmed
+		}
+	}
+	if in.AgentPackageURL.Set {
+		trimmed := strings.TrimSpace(in.AgentPackageURL.Value)
+		if c.envAgentPackageURL != "" {
+			if trimmed != "" && trimmed != c.envAgentPackageURL {
+				return errors.New("Agent 包地址已由环境变量 SCAN_AGENT_PACKAGE_URL 指定，无法在界面覆盖")
+			}
+		} else if in.AgentPackageURL.Null || trimmed == "" {
+			c.dbAgentPackageURL = ""
+		} else {
+			if err := validHTTPURL("agent_package_url", trimmed, true); err != nil {
+				return errors.New("Agent 包地址必须是合法的 HTTPS URL")
+			}
+			c.dbAgentPackageURL = trimmed
+			c.agentPackageURL = trimmed
+		}
+	}
+	if in.AgentPackageSHA256.Set {
+		trimmed := strings.ToLower(strings.TrimSpace(in.AgentPackageSHA256.Value))
+		if c.envAgentPackageHash != "" {
+			if trimmed != "" && trimmed != c.envAgentPackageHash {
+				return errors.New("Agent 包 SHA-256 已由环境变量 SCAN_AGENT_PACKAGE_SHA256 指定，无法在界面覆盖")
+			}
+		} else if in.AgentPackageSHA256.Null || trimmed == "" {
+			c.dbAgentPackageHash = ""
+		} else {
+			if len(trimmed) != 64 {
+				return errors.New("Agent 包 SHA-256 必须为 64 位十六进制字符")
+			}
+			if _, err := hex.DecodeString(trimmed); err != nil {
+				return errors.New("Agent 包 SHA-256 必须为 64 位十六进制字符")
+			}
+			c.dbAgentPackageHash = trimmed
+			c.agentPackageHash = trimmed
+		}
+	}
+
 	return nil
 }
 

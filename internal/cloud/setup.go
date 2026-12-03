@@ -15,36 +15,87 @@ import (
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/vpc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"scanplatform/internal/control"
 )
 
 type providerSettings struct {
-	Region        string   `json:"region"`
-	AccountID     string   `json:"account_id"`
-	VPCID         string   `json:"vpc_id"`
-	VSwitchIDs    []string `json:"vswitch_ids"`
-	SecurityGroup string   `json:"security_group_id"`
-	ImageID       string   `json:"image_id"`
-	InstanceTypes []string `json:"instance_types"`
-	Zone          string   `json:"zone"`
-	VSwitchCIDR   string   `json:"vswitch_cidr"`
-	VPCCIDR       string   `json:"vpc_cidr"`
+	Region              string   `json:"region"`
+	AccountID           string   `json:"account_id"`
+	VPCID               string   `json:"vpc_id"`
+	VSwitchIDs          []string `json:"vswitch_ids"`
+	SecurityGroup       string   `json:"security_group_id"`
+	ImageID             string   `json:"image_id"`
+	InstanceTypes       []string `json:"instance_types"`
+	Zone                string   `json:"zone"`
+	VSwitchCIDR         string   `json:"vswitch_cidr"`
+	VPCCIDR             string   `json:"vpc_cidr"`
+	PoolID              string   `json:"pool_id,omitempty"`
+	ControlPublicURL    string   `json:"control_public_url,omitempty"`
+	AgentPackageURL     string   `json:"agent_package_url,omitempty"`
+	AgentPackageSHA256  string   `json:"agent_package_sha256,omitempty"`
+	CustomImageID       string   `json:"custom_image_id,omitempty"`
+	CustomInstanceTypes []string `json:"custom_instance_types,omitempty"`
+	MinMemoryGiB        *float64 `json:"min_memory_gib,omitempty"`
+	PublicBandwidthMbit *int     `json:"public_bandwidth_mbit,omitempty"`
+	PriceLimit          *float64 `json:"price_limit,omitempty"`
+	RegistrationTimeout string   `json:"registration_timeout,omitempty"`
 }
 
-func loadStoredSettings(ctx context.Context, db *pgxpool.Pool, cfg *config) error {
+func readStoredSettings(ctx context.Context, db *pgxpool.Pool) (providerSettings, bool, error) {
+	var saved providerSettings
 	var raw []byte
 	err := db.QueryRow(ctx, `SELECT settings FROM cloud_provider_settings WHERE provider='aliyun'`).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return saved, false, nil
 	}
 	if err != nil {
-		return err
+		return saved, false, err
 	}
-	var saved providerSettings
 	if err := json.Unmarshal(raw, &saved); err != nil {
-		return err
+		return saved, false, err
 	}
-	if saved.Region != "" && saved.Region != cfg.region {
-		return nil
+	return saved, true, nil
+}
+
+func applyStoredSettings(saved providerSettings, cfg *config) {
+	if v := strings.TrimSpace(saved.PoolID); v != "" {
+		cfg.dbPoolID = v
+	}
+	if v := strings.TrimRight(strings.TrimSpace(saved.ControlPublicURL), "/"); v != "" {
+		cfg.dbControlURL = v
+	}
+	if v := strings.TrimSpace(saved.AgentPackageURL); v != "" {
+		cfg.dbAgentPackageURL = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(saved.AgentPackageSHA256)); v != "" {
+		cfg.dbAgentPackageHash = v
+	}
+	if saved.MinMemoryGiB != nil && *saved.MinMemoryGiB >= 1 && *saved.MinMemoryGiB <= 64 {
+		cfg.minMemoryGiB = *saved.MinMemoryGiB
+	}
+	if saved.PublicBandwidthMbit != nil && *saved.PublicBandwidthMbit >= 1 && *saved.PublicBandwidthMbit <= 100 {
+		cfg.publicBandwidth = *saved.PublicBandwidthMbit
+	}
+	if saved.PriceLimit != nil && *saved.PriceLimit > 0 {
+		v := *saved.PriceLimit
+		cfg.priceLimit = &v
+	}
+	if v := strings.TrimSpace(saved.RegistrationTimeout); v != "" && cfg.envParseErr == nil {
+		if validateRegistrationTimeoutString(v) == nil {
+			cfg.registrationLimit = v
+		}
+	}
+	if v := strings.TrimSpace(saved.CustomImageID); v != "" {
+		cfg.customImageID = v
+		cfg.imageID = v
+	}
+	if len(saved.CustomInstanceTypes) > 0 {
+		cfg.customInstanceTypes = append([]string(nil), saved.CustomInstanceTypes...)
+		cfg.instanceTypes = append([]string(nil), saved.CustomInstanceTypes...)
+	}
+	if saved.Region != "" && cfg.region != "" && saved.Region != cfg.region {
+		return
 	}
 	if cfg.imageID == "" {
 		cfg.imageID = saved.ImageID
@@ -58,7 +109,64 @@ func loadStoredSettings(ctx context.Context, db *pgxpool.Pool, cfg *config) erro
 	if len(cfg.instanceTypes) == 0 {
 		cfg.instanceTypes = saved.InstanceTypes
 	}
+}
+
+func loadStoredSettings(ctx context.Context, db *pgxpool.Pool, cfg *config) error {
+	saved, ok, err := readStoredSettings(ctx, db)
+	if err != nil || !ok {
+		return err
+	}
+	applyStoredSettings(saved, cfg)
 	return nil
+}
+
+func buildProviderSettings(prev providerSettings, cfg config, accountID string, resetNetwork bool) providerSettings {
+	out := prev
+	if resetNetwork {
+		out.VPCID = ""
+		out.VSwitchIDs = nil
+		out.SecurityGroup = ""
+		out.VPCCIDR = ""
+		out.VSwitchCIDR = ""
+		out.ImageID = ""
+		out.InstanceTypes = nil
+	}
+	out.Region = cfg.region
+	out.Zone = cfg.zone
+	if accountID != "" {
+		out.AccountID = accountID
+	}
+	if !resetNetwork {
+		out.VSwitchIDs = cfg.vswitchIDs
+		out.SecurityGroup = cfg.securityGroupID
+	}
+	out.ImageID = cfg.imageID
+	out.InstanceTypes = cfg.instanceTypes
+	out.PoolID = cfg.dbPoolID
+	if out.PoolID == "" && cfg.envPoolID == "" {
+		out.PoolID = cfg.poolID
+	}
+	out.ControlPublicURL = cfg.dbControlURL
+	out.AgentPackageURL = cfg.dbAgentPackageURL
+	out.AgentPackageSHA256 = cfg.dbAgentPackageHash
+	out.CustomImageID = cfg.customImageID
+	out.CustomInstanceTypes = cfg.customInstanceTypes
+	if cfg.minMemoryGiB > 0 {
+		v := cfg.minMemoryGiB
+		out.MinMemoryGiB = &v
+	}
+	if cfg.publicBandwidth > 0 {
+		v := cfg.publicBandwidth
+		out.PublicBandwidthMbit = &v
+	}
+	if cfg.priceLimit != nil && *cfg.priceLimit > 0 {
+		v := *cfg.priceLimit
+		out.PriceLimit = &v
+	} else {
+		out.PriceLimit = nil
+	}
+	out.RegistrationTimeout = cfg.registrationLimit
+	return out
 }
 
 // Setup creates or discovers the dedicated network and selects worker resources.
@@ -66,12 +174,54 @@ func loadStoredSettings(ctx context.Context, db *pgxpool.Pool, cfg *config) erro
 func (c *controller) Setup(ctx context.Context) (map[string]any, error) {
 	c.reconcile.Lock()
 	defer c.reconcile.Unlock()
-	if c.cfg.provider != "aliyun" {
-		return nil, errors.New("cloud setup requires SCAN_CLOUD_PROVIDER=aliyun")
+
+	c.cfgMu.RLock()
+	cfg := c.cfg
+	account := c.account
+	c.cfgMu.RUnlock()
+
+	if cfg.isManualLocked() {
+		return nil, errors.New("当前已通过环境变量锁定为手动节点模式（SCAN_CLOUD_PROVIDER=manual）")
 	}
-	if c.configErr != nil {
-		return nil, c.configErr
+	if cfg.provider != "aliyun" || cfg.accessKeyID == "" || cfg.accessKeySecret == "" {
+		return nil, errors.New("请先在「阿里云账号」页面配置并保存阿里云凭据")
 	}
+
+	origin, _ := control.RequestOriginFromContext(ctx)
+	res := cfg.resolveRuntime(ctx, c.scanner(), origin, false)
+	if cfg.envControlURL == "" && cfg.dbControlURL == "" && res.DetectedControlPublicURL != "" {
+		cfg.dbControlURL = res.DetectedControlPublicURL
+		cfg.controlURL = res.DetectedControlPublicURL
+		res = cfg.resolveRuntime(ctx, c.scanner(), origin, false)
+	}
+	if cfg.envPoolID == "" && cfg.dbPoolID == "" && cfg.poolID != "" {
+		cfg.dbPoolID = cfg.poolID
+	}
+
+	cfgErr := cfg.validate()
+	if cfgErr != nil {
+		c.cfgMu.Lock()
+		c.cfg = cfg
+		c.configErr = cfgErr
+		c.cfgMu.Unlock()
+		return nil, safeAccountError(cfgErr, cfg)
+	}
+
+	// Ensure clients are initialized with current credentials/region.
+	if c.ecs == nil || c.vpc == nil || c.cms == nil {
+		ec, cm, vp, err := newAliyunClients(cfg)
+		if err != nil {
+			return nil, safeAccountError(err, cfg)
+		}
+		c.cfgMu.Lock()
+		c.ecs, c.cms, c.vpc = ec, cm, vp
+		c.cfgMu.Unlock()
+	}
+	c.cfgMu.Lock()
+	c.cfg = cfg
+	c.configErr = nil
+	c.cfgMu.Unlock()
+
 	pool, err := c.loadPool(ctx)
 	if err != nil {
 		return nil, err
@@ -95,37 +245,81 @@ func (c *controller) Setup(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("setup security group: %s", shortError(err))
 	}
-	instanceTypes, err := c.discoverInstanceTypes(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("discover compatible instance types: %s", shortError(err))
+
+	// Preserve user/env custom instance types; otherwise auto-discover compatible spot types.
+	var instanceTypes []string
+	customTypesUsed := false
+	switch {
+	case len(cfg.customInstanceTypes) > 0:
+		instanceTypes = append([]string(nil), cfg.customInstanceTypes...)
+		customTypesUsed = true
+	case len(cfg.envInstanceTypes) > 0:
+		instanceTypes = append([]string(nil), cfg.envInstanceTypes...)
+		customTypesUsed = true
+	default:
+		instanceTypes, err = c.discoverInstanceTypes(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("discover compatible instance types: %s", shortError(err))
+		}
 	}
-	imageID, err := c.discoverUbuntuImage(ctx, instanceTypes[0])
-	if err != nil {
-		return nil, fmt.Errorf("discover Ubuntu 22.04 image: %s", shortError(err))
+
+	// Preserve user/env custom image ID; otherwise auto-discover official Ubuntu 22.04 x86_64 cloud-init image.
+	var imageID string
+	customImageUsed := false
+	switch {
+	case cfg.customImageID != "":
+		imageID = cfg.customImageID
+		customImageUsed = true
+	case cfg.envImageID != "":
+		imageID = cfg.envImageID
+		customImageUsed = true
+	default:
+		imageID, err = c.discoverUbuntuImage(ctx, instanceTypes[0])
+		if err != nil {
+			return nil, fmt.Errorf("discover Ubuntu 22.04 image: %s", shortError(err))
+		}
 	}
-	settings := providerSettings{
-		Region: c.cfg.region, AccountID: c.account.AccountID,
-		VPCID: vpcID, VSwitchIDs: []string{vswitchID}, SecurityGroup: securityGroup,
-		ImageID: imageID, InstanceTypes: instanceTypes, Zone: c.cfg.zone,
-		VPCCIDR: "10.77.0.0/16", VSwitchCIDR: "10.77.1.0/24",
-	}
+
+	prevSettings, _, _ := readStoredSettings(ctx, c.db)
+	cfg.vswitchIDs = []string{vswitchID}
+	cfg.securityGroupID = securityGroup
+	cfg.instanceTypes = instanceTypes
+	cfg.imageID = imageID
+	settings := buildProviderSettings(prevSettings, cfg, account.AccountID, false)
+	settings.VPCID = vpcID
+	settings.VSwitchIDs = []string{vswitchID}
+	settings.SecurityGroup = securityGroup
+	settings.ImageID = imageID
+	settings.InstanceTypes = instanceTypes
+	settings.VPCCIDR = "10.77.0.0/16"
+	settings.VSwitchCIDR = "10.77.1.0/24"
+
 	raw, _ := json.Marshal(settings)
 	if _, err := c.db.Exec(ctx, `INSERT INTO cloud_provider_settings(provider,settings) VALUES('aliyun',$1)
 		ON CONFLICT(provider) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()`, raw); err != nil {
 		return nil, fmt.Errorf("save cloud settings: %w", err)
 	}
 	c.cfgMu.Lock()
-	c.cfg.vswitchIDs = settings.VSwitchIDs
-	c.cfg.securityGroupID = securityGroup
-	c.cfg.instanceTypes = instanceTypes
-	c.cfg.imageID = imageID
+	c.cfg = cfg
+	c.configErr = nil
 	c.cfgMu.Unlock()
-	pool, _ = c.loadPool(ctx)
-	_ = c.server.UpdatePoolRuntime(ctx, "aliyun", true, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, "")
+	if c.server != nil {
+		pool, _ = c.loadPool(ctx)
+		_ = c.server.UpdatePoolRuntime(ctx, "aliyun", true, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, "")
+	}
 	return map[string]any{
-		"provider": "aliyun", "region": c.cfg.region, "zone": c.cfg.zone,
-		"vpc_id": vpcID, "vswitch_id": vswitchID, "security_group_id": securityGroup,
-		"image_id": imageID, "instance_types": instanceTypes,
+		"provider":              "aliyun",
+		"region":                cfg.region,
+		"zone":                  cfg.zone,
+		"pool_id":               cfg.poolID,
+		"control_public_url":    cfg.controlURL,
+		"vpc_id":                vpcID,
+		"vswitch_id":            vswitchID,
+		"security_group_id":     securityGroup,
+		"image_id":              imageID,
+		"custom_image":          customImageUsed,
+		"instance_types":        instanceTypes,
+		"custom_instance_types": customTypesUsed,
 	}, nil
 }
 
@@ -374,11 +568,7 @@ func (c *controller) filterInstanceTypes(ctx context.Context, candidates []strin
 func (c *controller) discoverUbuntuImage(ctx context.Context, instanceType string) (string, error) {
 	request := ecs.CreateDescribeImagesRequest()
 	request.ImageOwnerAlias = "system"
-	if c.cfg.imageID != "" {
-		request.ImageId = c.cfg.imageID
-	} else {
-		request.ImageFamily = "acs:ubuntu_22_04_x64"
-	}
+	request.ImageFamily = "acs:ubuntu_22_04_x64"
 	request.Architecture = "x86_64"
 	request.OSType = "linux"
 	request.Status = "Available"
