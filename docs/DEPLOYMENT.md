@@ -24,7 +24,9 @@
 
 ## 阿里云
 
-新实例从创建到注册要走完整个 cloud-init：下载发布包（约 90 MB）、安装 Nmap / Masscan、按需安装 Chrome，最后才启动 Agent 注册。控制面的注册等待是 **12 分钟**（`registrationWait`，原为 5 分钟，会把正常启动中的实例判为失败并释放）。公网带宽默认建议 `SCAN_ALI_PUBLIC_BANDWIDTH_MBIT=50`；频繁扩缩容时把包放到同地域 OSS 或使用预装工具的自定义镜像，可把首次可用时间压到 1 分钟以内。
+新实例从创建到注册要走完整个 cloud-init：下载发布包（约 90 MB）、安装 Nmap / Masscan、按需安装 Chrome，最后才启动 Agent 注册。`SCAN_ALI_REGISTRATION_TIMEOUT` 控制整个冷启动的注册等待，默认 **12 分钟**，接受 `5m` 至 `60m` 的 Go duration（如 `30m`），非法值会使云配置不可用。它始终从真实 ECS 创建时间起算；控制面重启不会重置计时，已过期的未注册 Running 实例仍会排空并释放。停池和缩容不等待这个预算。
+
+多台同时下载会共享包服务器的公网出带宽，提高 Worker 的 `SCAN_ALI_PUBLIC_BANDWIDTH_MBIT` 不能解决该瓶颈。2026-12-03 的 10 台冷启动中，94,572,224 字节的包在下载 618 秒后仍只有 91,418,624 字节，12 分钟预算在安装完成前已耗尽。此类部署可先设置 `SCAN_ALI_REGISTRATION_TIMEOUT=30m` 并重启控制面，再启用节点池；按真实下载、系统工具和浏览器安装耗时验收，不把延长等待当作注册成功。持续超时应检查 cloud-init 日志、包服务总出带宽、APT 和浏览器安装状态；可把校验过的包放到同地域 HTTPS 存储或使用预装工具的镜像。URL、公开 CA 和 SHA-256 必须对应实际发布包，不应关闭 TLS 或内容校验。
 
 首次启用需要设置 `SCAN_CLOUD_PROVIDER=aliyun`、控制面 HTTPS 和下载包参数。控制面先检查这些参数，缺失时拒绝一键准备网络并列出缺项；同一检查也在 `/api/cloud/aliyun` 的 `error` 里返回。AK/SK 可以在工作台保存，也兼容从环境变量提供：
 
@@ -41,7 +43,7 @@ SCAN_AGENT_PACKAGE_SHA256=填写真实的64位SHA256
 
 界面保存的加密凭据优先于环境凭据。地域 / 可用区改变时需重新准备或绑定网络。`SCAN_POOL_ID` 用于资源归属识别，同一账号内不同部署使用不同值。
 
-可选环境配置：`SCAN_ALI_IMAGE_ID`、`SCAN_ALI_INSTANCE_TYPES`、`SCAN_ALI_VSWITCH_IDS`、`SCAN_ALI_SECURITY_GROUP_ID`、`SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT`、`SCAN_ALI_PRICE_LIMIT`。实例候选规格必须在目标可用区可用；内存默认最低 2 GiB，公网出带宽默认 10 Mbit/s，使用按流量计费。
+可选环境配置：`SCAN_ALI_IMAGE_ID`、`SCAN_ALI_INSTANCE_TYPES`、`SCAN_ALI_VSWITCH_IDS`、`SCAN_ALI_SECURITY_GROUP_ID`、`SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT`、`SCAN_ALI_REGISTRATION_TIMEOUT`、`SCAN_ALI_PRICE_LIMIT`。实例候选规格必须在目标可用区可用；内存默认最低 2 GiB，公网出带宽默认 10 Mbit/s，使用按流量计费。
 
 自动准备网络只创建或复用该平台管理的网络资源，不会启动 Worker。点击启动后才申请抢占式实例。启动和停止应通过平台完成，避免数据库记录与云资源状态脱节。
 
@@ -54,6 +56,8 @@ SCAN_AGENT_PACKAGE_SHA256=填写真实的64位SHA256
 5. 同时发布 `bin/masscan/masscan-source-1.3.2-scan-platform.tar.gz`，保留对应许可证。
 
 发布包包含 Agent、Masscan、Nuclei、HTTPx、web-probe-worker、fingerprint-worker、公开 CA，以及第三方声明和 Masscan 对应源码。bootstrap 安装系统 Nmap 与 probes 数据；两个 helper 使用独立 Go module 构建。cloud-init 下载并校验固定包，安装必要依赖并启动 Agent。包不应包含 AK/SK 或管理员令牌；Worker 只获得注册所需的引导配置。
+
+bootstrap 先验证必需工具和 ECS 身份，再给可选浏览器安装最多 5 分钟；超时终止安装进程组，删除浏览器 ready 标记并写入 `bootstrap-timeout` 状态，随后仍启动 Agent。普通安装失败保留浏览器安装阶段诊断。注册成功不代表浏览器可用，需检查 Worker 的真实浏览器能力；浏览器超时若中断了 APT/dpkg，应修复包管理状态后再单独重试安装。
 
 更新 Agent 包地址和哈希影响后续新建实例。现有节点通过维护状态分批升级：
 

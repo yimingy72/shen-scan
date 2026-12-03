@@ -28,11 +28,6 @@ const (
 	poolTag      = "scan-platform-pool"
 	operationTag = "scan-platform-operation"
 	drainGrace   = 90 * time.Second
-	// registrationWait covers the whole cloud-init bootstrap, not just the
-	// agent start: the instance still downloads the release package (about
-	// 90 MB), installs Nmap/Masscan and Chrome, then registers. Five minutes
-	// released healthy spot instances before that finished.
-	registrationWait = 12 * time.Minute
 )
 
 type managedInstance struct {
@@ -95,6 +90,10 @@ func newAliyunClients(c config) (*ecs.Client, *cms.Client, *vpc.Client, error) {
 }
 
 func (c *controller) reconcileAliyun(ctx context.Context, pool control.Pool) error {
+	registrationWait, err := c.cfg.registrationWait()
+	if err != nil {
+		return err
+	}
 	instances, err := c.describeManaged(ctx)
 	if err != nil {
 		return c.server.UpdatePoolRuntime(ctx, "aliyun", true, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, "list managed ECS instances: "+shortError(err))
