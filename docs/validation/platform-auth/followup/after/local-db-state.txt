@@ -1,0 +1,9 @@
+  status   | count
+-----------+-------
+ cancelled |     1
+(1 row)
+
+   state   | count
+-----------+-------
+ completed |     2
+(1 row)

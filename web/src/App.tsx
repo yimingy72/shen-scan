@@ -251,5 +251,7 @@ export default function App() {
     })
     return () => { client.dispose() }
   }, [connection, retry, disconnect])
-  return <AntApp>{api ? <Workspace api={api} logout={() => disconnect()} /> : <Login connect={setConnection} checking={checking} error={error} base={connection?.base} retry={connection && !checking ? () => setRetry(value => value + 1) : undefined} />}</AntApp>
+  // Context-owned confirmations, messages and notifications belong to this session.
+  return api ? <AntApp><Workspace api={api} logout={() => disconnect()} /></AntApp>
+    : <Login connect={setConnection} checking={checking} error={error} base={connection?.base} retry={connection && !checking ? () => setRetry(value => value + 1) : undefined} />
 }

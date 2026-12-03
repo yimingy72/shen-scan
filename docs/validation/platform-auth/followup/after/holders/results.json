@@ -1,0 +1,38 @@
+[
+  {
+    "name": "real development StrictMode replay leaves one live authenticated session",
+    "passed": true,
+    "verificationSignalsAborted": [
+      true,
+      false
+    ]
+  },
+  {
+    "name": "TaskTools: 401 unmounts all holders; same-token login rejects retained callback and holder APIs",
+    "passed": true,
+    "oldCallback": "AbortError",
+    "writes": 0
+  },
+  {
+    "name": "TaskTools: logout unmounts all holders; same-token login rejects retained callback and holder APIs",
+    "passed": true,
+    "oldCallback": "AbortError",
+    "writes": 0
+  },
+  {
+    "name": "Library: 401 unmounts all holders; same-token login rejects retained callback and holder APIs",
+    "passed": true,
+    "oldCallback": "AbortError",
+    "writes": 0
+  },
+  {
+    "name": "Library: logout unmounts all holders; same-token login rejects retained callback and holder APIs",
+    "passed": true,
+    "oldCallback": "AbortError",
+    "writes": 0
+  },
+  {
+    "name": "all four repeated logins completed with no browser exceptions or API writes",
+    "passed": true
+  }
+]

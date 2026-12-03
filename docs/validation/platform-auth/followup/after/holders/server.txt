@@ -1,0 +1,40 @@
+2026/12/03 15:22:16 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:17 INFO http_timing route="GET /api/health" status=200 duration_us=4124 request_bytes=0 response_bytes=52
+2026/12/03 15:22:22 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2818 request_bytes=0 response_bytes=131
+2026/12/03 15:22:23 INFO http_timing route="GET /api/runs" status=200 duration_us=15240 request_bytes=0 response_bytes=313
+2026/12/03 15:22:23 INFO http_timing route="GET /api/runs" status=200 duration_us=25453 request_bytes=0 response_bytes=313
+2026/12/03 15:22:24 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:24 INFO http_timing route="GET /api/health" status=200 duration_us=745 request_bytes=0 response_bytes=52
+2026/12/03 15:22:24 INFO http_timing route="GET /api/runs" status=401 duration_us=1667 request_bytes=0 response_bytes=64
+2026/12/03 15:22:24 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:25 INFO http_timing route="GET /api/health" status=200 duration_us=625 request_bytes=0 response_bytes=52
+2026/12/03 15:22:25 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2732 request_bytes=0 response_bytes=131
+2026/12/03 15:22:25 INFO http_timing route="GET /api/runs" status=200 duration_us=19664 request_bytes=0 response_bytes=313
+2026/12/03 15:22:25 INFO http_timing route="GET /api/runs" status=200 duration_us=1223 request_bytes=0 response_bytes=313
+2026/12/03 15:22:26 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:26 INFO http_timing route="GET /api/health" status=200 duration_us=625 request_bytes=0 response_bytes=52
+2026/12/03 15:22:27 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2798 request_bytes=0 response_bytes=131
+2026/12/03 15:22:27 INFO http_timing route="GET /api/runs" status=200 duration_us=28636 request_bytes=0 response_bytes=313
+2026/12/03 15:22:28 INFO http_timing route="GET /api/library/sources" status=200 duration_us=2648 request_bytes=0 response_bytes=311
+2026/12/03 15:22:28 INFO http_timing route="GET /api/library/sources" status=200 duration_us=2911 request_bytes=0 response_bytes=311
+2026/12/03 15:22:28 INFO http_timing route="GET /api/library/http-fingerprints" status=200 duration_us=14212 request_bytes=0 response_bytes=84
+2026/12/03 15:22:28 INFO http_timing route="GET /api/library" status=200 duration_us=16083 request_bytes=0 response_bytes=913
+2026/12/03 15:22:29 INFO http_timing route="GET /api/library" status=200 duration_us=2625 request_bytes=0 response_bytes=264
+2026/12/03 15:22:30 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:30 INFO http_timing route="GET /api/health" status=200 duration_us=953 request_bytes=0 response_bytes=52
+2026/12/03 15:22:30 INFO http_timing route="GET /api/library" status=401 duration_us=349 request_bytes=0 response_bytes=64
+2026/12/03 15:22:30 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:30 INFO http_timing route="GET /api/health" status=200 duration_us=613 request_bytes=0 response_bytes=52
+2026/12/03 15:22:31 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2452 request_bytes=0 response_bytes=131
+2026/12/03 15:22:31 INFO http_timing route="GET /api/library/sources" status=200 duration_us=1996 request_bytes=0 response_bytes=311
+2026/12/03 15:22:31 INFO http_timing route="GET /api/library/sources" status=200 duration_us=1149 request_bytes=0 response_bytes=311
+2026/12/03 15:22:31 INFO http_timing route="GET /api/library/http-fingerprints" status=200 duration_us=7495 request_bytes=0 response_bytes=84
+2026/12/03 15:22:32 INFO http_timing route="GET /api/library" status=200 duration_us=3981 request_bytes=0 response_bytes=913
+2026/12/03 15:22:33 INFO http_timing route="GET /api/library" status=200 duration_us=8045 request_bytes=0 response_bytes=264
+2026/12/03 15:22:33 INFO control plane listening address=127.0.0.1:18169 tls=false
+2026/12/03 15:22:33 INFO http_timing route="GET /api/health" status=200 duration_us=529 request_bytes=0 response_bytes=52
+2026/12/03 15:22:33 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2457 request_bytes=0 response_bytes=131
+2026/12/03 15:22:34 INFO http_timing route="GET /api/library/sources" status=200 duration_us=2278 request_bytes=0 response_bytes=311
+2026/12/03 15:22:34 INFO http_timing route="GET /api/library/http-fingerprints" status=500 duration_us=5661 request_bytes=0 response_bytes=68
+2026/12/03 15:22:34 INFO http_timing route="GET /api/library/sources" status=200 duration_us=12948 request_bytes=0 response_bytes=311
+2026/12/03 15:22:34 INFO http_timing route="GET /api/library/http-fingerprints" status=200 duration_us=35523 request_bytes=0 response_bytes=84

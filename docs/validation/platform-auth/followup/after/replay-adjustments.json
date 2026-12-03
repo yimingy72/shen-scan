@@ -1,0 +1,35 @@
+[
+  {
+    "source": "docs/validation/platform-auth/followup/reviewer/repro-confirmation.mjs",
+    "target": ".cache/platform-auth-followup/repro-confirmation.mjs",
+    "source_sha256": "9ec841843d1041efde4d16bc802af64788c0ce6a5709dae7c172083af8fe4a06",
+    "target_sha256": "4758dfc0752f7ce0b9a2619d84367b4d2012e88ac5d64517fbf1da5c0c4a720f",
+    "replacements": {
+      "18186": "18166",
+      "25483": "25463",
+      "review-evidence/confirmation-repro": "docs/validation/platform-auth/followup/after/confirmation-repro"
+    }
+  },
+  {
+    "source": "docs/validation/platform-auth/followup/reviewer/independent-browser.mjs",
+    "target": ".cache/platform-auth-followup/independent-browser.mjs",
+    "source_sha256": "3fdb4d144b45753126dd850cd3c20cf27613cce517f35c715a1777937af31b94",
+    "target_sha256": "e7290aae3f1fbbed111eefc3e6fdd2603c72a80e0aaa4294c42f31754a6f3511",
+    "replacements": {
+      "18184": "18167",
+      "18185": "18168",
+      "25483": "25463",
+      "review-evidence/independent": "docs/validation/platform-auth/followup/after/independent",
+      "../web/node_modules/vite/dist/node/index.js": "../../web/node_modules/vite/dist/node/index.js"
+    }
+  },
+  {
+    "source": "docs/validation/platform-auth/browser-check.mjs",
+    "target": ".cache/platform-auth-followup/browser-replay.mjs",
+    "source_sha256": "4f419eee70402fef72620c1739b2fd007cf1916d7695aae5a1c6c937631bb035",
+    "target_sha256": "afd8ac2ce546a04bf78dabf9dcd6e85b035c4c1eab5965e3acc60335f411214c",
+    "replacements": {
+      "docs/validation/platform-auth": "docs/validation/platform-auth/followup/after/replay"
+    }
+  }
+]

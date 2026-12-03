@@ -1,0 +1,50 @@
+2026/12/03 15:22:42 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 15:22:42 INFO http_timing route="GET /api/health" status=200 duration_us=558 request_bytes=0 response_bytes=52
+2026/12/03 15:22:44 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=717 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=647 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=5447 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/runs" status=401 duration_us=226 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/runs" status=401 duration_us=191 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/runs" status=401 duration_us=5531 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=12 request_bytes=0 response_bytes=40
+2026/12/03 15:22:44 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=10 request_bytes=0 response_bytes=40
+2026/12/03 15:22:44 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=10 request_bytes=0 response_bytes=40
+2026/12/03 15:22:44 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=264 request_bytes=0 response_bytes=64
+2026/12/03 15:22:44 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=1285 request_bytes=0 response_bytes=131
+2026/12/03 15:22:44 INFO http_timing route="GET /api/runs" status=200 duration_us=22733 request_bytes=0 response_bytes=313
+2026/12/03 15:22:45 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=557 request_bytes=0 response_bytes=131
+2026/12/03 15:22:45 INFO http_timing route="GET /api/runs" status=200 duration_us=2113 request_bytes=0 response_bytes=313
+2026/12/03 15:22:45 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=7686 request_bytes=0 response_bytes=131
+2026/12/03 15:22:45 INFO http_timing route="GET /api/runs" status=200 duration_us=1144 request_bytes=0 response_bytes=313
+2026/12/03 15:22:45 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 15:22:45 INFO http_timing route="GET /api/health" status=200 duration_us=477 request_bytes=0 response_bytes=52
+2026/12/03 15:22:46 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=9265 request_bytes=0 response_bytes=131
+2026/12/03 15:22:46 INFO http_timing route="GET /api/runs" status=200 duration_us=8774 request_bytes=0 response_bytes=313
+2026/12/03 15:22:46 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 15:22:46 INFO http_timing route="GET /api/health" status=200 duration_us=791 request_bytes=0 response_bytes=52
+2026/12/03 15:22:46 INFO http_timing route="GET /api/runs" status=401 duration_us=312 request_bytes=0 response_bytes=64
+2026/12/03 15:22:47 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=1908 request_bytes=0 response_bytes=131
+2026/12/03 15:22:47 INFO http_timing route="GET /api/runs" status=200 duration_us=8593 request_bytes=0 response_bytes=313
+2026/12/03 15:22:47 INFO http_timing route="GET /api/runs" status=200 duration_us=2126 request_bytes=0 response_bytes=313
+2026/12/03 15:22:48 INFO http_timing route="GET /api/runs/{id}/results" status=200 duration_us=11418 request_bytes=0 response_bytes=355
+2026/12/03 15:22:48 INFO http_timing route="GET /api/runs/{id}/http" status=200 duration_us=4690 request_bytes=0 response_bytes=325
+2026/12/03 15:22:48 INFO http_timing route="GET /api/observations/{id}/screenshot" status=200 duration_us=2563 request_bytes=0 response_bytes=68
+2026/12/03 15:22:48 INFO http_timing route="GET /api/observations/{id}/screenshot" status=200 duration_us=1801 request_bytes=0 response_bytes=68
+2026/12/03 15:22:48 INFO http_timing route="GET /api/observations/{id}/screenshot" status=200 duration_us=1483 request_bytes=0 response_bytes=68
+2026/12/03 15:22:48 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=58 request_bytes=0 response_bytes=40
+2026/12/03 15:22:48 INFO http_timing route="GET /api/observations/{id}/screenshot" status=200 duration_us=1194 request_bytes=0 response_bytes=68
+2026/12/03 15:22:48 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=12 request_bytes=0 response_bytes=40
+2026/12/03 15:22:49 INFO http_timing route="GET /api/runs" status=200 duration_us=1552 request_bytes=0 response_bytes=313
+2026/12/03 15:22:49 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=690 request_bytes=0 response_bytes=131
+2026/12/03 15:22:49 INFO http_timing route="GET /api/runs" status=200 duration_us=1337 request_bytes=0 response_bytes=313
+2026/12/03 15:22:53 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 15:22:53 INFO http_timing route="GET /api/health" status=200 duration_us=595 request_bytes=0 response_bytes=52
+2026/12/03 15:22:53 INFO http_timing route="GET /api/runs" status=401 duration_us=416 request_bytes=0 response_bytes=64
+2026/12/03 15:22:53 INFO control plane listening address=127.0.0.1:18163 tls=false
+2026/12/03 15:22:53 INFO http_timing route="GET /api/health" status=200 duration_us=459 request_bytes=0 response_bytes=52
+2026/12/03 15:22:53 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=2925 request_bytes=0 response_bytes=131
+2026/12/03 15:22:53 INFO http_timing route="GET /api/runs" status=200 duration_us=7670 request_bytes=0 response_bytes=313
+2026/12/03 15:22:54 INFO http_timing route="GET /api/worker-pool" status=401 duration_us=5835 request_bytes=0 response_bytes=64
+2026/12/03 15:22:54 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=749 request_bytes=0 response_bytes=131
+2026/12/03 15:22:54 INFO http_timing route="GET /api/runs" status=200 duration_us=1905 request_bytes=0 response_bytes=313
+2026/12/03 15:22:55 INFO http_timing route="GET /api/observations/{id}/screenshot" status=401 duration_us=31 request_bytes=0 response_bytes=40

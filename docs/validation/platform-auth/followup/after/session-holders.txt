@@ -1,0 +1,10 @@
+3:22:17 PM [vite] (client) Re-optimizing dependencies because vite config has changed
+3:22:18 PM [vite] (client) [optimizer] bundling dependencies...
+real development StrictMode replay leaves one live authenticated session
+3:22:25 PM [vite] (client) [console.error] Warning: [antd: Message] You are calling notice in render which will break in React 18 concurrent mode. Please trigger in effect instead.
+3:22:25 PM [vite] (client) [console.error] Warning: [antd: Notification] You are calling notice in render which will break in React 18 concurrent mode. Please trigger in effect instead.
+TaskTools: 401 unmounts all holders; same-token login rejects retained callback and holder APIs
+TaskTools: logout unmounts all holders; same-token login rejects retained callback and holder APIs
+Library: 401 unmounts all holders; same-token login rejects retained callback and holder APIs
+Library: logout unmounts all holders; same-token login rejects retained callback and holder APIs
+all four repeated logins completed with no browser exceptions or API writes
