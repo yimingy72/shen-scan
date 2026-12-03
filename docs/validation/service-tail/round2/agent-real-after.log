@@ -1,0 +1,10 @@
+=== RUN   TestFullWebRealNavigationEvidence
+=== RUN   TestFullWebRealNavigationEvidence/multihop_resources
+    web_navigation_test.go:153: real helper: requests=6 permits=6 redirects=4 attempts=6 primary_index=3 primary=https://127.0.0.1:36071/landing last=https://127.0.0.1:36071/icon
+=== RUN   TestFullWebRealNavigationEvidence/same_url_favicon
+    web_navigation_test.go:153: real helper: requests=5 permits=5 redirects=3 attempts=5 primary_index=3 primary=https://127.0.0.1:34717/landing last=https://127.0.0.1:34717/landing
+--- PASS: TestFullWebRealNavigationEvidence (0.60s)
+    --- PASS: TestFullWebRealNavigationEvidence/multihop_resources (0.31s)
+    --- PASS: TestFullWebRealNavigationEvidence/same_url_favicon (0.29s)
+PASS
+ok  	scanplatform/internal/agent	0.611s

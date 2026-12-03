@@ -1,0 +1,483 @@
+diff --git a/cmd/web-probe-worker/full.go b/cmd/web-probe-worker/full.go
+index 2d472cb..c962b2d 100644
+--- a/cmd/web-probe-worker/full.go
++++ b/cmd/web-probe-worker/full.go
+@@ -161,11 +161,12 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
+ 			}
+ 			if attempt.URL == finalURL {
+ 				result.Response = attempt
+-				continue
++				break // navigation precedes favicon requests, even at the same URL
+ 			}
+ 			if finalParsed != nil {
+ 				if attemptParsed, err := url.Parse(attempt.URL); err == nil && redirectIdentity(attemptParsed) == redirectIdentity(finalParsed) {
+ 					result.Response = attempt
++					break
+ 				}
+ 			}
+ 		}
+@@ -183,7 +184,10 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
+ 	}
+ 	if len(native.FaviconData) > 0 {
+ 		found := false
+-		for _, attempt := range result.Attempts {
++		// Favicon collection follows navigation. Bind its bytes to that last
++		// request, not every earlier navigation response with the same URL.
++		for i := len(result.Attempts) - 1; i >= 0; i-- {
++			attempt := result.Attempts[i]
+ 			if attempt.URL == native.FaviconURL {
+ 				icon := attempt
+ 				if icon.Completeness == "full" {
+@@ -193,6 +197,7 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
+ 				}
+ 				result.Icons = append(result.Icons, icon)
+ 				found = true
++				break
+ 			}
+ 		}
+ 		if !found && native.FaviconPath == "data:" {
+diff --git a/internal/agent/web_navigation_test.go b/internal/agent/web_navigation_test.go
+new file mode 100644
+index 0000000..cec7345
+--- /dev/null
++++ b/internal/agent/web_navigation_test.go
+@@ -0,0 +1,156 @@
++package agent
++
++import (
++	"bufio"
++	"context"
++	"crypto/tls"
++	"encoding/json"
++	"fmt"
++	"net"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"os"
++	"path/filepath"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"scanplatform/internal/webevidence"
++)
++
++// Serve HTTP and HTTPS on the same ephemeral loopback port: the real helper can
++// perform an authorized upgrade without privileged ports or a dial override.
++type navigationListener struct {
++	net.Listener
++	tls *tls.Config
++}
++
++type navigationConn struct {
++	net.Conn
++	reader *bufio.Reader
++}
++
++func (c *navigationConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
++
++func (l *navigationListener) Accept() (net.Conn, error) {
++	c, err := l.Listener.Accept()
++	if err != nil {
++		return nil, err
++	}
++	c.SetReadDeadline(time.Now().Add(2 * time.Second))
++	reader := bufio.NewReader(c)
++	first, err := reader.Peek(1)
++	if err != nil {
++		c.Close()
++		return nil, err
++	}
++	c.SetReadDeadline(time.Time{})
++	buffered := &navigationConn{Conn: c, reader: reader}
++	if first[0] == 0x16 {
++		return tls.Server(buffered, l.tls), nil
++	}
++	return buffered, nil
++}
++
++func TestFullWebRealNavigationEvidence(t *testing.T) {
++	binary := helperForEnrichment(t)
++	certificate := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
++	config := certificate.TLS.Clone()
++	certificate.Close()
++	for _, variant := range []string{"multihop_resources", "same_url_favicon"} {
++		t.Run(variant, func(t *testing.T) {
++			var hits, landingHits atomic.Int32
++			target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				hits.Add(1)
++				switch r.URL.Path {
++				case "/start":
++					w.Header().Set("Location", "/pre?x=1")
++					w.WriteHeader(302)
++				case "/pre":
++					w.Header().Set("Location", "https://"+r.Host+"/secure")
++					w.WriteHeader(307)
++				case "/secure":
++					if r.TLS == nil {
++						t.Error("upgrade did not use TLS")
++					}
++					w.Header().Set("Location", "/landing")
++					w.WriteHeader(303)
++				case "/landing":
++					if landingHits.Add(1) > 1 {
++						w.Header().Set("Content-Type", "image/x-icon")
++						w.Write([]byte{0, 0, 1, 0, 0xff, 0x80})
++						return
++					}
++					icon := "/favicon.ico"
++					if variant == "same_url_favicon" {
++						icon = "/landing"
++					}
++					w.Header().Set("Content-Type", "text/html")
++					fmt.Fprintf(w, `<html><title>navigation</title><link rel="icon" href="%s"><p>真实主响应</p></html>`, icon)
++				case "/favicon.ico":
++					w.Header().Set("Location", "/icon")
++					w.WriteHeader(302)
++				case "/icon":
++					w.Header().Set("Content-Type", "image/x-icon")
++					w.Write([]byte{0, 0, 1, 0, 0xff, 0x80})
++				default:
++					t.Errorf("unexpected resource %s", r.URL)
++					w.WriteHeader(404)
++				}
++			}))
++			target.Listener = &navigationListener{Listener: target.Listener, tls: config}
++			target.Start()
++			defer target.Close()
++			parsed, _ := url.Parse(target.URL + "/start")
++			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
++			defer cancel()
++			budget := &webEntryBudget{maximum: 16}
++			admission, token, closeAdmission, err := startWebProbeAdmission(ctx, variant, "127.0.0.1", parsed, false, &webAdmissionLimit{entry: budget, maxRequests: 16})
++			if err != nil {
++				t.Fatal(err)
++			}
++			defer closeAdmission()
++			options := &webevidence.WebScanOptions{}
++			input := webevidence.ProbeRequest{ID: variant, Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, URL: parsed.String(), ConnectIP: "127.0.0.1", Identity: webevidence.ExecutionIdentity{TaskID: "navigation", AttemptNo: 1, EntryID: "entry", Segment: 1}, CFFSHA256: webevidence.SHA256(nil), MaxRequests: 16, TimeoutMillis: 1000, EntryTimeoutMillis: 5000, AdmissionURL: admission, AdmissionToken: token, WebScanOptions: options}
++			process := webProbeProcess{slot: make(chan struct{}, 1)}
++			defer process.stop()
++			raw, err := process.run(ctx, binary, input)
++			if err != nil {
++				t.Fatal(err)
++			}
++			var probe webevidence.ProbeResult
++			if err = json.Unmarshal(raw, &probe); err != nil || probe.Error != "" {
++				t.Fatalf("helper failure: %v %s", err, raw)
++			}
++			if err = validateFullWebResult(input, probe); err != nil {
++				t.Fatal("Agent rejected actual helper", err)
++			}
++			if len(probe.Attempts) < 5 {
++				t.Fatalf("main navigation/auxiliary attempts missing: %d", len(probe.Attempts))
++			}
++			if len(probe.Icons) != 1 || len(probe.Redirects) < 3 || probe.Requests != int(hits.Load()) || probe.Requests != budget.count() {
++				t.Errorf("fixture coverage: requests=%d hits=%d permits=%d attempts=%d icons=%d redirects=%d", probe.Requests, hits.Load(), budget.count(), len(probe.Attempts), len(probe.Icons), len(probe.Redirects))
++			}
++			terminal := probe.Attempts[3]
++			if probe.Response.URL != terminal.URL || !probe.Response.ObservedAt.Equal(terminal.ObservedAt) || probe.Response.BodySHA256 != terminal.BodySHA256 {
++				t.Errorf("auxiliary response replaced navigation terminal: primary_time=%s terminal_time=%s primary_sha=%s terminal_sha=%s", probe.Response.ObservedAt, terminal.ObservedAt, probe.Response.BodySHA256, terminal.BodySHA256)
++			}
++			payload := httpPayload{BrowserAssignment: webevidence.BrowserAssignment{WebScanOptions: options}}
++			obs := fullWebObservation(webProbeObservation(Endpoint{IP: "127.0.0.1", URL: input.URL, WorkKey: "entry"}, probe, nil), probe, webevidence.MatchResult{}, payload, webevidence.EntryProgress{RequestsUsed: budget.count()})
++			if dir := os.Getenv("TEST_FULL_NAVIGATION_EVIDENCE_DIR"); dir != "" {
++				if err := os.MkdirAll(dir, 0700); err != nil {
++					t.Fatal(err)
++				}
++				data, err := json.MarshalIndent(obs, "", "  ")
++				if err != nil {
++					t.Fatal(err)
++				}
++				if err = os.WriteFile(filepath.Join(dir, variant+".json"), data, 0600); err != nil {
++					t.Fatal(err)
++				}
++			}
++			t.Logf("real helper: requests=%d permits=%d redirects=%d attempts=%d primary_index=3 primary=%s last=%s", probe.Requests, budget.count(), len(probe.Redirects), len(probe.Attempts), probe.Response.URL, probe.Attempts[len(probe.Attempts)-1].URL)
++		})
++	}
++}
+diff --git a/internal/control/http_full.go b/internal/control/http_full.go
+index 264912d..50294d5 100644
+--- a/internal/control/http_full.go
++++ b/internal/control/http_full.go
+@@ -176,6 +176,29 @@ func sameHTTPPath(a, b *url.URL) bool {
+ 	return sameHTTPEntry(a.String(), copy.String())
+ }
+ 
++// Main navigation is sequential. A matching resource fetched later does not
++// establish that the next navigation hop was followed.
++func fullHTTPRedirectFollowed(p *webevidence.ProbeResult, index int) bool {
++	if index+1 >= len(p.Attempts) {
++		return false
++	}
++	from, next := p.Attempts[index], p.Attempts[index+1]
++	source, ok := httpEvidenceURL(from.URL)
++	location, err := url.Parse(from.Headers.Get("Location"))
++	if !ok || err != nil || location.String() == "" || !fullHTTPURLAllowed(taskEndpoint{URL: from.URL}, next.URL) ||
++		(from.StatusCode != 301 && from.StatusCode != 302 && from.StatusCode != 303 && from.StatusCode != 307 && from.StatusCode != 308) {
++		return false
++	}
++	for _, step := range p.Redirects {
++		if step.Outcome == "followed" && step.AttemptIndex == index && step.StatusCode == from.StatusCode &&
++			sameHTTPEntry(step.FromURL, from.URL) && sameHTTPEntry(step.ToURL, next.URL) &&
++			sameHTTPEntry(source.ResolveReference(location).String(), next.URL) {
++			return true
++		}
++	}
++	return false
++}
++
+ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) error {
+ 	input, valid := httpEvidenceURL(p.InputURL)
+ 	if !valid {
+@@ -210,20 +233,11 @@ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult)
+ 				if !ok {
+ 					return errors.New("invalid HTTPS upgrade source")
+ 				}
+-				followed := false
+-				for _, step := range p.Redirects {
+-					location, err := url.Parse(previous.Headers.Get("Location"))
+-					if err == nil && location.String() != "" && step.Outcome == "followed" && step.AttemptIndex == i-1 &&
+-						step.StatusCode == previous.StatusCode && (previous.StatusCode == 301 || previous.StatusCode == 302 || previous.StatusCode == 303 || previous.StatusCode == 307 || previous.StatusCode == 308) &&
+-						sameHTTPEntry(step.FromURL, previous.URL) && sameHTTPEntry(step.ToURL, r.URL) && sameHTTPEntry(from.ResolveReference(location).String(), r.URL) {
+-						followed = true
+-					}
+-				}
+ 				// The pinned implicit endpoint may confirm TLS after a connection
+ 				// failure or the SDK's plaintext-to-TLS 400 response. The attempt
+ 				// evidence remains required, within the same permitted port scope.
+ 				fallback := endpoint.URL == "" && (previous.StatusCode == 0 && previous.Error != "" || previous.StatusCode == 400) && sameHTTPPath(from, u)
+-				if !followed && !fallback {
++				if !fullHTTPRedirectFollowed(p, i-1) && !fallback {
+ 					return errors.New("HTTPS upgrade lacks bound redirect evidence")
+ 				}
+ 				upgraded = true
+@@ -243,6 +257,20 @@ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult)
+ 	if input.Scheme == "http" && final.Scheme == "https" && (!upgraded || !finalObserved) {
+ 		return errors.New("HTTPS final response lacks observed upgrade chain")
+ 	}
++	if endpoint.URL != "" && input.Scheme == "http" && final.Scheme == "https" {
++		// The trusted explicit entry must reach the primary response through
++		// every hop, including those before and after the HTTPS upgrade. Stop
++		// at the first terminal response; favicon/resource chains stay nested.
++		terminal := 0
++		for fullHTTPRedirectFollowed(p, terminal) {
++			terminal++
++		}
++		response := p.Attempts[terminal] // upgraded above requires an observed attempt
++		if !sameHTTPEntry(response.URL, p.Response.URL) || response.StatusCode != p.Response.StatusCode ||
++			!response.ObservedAt.Equal(p.Response.ObservedAt) || response.BodySHA256 != p.Response.BodySHA256 {
++			return errors.New("full HTTP primary response is not the navigation terminal")
++		}
++	}
+ 	return nil
+ }
+ 
+diff --git a/internal/control/http_full_test.go b/internal/control/http_full_test.go
+index ffdcaab..07cde34 100644
+--- a/internal/control/http_full_test.go
++++ b/internal/control/http_full_test.go
+@@ -82,6 +82,14 @@ func TestFullHTTPUpgradeEvidenceContract(t *testing.T) {
+ 		{"same_port", "http://192.0.2.99:8080/start", "https://192.0.2.99:8080/final", nil, true},
+ 		{"cross_host", "http://192.0.2.99/start", "https://192.0.2.98/final", nil, false},
+ 		{"arbitrary_port", "http://192.0.2.99/start", "https://192.0.2.99:8443/final", nil, false},
++		{"port_change_after_upgrade", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) {
++			middle := webevidence.Response{URL: "https://192.0.2.99:80/secure", ConnectIP: "192.0.2.99", StatusCode: 302, Headers: http.Header{"Location": {p.Response.URL}}}
++			p.Attempts[0].Headers.Set("Location", middle.URL)
++			p.Attempts = []webevidence.Response{p.Attempts[0], middle, p.Response}
++			p.Redirects[0].ToURL = middle.URL
++			p.Redirects = append(p.Redirects, webevidence.RedirectStep{FromURL: middle.URL, ToURL: p.Response.URL, StatusCode: 302, AttemptIndex: 1, Outcome: "followed"})
++			p.Requests = 3
++		}, false},
+ 		{"no_chain", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Redirects = nil }, false},
+ 		{"forged_location", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Attempts[0].Headers.Set("Location", "https://elsewhere.example/") }, false},
+ 		{"forged_index", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Redirects[0].AttemptIndex = 1 }, false},
+diff --git a/internal/control/http_navigation_test.go b/internal/control/http_navigation_test.go
+new file mode 100644
+index 0000000..f3708cc
+--- /dev/null
++++ b/internal/control/http_navigation_test.go
+@@ -0,0 +1,181 @@
++package control
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++
++	fb "scanplatform/internal/fingerprintbundle"
++	"scanplatform/internal/webevidence"
++)
++
++// The first four cases retain the reviewer's API counterexamples and controls.
++// All cases claim the original explicit entry and spend permits on its port.
++func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
++	for _, variant := range []string{"valid", "fake_implicit", "unlinked_final", "unlinked_middle", "multihop_resources", "missing_pre_upgrade_hop", "missing_post_upgrade_hop", "nonadjacent_hop", "resource_as_primary", "same_url_resource_as_primary", "forged_terminal_digest"} {
++		t.Run(variant, func(t *testing.T) {
++			s, h := newPolicyTestServer(t, "navigation_chain")
++			ctx := context.Background()
++			call := earlyEvidenceCaller(t, h)
++			if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
++				t.Fatal(err)
++			}
++			var worker struct {
++				ID    string `json:"worker_id"`
++				Token string `json:"worker_token"`
++			}
++			call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "navigation", "hostname": "fixture", "session_id": "navigation"}, 200, &worker)
++			input := "http://192.0.2.199:8080/start"
++			var run Run
++			call("POST", "/api/runs", "admin-policy", map[string]any{"name": variant, "targets": []string{input}, "modes": []string{"http"}}, 201, &run)
++			var out struct {
++				Task *Task `json:"task"`
++			}
++			call("POST", "/api/tasks/claim", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "navigation", "request_id": "claim", "types": []string{"http"}, "supports_web_scan_options": true, "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "fingerprint_bundle_schema": fb.Schema, "supports_confirmed_stop": true, "supports_http_request_budget": true, "web_execution_profile": webevidence.FullProfile, "fingerprint_bundle": webevidence.FingerprintBundle}, 200, &out)
++			if out.Task == nil {
++				t.Fatal("missing full-profile claim")
++			}
++			task := out.Task
++			var p fullHTTPPayload
++			if err := json.Unmarshal(task.Payload, &p); err != nil || p.Progress == nil || p.Endpoints[0].URL != input {
++				t.Fatal("invalid trusted assignment", err, string(task.Payload))
++			}
++			progress := *p.Progress
++			probe := navigationChainFixture(input, variant)
++			probe.Identity = webevidence.ExecutionIdentity{EntryURL: progress.EntryURL, RulesRef: progress.RulesRef, ManifestHash: progress.ManifestHash, SelectionProfileHash: progress.SelectionProfileHash, TaskID: task.ID, AttemptNo: task.AttemptNo, EntryID: p.Endpoints[0].WorkKey, Segment: progress.Segment}
++			for i := 1; i <= probe.Requests; i++ {
++				deadline := time.Now().Add(5 * time.Second)
++				for {
++					var permit httpPermitResponse
++					call("POST", "/api/tasks/"+task.ID+"/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "navigation", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(i), "connect_ip": "192.0.2.199", "host": "192.0.2.199", "port": 8080, "segment": progress.Segment}, 200, &permit)
++					if permit.Granted {
++						break
++					}
++					if permit.RetryAfterMS < 1 || permit.RetryAfterMS > 5000 || time.Now().After(deadline) {
++						t.Fatal("permit not granted", permit)
++					}
++					time.Sleep(time.Duration(permit.RetryAfterMS) * time.Millisecond)
++				}
++			}
++			progress.RequestsUsed = probe.Requests
++			evidence, _ := json.Marshal(map[string]any{"probe": probe})
++			item := Observation{WebScanOptions: p.WebScanOptions, Kind: "http", Target: "192.0.2.199", IP: "192.0.2.199", Port: 8080, URL: probe.Response.URL, WorkKey: p.Endpoints[0].WorkKey, StatusCode: 200, Outcome: "incomplete", Coverage: "partial", ExecutionProfile: webevidence.FullProfile, Evidence: string(evidence), HTTPProgress: &progress}
++			raw, _ := json.Marshal(map[string]any{"worker_id": worker.ID, "session_id": "navigation", "attempt_no": task.AttemptNo, "batch_seq": 0, "items": []Observation{item}})
++			req := httptest.NewRequest("POST", "/api/tasks/"+task.ID+"/batches", bytes.NewReader(raw))
++			req.Header.Set("Authorization", "Bearer "+worker.Token)
++			req.Header.Set("Content-Type", "application/json")
++			rec := httptest.NewRecorder()
++			h.ServeHTTP(rec, req)
++			var assets, grants int
++			if err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM assets WHERE task_id=$1), (payload->'http_progress'->>'requests_used')::int FROM tasks WHERE id=$1`, task.ID).Scan(&assets, &grants); err != nil {
++				t.Fatal(err)
++			}
++			wantCode, wantAssets := 422, 0
++			if variant == "valid" || variant == "multihop_resources" {
++				wantCode, wantAssets = 200, 1
++			}
++			t.Logf("variant=%s code=%d assets=%d grants=%d final=%s response=%s", variant, rec.Code, assets, grants, probe.Response.URL, rec.Body.String())
++			if rec.Code != wantCode || assets != wantAssets || grants != probe.Requests {
++				t.Fatalf("got status/assets/grants %d/%d/%d want %d/%d/%d", rec.Code, assets, grants, wantCode, wantAssets, probe.Requests)
++			}
++		})
++	}
++}
++
++func navigationChainFixture(input, variant string) webevidence.ProbeResult {
++	landing := "https://192.0.2.199:8080/landing"
++	response := webevidence.Response{URL: landing, ConnectIP: "192.0.2.199", StatusCode: 200, Completeness: "full"}
++	first := webevidence.Response{URL: input, ConnectIP: response.ConnectIP, StatusCode: 302, Headers: http.Header{"Location": {landing}}}
++	p := webevidence.ProbeResult{ID: "navigation", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, InputURL: input, Response: response, Attempts: []webevidence.Response{first, response}, Redirects: []webevidence.RedirectStep{{FromURL: input, ToURL: landing, StatusCode: 302, AttemptIndex: 0, Outcome: "followed"}}}
++	switch variant {
++	case "valid":
++	case "fake_implicit":
++		p.InputURL, p.Attempts, p.Redirects = landing, []webevidence.Response{response}, nil
++	case "unlinked_final":
++		p.Response.URL = "https://192.0.2.199:8080/unlinked"
++		p.Attempts = append(p.Attempts, p.Response)
++	case "unlinked_middle":
++		middle := first
++		middle.URL = "http://192.0.2.199:8080/unlinked"
++		first.StatusCode, first.Headers = 200, nil
++		p.Attempts = []webevidence.Response{first, middle, response}
++		p.Redirects[0].FromURL, p.Redirects[0].AttemptIndex = middle.URL, 1
++	default:
++		// Three navigation redirects (relative before and after the upgrade),
++		// followed by a separate favicon redirect chain and a repeated page URL.
++		urls := []string{input, "http://192.0.2.199:8080/pre?x=1", "https://192.0.2.199:8080/secure", landing, "https://192.0.2.199:8080/favicon.ico", "https://192.0.2.199:8080/icon", landing}
++		statuses := []int{302, 307, 303, 200, 302, 200, 200}
++		locations := []string{"/pre?x=1", urls[2], "/landing", "", "/icon", "", ""}
++		p.Attempts, p.Redirects = nil, nil
++		for i, raw := range urls {
++			r := webevidence.Response{URL: raw, ConnectIP: response.ConnectIP, StatusCode: statuses[i], ObservedAt: time.Unix(1700000000+int64(i), 0).UTC(), BodySHA256: webevidence.SHA256([]byte(fmt.Sprint(i)))}
++			if locations[i] != "" {
++				r.Headers = http.Header{"Location": {locations[i]}}
++				p.Redirects = append(p.Redirects, webevidence.RedirectStep{FromURL: raw, ToURL: urls[i+1], StatusCode: statuses[i], AttemptIndex: i, Outcome: "followed"})
++			}
++			p.Attempts = append(p.Attempts, r)
++		}
++		p.Response, p.Icons = p.Attempts[3], []webevidence.Response{p.Attempts[5], p.Attempts[6]}
++		switch variant {
++		case "missing_pre_upgrade_hop":
++			p.Redirects = p.Redirects[1:]
++		case "missing_post_upgrade_hop":
++			p.Redirects = append(p.Redirects[:2], p.Redirects[3:]...)
++		case "nonadjacent_hop":
++			p.Attempts = append(p.Attempts[:3], append([]webevidence.Response{p.Attempts[5]}, p.Attempts[3:]...)...)
++		case "resource_as_primary":
++			p.Response = p.Attempts[5]
++		case "same_url_resource_as_primary":
++			p.Response = p.Attempts[6]
++		case "forged_terminal_digest":
++			p.Response.BodySHA256 = p.Attempts[6].BodySHA256
++		}
++	}
++	p.Requests = len(p.Attempts)
++	return p
++}
++
++// The Agent integration test writes actual helper output after validation and
++// normal evidence compaction. This optional bridge checks the receiving contract
++// without inventing a second model of the helper's navigation/resource ordering.
++func TestFullHTTPRealNavigationEvidence(t *testing.T) {
++	dir := os.Getenv("TEST_FULL_NAVIGATION_EVIDENCE_DIR")
++	if dir == "" {
++		t.Skip("set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output")
++	}
++	for _, variant := range []string{"multihop_resources", "same_url_favicon"} {
++		t.Run(variant, func(t *testing.T) {
++			raw, err := os.ReadFile(filepath.Join(dir, variant+".json"))
++			if err != nil {
++				t.Fatal(err)
++			}
++			var item Observation
++			if err = json.Unmarshal(raw, &item); err != nil {
++				t.Fatal(err)
++			}
++			var envelope struct {
++				Probe webevidence.ProbeResult `json:"probe"`
++			}
++			if err = json.Unmarshal([]byte(item.Evidence), &envelope); err != nil {
++				t.Fatal(err)
++			}
++			input, err := url.Parse(envelope.Probe.InputURL)
++			if err != nil || input.Hostname() != "127.0.0.1" {
++				t.Fatal("fixture must be loopback", err)
++			}
++			ep := taskEndpoint{URL: input.String(), IP: "127.0.0.1"}
++			if err = validateFullHTTPEvidence(ep, &item); err != nil {
++				t.Fatal("real compacted helper response rejected", err)
++			}
++			t.Logf("real helper accepted: attempts=%d redirects=%d final=%s", len(envelope.Probe.Attempts), len(envelope.Probe.Redirects), item.URL)
++		})
++	}
++}

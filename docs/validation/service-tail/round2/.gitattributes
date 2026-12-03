@@ -1,0 +1,4 @@
+# Preserve verbatim transcripts and reviewer-supplied fixtures, including spaces.
+*.log -whitespace
+reviewer-originals/* -whitespace
+*.patch -whitespace

@@ -1,0 +1,757 @@
+{
+  "inputs": [
+    {
+      "commit": "d4efd57456652e9b9df4e54f18961e9a30a6127e",
+      "tree": "f0df49bc6069931045c8af81558f3edfc234e01a",
+      "parents": "91d1a216710e8cee26102e4e702ec1b1d030c0b5",
+      "subject": "docs(validation): record service tail causes and offline evidence"
+    },
+    {
+      "commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "tree": "d2c304adf6df21bb088d82f6e8d333eda84b7e9f",
+      "parents": "d4efd57456652e9b9df4e54f18961e9a30a6127e",
+      "subject": "fix(http): bind upgraded responses to the complete navigation chain"
+    },
+    {
+      "commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "tree": "0257560e3f3afc23bbba7b6aa0a665aa35be15d2",
+      "parents": "49d1d8779c144e63f0ad2f6a33d855f2a4268654 068f6f9bdfdf20728f2890ff9e4182d5b34b9b1a",
+      "subject": "Merge pull request #10 from yimingy72/yimingy72/platform-auth-fix"
+    },
+    {
+      "commit": "310553af6a8b7514beb3456974254eaa6d575790",
+      "tree": "e30d0643489df3f8860f9b7e643017d24ddb3ace",
+      "parents": "a16aba72b03078b739b9dad3f83d3e507125f530 bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "subject": "Merge reviewed authentication main into service tail fix"
+    }
+  ],
+  "merged_parents": [
+    "a16aba72b03078b739b9dad3f83d3e507125f530",
+    "bd1dabfe572d41995d492ac943cf40b0f4977207"
+  ],
+  "shared_path": "web/src/api.ts",
+  "only_api_additions": [
+    "  service_state?: string",
+    "  service_reason?: string"
+  ],
+  "api_client_suffix_sha256": "ad08b777e7fea99b11810c6385b344090db9879934c885911749bfa41f13a8da",
+  "unchanged_source_files": [
+    {
+      "path": "docs/validation/platform-auth/REPORT.md",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "eb9adcaf30a287ecba928a715e1fc0619ebb053b38a73b99301a11bfee0d27a1"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/401-login-required.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "0ebc047c36b7686fe013d2d535df34bdcfa7677ea85f998564c098a0e01e8d18"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/logout-refresh.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "f928c263272800871a1c3f16590be805dde90b4a11d46e39e36a3c8adb82df1d"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/protected-screenshot.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "db33b98637b18efdcb2f2aeb554aff7127eceb70722e638c4de0578a2de6547d"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/refresh-before-validation.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4f59a0b8e254ad1376fcd7c1614de283ad81d8f6e1d6d7d49cc452ef6b785c09"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "49f6d5fd8e9e97e3f8731a82cd92abc668ff293065b6c003468765b096e2f43c"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/server.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "00be914b4a503bf5603b303d7dcf69f311f63cd6991dafbc34cd68acfb6c0166"
+    },
+    {
+      "path": "docs/validation/platform-auth/after/valid-login.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "19fc67318c4034dc5341338c91360eabf61dda9e9d921a742d61e240c526fbbf"
+    },
+    {
+      "path": "docs/validation/platform-auth/aliyun-check.mjs",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "0f133863661dd6e216d4cd6881f059b53adc22c7ae9ad3b2d3d049e981b39c05"
+    },
+    {
+      "path": "docs/validation/platform-auth/aliyun-ui.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "89aeba94f323fba152a6ebb6c451759762a01a96d678c3d99470876c378228ec"
+    },
+    {
+      "path": "docs/validation/platform-auth/api-tests.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "2797543d934ebf7f38e8232fc36171e973feb5213661fb6a5af93f6fb08447a6"
+    },
+    {
+      "path": "docs/validation/platform-auth/artifact-sha256.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "1f9283ed2e3af13c92b473177299d08b02826064cebdd8219a91de53134869a8"
+    },
+    {
+      "path": "docs/validation/platform-auth/before/401-still-admin.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9926f0bcd0944126b9b15cf8cd369bb380976e57d369c279c93aa21fbfa58411"
+    },
+    {
+      "path": "docs/validation/platform-auth/before/refresh-before-validation.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "13a36959f07d386cd75f0a0b4c0dd1b91afb9e4dba9e9b4225ff0e9f885d1d8e"
+    },
+    {
+      "path": "docs/validation/platform-auth/before/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "a34ea1e3d2da95447b21f254407b11dc2fed5db785ea9bada71c8d8074b173e8"
+    },
+    {
+      "path": "docs/validation/platform-auth/before/server.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "7ea2e645f6a437ebc6d19c2fe77ab5dc2ef794253364e030a4114cb960f09ad2"
+    },
+    {
+      "path": "docs/validation/platform-auth/before/valid-login.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "19fc67318c4034dc5341338c91360eabf61dda9e9d921a742d61e240c526fbbf"
+    },
+    {
+      "path": "docs/validation/platform-auth/before/wrong-api-false-login.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "6864be8a8bbe873d5466aa277beb7ff88a4f6826df3677eba4cbc034340bde14"
+    },
+    {
+      "path": "docs/validation/platform-auth/browser-check.mjs",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4f419eee70402fef72620c1739b2fd007cf1916d7695aae5a1c6c937631bb035"
+    },
+    {
+      "path": "docs/validation/platform-auth/control-tests.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "91b2e2125439252b01a60db8bde9c7fd7747f025dd085ffadadebdc380800ae6"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/REPORT.md",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "c58ed82ce8952b83e8f5f76152daa42377fa7f31bb8d6c5fe227ce270865ffca"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/aliyun-ui.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/aliyun-ui.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "89aeba94f323fba152a6ebb6c451759762a01a96d678c3d99470876c378228ec"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/api-tests.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/api-tests.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "7958ea9dbc77644babf64d0362de2368fdae8184fa5f4022bd1f230b27517bd5"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/browser-replay.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/browser-replay.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4ca8f6c92ffbcaddbf91f648121c036118ffec6601ee7fa09f2eacf59d07959b"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/cleanup.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/confirmation-repro/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "43af588ce54973e9888aff2cce07204e99558bd6277e2a4d77c7a212f517b4c5"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/confirmation-repro/server.log",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9e6566985a279aeda41095ca36ebd89899a7eaed1837f03a5ea9ea6bb3912477"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/holders/Library-401-logged-out.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "8a76713753ed4ff4b11482ab09016906cea2e97b1246eb5633a50be364d6b70c"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/holders/Library-logout-logged-out.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "de010a40f841c9b6557d9bdd883b1a4809d8e424d735e6796c874f2103ae32e3"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/holders/TaskTools-401-logged-out.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "8a76713753ed4ff4b11482ab09016906cea2e97b1246eb5633a50be364d6b70c"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/holders/TaskTools-logout-logged-out.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "de010a40f841c9b6557d9bdd883b1a4809d8e424d735e6796c874f2103ae32e3"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/holders/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "09aac3e21078f0c0bba2bb731ba1c97d891e39fc7d791d2de84993da92429d48"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/holders/server.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4a0053201fda5e687feb6d084c81ecfcdc18059f89d8ec7e8138e1a6bb788ae6"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/independent-browser.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/independent-browser.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "2e63ef6c08c570ed0fd246460f9494a1396c9cc51eeacae8869a20ae54a3f6cf"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/independent/401-with-open-confirmation.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "8a76713753ed4ff4b11482ab09016906cea2e97b1246eb5633a50be364d6b70c"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/independent/gate-only-verification.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "fa7ed977c52a3623c3d8da506aa6d88c0b3c69d324f6d2bade7024f83939da7f"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/independent/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9d8d416999902630961343c7a874bd60f66960025d8c5be7c7aafd6bd53ddd19"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/independent/server.log",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "fee7c2cf98fa518417237bd689f39f13f9efa40d722b073ea26bda3cf178cf51"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/local-db-state.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "1bbbce92e04eaaa32a6d5d2a486a0f2c1b31339d3be26a8fd779f7818f857422"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/ports-closed.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "bc5130814ca060dd6b514f0afbdea3764bf208ab7b6b681054fe9bad4714a487"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay-adjustments.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "64c267a3a721fb7e7c6c322126199730bb70d66ee32944bf971bdfe45783846c"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/401-login-required.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "8a76713753ed4ff4b11482ab09016906cea2e97b1246eb5633a50be364d6b70c"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/logout-refresh.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "de010a40f841c9b6557d9bdd883b1a4809d8e424d735e6796c874f2103ae32e3"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/protected-screenshot.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "5a30b959e16cb1196d2193108665e9fc2dbb891e9bc726469e974624180ff2ff"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/refresh-before-validation.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4e383c3d0f4867ad69d6481ebde2fe1e5b294ed2d0a5560f03bead3eb048eb4f"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "49f6d5fd8e9e97e3f8731a82cd92abc668ff293065b6c003468765b096e2f43c"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/server.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "c8c9c85f8b334591a6b85b557949012845d6fc365d13428b8b8cc38f775ce6c3"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/replay/after/valid-login.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "19fc67318c4034dc5341338c91360eabf61dda9e9d921a742d61e240c526fbbf"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/repro-confirmation.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/repro-confirmation.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "43af588ce54973e9888aff2cce07204e99558bd6277e2a4d77c7a212f517b4c5"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/session-holders.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/session-holders.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "60c7a2a028958a141ae712523913c0847bf4445a86fbf36664b395393e322a0d"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/web-build.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/after/web-build.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "625e9b8a271147885feaeb093951e62b90b60abce65cc354a59d9a010ac2bf65"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/artifact-sha256.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "732feb0c2096cc2129b9c20212a725887952a786ab35c377a673a9a7a9447756"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/confirmation-repro/401-private-confirmation.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "2cc66780fba4755555607b8d284ac47a68d70a2ad15fde483c1b63d3c55a0264"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/confirmation-repro/dom.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "026d98b1b286fef60a316cc4880a189a328c0df0790950e63a580a7db64755f7"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/confirmation-repro/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "d5d3b536815697a190a10fb53d118dd39534ade4c8b7c312d849dbcfa448695f"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/confirmation-repro/server.log",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "2b475deb9253a90ee4ff228ffb251f8c71f4f57f37777c4d906a3b97fd2be5ea"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/replay-adjustments.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9d662b9a1f24cb4bf1a56dee8d0b2ada581acbffcfd8561ba1b96f931324e328"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/repro-confirmation.exit",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/before/repro-confirmation.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "d5d3b536815697a190a10fb53d118dd39534ade4c8b7c312d849dbcfa448695f"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/prepare-replays.py",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "21d8019e8d8e5844e47d876d0d61a3ce468d3cc3433aa5d5b86345237c8d51db"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/PLATFORM_AUTH_REVIEW.md",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "1e147be4e455a6a5198d8293371c0d02c45932a0ee1b645a6b8a5262857e188a"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/SOURCE.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "c95d3fd892e212231a2cec9f66ae80bc03b622f82794725ed23e1b505d5a7928"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/confirmation-repro.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "1e87ec6613f27e47d16b13c117a05df75626c362b9c670a92ce2a89de57be6e0"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/confirmation-repro/401-private-confirmation.png",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4fdfc0c9d52471663afadfd0e22f311971b60df9433625cecff15c103fbb8352"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/confirmation-repro/dom.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "026d98b1b286fef60a316cc4880a189a328c0df0790950e63a580a7db64755f7"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/confirmation-repro/results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "d5d3b536815697a190a10fb53d118dd39534ade4c8b7c312d849dbcfa448695f"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/confirmation-repro/server.log",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "a1546be882e2a08589f3aa20e4bd95cd013f89a23b49eea235eac39b73dd83a0"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/independent-browser.mjs",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "3fdb4d144b45753126dd850cd3c20cf27613cce517f35c715a1777937af31b94"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/independent-browser.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "d578d1041a8bb3d1c7143c4f91c9efc7b6b1933eef6811751e5e65073bed44a9"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/independent-results.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "ad64bbc7edf84db806f1d06c4f89a53c41a39aead36540e0801159cf7485e86d"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/reviewer/repro-confirmation.mjs",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "9ec841843d1041efde4d16bc802af64788c0ce6a5709dae7c172083af8fe4a06"
+    },
+    {
+      "path": "docs/validation/platform-auth/followup/session-holders.mjs",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "4759a2d7ec79a2662ef8f82bbd6a624879122d6eeb5bd2caa83ab2ee3ed441c5"
+    },
+    {
+      "path": "docs/validation/platform-auth/web-build.txt",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "e9646f59540ff4931041256293e258ee14ab1bf488c202232c8908dcfe3960ab"
+    },
+    {
+      "path": "internal/control/platform_auth_test.go",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "8bee2f28651e47d9abafc8cb9928d811963dea758cb4a2636d3ec187e7984db0"
+    },
+    {
+      "path": "web/package.json",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "bc3529dc5819894ff2b911a5879ad5887c1cd8e23016b8b9b295daed518c0f87"
+    },
+    {
+      "path": "web/src/App.tsx",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "fdaccc2d39f39a4eedf85eda6a3f9acbebacaff855ba373523478ae1b94684cf"
+    },
+    {
+      "path": "web/src/ui.tsx",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "8b890ef6b7711bba4fffb7a577c17489ad5a2c0f4f183a800608ae418f92919e"
+    },
+    {
+      "path": "web/tests/api.test.mjs",
+      "source_commit": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+      "sha256": "691411939fd4c3a476074e0750c44ad0a61422b1f38a93d10aeca8f3fdad7ce9"
+    },
+    {
+      "path": "cmd/web-probe-worker/browser.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "0f636b739144faec029e7356ea3e096aead140696d6680097e6facea89e73521"
+    },
+    {
+      "path": "cmd/web-probe-worker/browser_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "9308e9ca52fe3d02d2bb37c5b93c8f828b137a6466a2c679a391b0cb8cdb7ac6"
+    },
+    {
+      "path": "cmd/web-probe-worker/full.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "d889c2ebecbe0e766a8638b6de982c205322fbf86fa911f292e18c5829f7d5d1"
+    },
+    {
+      "path": "cmd/web-probe-worker/full_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "fa959d79bccb4d104709330ebb30548d18dfab60b42bd81da70672fba59e538c"
+    },
+    {
+      "path": "docs/validation/service-tail/FILE_LIST.txt",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "14b6e82f0b506cb8c8bd4350c0dea6b642f4a2df235e74cfe5bdfaff0ad8b119"
+    },
+    {
+      "path": "docs/validation/service-tail/REPORT.md",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "278637d7f4d51e95a5598d76f2b50a8c664979dab64c9ff83730a844f4fa86c1"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/agent-final.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "9ecba67dda3228f6e16303ad33df71fd9e8294a202f9e3345cd64a7cc5f1369b"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/baseline-adaptive.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "d64f608fe06020841e2bb2c19ee0443ee110a28181437a5e48a14d7f24976339"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/baseline-browser.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "35f5c461207ecb867677a9339922ccce2d63717d375c67f9c267e502c48eebba"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/baseline-cdp.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "8633feaf9f692bf117da598ce00514146a4fd2917f02688d2f40f3c79643ed50"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/baseline-control.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "58d11a6f0be6baf54f30d030aead46b25a01d87bc7a10ae6a36c11f5416811dc"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/baseline-network.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "45ade43efa495b134ddd1a7a0999f1fce8399285c43338fce4a104e66df17bdc"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/baseline-upload.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "d2dbdf5424f64caebf2890f3153ed03317038917d2bdcaffe8af1119275d60f1"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/control-final.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "1319ac122e6421caa25c941c9de8e40f67a6440388719ed7ca539c007d51bfe1"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/helper-build.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/helper-final.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "40f006b77edbda099916c8a2fc52f28e75ea9afbeaab916639d43df7303098d0"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/http-browser-contracts-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "6c0fc7f220294638aa2e222a7c08e42b70bd53e9838f4b10db2fcc4b4ed2345f"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/http-upgrade-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "bd4f725a0c93ee0010615ae0a151758897f9e31ff2bc69097ea24285e278b493"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/http-validation.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "3a176f4076c49a1c2b0182350488ef16c50be58bfbd59cf469fbbe423bc19271"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/manifest.json",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "a055e96c6eae7ab4470d5e4142ceda2e7aafe7440b5794ceb8d16fd339df9187"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/nmap-agent.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "21d520bd80766947d7dbeffef2985cf8d93d81726de15ee744f09f580c246529"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/nmap-real.json",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "2833c04e47a372ae423aa70b8e3151749d1bc04fb4a7877a492fe21704070dfa"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/npm-ci.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "32a58e2413e7adad61dd206b2cb70db238aeb01f0498130268c8a2e1613382b6"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/packages-final.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "396d57e77b6aa8df742ab91057a145413a2e1c49eaf016089c2c626265be4b60"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/process-cleanup.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "fb046c8086acf0b8d81050a081ddb8e822ae63ea1ddd6a009a986b5ffc74caf5"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/quota-fairness-http-failure-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "0a5e5077df6b363fa2ba77a0e18586486cfbe34b36ebc6620d2a8d27e8cd571a"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/root-build-final.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/service-cold-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "8669b317443ff7fc782f881e59c5301cfe460b5d25df73e621fe80e5d2071488"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/service-concurrent-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "c700918164b051c8f2a9f673ad66513baf221c19cabe78b33fc408052186475f"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/service-hot-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "dc44d4404f55a156164478b55ef721e06bc160faa86a451e6d0e18a68afce8e8"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/service-terminal-pg.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "f37af0379b032f82a85a4e9e3e71235bb9b3d501ed8731b3b8bb5f427d825910"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/vet-final.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-tail/evidence/web-build.log",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "872c4791a24aa14535cd70319d50389384342ebeef479895f3c53721ea94024f"
+    },
+    {
+      "path": "docs/validation/service-tail/nmap_fixture.py",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "0af146df2668a18c733049d597d88104bf724bc8583e8e7863eabe8117f79bf2"
+    },
+    {
+      "path": "internal/agent/agent.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "d12d0c8acd39e7ea0250ca0bb3433bc8b3e4b8df0bae2a92f250122263dee7ed"
+    },
+    {
+      "path": "internal/agent/agent_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "81a07d3e74628883757f3866c9ba609173756ddc9b4d948ad468210d0b50f2a1"
+    },
+    {
+      "path": "internal/agent/client.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "dba3e8a70ba0e6890bb702fd192b104a8b7853e0b00158edd3fcd57a71871720"
+    },
+    {
+      "path": "internal/agent/http_budget.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "af9461be2f5f790cde76991a76cdca35fa77014960da8fa775f3b293e9abc704"
+    },
+    {
+      "path": "internal/agent/nmap_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "1a98f16509966d4ce2b866f10db7ec61f196dd5b5a2e2ed35c98d7f639e32b4a"
+    },
+    {
+      "path": "internal/agent/web_browser.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "4dd2eb57b69acf07ccb07f80fb8126de953aa2e6b257744f0f31633c69f04cc0"
+    },
+    {
+      "path": "internal/agent/web_browser_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "4d6ccf8bdaf1b6268732ce0c3ffc0cba63c254325e4eeeac7716cdb4b3d77375"
+    },
+    {
+      "path": "internal/agent/web_navigation_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "7105578293cd260afcef033e2b776bf9e8a40e77d89a6827237c4e53f34d102c"
+    },
+    {
+      "path": "internal/control/adaptive.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "3d18a381a1acca849f5635532efc1b7e81345d224fa0507fd5548fa57b639a36"
+    },
+    {
+      "path": "internal/control/adaptive_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "d9eb68e0b4d986e74db3dc75225db4c4dbb97f69f25491ba905bdd04c46e499a"
+    },
+    {
+      "path": "internal/control/agent.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "64c673ad95ebc15d24bf48cb273f905ef3dfb4fd8f6f30c34accb86a1172245c"
+    },
+    {
+      "path": "internal/control/early_port.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "3c34dd1a74d3b41b2ebbccdb143bcc62147d575acec4d3fc22d8e8ff8e96e480"
+    },
+    {
+      "path": "internal/control/http_full.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "42ba1d9542569c85983a49fd56802a4893d43966fe8a7c38a36cf1566cc91e62"
+    },
+    {
+      "path": "internal/control/http_full_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "35af774f71d10ca1097927d15c894a7b3cd63130de8042b069c76ee4f9de3d70"
+    },
+    {
+      "path": "internal/control/http_navigation_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "777d0c41d07da164f5f3d87c94ee1f0c15b6d68e577580680d22298c34feedf1"
+    },
+    {
+      "path": "internal/control/results.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "203bfd1b6c58f85fb1a284efadcaf4549316f2d6af6fe89ce68000198bbda397"
+    },
+    {
+      "path": "internal/control/scheduler_status_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "1ef3ec536b5c1e2311a99b56f9d554848080cd2cf61f994e22b2f06f6671aef5"
+    },
+    {
+      "path": "internal/control/service_tail_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "fa40fde51e9b3484c4463b9a5a02ff66c8bdd9e2b181d2abdf3cbba554e03b51"
+    },
+    {
+      "path": "internal/control/target_index.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "10a2f308c91db59149a51ccd8b0ef5df00ba3dacf4f355ba7c9f4040bfd20b2a"
+    },
+    {
+      "path": "internal/control/target_policy.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "5ee6fb2241c236d5cb2323b9fef7bf8a0f946e453a9abcf6cc2b4509a223bc89"
+    },
+    {
+      "path": "internal/control/web_browser.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "809497ea7d824a159e5c46d5633431ec97294a38cace2ec211e4a5174450c014"
+    },
+    {
+      "path": "internal/control/web_browser_test.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "e38593520b81a33f07257e2f53e736432159e9a181d67da3e9a07dc1b976f18d"
+    },
+    {
+      "path": "internal/webevidence/protocol.go",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "8b9484a734a6c7025b589c48c3da78c659399232a6d402f11a9a0836844e1fb1"
+    },
+    {
+      "path": "web/src/Results.tsx",
+      "source_commit": "a16aba72b03078b739b9dad3f83d3e507125f530",
+      "sha256": "cb7e88d93a7eac06153d1729987358b3d724ce82517bd4d1a43275c330c08996"
+    }
+  ],
+  "old_artifacts_preserved": 26,
+  "reviewer_sources_unchanged": true
+}

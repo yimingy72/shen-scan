@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/internal/control/http_full.go": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/round2/baseline-http_full.go.txt"
+  }
+}

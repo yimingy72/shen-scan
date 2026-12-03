@@ -1,0 +1,5 @@
+cmd/web-probe-worker/full.go
+internal/agent/web_navigation_test.go
+internal/control/http_full.go
+internal/control/http_full_test.go
+internal/control/http_navigation_test.go
