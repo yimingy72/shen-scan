@@ -1,0 +1,68 @@
+
+> scan-platform-web@0.1.0 test
+> tsc src/api.ts --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --outDir ../.cache/platform-auth-api && node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: verification requires the protected API response, not an HTML 200 or empty body
+ok 1 - verification requires the protected API response, not an HTML 200 or empty body
+  ---
+  duration_ms: 46.882068
+  type: 'test'
+  ...
+# Subtest: concurrent JSON/image 401 invalidates once and aborts all requests
+ok 2 - concurrent JSON/image 401 invalidates once and aborts all requests
+  ---
+  duration_ms: 2.279224
+  type: 'test'
+  ...
+# Subtest: request: old session response cannot affect a new login with the same token
+ok 3 - request: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 3.307941
+  type: 'test'
+  ...
+# Subtest: request: caller cancellation and delayed body completion cannot return stale data
+ok 4 - request: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.889748
+  type: 'test'
+  ...
+# Subtest: request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 5 - request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 4.014915
+  type: 'test'
+  ...
+# Subtest: blob: old session response cannot affect a new login with the same token
+ok 6 - blob: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 2.088414
+  type: 'test'
+  ...
+# Subtest: blob: caller cancellation and delayed body completion cannot return stale data
+ok 7 - blob: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 1.238674
+  type: 'test'
+  ...
+# Subtest: blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 8 - blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 2.173371
+  type: 'test'
+  ...
+# Subtest: image-only 401 also invalidates the current session
+ok 9 - image-only 401 also invalidates the current session
+  ---
+  duration_ms: 0.832059
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 180.53098

@@ -1,0 +1,7 @@
+2026/12/03 15:18:48 INFO control plane listening address=127.0.0.1:18166 tls=false
+2026/12/03 15:18:48 INFO http_timing route="GET /api/health" status=200 duration_us=492 request_bytes=0 response_bytes=52
+2026/12/03 15:18:49 INFO http_timing route="GET /api/worker-pool" status=200 duration_us=1979 request_bytes=0 response_bytes=131
+2026/12/03 15:18:49 INFO http_timing route="GET /api/runs" status=200 duration_us=29638 request_bytes=0 response_bytes=313
+2026/12/03 15:18:50 INFO control plane listening address=127.0.0.1:18166 tls=false
+2026/12/03 15:18:50 INFO http_timing route="GET /api/health" status=200 duration_us=523 request_bytes=0 response_bytes=52
+2026/12/03 15:18:50 INFO http_timing route="GET /api/runs" status=401 duration_us=335 request_bytes=0 response_bytes=64

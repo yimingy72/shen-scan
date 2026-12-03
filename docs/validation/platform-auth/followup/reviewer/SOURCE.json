@@ -1,0 +1,52 @@
+[
+  {
+    "copy": "PLATFORM_AUTH_REVIEW.md",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/PLATFORM_AUTH_REVIEW.md",
+    "sha256": "1e147be4e455a6a5198d8293371c0d02c45932a0ee1b645a6b8a5262857e188a"
+  },
+  {
+    "copy": "repro-confirmation.mjs",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/repro-confirmation.mjs",
+    "sha256": "9ec841843d1041efde4d16bc802af64788c0ce6a5709dae7c172083af8fe4a06"
+  },
+  {
+    "copy": "independent-browser.mjs",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/independent-browser.mjs",
+    "sha256": "3fdb4d144b45753126dd850cd3c20cf27613cce517f35c715a1777937af31b94"
+  },
+  {
+    "copy": "confirmation-repro.txt",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/confirmation-repro.log",
+    "sha256": "1e87ec6613f27e47d16b13c117a05df75626c362b9c670a92ce2a89de57be6e0"
+  },
+  {
+    "copy": "independent-results.json",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/independent/results.json",
+    "sha256": "ad64bbc7edf84db806f1d06c4f89a53c41a39aead36540e0801159cf7485e86d"
+  },
+  {
+    "copy": "independent-browser.txt",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/independent-browser.log",
+    "sha256": "d578d1041a8bb3d1c7143c4f91c9efc7b6b1933eef6811751e5e65073bed44a9"
+  },
+  {
+    "copy": "confirmation-repro/401-private-confirmation.png",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/confirmation-repro/401-private-confirmation.png",
+    "sha256": "4fdfc0c9d52471663afadfd0e22f311971b60df9433625cecff15c103fbb8352"
+  },
+  {
+    "copy": "confirmation-repro/dom.txt",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/confirmation-repro/dom.txt",
+    "sha256": "026d98b1b286fef60a316cc4880a189a328c0df0790950e63a580a7db64755f7"
+  },
+  {
+    "copy": "confirmation-repro/results.json",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/confirmation-repro/results.json",
+    "sha256": "d5d3b536815697a190a10fb53d118dd39534ade4c8b7c312d849dbcfa448695f"
+  },
+  {
+    "copy": "confirmation-repro/server.log",
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/platform-auth-review/review-evidence/confirmation-repro/server.log",
+    "sha256": "a1546be882e2a08589f3aa20e4bd95cd013f89a23b49eea235eac39b73dd83a0"
+  }
+]

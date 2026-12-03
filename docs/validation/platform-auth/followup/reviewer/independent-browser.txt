@@ -1,0 +1,17 @@
+$ flock /tmp/shen-scan-heavy-build.lock node review-evidence/independent-browser.mjs
+{"name":"saved credential gate sends only worker-pool and removes old cache before workspace","passed":true,"requestsBeforeValidation":["/api/worker-pool"]}
+{"name":"initial malformed-json stays gated, no automatic retry, explicit retry recovers","passed":true}
+{"name":"initial wrong-shape stays gated, no automatic retry, explicit retry recovers","passed":true}
+{"name":"initial 403 stays gated, no automatic retry, explicit retry recovers","passed":true}
+{"name":"initial 422 stays gated, no automatic retry, explicit retry recovers","passed":true}
+{"name":"initial 500 stays gated, no automatic retry, explicit retry recovers","passed":true}
+{"name":"initial network stays gated, no automatic retry, explicit retry recovers","passed":true}
+{"name":"late real JSON success (response) after same-token login cannot overwrite fresh cache","passed":true}
+{"name":"late real JSON success (body) after same-token login cannot overwrite fresh cache","passed":true}
+{"name":"real screenshot-only 401 clears credentials, private cache, modal and all screenshot object URLs","passed":true,"objectURLs":1}
+{"name":"real export-only 401 removes workspace and export modal","passed":true}
+{"name":"context confirmation cleanup on real background 401","passed":false,"privateTextVisible":true,"dialogText":["删除“AUTH FIXTURE PRIVATE RESULT”？删除“AUTH FIXTURE PRIVATE RESULT”？将永久删除该任务的结果、报文和截图。请先导出需要保留的数据。保 留删除任务"]}
+{"name":"development StrictMode disposes replayed client, authenticates live client and permits same-token re-login","passed":true,"verificationSignalsAborted":[true,false]}
+{"name":"no uncaught browser errors","passed":true}
+
+EXIT_CODE=1

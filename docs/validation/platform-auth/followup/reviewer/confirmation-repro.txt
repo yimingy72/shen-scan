@@ -1,0 +1,33 @@
+$ flock /tmp/shen-scan-heavy-build.lock node review-evidence/repro-confirmation.mjs
+{
+  "loginVisible": true,
+  "navigationCount": 0,
+  "storage": {
+    "scan-platform-connection": null,
+    "scan-platform:runs-cache": null,
+    "scan-platform-last-run": null
+  },
+  "dialogVisible": true,
+  "privateTaskNameInDialog": true,
+  "dialogText": "删除“AUTH FIXTURE PRIVATE RESULT”？\n将永久删除该任务的结果、报文和截图。请先导出需要保留的数据。\n保 留\n删除任务",
+  "requests": [
+    {
+      "path": "/api/worker-pool",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/runs",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/runs",
+      "method": "GET",
+      "status": 401
+    }
+  ],
+  "error": "private confirmation survives 401 and overlays the login gate\n\ntrue !== false\n"
+}
+
+EXIT_CODE=1

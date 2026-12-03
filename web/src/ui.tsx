@@ -86,6 +86,7 @@ export function useLoad<T>(api: ApiClient, path: string | null, interval = 0) {
     })
     try {
       const value = await api.request<T>(target, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]) })
+      if (controller.signal.aborted || seq !== sequence.current || api.signal.aborted) return
       writeCache(api, target, value)
       if (seq === sequence.current) setState({ path: target, data: value, error: '', loading: false })
     } catch (reason) {
