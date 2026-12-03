@@ -237,7 +237,7 @@ prepare_tls_and_ca() {
   if [[ -n "$CUSTOM_TLS_CERT" ]]; then
     log "安装指定的 TLS 证书与密钥"
     install -m 0644 "$CUSTOM_TLS_CERT" "$srv_crt"
-    install -m 0640 "$CUSTOM_TLS_KEY" "$srv_key"
+    install -m 0600 "$CUSTOM_TLS_KEY" "$srv_key"
     if [[ -n "$CUSTOM_CA_FILE" ]]; then
       validate_public_ca "$CUSTOM_CA_FILE"
       install -m 0644 "$CUSTOM_CA_FILE" "$ca_crt"
@@ -307,7 +307,7 @@ EOF
 
     install -m 0600 "${tmp_dir}/ca.key" "$ca_key"
     install -m 0644 "${tmp_dir}/ca.crt" "$ca_crt"
-    install -m 0640 "${tmp_dir}/server.key" "$srv_key"
+    install -m 0600 "${tmp_dir}/server.key" "$srv_key"
     install -m 0644 "${tmp_dir}/server.crt" "$srv_crt"
   fi
 
@@ -362,6 +362,17 @@ env_get_val() {
   awk -F= -v k="$key" '$1 == k {sub(/^[^=]*=/, ""); print; exit}' "$file"
 }
 
+ensure_trailing_newline() {
+  local file="$1"
+  if [[ -s "$file" ]]; then
+    local last_byte
+    last_byte="$(tail -c 1 "$file" | od -An -tx1 | tr -d ' \n')"
+    if [[ "$last_byte" != "0a" ]]; then
+      printf '\n' >> "$file"
+    fi
+  fi
+}
+
 prepare_runtime_env() {
   local env_file="${INSTALL_DIR}/runtime.env"
   local ts
@@ -386,6 +397,9 @@ prepare_runtime_env() {
     for kv in "${pairs[@]}"; do
       key="${kv%%=*}"
       if ! env_has_key "$env_file" "$key"; then
+        if [[ "$appended" -eq 0 ]]; then
+          ensure_trailing_newline "$env_file"
+        fi
         printf '%s\n' "$kv" >> "$env_file"
         appended=1
       fi
@@ -488,13 +502,16 @@ deploy_artifacts() {
 }
 
 fix_ownership() {
+  [[ -f "${INSTALL_DIR}/tls/ca.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/ca.key"
+  [[ -f "${INSTALL_DIR}/tls/server.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/server.key"
+  [[ -f "${INSTALL_DIR}/runtime.env" ]] && chmod 0600 "${INSTALL_DIR}/runtime.env"
   if [[ "$(id -u)" -ne 0 ]]; then
     return
   fi
   chown -R "root:${SERVICE_USER}" "$INSTALL_DIR/tls"
   chmod 0750 "$INSTALL_DIR/tls"
   [[ -f "${INSTALL_DIR}/tls/ca.key" ]] && chown root:root "${INSTALL_DIR}/tls/ca.key" && chmod 0600 "${INSTALL_DIR}/tls/ca.key"
-  [[ -f "${INSTALL_DIR}/tls/server.key" ]] && chmod 0640 "${INSTALL_DIR}/tls/server.key"
+  [[ -f "${INSTALL_DIR}/tls/server.key" ]] && chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/tls/server.key" && chmod 0600 "${INSTALL_DIR}/tls/server.key"
   chown -R "${SERVICE_USER}:${SERVICE_USER}" "$INSTALL_DIR/data"
   chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/runtime.env"
   chmod 0600 "${INSTALL_DIR}/runtime.env"

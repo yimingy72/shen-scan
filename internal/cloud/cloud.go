@@ -188,8 +188,17 @@ func Start(ctx context.Context, databaseURL string, server *control.Server) (clo
 	server.SetPoolProvider(cfg.provider, c.configured, c.Reconcile)
 	server.SetCloudSetup(c.Setup)
 	server.SetCloudAdmin(c.adminSettings)
+	skipInitial := false
+	if cfg.provider == "manual" {
+		initCtx, initCancel := context.WithTimeout(ctx, 5*time.Second)
+		if pool, poolErr := c.loadPool(initCtx); poolErr == nil {
+			_ = c.Reconcile(initCtx, pool)
+			skipInitial = true
+		}
+		initCancel()
+	}
 	c.wg.Add(1)
-	go c.loop()
+	go c.loop(skipInitial)
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -206,10 +215,42 @@ func (c *controller) configured() bool {
 	return c.cfg.provider == "manual" || (c.configErr == nil && c.cfg.readyError() == nil)
 }
 
-func (c *controller) loop() {
+func (c *controller) tryLockReconcile(ctx context.Context, maxWait time.Duration) bool {
+	if c.reconcile.TryLock() {
+		return true
+	}
+	if maxWait <= 0 {
+		return false
+	}
+	deadline := time.NewTimer(maxWait)
+	defer deadline.Stop()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-deadline.C:
+			return c.reconcile.TryLock()
+		case <-ticker.C:
+			if c.reconcile.TryLock() {
+				return true
+			}
+		}
+	}
+}
+
+func (c *controller) loop(skipInitial bool) {
 	defer c.wg.Done()
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
+	if skipInitial {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 	for {
 		pool, err := c.loadPool(c.ctx)
 		if err != nil {

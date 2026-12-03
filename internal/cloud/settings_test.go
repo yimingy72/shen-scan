@@ -77,8 +77,14 @@ func fixtureAccount() config {
 func useCloudFixture(t *testing.T, respond func(*http.Request) (*http.Response, error)) {
 	t.Helper()
 	previous := http.DefaultTransport
-	http.DefaultTransport = cloudFixtureTransport(respond)
-	t.Cleanup(func() { http.DefaultTransport = previous })
+	previousClient := aliyunClientTransport
+	transport := cloudFixtureTransport(respond)
+	http.DefaultTransport = transport
+	aliyunClientTransport = transport
+	t.Cleanup(func() {
+		http.DefaultTransport = previous
+		aliyunClientTransport = previousClient
+	})
 }
 
 func successfulCloudResponse(r *http.Request) (*http.Response, error) {

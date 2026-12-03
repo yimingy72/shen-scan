@@ -11,10 +11,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -138,15 +140,22 @@ func deriveControlPublicURL(origin control.RequestOrigin) string {
 	if rawHost == "" {
 		rawHost = strings.TrimSpace(origin.Host)
 	}
-	if rawHost == "" || strings.ContainsAny(rawHost, " \t\r\n/@\\") {
+	if rawHost == "" || strings.ContainsAny(rawHost, " \t\r\n/@\\?#") {
 		return ""
 	}
 	host := rawHost
 	if h, port, err := net.SplitHostPort(rawHost); err == nil {
-		if port == "" {
+		if port == "" || strings.TrimLeft(port, "0123456789") != "" {
+			return ""
+		}
+		portNum, convErr := strconv.Atoi(port)
+		if convErr != nil || portNum < 1 || portNum > 65535 {
 			return ""
 		}
 		host = h
+	} else if strings.Count(rawHost, ":") > 0 && !(strings.HasPrefix(rawHost, "[") && strings.HasSuffix(rawHost, "]")) {
+		// Reject malformed host:port (e.g. trailing colon or unbracketed IPv6).
+		return ""
 	}
 	host = strings.Trim(host, "[]")
 	lower := strings.ToLower(host)
@@ -159,7 +168,8 @@ func deriveControlPublicURL(origin control.RequestOrigin) string {
 		}
 	}
 	candidate := "https://" + rawHost
-	if err := validHTTPURL("control_public_url", candidate, true); err != nil {
+	u, err := url.Parse(candidate)
+	if err != nil || u.Scheme != "https" || u.Host != rawHost || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return ""
 	}
 	return strings.TrimRight(candidate, "/")

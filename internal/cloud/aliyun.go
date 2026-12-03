@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strconv"
@@ -50,6 +51,10 @@ type operation struct {
 	UpdatedAt  time.Time
 }
 
+// aliyunClientTransport overrides the SDK HTTP transport in tests when non-nil.
+// Production leaves this nil so SDK clients keep their default HTTPS transport.
+var aliyunClientTransport http.RoundTripper
+
 func newAliyunClients(c config) (*ecs.Client, *cms.Client, *vpc.Client, error) {
 	var ecsClient *ecs.Client
 	var cmsClient *cms.Client
@@ -86,6 +91,11 @@ func newAliyunClients(c config) (*ecs.Client, *cms.Client, *vpc.Client, error) {
 	cmsClient.SetReadTimeout(30 * time.Second)
 	vpcClient.SetConnectTimeout(5 * time.Second)
 	vpcClient.SetReadTimeout(30 * time.Second)
+	if aliyunClientTransport != nil {
+		ecsClient.SetTransport(aliyunClientTransport)
+		cmsClient.SetTransport(aliyunClientTransport)
+		vpcClient.SetTransport(aliyunClientTransport)
+	}
 	return ecsClient, cmsClient, vpcClient, nil
 }
 

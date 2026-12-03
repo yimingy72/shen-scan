@@ -343,10 +343,11 @@ func (c *controller) adminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	// A read-only verification uses its own clients. Saves must not queue behind
-	// slow cloud operations beyond the browser/proxy timeout, then commit unseen.
+	// A read-only verification uses its own clients. Saves allow a brief bounded
+	// wait so transient manual-mode reconciles do not cause spurious 409s, while
+	// still failing promptly behind long-running cloud operations.
 	if r.Method == http.MethodPut {
-		if !c.reconcile.TryLock() {
+		if !c.tryLockReconcile(ctx, 120*time.Millisecond) {
 			cloudError(w, 409, errors.New("云调度或配置操作正在进行，请稍后重试保存"))
 			return
 		}
@@ -532,14 +533,13 @@ func (c *controller) disableAliyun(w http.ResponseWriter, r *http.Request) {
 		cloudError(w, 409, errors.New("当前已通过环境变量 SCAN_CLOUD_PROVIDER=aliyun 锁定云模式，无法切回手动节点模式"))
 		return
 	}
-	if !c.reconcile.TryLock() {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	if !c.tryLockReconcile(ctx, 120*time.Millisecond) {
 		cloudError(w, 409, errors.New("云调度或配置操作正在进行，请稍后重试"))
 		return
 	}
 	defer c.reconcile.Unlock()
-
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
 	tx, err := c.db.Begin(ctx)
 	if err != nil {
 		cloudError(w, 503, errors.New("数据库暂不可用"))

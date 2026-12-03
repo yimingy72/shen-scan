@@ -139,6 +139,12 @@ func TestDeriveControlPublicURL(t *testing.T) {
 		{"localhost rejected", control.RequestOrigin{Host: "localhost:8443", TLS: true}, ""},
 		{"unspecified rejected", control.RequestOrigin{Host: "0.0.0.0:8443", TLS: true}, ""},
 		{"malformed host rejected", control.RequestOrigin{Host: "evil.com/path", TLS: true}, ""},
+		{"query in host rejected", control.RequestOrigin{Host: "scan.example.com?x=1", TLS: true}, ""},
+		{"fragment in host rejected", control.RequestOrigin{Host: "scan.example.com#frag", TLS: true}, ""},
+		{"port zero rejected", control.RequestOrigin{Host: "scan.example.com:0", TLS: true}, ""},
+		{"port over 65535 rejected", control.RequestOrigin{Host: "scan.example.com:65536", TLS: true}, ""},
+		{"non-numeric port rejected", control.RequestOrigin{Host: "scan.example.com:abc", TLS: true}, ""},
+		{"trailing colon rejected", control.RequestOrigin{Host: "scan.example.com:", TLS: true}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -494,5 +500,31 @@ func TestStoredSettingsRoundTripAndScopeReset(t *testing.T) {
 	}
 	if restored.minMemoryGiB != 4 || restored.publicBandwidth != 25 || restored.priceLimit == nil || *restored.priceLimit != 0.35 || restored.registrationLimit != "20m" {
 		t.Fatalf("applyStoredSettings did not restore scheduling params: %+v", restored)
+	}
+}
+
+func TestTryLockReconcileBoundedWait(t *testing.T) {
+	var c controller
+	c.reconcile.Lock()
+	go func() {
+		time.Sleep(25 * time.Millisecond)
+		c.reconcile.Unlock()
+	}()
+	if !c.tryLockReconcile(context.Background(), 120*time.Millisecond) {
+		t.Fatal("tryLockReconcile did not acquire lock after brief contention")
+	}
+	c.reconcile.Unlock()
+
+	// Context cancellation aborts wait promptly.
+	c.reconcile.Lock()
+	defer c.reconcile.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if c.tryLockReconcile(ctx, time.Second) {
+		t.Fatal("tryLockReconcile unexpectedly acquired held lock")
+	}
+	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
+		t.Fatalf("tryLockReconcile ignored context cancellation: %v", elapsed)
 	}
 }
