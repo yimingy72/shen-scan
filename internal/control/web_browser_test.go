@@ -21,9 +21,9 @@ import (
 
 func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 	for _, variant := range []struct {
-		name                       string
-		browserComplete, baseError bool
-	}{{"complete", true, false}, {"browser-unavailable", false, false}, {"base-error-preserved", true, true}} {
+		name                                    string
+		browserComplete, baseError, crossOrigin bool
+	}{{"complete", true, false, false}, {"browser-unavailable", false, false, false}, {"base-error-preserved", true, true, false}, {"cross-origin", false, false, true}, {"cross-origin-base-error", false, true, true}} {
 		t.Run(variant.name, func(t *testing.T) {
 			s, h := newPolicyTestServer(t, "browser_phase")
 			ctx := context.Background()
@@ -90,6 +90,10 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			identity := webevidence.ExecutionIdentity{EntryURL: progress.EntryURL, RulesRef: progress.RulesRef, SelectionProfileHash: progress.SelectionProfileHash, ManifestHash: progress.ManifestHash, TaskID: parent.ID, AttemptNo: parent.AttemptNo, EntryID: ep.WorkKey, Segment: progress.Segment}
 			body := []byte("<html><title>Parent</title></html>")
 			response := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Headers: map[string][]string{"Content-Type": {"text/html"}}, Completeness: "full", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body), RequestRaw: "GET / HTTP/1.1\r\nHost: 192.0.2.90\r\n\r\n", HeaderRaw: "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"}
+			if variant.crossOrigin {
+				response.StatusCode = 302
+				response.Headers.Set("Location", "https://external.example/login")
+			}
 			probe := webevidence.ProbeResult{ID: "parent-probe", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, InputURL: ep.URL, Response: response, Requests: 1, CFFSHA256: webevidence.SHA256(cff), CapabilityGaps: []string{"wappalyzer-browser-js-dom"}}
 			match := webevidence.MatchResult{Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Identity: identity, Active: &webevidence.ActiveResult{Complete: true}}
 			evidence, _ := json.Marshal(map[string]any{"probe": probe, "fingerprint": match})
@@ -103,8 +107,24 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			if variant.baseError {
 				base.Error = "fingers stage incomplete"
 			}
+			base.StatusCode = response.StatusCode
 			batch(parent, base, 200)
 			complete(parent, 200)
+			if variant.crossOrigin {
+				var taskCoverage, observationCoverage, outcome, browserState string
+				var children int
+				if err = s.db.QueryRow(ctx, `SELECT t.coverage,t.outcome,a.observation->>'coverage',a.observation->'browser'->>'state',(SELECT count(*) FROM tasks WHERE run_id=t.run_id AND payload->>'phase'='browser') FROM tasks t JOIN assets a ON a.task_id=t.id WHERE t.id=$1`, parent.ID).Scan(&taskCoverage, &outcome, &observationCoverage, &browserState, &children); err != nil {
+					t.Fatal(err)
+				}
+				wantCoverage, wantOutcome := "complete", "processed"
+				if variant.baseError {
+					wantCoverage, wantOutcome = "partial", "incomplete"
+				}
+				if taskCoverage != wantCoverage || observationCoverage != wantCoverage || outcome != wantOutcome || browserState != "not_applicable" || children != 0 {
+					t.Fatal(taskCoverage, observationCoverage, outcome, browserState, children)
+				}
+				return
+			}
 			assertResult := func(wantBrowser bool) {
 				t.Helper()
 				var out struct {
@@ -540,5 +560,26 @@ func TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable(t *testing.T
 	}
 	if item.Browser == nil || item.Browser.State != "complete" || item.Coverage != "complete" || item.Outcome != "identified" {
 		t.Fatalf("static unsupported rules falsely marked observation incomplete: browser=%+v coverage=%s outcome=%s", item.Browser, item.Coverage, item.Outcome)
+	}
+	// Renewed permits consume the same cumulative server budget, not additional
+	// logical requests. Old results above keep their original validation path.
+	grants := 48
+	browserRes.Requests = 1
+	browserRes.PermitGrants = &grants
+	resEv, _ = json.Marshal(map[string]any{"browser": browserRes})
+	item.Evidence = string(resEv)
+	if err = mergeBrowserObservation(ctx, tx3, childID, 1, childPayloadWithDeadline, &item); err != nil {
+		t.Fatal("renewed grants rejected logical request", err)
+	}
+	if item.Browser.Requests != 1 || item.Browser.PermitGrants == nil || *item.Browser.PermitGrants != 48 {
+		t.Fatal("lost count meanings", item.Browser)
+	}
+	for _, invalid := range []int{-1, 47, 49, 97} {
+		browserRes.PermitGrants = &invalid
+		resEv, _ = json.Marshal(map[string]any{"browser": browserRes})
+		item.Evidence = string(resEv)
+		if err = mergeBrowserObservation(ctx, tx3, childID, 1, childPayloadWithDeadline, &item); err == nil {
+			t.Fatal("accepted false grant attestation", invalid)
+		}
 	}
 }

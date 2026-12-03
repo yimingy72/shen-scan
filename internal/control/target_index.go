@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"scanplatform/internal/rulelib"
+	"scanplatform/internal/webevidence"
 )
 
 var verificationTitlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
@@ -134,7 +135,8 @@ func observationTarget(typeName string, payload []byte, source string, item *Obs
 				if item.WorkKey != "" && ep.WorkKey != "" && item.WorkKey != ep.WorkKey {
 					continue
 				}
-				if _, ok := observedEndpoint(ep, item.URL); ok {
+				_, insideEndpoint := observedEndpoint(ep, item.URL)
+				if insideEndpoint || profile == webevidence.FullProfile && fullHTTPURLAllowed(ep, item.URL) {
 					if profile != "" {
 						if _, valid := httpEvidenceURL(item.URL); !valid {
 							return "", errors.New("HTTP observation has an invalid final URL")

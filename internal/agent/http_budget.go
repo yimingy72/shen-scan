@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"scanplatform/internal/httpadmission"
@@ -21,10 +22,11 @@ import (
 type httpBudgetKey struct{}
 type httpFullSegmentKey struct{}
 type httpTaskBudget struct {
-	agent *Agent
-	task  Task
-	lock  chan struct{}
-	seq   int64
+	agent  *Agent
+	task   Task
+	lock   chan struct{}
+	seq    int64
+	grants atomic.Int64
 }
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
@@ -79,6 +81,9 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 			return time.Time{}, fmt.Errorf("HTTP permit: %w", err)
 		}
 		if response.Granted {
+			// A grant consumes the central budget even if it arrives too late
+			// to start a request. Renewals are not additional logical requests.
+			budget.grants.Add(1)
 			// Use send time and a small safety margin, never Worker/server wall-clock
 			// subtraction. A slow response consumes the permission instead of extending it.
 			deadline := sentAt.Add(response.ValidUntil.Sub(response.ServerTime) - 25*time.Millisecond)

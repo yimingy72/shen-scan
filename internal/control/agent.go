@@ -1166,11 +1166,6 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "full HTTP run is stopped or paused")
 		return
 	}
-	outcome, coverage, err := completeOutcome(r.Context(), tx, r.PathValue("id"), typeName, request.AttemptNo, payload)
-	if err != nil {
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
 	if err = finishTaskQuota(r.Context(), tx, r.PathValue("id"), request.AttemptNo, request.WorkerID, request.SessionID, true, "agent completed after process exit"); err != nil {
 		writeError(w, 500, "release completion quota failed")
 		return
@@ -1199,6 +1194,14 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, err.Error())
 			return
 		}
+	}
+	// Browser applicability can finalize the parent's observation (for example
+	// a blocked cross-origin redirect). Summarize that final evidence, not its
+	// earlier pending-browser state. Any validation failure rolls back derivation.
+	outcome, coverage, err := completeOutcome(r.Context(), tx, r.PathValue("id"), typeName, request.AttemptNo, payload)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
 	}
 	if typeName == "http" {
 		if err := derivePOCTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, typeName, sourceTarget, payload); err != nil {

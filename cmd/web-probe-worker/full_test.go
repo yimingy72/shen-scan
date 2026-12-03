@@ -23,6 +23,55 @@ func fullInput(serverURL string) webevidence.ProbeRequest {
 	return webevidence.ProbeRequest{ID: "full-synthetic", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, URL: serverURL, ConnectIP: "127.0.0.1", CFF: []byte(`{"apps":{"FullFixture":{"html":["full-marker"]}}}`), TimeoutMillis: 1000, EntryTimeoutMillis: 5000}
 }
 
+func TestFullRunnerNetworkFailureEvidence(t *testing.T) {
+	for _, slow := range []bool{false, true} {
+		t.Run(fmt.Sprint("slow=", slow), func(t *testing.T) {
+			var requests atomic.Int32
+			target, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				select {
+				case <-r.Context().Done():
+				case <-time.After(time.Second):
+				}
+			})
+			if !slow {
+				target.Close()
+			}
+			input := fullInput(target.URL)
+			input.TimeoutMillis = 100
+			input.EntryTimeoutMillis = 1000
+			result, err := probeFull(context.Background(), input)
+			if err == nil || strings.Contains(err.Error(), "without OnResult") || !strings.Contains(err.Error(), "httpx runner:") {
+				t.Fatalf("lost network failure: %v", err)
+			}
+			if result.Response.StatusCode != 0 || len(result.Technologies) != 0 || result.Requests != 1 || (slow && requests.Load() != 1) {
+				t.Fatalf("failure changed request scope or invented response: %+v requests=%d", result, requests.Load())
+			}
+			var native struct {
+				Failed bool   `json:"failed"`
+				Error  string `json:"error"`
+			}
+			if json.Unmarshal(result.SDKResult, &native) != nil || !native.Failed || native.Error == "" {
+				t.Fatalf("missing failed SDK evidence: %s", result.SDKResult)
+			}
+			t.Logf("requests=%d network_failure=%v", result.Requests, err)
+		})
+	}
+}
+
+func TestFullRunnerImplicitTLSConfirmation(t *testing.T) {
+	target, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "full-marker") })
+	input := fullInput(strings.Replace(target.URL, "https://", "http://", 1))
+	input.AlternateScheme = true
+	result, err := probeFull(context.Background(), input)
+	if err != nil || result.Response.StatusCode != 200 || !strings.HasPrefix(result.Response.URL, "https://") {
+		t.Fatal(err, result.Response)
+	}
+	for i, a := range result.Attempts {
+		t.Logf("attempt=%d url=%s status=%d error=%s", i, a.URL, a.StatusCode, a.Error)
+	}
+}
+
 func TestFullRunnerTLSFaviconAdmission(t *testing.T) {
 	icon := []byte{0, 0, 1, 0, 1, 0, 0xff, 0xfe, 0, 0x80, 0x13, 0x37}
 	var requests, permits atomic.Int32

@@ -5,10 +5,105 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"scanplatform/internal/webevidence"
 )
+
+func TestBrowserRenewedPermitsKeepLogicalRequestCount(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("requires local Python fixture")
+	}
+	path := filepath.Join(t.TempDir(), "browser-fixture")
+	program := `#!` + python + `
+import sys,json,time,urllib.request
+for line in sys.stdin:
+    p=json.loads(line)
+    for n in range(2):
+        body=json.dumps({"id":p["id"],"url":p["url"],"request_seq":1}).encode()
+        req=urllib.request.Request(p["admission_url"],body,{"Authorization":"Bearer "+p["admission_token"],"Content-Type":"application/json"})
+        with urllib.request.urlopen(req) as response: json.load(response)
+        if n==0: time.sleep(0.15)
+    result={k:p[k] for k in ["id","protocol","profile","identity","parent","cff_sha256"]}
+    result.update(requests=1,complete=False,error="controlled fixture incomplete",permit_grants=999)
+    print(json.dumps(result),flush=True)
+`
+	if err = os.WriteFile(path, []byte(program), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEB_PROBE_BINARY", path)
+	for _, tc := range []struct {
+		name   string
+		prior  int
+		cancel bool
+	}{{"initial", 0, false}, {"retry", 5, false}, {"cancel_pending_renewal", 0, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			prior := tc.prior
+			var grants atomic.Int32
+			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Error(err)
+					return
+				}
+				if grants.Add(1) > 1 && tc.cancel {
+					select {
+					case <-r.Context().Done():
+					case <-time.After(2 * time.Second):
+						t.Error("permit HTTP request was not cancelled")
+					}
+					return
+				}
+				now := time.Now()
+				json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(100 * time.Millisecond)})
+			}))
+			defer control.Close()
+			a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "fixture", SessionID: "session", AllowPrivateTargets: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.browser.stop()
+			p := httpPayload{BrowserAssignment: webevidence.BrowserAssignment{Phase: "browser", WebBrowserProfile: webevidence.BrowserProfile, WebScanOptions: &webevidence.WebScanOptions{Screenshot: true}, BrowserCFFSHA256: webevidence.SHA256(nil), BrowserURL: "http://127.0.0.2:18080/", BrowserConnectIP: "127.0.0.2", BrowserHost: "127.0.0.2:18080", BrowserSNI: "127.0.0.2", BrowserDeadline: time.Now().Add(time.Minute), BrowserRequestsUsed: prior}, Endpoints: []Endpoint{{IP: "127.0.0.2", URL: "http://127.0.0.2:18080/", Port: 18080}}}
+			payload, _ := json.Marshal(p)
+			var observations []Observation
+			ctx := context.Background()
+			if tc.cancel {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 400*time.Millisecond)
+				defer cancel()
+			}
+			err = a.runBrowserTask(ctx, Task{ID: "browser", AttemptNo: 1 + prior, Payload: payload}, func(o Observation) error { observations = append(observations, o); return nil })
+			if tc.cancel {
+				if err != context.DeadlineExceeded || len(observations) != 0 || grants.Load() != 2 {
+					t.Fatal("cancel fabricated terminal result or failed to stop admission", err, len(observations), grants.Load())
+				}
+				return
+			}
+			if err != nil || len(observations) != 1 {
+				t.Fatal(err, observations)
+			}
+			var evidence struct {
+				Browser webevidence.BrowserResult `json:"browser"`
+			}
+			if err = json.Unmarshal([]byte(observations[0].Evidence), &evidence); err != nil {
+				t.Fatal(err)
+			}
+			b := evidence.Browser
+			if grants.Load() != 2 || b.Requests != 1 || b.PermitGrants == nil || *b.PermitGrants != prior+2 || b.Complete || b.Error != "controlled fixture incomplete" {
+				t.Fatalf("logical request/grants conflated or helper attestation trusted: %+v grants=%d", b, grants.Load())
+			}
+			t.Logf("logical_requests=%d acknowledged_grants=%d prior_grants=%d", b.Requests, *b.PermitGrants, prior)
+		})
+	}
+}
 
 func TestBrowserSlotPreservesOrdinaryCapacity(t *testing.T) {
 	a, err := New(Config{ControlURL: "http://127.0.0.1:1", JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "test", MaxTasks: 1})

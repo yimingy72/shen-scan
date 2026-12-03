@@ -92,7 +92,9 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
 		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
 		NoFallbackScheme: !input.AlternateScheme, DisableStdin: true, DisableStdout: true,
-		Silent: true, NoColor: true, HostMaxErrors: -1, OutputCDN: "false",
+		// Probe keeps failed results in OnResult; it only changes SDK output,
+		// not the request, protocol, retry or admission budgets.
+		Silent: true, NoColor: true, Probe: true, HostMaxErrors: -1, OutputCDN: "false",
 		ExtractTitle: true, TechDetect: passive, Wappalyzer: matcher, Favicon: true,
 		TLSGrab: true, FollowHostRedirects: true, MaxRedirects: 10, ChainInStdout: true, CPEDetect: passive, WordPress: passive,
 		StatusCode: true, ContentLength: true, OutputServerHeader: true,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -155,6 +156,96 @@ func validateHTTPProgress(previous, next webevidence.EntryProgress) error {
 	return nil
 }
 
+// Full collection already authorizes this pinned-host upgrade in the Agent's
+// admission callback and helper. Legacy enrichment/browser origins stay strict.
+func fullHTTPURLAllowed(endpoint taskEndpoint, raw string) bool {
+	if _, ok := observedEndpoint(endpoint, raw); ok {
+		return true
+	}
+	base, err := endpointBaseURL(endpoint)
+	u, ok := httpEvidenceURL(raw)
+	return err == nil && ok && base.Scheme == "http" && u.Scheme == "https" && canonicalTarget(base.Hostname()) == canonicalTarget(u.Hostname()) &&
+		(urlPortNumber(base) == urlPortNumber(u) || urlPortNumber(base) == 80 && urlPortNumber(u) == 443)
+}
+
+func sameHTTPPath(a, b *url.URL) bool {
+	// Compare only path/query, retaining sameHTTPEntry's empty-root and
+	// escaped-path semantics. Callers separately validate the origin/port.
+	copy := *b
+	copy.Scheme, copy.Host = a.Scheme, a.Host
+	return sameHTTPEntry(a.String(), copy.String())
+}
+
+func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) error {
+	input, valid := httpEvidenceURL(p.InputURL)
+	if !valid {
+		return errors.New("invalid full HTTP input URL")
+	}
+	locked := input.Scheme == "https" && endpoint.URL != ""
+	upgraded, finalObserved := false, false
+	for i, r := range p.Attempts {
+		u, ok := httpEvidenceURL(r.URL)
+		if !ok {
+			return errors.New("invalid full HTTP attempt URL")
+		}
+		if locked && u.Scheme == "http" {
+			return errors.New("full HTTP evidence downgraded HTTPS")
+		}
+		if input.Scheme == "http" && u.Scheme == "https" && !locked {
+			// An IP:port assignment has no prescribed protocol. The SDK may
+			// confirm TLS first on that same port; this is not a URL redirect.
+			directConfirmation := endpoint.URL == "" && i == 0 && urlPortNumber(input) == urlPortNumber(u) && sameHTTPPath(input, u)
+			if i == 0 && !directConfirmation {
+				return errors.New("HTTPS upgrade omitted original HTTP attempt")
+			}
+			if directConfirmation {
+				upgraded = true
+				locked = true
+			} else {
+				if endpoint.URL != "" && !sameHTTPEntry(p.Attempts[0].URL, p.InputURL) {
+					return errors.New("HTTPS upgrade changed original HTTP attempt")
+				}
+				previous := p.Attempts[i-1]
+				from, ok := httpEvidenceURL(previous.URL)
+				if !ok {
+					return errors.New("invalid HTTPS upgrade source")
+				}
+				followed := false
+				for _, step := range p.Redirects {
+					location, err := url.Parse(previous.Headers.Get("Location"))
+					if err == nil && location.String() != "" && step.Outcome == "followed" && step.AttemptIndex == i-1 &&
+						step.StatusCode == previous.StatusCode && (previous.StatusCode == 301 || previous.StatusCode == 302 || previous.StatusCode == 303 || previous.StatusCode == 307 || previous.StatusCode == 308) &&
+						sameHTTPEntry(step.FromURL, previous.URL) && sameHTTPEntry(step.ToURL, r.URL) && sameHTTPEntry(from.ResolveReference(location).String(), r.URL) {
+						followed = true
+					}
+				}
+				// The pinned implicit endpoint may confirm TLS after a connection
+				// failure or the SDK's plaintext-to-TLS 400 response. The attempt
+				// evidence remains required, within the same permitted port scope.
+				fallback := endpoint.URL == "" && (previous.StatusCode == 0 && previous.Error != "" || previous.StatusCode == 400) && sameHTTPPath(from, u)
+				if !followed && !fallback {
+					return errors.New("HTTPS upgrade lacks bound redirect evidence")
+				}
+				upgraded = true
+			}
+		}
+		if u.Scheme == "https" && (input.Scheme == "http" || r.StatusCode > 0) {
+			locked = true
+		}
+		if sameHTTPEntry(r.URL, p.Response.URL) && r.StatusCode == p.Response.StatusCode {
+			finalObserved = true
+		}
+	}
+	final, _ := httpEvidenceURL(p.Response.URL)
+	if locked && final.Scheme == "http" {
+		return errors.New("full HTTP final response downgraded HTTPS")
+	}
+	if input.Scheme == "http" && final.Scheme == "https" && (!upgraded || !finalObserved) {
+		return errors.New("HTTPS final response lacks observed upgrade chain")
+	}
+	return nil
+}
+
 func validateFullHTTPEvidence(endpoint taskEndpoint, item *Observation) error {
 	var envelope struct {
 		Probe       *webevidence.ProbeResult `json:"probe"`
@@ -191,11 +282,31 @@ func validateFullHTTPEvidence(endpoint taskEndpoint, item *Observation) error {
 		if _, ok := httpEvidenceURL(r.URL); !ok {
 			return errors.New("invalid full HTTP response URL")
 		}
-		if _, ok := observedEndpoint(endpoint, r.URL); !ok {
+		if !fullHTTPURLAllowed(endpoint, r.URL) {
 			return errors.New("full HTTP response escaped assigned endpoint")
+		}
+		if endpoint.IP != "" && canonicalTarget(r.ConnectIP) != canonicalTarget(endpoint.IP) {
+			return errors.New("full HTTP response changed assigned connect IP")
 		}
 		if r.ConnectIP != "" && canonicalTarget(r.ConnectIP) != canonicalTarget(item.IP) {
 			return errors.New("full HTTP response changed connect IP")
+		}
+	}
+	if err := validateFullHTTPUpgrade(endpoint, p); err != nil {
+		return err
+	}
+	if final, _ := httpEvidenceURL(p.Response.URL); final.Scheme == "https" {
+		for _, icon := range p.Icons {
+			if u, _ := httpEvidenceURL(icon.URL); u.Scheme != "https" && icon.BodyStorage != "inline-favicon-data-url" {
+				return errors.New("full HTTP icon downgraded HTTPS")
+			}
+		}
+		if envelope.Fingerprint != nil && envelope.Fingerprint.Active != nil {
+			for _, response := range envelope.Fingerprint.Active.Responses {
+				if u, _ := httpEvidenceURL(response.URL); u.Scheme != "https" {
+					return errors.New("full HTTP active response downgraded HTTPS")
+				}
+			}
 		}
 	}
 	for _, gap := range p.CapabilityGaps {

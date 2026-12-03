@@ -74,7 +74,13 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		return err
 	}
 	result := webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser"}
+	ctx = a.withHTTPBudget(ctx, task)
+	permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
 	finish := func(reason string, stopReason ...string) error {
+		// The helper reports logical requests. Only this Agent owns central
+		// permit accounting; never accept a helper-supplied grant attestation.
+		grants := p.BrowserRequestsUsed + int(permits.grants.Load())
+		result.PermitGrants = &grants
 		if reason != "" {
 			result.Complete = false
 			result.Error = reason
@@ -140,7 +146,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if p.WebScanOptions != nil && p.WebScanOptions.Screenshot {
 		pageTimeout = 20 * time.Second
 	}
-	pageCtx, cancel := context.WithTimeout(a.withHTTPBudget(ctx, task), pageTimeout)
+	pageCtx, cancel := context.WithTimeout(ctx, pageTimeout)
 	defer cancel()
 	budget := &webEntryBudget{maximum: remaining}
 	admission, token, closeAdmission, err := startWebAdmissionLimited(pageCtx, id, ip, u, false, &webAdmissionLimit{entry: budget, maxRequests: remaining})

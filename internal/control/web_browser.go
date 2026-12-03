@@ -285,7 +285,11 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	expected.TaskID = taskID
 	expected.AttemptNo = attempt
 	expected.Segment = 0
-	if b.ID == "" || b.Protocol != webevidence.Protocol || b.Profile != webevidence.BrowserProfile || b.Identity != expected || b.Parent != p.BrowserParent || b.CFFSHA256 != p.BrowserCFFSHA256 || b.Requests < 0 || b.Requests > browserMaxRequests || b.Requests < p.BrowserRequestsUsed && attempt == 1 {
+	grantsValid := b.Requests >= p.BrowserRequestsUsed || attempt > 1 // legacy Agent contract
+	if b.PermitGrants != nil {
+		grantsValid = *b.PermitGrants == p.BrowserRequestsUsed && *b.PermitGrants >= 0 && *b.PermitGrants <= browserMaxRequests
+	}
+	if b.ID == "" || b.Protocol != webevidence.Protocol || b.Profile != webevidence.BrowserProfile || b.Identity != expected || b.Parent != p.BrowserParent || b.CFFSHA256 != p.BrowserCFFSHA256 || b.Requests < 0 || b.Requests > browserMaxRequests || !grantsValid {
 		return errors.New("browser result identity or request count mismatch")
 	}
 	jsSelected := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
@@ -422,6 +426,9 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 			state = "not_applicable"
 		}
 		base.Browser = &webevidence.BrowserStage{Profile: webevidence.BrowserProfile, State: state, StopReason: jsStage.StopReason, Requests: max(b.Requests, p.BrowserRequestsUsed), JSDOM: &jsStage}
+		if b.PermitGrants != nil {
+			base.Browser.Requests, base.Browser.PermitGrants = b.Requests, b.PermitGrants
+		}
 	}
 	base.Screenshot = screenshot
 	if jsSelected {
