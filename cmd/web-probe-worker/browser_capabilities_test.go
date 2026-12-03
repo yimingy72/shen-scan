@@ -100,3 +100,16 @@ func TestObscuraCapabilityPreflightFailure(t *testing.T) {
 		t.Fatalf("failed check reported ready: %+v", status)
 	}
 }
+
+func TestChromeCapabilityAllowsSlowPreflight(t *testing.T) {
+	wrapper := isolationCheckFixture(t, "sleep 2.2\necho '"+validIsolationProof+"'\n")
+	started := time.Now()
+	status := rendererCapabilityStatusWithLauncher(context.Background(), "chrome", func(ctx context.Context, _, backend string) (string, error) {
+		_, err := browserIsolationCheck(ctx, wrapper, backend)
+		return wrapper, err
+	})
+	t.Logf("elapsed=%s ready=%v reason=%q", time.Since(started), status.Ready, status.UnavailableReason)
+	if strings.Contains(status.UnavailableReason, "deadline exceeded") {
+		t.Fatalf("slow Chrome preflight was truncated by capability timeout: %+v", status)
+	}
+}

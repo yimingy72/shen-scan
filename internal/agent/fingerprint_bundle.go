@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -79,14 +80,7 @@ func (cache *fingerprintBundleCache) get(ctx context.Context, c *Client, workerI
 	if !fingerprintDigestPattern.MatchString(digest) {
 		return "", fmt.Errorf("invalid fingerprint bundle digest")
 	}
-	dir := os.Getenv("FINGERPRINT_CACHE_DIR")
-	if dir == "" {
-		root, err := os.UserCacheDir()
-		if err != nil {
-			return "", err
-		}
-		dir = filepath.Join(root, "shen-scan", "fingerprints")
-	}
+	dir := fingerprintCacheDir()
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
@@ -170,6 +164,16 @@ func (cache *fingerprintBundleCache) get(ctx context.Context, c *Client, workerI
 	}
 	cache.path, cache.digest, cache.info = path, digest, info
 	return path, nil
+}
+
+func fingerprintCacheDir() string {
+	if dir := strings.TrimSpace(os.Getenv("FINGERPRINT_CACHE_DIR")); dir != "" {
+		return dir
+	}
+	if root, err := os.UserCacheDir(); err == nil && strings.TrimSpace(root) != "" {
+		return filepath.Join(root, "shen-scan", "fingerprints")
+	}
+	return filepath.Join(os.TempDir(), "shen-scan-fingerprint-cache")
 }
 
 func pruneFingerprintCache(dir, keep string) error {

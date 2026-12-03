@@ -252,7 +252,7 @@ func TestObscuraLocalScreenshot(t *testing.T) {
 			for _, path := range []string{"/static", "/js", "/tall", "/noise", "/redirect", "/external-css", "/css-nested", "/css-import", "/css-dynamic", "/css-outside", "/css-dynamic-outside", "/css-redirect", "/css-redirect-outside", "/css-dynamic-redirect"} {
 				t.Run(path, func(t *testing.T) {
 					result, err := probeBrowser(context.Background(), screenshotInput(base, allow, path))
-					if path == "/noise" || path == "/redirect" || path == "/css-outside" || path == "/css-dynamic-outside" || path == "/css-redirect-outside" || ((path == "/css-redirect" || path == "/css-dynamic-redirect") && backend == "obscura") {
+					if path == "/noise" || (path == "/redirect" && backend == "obscura") || path == "/css-outside" || path == "/css-dynamic-outside" || path == "/css-redirect-outside" || ((path == "/css-redirect" || path == "/css-dynamic-redirect") && backend == "obscura") {
 						if result.Complete || result.Screenshot == nil || result.Screenshot.State == "complete" {
 							t.Fatalf("%s silently complete", path)
 						}
@@ -267,6 +267,9 @@ func TestObscuraLocalScreenshot(t *testing.T) {
 					}
 					checkFixturePNG(t, path, result)
 					expected := 2
+					if path == "/redirect" {
+						expected = 3
+					}
 					if path == "/js" {
 						expected = 4
 					}
@@ -649,7 +652,7 @@ func TestObscuraResourceConcurrency(t *testing.T) {
 			input := screenshotInput(target.URL, admission.URL, "/")
 			input.MaxRequests = 8
 			result, err := probeBrowser(context.Background(), input)
-			if err != nil || peak.Load() > 4 || peak.Load() < 1 || result.Requests > 8 || result.Complete || result.BlockedCount == 0 || int(hits.Load()-before) != result.Requests || int(permits.Load()-granted) != result.Requests {
+			if err != nil || peak.Load() > browserMaxConcurrentResources || peak.Load() < 1 || result.Requests > 8 || result.Complete || result.BlockedCount == 0 || int(hits.Load()-before) != result.Requests || int(permits.Load()-granted) != result.Requests {
 				t.Fatalf("resource limits/accounting: peak=%d hits=%d permits=%d requests=%d blocked=%d complete=%v error=%v", peak.Load(), hits.Load()-before, permits.Load()-granted, result.Requests, result.BlockedCount, result.Complete, err)
 			}
 			t.Logf("peak resources=%d requests=%d blocked=%d", peak.Load(), result.Requests, result.BlockedCount)

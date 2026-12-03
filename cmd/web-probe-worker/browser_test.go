@@ -433,7 +433,7 @@ func TestBrowserWholeSelectedCFF(t *testing.T) {
 	if err != nil || result.Error != "" {
 		t.Fatalf("whole browser CFF failed: %v %+v", err, result)
 	}
-	if result.TotalRules != 7075 || result.UnsupportedRules != 2 || result.IncompleteRules != 1 || result.EvaluatedRules+result.IncompleteRules+result.UnsupportedRules != 7075 || result.Complete {
+	if result.TotalRules != 7075 || result.UnsupportedRules != 3 || result.IncompleteRules != 0 || result.EvaluatedRules+result.IncompleteRules+result.UnsupportedRules != 7075 || !result.Complete {
 		t.Fatalf("whole CFF accounting invalid: total=%d evaluated=%d incomplete=%d unsupported=%d complete=%v", result.TotalRules, result.EvaluatedRules, result.IncompleteRules, result.UnsupportedRules, result.Complete)
 	}
 	invalidSelector := false

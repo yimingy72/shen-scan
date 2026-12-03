@@ -49,3 +49,9 @@ func TestBrowserEvidencePreservesIndependentPNG(t *testing.T) {
 		t.Fatal("PNG budget consumed JS evidence or image was dropped")
 	}
 }
+
+func TestBrowserMaxRequestsBudgetIncreased(t *testing.T) {
+	if browserMaxRequests != 96 {
+		t.Fatalf("browserMaxRequests = %d, want 96", browserMaxRequests)
+	}
+}

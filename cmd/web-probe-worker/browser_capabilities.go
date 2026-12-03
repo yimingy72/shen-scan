@@ -59,7 +59,7 @@ func rendererCapabilityStatus(parent context.Context, backend string) webevidenc
 
 func rendererCapabilityStatusWithLauncher(parent context.Context, backend string, isolatedLauncher func(context.Context, string, string) (string, error)) webevidence.RendererCapability {
 	status := webevidence.RendererCapability{Engine: backend}
-	timeout := 2 * time.Second
+	timeout := 6 * time.Second
 	if backend == "obscura" {
 		timeout = webevidence.ObscuraRendererCapabilityTimeout
 	}

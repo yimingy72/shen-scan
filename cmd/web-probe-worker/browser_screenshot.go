@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,8 +77,11 @@ func browserCaptureScreenshot(page *rod.Page) *webevidence.BrowserScreenshot {
 	// Same load + requestIdleCallback(1s deadline) condition as the httpx
 	// helper, but propagate idle errors and avoid copying unused page HTML.
 	data, err := func() ([]byte, error) {
-		if err := page.WaitLoad(); err != nil {
-			return nil, err
+		waitCtx, cancelWait := context.WithTimeout(page.GetContext(), 1500*time.Millisecond)
+		waitErr := page.Context(waitCtx).WaitLoad()
+		cancelWait()
+		if waitErr != nil && !(errors.Is(waitErr, context.DeadlineExceeded) && page.GetContext().Err() == nil) {
+			return nil, waitErr
 		}
 		if err := page.WaitIdle(time.Second); err != nil {
 			return nil, err

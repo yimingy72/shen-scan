@@ -39,13 +39,41 @@ esac
 test "$(dpkg --print-architecture)" = amd64
 export DEBIAN_FRONTEND=noninteractive
 stage=prerequisites
+apt_updated=false
 missing=false
 for utility in python3 curl gpg iptables ip6tables systemctl runuser; do
   command -v "$utility" >/dev/null 2>&1 || missing=true
 done
 if [ "$missing" = true ] || [ ! -s /etc/ssl/certs/ca-certificates.crt ]; then
   apt-get update -qq
+  apt_updated=true
   apt-get install -y --no-install-recommends python3 curl gnupg ca-certificates iptables systemd util-linux
+fi
+stage=fonts
+has_zh_font() {
+  command -v fc-list >/dev/null 2>&1 && fc-list :lang=zh 2>/dev/null | grep -q .
+}
+if ! command -v fc-cache >/dev/null 2>&1 || ! has_zh_font; then
+  if [ "$apt_updated" != true ]; then
+    apt-get update -qq
+    apt_updated=true
+  fi
+  if ! command -v fc-cache >/dev/null 2>&1; then
+    apt-get install -y --no-install-recommends fontconfig || true
+  fi
+  if ! has_zh_font; then
+    for font_pkg in fonts-noto-cjk fonts-wqy-zenhei fonts-wqy-microhei; do
+      if apt-get install -y --no-install-recommends fontconfig "$font_pkg"; then
+        break
+      fi
+    done
+  fi
+  if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f
+  fi
+  if ! has_zh_font; then
+    printf '%s\n' 'Warning: Chinese fonts unavailable; screenshots of CJK pages may show missing glyphs.' >&2
+  fi
 fi
 minimum=$(python3 - "$source_dir/runtime.json" <<'PY'
 import json, re, sys

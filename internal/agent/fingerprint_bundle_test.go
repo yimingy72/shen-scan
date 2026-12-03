@@ -181,3 +181,88 @@ func TestFingerprintBundleDownloadCacheAndMatcherSwitch(t *testing.T) {
 		t.Fatal(fmt.Sprintf("legacy embedded mode failed: %+v %v", result, err))
 	}
 }
+
+func TestFingerprintBundleCacheFallbackWithoutHomeOrXDG(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tmp := t.TempDir()
+	t.Setenv("FINGERPRINT_CACHE_DIR", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv("HOME", "")
+	t.Setenv("TMPDIR", tmp)
+
+	var zipped bytes.Buffer
+	z := gzip.NewWriter(&zipped)
+	_, _ = z.Write([]byte("[]"))
+	_ = z.Close()
+	pkg := fb.Package{
+		Schema:           fb.Schema,
+		EngineRevision:   fb.EngineRevision,
+		SelectionProfile: fb.SelectionProfile,
+		Source:           fb.Source{Repository: fb.Repository, Revision: fb.EngineRevision},
+		Files:            map[string]fb.File{},
+		Validation:       map[string]fb.Stats{},
+	}
+	for _, path := range fb.Paths() {
+		raw := zipped.Bytes()
+		if path == "resources/aliases.yaml" {
+			raw = []byte("[]")
+		}
+		decoded, err := fb.DecodeRaw(path, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg.Files[path] = fb.File{
+			Raw:             raw,
+			RawSHA256:       fb.Digest(raw),
+			DecodedSHA256:   fb.Digest(decoded),
+			DecodedBytes:    len(decoded),
+			Effective:       []byte("[]"),
+			EffectiveSHA256: fb.Digest([]byte("[]")),
+		}
+	}
+	for _, key := range []string{"fingers", "fingerprinthub", "ehole", "aliases", "goby"} {
+		pkg.Validation[key] = fb.Stats{Reasons: map[string]int{}, Rejections: []fb.Rejection{}}
+	}
+	bundle, err := fb.Encode(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := fb.Digest(bundle)
+
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write(bundle)
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.workerToken = "fixture-worker-token"
+
+	var cache fingerprintBundleCache
+	task := Task{ID: "task-fallback", AttemptNo: 1}
+	firstPath, err := cache.get(ctx, client, "worker-a", "session-a", task, digest)
+	if err != nil {
+		t.Fatalf("cache.get failed without HOME/XDG_CACHE_HOME/FINGERPRINT_CACHE_DIR: %v", err)
+	}
+	expectedDir := filepath.Join(tmp, "shen-scan-fingerprint-cache")
+	if filepath.Dir(firstPath) != expectedDir {
+		t.Fatalf("fallback cache dir = %q, want %q", filepath.Dir(firstPath), expectedDir)
+	}
+	dirInfo, err := os.Stat(expectedDir)
+	if err != nil || !dirInfo.IsDir() || dirInfo.Mode().Perm() != 0o700 {
+		t.Fatalf("fallback cache dir invalid: info=%v err=%v", dirInfo, err)
+	}
+	fileInfo, err := os.Stat(firstPath)
+	if err != nil || fileInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("fallback cache file permissions invalid: info=%v err=%v", fileInfo, err)
+	}
+	secondPath, err := cache.get(ctx, client, "worker-a", "session-a", task, digest)
+	if err != nil || secondPath != firstPath || hits.Load() != 1 {
+		t.Fatalf("fallback cache hit failed: path=%q hits=%d err=%v", secondPath, hits.Load(), err)
+	}
+}

@@ -49,9 +49,10 @@ type Node struct {
 	Properties map[string]Value `json:"properties,omitempty"`
 }
 type DOMObservation struct {
-	Nodes     []Node `json:"nodes"`
-	Error     string `json:"error,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
+	Nodes           []Node `json:"nodes"`
+	Error           string `json:"error,omitempty"`
+	Truncated       bool   `json:"truncated,omitempty"`
+	InvalidSelector bool   `json:"invalid_selector,omitempty"`
 }
 type Observations struct {
 	JS  map[string]Value          `json:"js"`
@@ -266,7 +267,6 @@ func (m *Matcher) MatchContext(ctx context.Context, observations Observations) R
 		status := rule.status
 		if status.Status == "unsupported" {
 			result.UnsupportedRules++
-			result.Complete = false
 			result.Rules = append(result.Rules, status)
 			continue
 		}
@@ -276,6 +276,18 @@ func (m *Matcher) MatchContext(ctx context.Context, observations Observations) R
 			result.Complete = false
 			result.Rules = append(result.Rules, status)
 			continue
+		}
+		if status.Source == "dom" {
+			if dom, ok := observations.DOM[status.Key]; ok && dom.InvalidSelector {
+				status.Status = "unsupported"
+				status.Reason = dom.Error
+				if status.Reason == "" {
+					status.Reason = "invalid CSS selector"
+				}
+				result.UnsupportedRules++
+				result.Rules = append(result.Rules, status)
+				continue
+			}
 		}
 		values, reason := observed(rule.status, observations)
 		status.Status = "not_matched"

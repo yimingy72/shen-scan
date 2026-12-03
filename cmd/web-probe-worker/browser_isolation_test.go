@@ -37,6 +37,17 @@ func TestObscuraPreflightSlowWrapper(t *testing.T) {
 	}
 }
 
+func TestChromePreflightSlowWrapper(t *testing.T) {
+	// Exceeds the old 1s Chrome preflight timeout; succeeds under the raised 5s bound.
+	wrapper := isolationCheckFixture(t, "sleep 1.4\nprintf '%s\\n' '"+validIsolationProof+"'\n")
+	started := time.Now()
+	uid, err := browserIsolationCheck(context.Background(), wrapper, "chrome")
+	t.Logf("elapsed=%s uid=%d error=%v", time.Since(started), uid, err)
+	if err != nil || uid != 997 {
+		t.Fatalf("legitimate slow Chrome preflight rejected: uid=%d err=%v", uid, err)
+	}
+}
+
 func TestObscuraPreflightBoundsAndCleanup(t *testing.T) {
 	for _, mode := range []string{"timeout", "parent-deadline", "parent-cancel"} {
 		t.Run(mode, func(t *testing.T) {

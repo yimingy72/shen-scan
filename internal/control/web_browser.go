@@ -27,7 +27,7 @@ func initializeBrowserAssignment(ctx context.Context, tx pgx.Tx, taskID string, 
 		return nil, err
 	}
 	var deadlineJSON []byte
-	err := tx.QueryRow(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{browser_deadline}',to_jsonb(CASE WHEN NULLIF(payload->>'browser_deadline','')::timestamptz>'1970-01-01'::timestamptz THEN (payload->>'browser_deadline')::timestamptz ELSE first_started_at+interval '30 seconds' END)) WHERE id=$1 RETURNING payload->'browser_deadline'`, taskID).Scan(&deadlineJSON)
+	err := tx.QueryRow(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{browser_deadline}',to_jsonb(CASE WHEN NULLIF(payload->>'browser_deadline','')::timestamptz>'1970-01-01'::timestamptz THEN (payload->>'browser_deadline')::timestamptz ELSE first_started_at+interval '60 seconds' END)) WHERE id=$1 RETURNING payload->'browser_deadline'`, taskID).Scan(&deadlineJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -185,6 +185,12 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 		if err != nil || u.Hostname() == "" {
 			return errors.New("invalid browser parent URL")
 		}
+		if redirectTo, crossOrigin := browserCrossOriginRedirect(u, probe.Response); crossOrigin {
+			if err := markBrowserCrossOriginNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, redirectTo); err != nil {
+				return err
+			}
+			continue
+		}
 		host := probe.Response.Host
 		if host == "" {
 			host = u.Host
@@ -208,9 +214,9 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 		_ = json.Unmarshal(child, &p)
 		p["endpoints"] = []taskEndpoint{{IP: assignment.BrowserConnectIP, URL: assignment.BrowserURL, WorkKey: base.WorkKey}}
 		p["source_task_id"], p["source_attempt_no"], p["source_completion_id"] = parentID, attempt, completionID
-		p["execution_timeout_seconds"], p["max_requests"] = 15, 32
+		p["execution_timeout_seconds"], p["max_requests"] = 25, browserMaxRequests
 		if wantScreenshot {
-			p["execution_timeout_seconds"] = 20
+			p["execution_timeout_seconds"] = 35
 		}
 		child, _ = json.Marshal(p)
 		id := newID()
@@ -279,7 +285,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	expected.TaskID = taskID
 	expected.AttemptNo = attempt
 	expected.Segment = 0
-	if b.ID == "" || b.Protocol != webevidence.Protocol || b.Profile != webevidence.BrowserProfile || b.Identity != expected || b.Parent != p.BrowserParent || b.CFFSHA256 != p.BrowserCFFSHA256 || b.Requests < 0 || b.Requests > 32 || b.Requests < p.BrowserRequestsUsed && attempt == 1 {
+	if b.ID == "" || b.Protocol != webevidence.Protocol || b.Profile != webevidence.BrowserProfile || b.Identity != expected || b.Parent != p.BrowserParent || b.CFFSHA256 != p.BrowserCFFSHA256 || b.Requests < 0 || b.Requests > browserMaxRequests || b.Requests < p.BrowserRequestsUsed && attempt == 1 {
 		return errors.New("browser result identity or request count mismatch")
 	}
 	jsSelected := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
@@ -305,21 +311,26 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	}
 	jsComplete := !jsRequired
 	if jsRequired {
-		jsComplete = terminalComplete && (b.JSDOM != nil || networkComplete) && len(b.PlanSHA256) == 64 && b.TotalRules > 0 && b.EvaluatedRules == b.TotalRules && b.UnsupportedRules == 0 && b.IncompleteRules == 0
-		for _, r := range b.Rules {
-			if r.Status != "matched" && r.Status != "not_matched" && r.Status != "not_applicable" {
-				jsComplete = false
+		if b.JSDOM != nil && b.JSDOM.State == "not_applicable" && b.JSDOM.Error == "" && b.Complete && b.Error == "" {
+			jsComplete = true
+			jsStage = *b.JSDOM
+		} else {
+			jsComplete = terminalComplete && (b.JSDOM != nil || networkComplete) && len(b.PlanSHA256) == 64 && b.TotalRules > 0 && b.EvaluatedRules+b.UnsupportedRules == b.TotalRules && b.IncompleteRules == 0
+			for _, r := range b.Rules {
+				if r.Status != "matched" && r.Status != "not_matched" && r.Status != "not_applicable" {
+					jsComplete = false
+				}
 			}
-		}
-		jsStage.State = "partial"
-		if jsComplete {
-			jsStage.State = "complete"
-		}
-		if jsStage.StopReason == "" && (b.JSDOM == nil || !jsComplete) {
-			jsStage.StopReason = b.StopReason
-		}
-		if jsStage.Error == "" && !jsComplete && b.JSDOM == nil {
-			jsStage.Error = b.Error
+			jsStage.State = "partial"
+			if jsComplete {
+				jsStage.State = "complete"
+			}
+			if jsStage.StopReason == "" && (b.JSDOM == nil || !jsComplete) {
+				jsStage.StopReason = b.StopReason
+			}
+			if jsStage.Error == "" && !jsComplete && b.JSDOM == nil {
+				jsStage.Error = b.Error
+			}
 		}
 	}
 	if p.BrowserDeadline.IsZero() {
@@ -339,11 +350,16 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	var screenshot *webevidence.ScreenshotMetadata
 	screenshotComplete := true
 	if screenshotSelected {
-		screenshot, err = storeBrowserScreenshot(ctx, tx, taskID, attempt, p, b.Screenshot)
-		if err != nil {
-			return err
+		if b.Screenshot != nil && b.Screenshot.State == "not_applicable" && len(b.Screenshot.PNG) == 0 {
+			screenshot = &webevidence.ScreenshotMetadata{WebStage: b.Screenshot.WebStage}
+			screenshotComplete = true
+		} else {
+			screenshot, err = storeBrowserScreenshot(ctx, tx, taskID, attempt, p, b.Screenshot)
+			if err != nil {
+				return err
+			}
+			screenshotComplete = screenshot.State == "complete"
 		}
-		screenshotComplete = screenshot.State == "complete"
 	} else {
 		b.Screenshot = nil
 	}
@@ -394,6 +410,9 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if jsComplete {
 		state = "complete"
 	}
+	if jsStage.State == "not_applicable" {
+		state = "not_applicable"
+	}
 	if jsComplete && screenshotComplete && baseComplete {
 		base.Coverage, base.Outcome = "complete", "identified"
 	}
@@ -423,3 +442,70 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 }
 
 func mustBrowserScheme(raw string) string { u, _ := url.Parse(raw); return u.Scheme }
+
+func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (string, bool) {
+	if base == nil || response.StatusCode < 300 || response.StatusCode >= 400 {
+		return "", false
+	}
+	loc := strings.TrimSpace(response.Headers.Get("Location"))
+	if loc == "" {
+		return "", false
+	}
+	dest, err := base.Parse(loc)
+	if err != nil || dest.Hostname() == "" || (dest.Scheme != "http" && dest.Scheme != "https") {
+		return loc, true
+	}
+	if !strings.EqualFold(dest.Scheme, base.Scheme) || !strings.EqualFold(dest.Hostname(), base.Hostname()) || urlPortNumber(dest) != urlPortNumber(base) {
+		return dest.String(), true
+	}
+	return "", false
+}
+
+func markBrowserCrossOriginNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, base Observation, wantJS, wantScreenshot bool, redirectTo string) error {
+	stopReason := "cross-origin-redirect"
+	if wantScreenshot {
+		base.Screenshot = &webevidence.ScreenshotMetadata{
+			WebStage: webevidence.WebStage{State: "not_applicable", StopReason: stopReason},
+			URL:      redirectTo,
+		}
+	}
+	if wantJS {
+		jsStage := webevidence.WebStage{State: "not_applicable", StopReason: stopReason}
+		base.Browser = &webevidence.BrowserStage{
+			Profile:    webevidence.BrowserProfile,
+			State:      "not_applicable",
+			StopReason: stopReason,
+			JSDOM:      &jsStage,
+		}
+	}
+	var original struct {
+		Probe       webevidence.ProbeResult `json:"probe"`
+		Fingerprint webevidence.MatchResult `json:"fingerprint"`
+	}
+	if json.Unmarshal([]byte(base.Evidence), &original) == nil {
+		baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
+		for _, gap := range original.Probe.CapabilityGaps {
+			switch gap {
+			case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
+			default:
+				baseComplete = false
+			}
+		}
+		if original.Fingerprint.Active != nil {
+			for _, r := range original.Fingerprint.Active.Rules {
+				if r.Status == "failed" || r.Status == "partial" {
+					baseComplete = false
+				}
+			}
+		}
+		if baseComplete {
+			base.Coverage, base.Outcome = "complete", "identified"
+		}
+	}
+	raw, err := json.Marshal(base)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE assets SET observation=$2 WHERE id=$1`, assetID, raw)
+	return err
+}
