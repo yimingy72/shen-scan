@@ -1,0 +1,8 @@
+scope,phase,state,outcome,coverage,count
+post-rollout,browser,completed,processed,complete,1
+post-rollout,http-base,completed,incomplete,partial,1
+supplement,http-base,completed,incomplete,partial,1
+supplement,http-base,completed,processed,complete,3
+three-round-gate,browser,completed,processed,complete,6
+three-round-gate,http-base,completed,incomplete,partial,6
+three-round-gate,http-base,completed,processed,complete,6

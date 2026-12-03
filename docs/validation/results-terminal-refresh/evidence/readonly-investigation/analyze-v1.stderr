@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/parent-browser-coverage/analyze.py", line 19, in <module>
+    assert all(t['state'] == 'completed' and t['attempt_no'] == '1' and t['endpoint_count'] == '1' for t in tasks)
+AssertionError

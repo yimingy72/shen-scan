@@ -1,0 +1,79 @@
+{
+  "name": "terminal-inflight-fenced",
+  "start_utc": "2026-12-03T23:23:15.516Z",
+  "passed": false,
+  "error": "page.waitForResponse: Target page, context or browser has been closed\n    at terminal (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:40:23)\n    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:105:11\n    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:99:3",
+  "end_utc": "2026-12-03T23:23:18.503Z",
+  "cleanup": {
+    "context_closed": true,
+    "fixture_closed": true
+  },
+  "page_errors": [],
+  "http_reads": 1,
+  "requests": [
+    {
+      "serial": 1,
+      "utc": "2026-12-03T23:23:16.101Z",
+      "method": "GET",
+      "path": "/api/worker-pool",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "code": 200,
+      "sent_utc": "2026-12-03T23:23:16.101Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 2,
+      "utc": "2026-12-03T23:23:16.170Z",
+      "method": "GET",
+      "path": "/api/runs?summary=true",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a",
+        "fixture-b"
+      ],
+      "returned_statuses": [
+        "running",
+        "completed"
+      ],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:23:16.170Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 3,
+      "utc": "2026-12-03T23:23:16.505Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture.invalid"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:23:16.505Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 4,
+      "utc": "2026-12-03T23:23:16.659Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/http?target=&q=&status=responded&limit=50&offset=0",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a-parent-0"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:23:18.462Z",
+      "closed": true,
+      "aborted": false
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "raw_evidence_check": {
+    "command": [
+      "git",
+      "diff",
+      "--cached",
+      "--check",
+      "e9b08f2abd503bbb41724206e497540ba6e86e2a"
+    ],
+    "exit_code": 2,
+    "diagnostic_lines": 695,
+    "log_sha256": "235365d4c08445387ba5b762a056416b87303f9116ebb5a414d56af0d59b91d3",
+    "log_path": ".cache/results-terminal-refresh/diff-check-with-raw.log",
+    "reason": "Preserved stdout/DOM/CSV contain original trailing tabs/spaces and HTTP CRLF; no original evidence rewritten."
+  },
+  "authored_paths_check": {
+    "command": [
+      "git",
+      "diff",
+      "--cached",
+      "--check",
+      "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+      "--",
+      ".",
+      ":(exclude)docs/validation/results-terminal-refresh/evidence/**"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+}

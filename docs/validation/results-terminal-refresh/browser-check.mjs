@@ -19,7 +19,7 @@ await copyFile('docs/validation/results-terminal-refresh/fixture.mjs', join(out,
 await copyFile('docs/validation/results-terminal-refresh/browser-check.mjs', join(out, 'browser-check.mjs'))
 const delay = ms => new Promise(done => setTimeout(done, ms))
 async function snapshot(name) {
-  await page.screenshot({ path: join(out, name + '.png'), fullPage: true })
+  await page.screenshot({ path: join(out, name + '.png'), fullPage: true, animations: 'disabled' })
   await writeFile(join(out, name + '.txt'), await page.locator('body').innerText())
 }
 async function provenance() {

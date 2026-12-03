@@ -1,0 +1,169 @@
+{
+  "cases": [
+    {
+      "name": "partial-keeps-EOF",
+      "start_utc": "2026-12-03T23:25:32.999Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:25:44.526Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "name": "failed-final-empty",
+      "start_utc": "2026-12-03T23:25:44.715Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:25:55.838Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "cancelled-final-partial",
+      "start_utc": "2026-12-03T23:25:56.045Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:26:06.844Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "terminal-inflight-fenced",
+      "start_utc": "2026-12-03T23:26:07.033Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:26:18.325Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "run-switch-fences-old",
+      "start_utc": "2026-12-03T23:26:18.767Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:26:22.955Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "name": "filter-and-page-fences",
+      "start_utc": "2026-12-03T23:26:23.443Z",
+      "passed": false,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ant-pagination-item-3')\u001b[22m\n\n    at check.status (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:146:50)\n    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:126:3",
+      "end_utc": "2026-12-03T23:26:56.979Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 5
+    },
+    {
+      "name": "terminal-cache-revisit",
+      "start_utc": "2026-12-03T23:26:57.208Z",
+      "passed": false,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: '刷新', exact: true })\u001b[22m\n\n    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:158:65\n    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:152:3",
+      "end_utc": "2026-12-03T23:27:28.647Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 1
+    },
+    {
+      "name": "terminal-read-retry",
+      "start_utc": "2026-12-03T23:27:28.862Z",
+      "passed": false,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: '重试', exact: true })\u001b[22m\n\n    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:171:65\n    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:163:3",
+      "end_utc": "2026-12-03T23:28:20.689Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "initial-terminal-normal-http",
+      "start_utc": "2026-12-03T23:28:20.962Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:28:22.575Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 1
+    },
+    {
+      "name": "nested-http-final-refresh",
+      "start_utc": "2026-12-03T23:28:22.833Z",
+      "passed": false,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'fixture.invalid', exact: true })\u001b[22m\n\n    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:181:78\n    at check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:11)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:180:3",
+      "end_utc": "2026-12-03T23:28:53.667Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 0
+    },
+    {
+      "name": "nested-ports-final-refresh",
+      "start_utc": "2026-12-03T23:28:54.024Z",
+      "passed": false,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'fixture.invalid', exact: true })\u001b[22m\n\n    at check.ports (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:188:78)\n    at check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:11)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:187:3",
+      "end_utc": "2026-12-03T23:29:25.213Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 0
+    },
+    {
+      "name": "logout-relogin-fence",
+      "start_utc": "2026-12-03T23:29:25.396Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:29:27.642Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "name": "401-relogin-fence",
+      "start_utc": "2026-12-03T23:29:27.798Z",
+      "passed": false,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: '刷新', exact: true })\u001b[22m\n\n    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:204:67\n    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:194:45",
+      "end_utc": "2026-12-03T23:29:59.195Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    }
+  ],
+  "passed": 7,
+  "failed": 6,
+  "browser_closed": true
+}

@@ -1,0 +1,40 @@
+{
+  "head": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "node": "v22.23.5",
+  "chromium": "158.0.8127.107",
+  "chromium_sandbox": true,
+  "playwright": "1.56.1",
+  "dist": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/web/dist",
+  "sources": {
+    "web/src/Results.tsx": "0f113b28b39af0252e23a9fbc29bcb7668a2aa9a3471a47107d8fd8e12f0f679",
+    "web/src/ui.tsx": "8b890ef6b7711bba4fffb7a577c17489ad5a2c0f4f183a800608ae418f92919e",
+    "web/src/App.tsx": "fdaccc2d39f39a4eedf85eda6a3f9acbebacaff855ba373523478ae1b94684cf",
+    "web/src/api.ts": "ebeb94ed7c1cd0ef300b1dc94cf19904600266c8c054b912a4e7a84620feddf9",
+    "docs/validation/results-terminal-refresh/browser-check.mjs": "7897a9004eebc516f9bc107f0023c9e760560821a405551a06ea55163ba16967",
+    "docs/validation/results-terminal-refresh/fixture.mjs": "ee7257afd4e382563f31933ce27998f50bfaecf2371898181bcc77d756c1e6c2"
+  },
+  "assets": {
+    "Library-bmz2zH0N.js": "56500a172b21f3b257d486d09f6f9ace5d31b0f42cf410e5d3f826483550288b",
+    "Library-bmz2zH0N.js.gz": "ab0a4a0ecc251d2f7cbccb8cee22a4ad350479a078f7bceba4164547469b449d",
+    "Results-C8P3pkc1.js": "88633bfdaa383ab0e3ab695414f49815e37738740c9247cd86f1c60f900f8255",
+    "Results-C8P3pkc1.js.gz": "1200298ab8e402416745578e9ebaf4cccbad13925c9cf386fda431d4685e3a29",
+    "Workers-Cdf8F4VB.js": "c22a0049c5da54376bfd938d3174d3d2479b6726c071bef7c41ed4f4eac1d239",
+    "Workers-Cdf8F4VB.js.gz": "490da1f814086762140183fd4db0e313bffb4a1247402a4985395bdf5af35dd6",
+    "descriptions-BLDxRlaa.js": "c6940440ea7bcd3ca15afb8f019bab49bcb0868b71d950efb852d3edf65fdf63",
+    "descriptions-BLDxRlaa.js.gz": "f87ac5c60d903019b4ecabd9f0a0f0d10963d08516dce191b1e574f9a452cae1",
+    "index-4izlqdWI.js": "e7c2f32195760cc201fb0499c7dfe67069829b620ef3ef5867fcd80471e3dbdb",
+    "index-4izlqdWI.js.gz": "14283c482a0e5087bd82e9f3fb39e704338e5c366bf0afbbef681ff6790bb21f",
+    "index-CplSaXyz.css": "22f5bc5f4745a458e124e087faffd9449ea084f08d0df7a8417bdb2bc26c5dc8",
+    "index-CplSaXyz.css.gz": "8172e18e3126fdfc45dad3454bb7df67167c7f7a6773d369518f9f881f2bfb2a",
+    "react-vendor-DcLrkILy.js": "28e7724121823fda01b88917bbdd4c6c1167580e5c17ea52e5756eeccfbd0a45",
+    "react-vendor-DcLrkILy.js.gz": "cc715a2413180f58644d342ba43cfe9e8ead4eec75ed5c6812ef182c379bd373",
+    "rolldown-runtime-XKyaHtl9.js": "548d1dbf321e7d2ae804fcc158b588706a7c52f8ca175de1490c6ccb4dbe55b7",
+    "rolldown-runtime-XKyaHtl9.js.gz": "da84751b6d9029f881b24ff714317ebfb042896e58dac67240cb4af3aa808a32",
+    "typography-40SxXraQ.js": "3893450d7c439a840d29bc18ff9045fa9b0a1db4dde82d3879aaef2dae2f1393",
+    "typography-40SxXraQ.js.gz": "02b74302bc5d04209f98c0305dad661fa0cf3e51792363d94c5ad3261442d575",
+    "ui-vz8LEp83.js": "cae23d1721c1bbb9b41b775eb274a161597500d46b968821f8ab7065fff4bd61",
+    "ui-vz8LEp83.js.gz": "0d976089b72a61c16d4d4732b6b02ec42ac793aef0e3bd1ed9035b7a7cc1b2b5"
+  },
+  "fixture_boundary": "Real built App/ResultsPage/useLoad/ApiClient in sandboxed Chrome; loopback HTTP server replaces Control API/PNG; no PG, Agent, scan helper or public network."
+}

@@ -1,0 +1,5 @@
+{
+  "utc": "2026-12-03T23:23:18.391150+00:00",
+  "reason": "Harness was started before the pending locked v2 build finished; dist still names v1 Results-DFzY_tmd.js. Partial checks are not final candidate evidence. Only this owned Node process is stopped with SIGTERM; Playwright closes its own browser.",
+  "pid": 757995
+}

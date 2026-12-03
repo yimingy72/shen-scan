@@ -1,0 +1,1 @@
+PASS: actual useLoad retains parent pending after interval 10000 -> 0 for 11s; explicit reload obtains complete child; no network or browser launched

@@ -1,0 +1,64 @@
+{
+  "utc": "2026-12-03T22:54:27.986009+00:00",
+  "head": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "branch": "yimingy72/parent-browser-coverage-e9b08f2",
+  "preserved_branch": "4eb44010275ba3219f59b80c34da9fe462567426",
+  "files": [
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/REPORT.md",
+      "sha256": "8ec12271055a58764fb12b0f6a6165f559cab23ba398479bdd0a3d8889fe6310",
+      "size": 27251
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/final-evidence/parent-child-audit.json",
+      "sha256": "16eaf1bb6ea8510c56ae863903dfc3d76d9283fe0223dba58a52d536b4347a85",
+      "size": 93218
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/parent-child-final.csv",
+      "sha256": "906619962e7fb0b85a48ef05e554351ac716d6915363ca929b161c5b0a0dcc08",
+      "size": 4431
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/final-evidence/gate-summary.json",
+      "sha256": "14fd13b05754890561b7291ae6800e9806990e9aaa24f83e63f83aa200d765ee",
+      "size": 248962
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/tasks-24.csv",
+      "sha256": "1f78ea6a713a23dd29f6c846aeebb43c6953099fc4511d37b0ed8cd37362e975",
+      "size": 8773
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/final-evidence/chain-audit-v3.json",
+      "sha256": "77501b7d9b731661aecb4398cb44bce75ac96bb5c59dff5269a0aa616eb70ee9",
+      "size": 52285
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/REPORT.md",
+      "sha256": "278637d7f4d51e95a5598d76f2b50a8c664979dab64c9ff83730a844f4fa86c1",
+      "size": 19793
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/round2/REPORT.md",
+      "sha256": "1e9f83aaf238377d1304ed454752da7026913f68e481d15e192bfe8b3214b198",
+      "size": 12927
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/round3/REPORT.md",
+      "sha256": "dca5a7f85413918c5b18295824089e205c956be6e8316f72f4d95c264a88ff51",
+      "size": 12249
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/service-tail-round3/FINAL_REPORT.md",
+      "sha256": "9f2cc92e0ed721bba9fdd7e3c0bccfd9b05c699bd4b50ef49b7be729f4bc025d",
+      "size": 15595
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/pr-publication/REPORT.md",
+      "sha256": "8e16062dd0d1594826fc294bcd09f3c0c8de88b9e098d4fe9c6464c7839b38f9",
+      "size": 7446
+    }
+  ]
+}

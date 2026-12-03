@@ -31,7 +31,7 @@ async function check(name, fn, init = {}) {
   const page = await context.newPage(), pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
   const result = { name, start_utc: new Date().toISOString(), passed: false }
-  const screenshot = async suffix => { await page.screenshot({ path: join(out, `${name}-${suffix}.png`), fullPage: true }); await writeFile(join(out, `${name}-${suffix}.txt`), await page.locator('body').innerText()) }
+  const screenshot = async suffix => { await page.screenshot({ path: join(out, `${name}-${suffix}.png`), fullPage: true, animations: 'disabled' }); await writeFile(join(out, `${name}-${suffix}.txt`), await page.locator('body').innerText()) }
   const login = async () => {
     await page.getByLabel('访问令牌', { exact: true }).fill(credential)
     await page.getByRole('button', { name: /登录/ }).click()

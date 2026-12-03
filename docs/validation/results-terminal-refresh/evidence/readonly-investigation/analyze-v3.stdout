@@ -1,0 +1,1 @@
+PASS offline snapshots: 24 tasks = 16 complete + 8 partial; 7 exact known parents superseded; 17 single-entry outcomes = 16 complete + 1 real EOF partial; six hashes and gate run summaries consistent

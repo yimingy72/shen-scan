@@ -1,0 +1,14 @@
+[
+  {
+    "serial": 1,
+    "utc": "2026-12-03T23:13:35.860Z",
+    "method": "GET",
+    "path": "/api/worker-pool",
+    "fixture_status": "running",
+    "fixture_result": "parent",
+    "code": 200,
+    "sent_utc": "2026-12-03T23:13:35.860Z",
+    "closed": true,
+    "aborted": false
+  }
+]

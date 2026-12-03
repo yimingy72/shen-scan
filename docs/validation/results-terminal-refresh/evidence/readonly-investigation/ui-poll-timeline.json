@@ -1,0 +1,69 @@
+{
+  "scope": "actual React useLoad hook lifecycle with in-process fixture API, no rendered ResultsPage/real browser/PG",
+  "react_version": "19.3.1",
+  "assertions": 8,
+  "timeline": [
+    {
+      "elapsed_ms": 16,
+      "event": "fixture-api-read",
+      "target": "/runs/owned-fixture/http?status=all",
+      "requests": 1,
+      "returned_id": "parent-observation"
+    },
+    {
+      "elapsed_ms": 20,
+      "event": "initial-running-parent",
+      "requests": 1,
+      "id": "parent-observation"
+    },
+    {
+      "elapsed_ms": 11024,
+      "event": "completed-run-stale-after-11s",
+      "requests": 1,
+      "rendered": {
+        "id": "parent-observation",
+        "coverage": "partial",
+        "browser": {
+          "state": "pending"
+        },
+        "screenshot": {
+          "state": "pending"
+        }
+      },
+      "server": {
+        "id": "child-observation",
+        "coverage": "complete",
+        "browser": {
+          "state": "complete"
+        },
+        "screenshot": {
+          "state": "complete",
+          "sha256": "fixture-digest"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 11025,
+      "event": "fixture-api-read",
+      "target": "/runs/owned-fixture/http?status=all",
+      "requests": 2,
+      "returned_id": "child-observation"
+    },
+    {
+      "elapsed_ms": 11026,
+      "event": "explicit-reload-final-child",
+      "requests": 2,
+      "rendered": {
+        "id": "child-observation",
+        "coverage": "complete",
+        "browser": {
+          "state": "complete"
+        },
+        "screenshot": {
+          "state": "complete",
+          "sha256": "fixture-digest"
+        }
+      }
+    }
+  ]
+}
