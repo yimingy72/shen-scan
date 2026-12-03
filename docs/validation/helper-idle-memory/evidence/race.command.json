@@ -1,0 +1,23 @@
+{
+  "started_utc": "2026-12-03T18:20:27.660689+00:00",
+  "finished_utc": "2026-12-03T18:22:11.853880+00:00",
+  "command": [
+    "go",
+    "test",
+    "-race",
+    "./internal/agent",
+    "-run",
+    "^Test(HelperMemoryPressure(Busy|Threshold)|WebProbePool|ProcessGroup|ToolTracker|Linux)",
+    "-count=1",
+    "-v",
+    "-timeout=300s"
+  ],
+  "exit_code": 0,
+  "test_cff_file": "single small fixture CFF",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off"
+}

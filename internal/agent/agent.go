@@ -95,6 +95,7 @@ type Agent struct {
 	heartbeatEvery        time.Duration
 	draining              atomic.Bool
 	uploadQueuedBytes     atomic.Int64
+	idleHelpersReclaimed  atomic.Int64
 	portStartReserved     atomic.Bool
 	mu                    sync.Mutex
 	active                map[string]activeTask
@@ -313,6 +314,12 @@ func (a *Agent) claim(ctx context.Context, types []string) (*Task, error) {
 }
 
 func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
+	if a.reclaimIdleHelpers() {
+		// taskFinished can wake Run immediately. Only a read started after all
+		// reclaimed processes exited may unblock the next claim, even if an
+		// older in-flight sample is published while we wait.
+		return nil, a.resources.waitForMemorySample(ctx, time.Now())
+	}
 	if a.canAdmitBrowser() {
 		id, err := RandomID()
 		if err != nil {
@@ -784,6 +791,11 @@ func (a *Agent) sendHeartbeat(ctx context.Context, stop context.CancelFunc) {
 	metrics["connection_slots_used"] = a.estimatedConnections()
 	metrics["connection_slots_limit"] = a.cfg.EndpointConcurrency
 	metrics["upload_queued_bytes"] = a.uploadQueuedBytes.Load()
+	metrics["idle_helpers_reclaimed_total"] = a.idleHelpersReclaimed.Load()
+	metrics["browser_memory_paused"] = 0
+	if available, ok := metrics["mem_available_mib"].(float64); ok && available < browserMinAvailableMiB {
+		metrics["browser_memory_paused"] = 1
+	}
 	metrics["admission_paused"] = 0
 	if len(a.claimOptions()) == 0 {
 		metrics["admission_paused"] = 1

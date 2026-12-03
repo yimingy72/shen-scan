@@ -1,0 +1,12 @@
+=== RUN   TestReviewFreshSampleFence
+2026/12/03 18:59:31 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    review_adapted_test.go:546: cycle=0 stale refills=0 fresh=700 ordinary=1 browser=0
+2026/12/03 18:59:32 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    review_adapted_test.go:546: cycle=1 stale refills=0 fresh=170 ordinary=1 browser=0
+2026/12/03 18:59:32 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    review_adapted_test.go:546: cycle=2 stale refills=0 fresh=700 ordinary=2 browser=0
+2026/12/03 18:59:32 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    review_adapted_test.go:546: cycle=3 stale refills=0 fresh=1100 ordinary=2 browser=1
+--- PASS: TestReviewFreshSampleFence (1.08s)
+PASS
+ok  	scanplatform/internal/agent	1.085s

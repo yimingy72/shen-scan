@@ -1,0 +1,22 @@
+{
+  "started_utc": "2026-12-03T18:22:56.294764+00:00",
+  "finished_utc": "2026-12-03T18:24:33.270898+00:00",
+  "command": [
+    "go",
+    "test",
+    "./internal/agent",
+    "-run",
+    "^Test(BatchRetry|ReportingPermanent|BufferedResults|TaskExecutionTimeout|ClientCustomCA|TargetPolicy|HTTPRedirect|HTTPProtocolFallback|HTTPObservation|FetchHTTPOnce|HTTPAdmissionQueue|WebAdmission|ExecutionGuards)",
+    "-count=1",
+    "-v",
+    "-timeout=300s"
+  ],
+  "exit_code": 0,
+  "test_cff_file": "single small fixture CFF",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off"
+}

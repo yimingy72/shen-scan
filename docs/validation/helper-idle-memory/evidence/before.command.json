@@ -1,0 +1,24 @@
+{
+  "started_utc": "2026-12-03T18:19:11.580205+00:00",
+  "finished_utc": "2026-12-03T18:19:22.939636+00:00",
+  "command": [
+    "go",
+    "test",
+    "-overlay",
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/helper-idle-memory/baseline/overlay.json",
+    "./internal/agent",
+    "-run",
+    "^TestHelperMemoryPressureRealWarmCycles$",
+    "-count=1",
+    "-v",
+    "-timeout=300s"
+  ],
+  "exit_code": 1,
+  "test_cff_file": "/var/lib/orca/go/pkg/mod/github.com/projectdiscovery/wappalyzergo@v0.2.96/fingerprints_data.json",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off"
+}

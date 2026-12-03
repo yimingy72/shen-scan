@@ -2,7 +2,10 @@
 
 package agent
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 const toolRSSSupported = false
 
@@ -11,6 +14,12 @@ type resourceSampler struct{ tools toolTracker }
 func newResourceSampler() *resourceSampler         { return &resourceSampler{} }
 func (s *resourceSampler) run(ctx context.Context) { <-ctx.Done() }
 func (s *resourceSampler) metrics() map[string]any { return s.tools.metrics() }
+
+// These platforms have no memory samples, so memory-triggered reclamation is
+// unreachable. Keep the same unknown-memory policy if called nonetheless.
+func (s *resourceSampler) waitForMemorySample(ctx context.Context, _ time.Time) error {
+	return context.Cause(ctx)
+}
 
 // Counts follow direct child Start/Wait lifetimes. No unavailable RSS is invented.
 func readToolProcess(int) toolProcessSample { return toolProcessSample{alive: true} }

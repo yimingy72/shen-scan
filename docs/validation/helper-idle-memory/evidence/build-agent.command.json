@@ -1,0 +1,20 @@
+{
+  "started_utc": "2026-12-03T18:26:29.917837+00:00",
+  "finished_utc": "2026-12-03T18:26:42.428160+00:00",
+  "command": [
+    "go",
+    "build",
+    "-trimpath",
+    "-o",
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/helper-idle-memory/bin/scan-agent",
+    "./cmd/agent"
+  ],
+  "exit_code": 0,
+  "test_cff_file": "single small fixture CFF",
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off"
+}

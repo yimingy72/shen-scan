@@ -1,0 +1,92 @@
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/single_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/multi_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_fanout
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_singleton
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference
+--- PASS: TestHTTPConnectionReservationsFollowExecutionPath (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/single_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/multi_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_fanout (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_singleton (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference (0.00s)
+=== RUN   TestServicePreferenceBoundsAndExistingFairness
+--- PASS: TestServicePreferenceBoundsAndExistingFairness (0.00s)
+=== RUN   TestHeartbeatServiceHintAndNilClaimFallsBackToPort
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:46237/api/workers/heartbeat
+        POST /api/workers/heartbeat HTTP/1.1\r
+        Host: 127.0.0.1:46237\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 1057\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"browser_status":{"browser_ready":false,"browser_unavailable_reason":"JS/DOM (chrome): web browser helper is not installed; screenshot (chrome): web browser helper is not installed","js_dom_runtime":{"engine":"chrome","ready":false,"unavailable_reason":"web browser helper is not installed"},"screenshot_runtime":{"engine":"chrome","ready":false,"unavailable_reason":"web browser helper is not installed"}},"worker_id":"local-worker","session_id":"test","status":"ready","metrics":{"active_tasks":0,"admission_paused":0,"browser_memory_paused":0,"browser_processes":0,"browser_ready":0,"browser_rss_mib":0,"connection_slots_limit":16,"connection_slots_used":0,"fingerprint_processes":0,"fingerprint_rss_mib":0,"httpx_processes":0,"httpx_rss_mib":0,"idle_helpers_reclaimed_total":0,"masscan_processes":0,"masscan_rss_mib":0,"nmap_processes":0,"nmap_rss_mib":0,"nuclei_processes":0,"nuclei_rss_mib":0,"peak_masscan_rss_mib":0,"peak_tools_rss_mib":0,"tools_processes":0,"tools_rss_mib":0,"upload_queued_bytes":0,"web_probe_processes":0,"web_probe_rss_mib":0}}
+        HTTP/1.1 200 OK\r
+        Content-Length: 71\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 19:01:38 GMT\r
+        \r
+        {"action":"continue","prefer_service":true,"preference_ttl_seconds":20}
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:46237/api/tasks/claim
+        POST /api/tasks/claim HTTP/1.1\r
+        Host: 127.0.0.1:46237\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 594\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"fingerprint_bundle":"","fingerprint_bundle_schema":"","http_phase":"browser","port_start_reserved":false,"request_id":"f758a4509b73fb23d9be0e61933e407f","service_profile":"nmap-light-v1","session_id":"test","supports_confirmed_stop":true,"supports_http_request_budget":true,"supports_httpx_cff":true,"supports_nuclei_http_batch":false,"supports_nuclei_http_original":false,"supports_port_ranges":true,"supports_web_scan_options":true,"types":["http"],"use_rule_sets":true,"web_browser_profile":"wapp-browser-v1","web_evidence_profile":"","web_execution_profile":"","worker_id":"local-worker"}
+        HTTP/1.1 200 OK\r
+        Content-Length: 13\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 19:01:38 GMT\r
+        \r
+        {"task":null}
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:46237/api/tasks/claim
+        POST /api/tasks/claim HTTP/1.1\r
+        Host: 127.0.0.1:46237\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 590\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"fingerprint_bundle":"","fingerprint_bundle_schema":"","http_phase":"","port_start_reserved":false,"request_id":"287844496bfb993e1f656b59534c82bc","service_profile":"nmap-light-v1","session_id":"test","supports_confirmed_stop":true,"supports_http_request_budget":true,"supports_httpx_cff":true,"supports_nuclei_http_batch":false,"supports_nuclei_http_original":false,"supports_port_ranges":true,"supports_web_scan_options":true,"types":["service"],"use_rule_sets":true,"web_browser_profile":"wapp-browser-v1","web_evidence_profile":"","web_execution_profile":"","worker_id":"local-worker"}
+        HTTP/1.1 200 OK\r
+        Content-Length: 13\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 19:01:38 GMT\r
+        \r
+        {"task":null}
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:46237/api/tasks/claim
+        POST /api/tasks/claim HTTP/1.1\r
+        Host: 127.0.0.1:46237\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 586\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"fingerprint_bundle":"","fingerprint_bundle_schema":"","http_phase":"","port_start_reserved":true,"request_id":"a8abe4e8b4f14dcbde872be3eb577ed7","service_profile":"nmap-light-v1","session_id":"test","supports_confirmed_stop":true,"supports_http_request_budget":true,"supports_httpx_cff":true,"supports_nuclei_http_batch":false,"supports_nuclei_http_original":false,"supports_port_ranges":true,"supports_web_scan_options":true,"types":["port"],"use_rule_sets":true,"web_browser_profile":"wapp-browser-v1","web_evidence_profile":"","web_execution_profile":"","worker_id":"local-worker"}
+        HTTP/1.1 200 OK\r
+        Content-Length: 70\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 19:01:38 GMT\r
+        \r
+        {"task":{"id":"local-port","type":"port","attempt_no":1,"payload":{}}}
+--- PASS: TestHeartbeatServiceHintAndNilClaimFallsBackToPort (0.00s)
+=== RUN   TestExecutionGuards
+--- PASS: TestExecutionGuards (0.00s)
+=== RUN   TestAgentConcurrencyAndMasscanRateLimits
+--- PASS: TestAgentConcurrencyAndMasscanRateLimits (0.00s)
+=== RUN   TestResourceParsers
+--- PASS: TestResourceParsers (0.00s)
+=== RUN   TestBrowserSlotPreservesOrdinaryCapacity
+--- PASS: TestBrowserSlotPreservesOrdinaryCapacity (0.00s)
+PASS
+ok  	scanplatform/internal/agent	0.014s

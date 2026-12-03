@@ -1,0 +1,310 @@
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/single_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/multi_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_fanout
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_singleton
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference
+--- PASS: TestHTTPConnectionReservationsFollowExecutionPath (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/single_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/multi_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_fanout (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_singleton (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference (0.00s)
+=== RUN   TestServicePreferenceBoundsAndExistingFairness
+--- PASS: TestServicePreferenceBoundsAndExistingFairness (0.00s)
+=== RUN   TestHeartbeatServiceHintAndNilClaimFallsBackToPort
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:36319/api/workers/heartbeat
+        POST /api/workers/heartbeat HTTP/1.1\r
+        Host: 127.0.0.1:36319\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 1057\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"browser_status":{"browser_ready":false,"browser_unavailable_reason":"JS/DOM (chrome): web browser helper is not installed; screenshot (chrome): web browser helper is not installed","js_dom_runtime":{"engine":"chrome","ready":false,"unavailable_reason":"web browser helper is not installed"},"screenshot_runtime":{"engine":"chrome","ready":false,"unavailable_reason":"web browser helper is not installed"}},"worker_id":"local-worker","session_id":"test","status":"ready","metrics":{"active_tasks":0,"admission_paused":0,"browser_memory_paused":0,"browser_processes":0,"browser_ready":0,"browser_rss_mib":0,"connection_slots_limit":16,"connection_slots_used":0,"fingerprint_processes":0,"fingerprint_rss_mib":0,"httpx_processes":0,"httpx_rss_mib":0,"idle_helpers_reclaimed_total":0,"masscan_processes":0,"masscan_rss_mib":0,"nmap_processes":0,"nmap_rss_mib":0,"nuclei_processes":0,"nuclei_rss_mib":0,"peak_masscan_rss_mib":0,"peak_tools_rss_mib":0,"tools_processes":0,"tools_rss_mib":0,"upload_queued_bytes":0,"web_probe_processes":0,"web_probe_rss_mib":0}}
+        HTTP/1.1 200 OK\r
+        Content-Length: 71\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 18:22:40 GMT\r
+        \r
+        {"action":"continue","prefer_service":true,"preference_ttl_seconds":20}
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:36319/api/tasks/claim
+        POST /api/tasks/claim HTTP/1.1\r
+        Host: 127.0.0.1:36319\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 594\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"fingerprint_bundle":"","fingerprint_bundle_schema":"","http_phase":"browser","port_start_reserved":false,"request_id":"3f10a50cd922955e8493f89c73a7eb07","service_profile":"nmap-light-v1","session_id":"test","supports_confirmed_stop":true,"supports_http_request_budget":true,"supports_httpx_cff":true,"supports_nuclei_http_batch":false,"supports_nuclei_http_original":false,"supports_port_ranges":true,"supports_web_scan_options":true,"types":["http"],"use_rule_sets":true,"web_browser_profile":"wapp-browser-v1","web_evidence_profile":"","web_execution_profile":"","worker_id":"local-worker"}
+        HTTP/1.1 200 OK\r
+        Content-Length: 13\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 18:22:40 GMT\r
+        \r
+        {"task":null}
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:36319/api/tasks/claim
+        POST /api/tasks/claim HTTP/1.1\r
+        Host: 127.0.0.1:36319\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 590\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"fingerprint_bundle":"","fingerprint_bundle_schema":"","http_phase":"","port_start_reserved":false,"request_id":"994fcbae9502e362f9db6c90d5c63105","service_profile":"nmap-light-v1","session_id":"test","supports_confirmed_stop":true,"supports_http_request_budget":true,"supports_httpx_cff":true,"supports_nuclei_http_batch":false,"supports_nuclei_http_original":false,"supports_port_ranges":true,"supports_web_scan_options":true,"types":["service"],"use_rule_sets":true,"web_browser_profile":"wapp-browser-v1","web_evidence_profile":"","web_execution_profile":"","worker_id":"local-worker"}
+        HTTP/1.1 200 OK\r
+        Content-Length: 13\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 18:22:40 GMT\r
+        \r
+        {"task":null}
+    admission_test.go:158: LOCAL HTTP http://127.0.0.1:36319/api/tasks/claim
+        POST /api/tasks/claim HTTP/1.1\r
+        Host: 127.0.0.1:36319\r
+        User-Agent: Go-http-client/1.1\r
+        Content-Length: 586\r
+        Accept: application/json\r
+        Content-Type: application/json\r
+        Accept-Encoding: gzip\r
+        \r
+        {"fingerprint_bundle":"","fingerprint_bundle_schema":"","http_phase":"","port_start_reserved":true,"request_id":"35990d35d406790d03db77a201a6b91c","service_profile":"nmap-light-v1","session_id":"test","supports_confirmed_stop":true,"supports_http_request_budget":true,"supports_httpx_cff":true,"supports_nuclei_http_batch":false,"supports_nuclei_http_original":false,"supports_port_ranges":true,"supports_web_scan_options":true,"types":["port"],"use_rule_sets":true,"web_browser_profile":"wapp-browser-v1","web_evidence_profile":"","web_execution_profile":"","worker_id":"local-worker"}
+        HTTP/1.1 200 OK\r
+        Content-Length: 70\r
+        Content-Type: application/json\r
+        Date: Thu, 03 Dec 2026 18:22:40 GMT\r
+        \r
+        {"task":{"id":"local-port","type":"port","attempt_no":1,"payload":{}}}
+--- PASS: TestHeartbeatServiceHintAndNilClaimFallsBackToPort (0.00s)
+=== RUN   TestResourceParsers
+--- PASS: TestResourceParsers (0.00s)
+=== RUN   TestHTTPResponseSurvivesSlowBodyWithoutProtocolFallback
+--- PASS: TestHTTPResponseSurvivesSlowBodyWithoutProtocolFallback (0.30s)
+=== RUN   TestRuntimeCapabilityUpdatesAreScoped
+--- PASS: TestRuntimeCapabilityUpdatesAreScoped (0.00s)
+=== RUN   TestChromeTasksUpdateTheSharedChromeRuntime
+--- PASS: TestChromeTasksUpdateTheSharedChromeRuntime (0.00s)
+=== RUN   TestLegacyHelperDoesNotProveBothRuntimes
+--- PASS: TestLegacyHelperDoesNotProveBothRuntimes (0.00s)
+=== RUN   TestRuntimeCapabilityRegisterAndHeartbeatAgree
+--- PASS: TestRuntimeCapabilityRegisterAndHeartbeatAgree (0.00s)
+=== RUN   TestChromeCapabilityQueryAllowsSlowPreflight
+    browser_runtime_test.go:169: elapsed=3.302577872s ready=true reason=""
+--- PASS: TestChromeCapabilityQueryAllowsSlowPreflight (3.30s)
+=== RUN   TestFingerprintBundleDownloadCacheAndMatcherSwitch
+--- PASS: TestFingerprintBundleDownloadCacheAndMatcherSwitch (17.50s)
+=== RUN   TestFingerprintBundleCacheFallbackWithoutHomeOrXDG
+--- PASS: TestFingerprintBundleCacheFallbackWithoutHomeOrXDG (0.00s)
+=== RUN   TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath
+=== RUN   TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath/symlink
+=== RUN   TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath/regular-file
+=== RUN   TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath/wrong-owner
+--- PASS: TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath (0.00s)
+    --- PASS: TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath/symlink (0.00s)
+    --- PASS: TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath/regular-file (0.00s)
+    --- PASS: TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath/wrong-owner (0.00s)
+=== RUN   TestHTTPFingerprints
+=== RUN   TestHTTPFingerprints/WordPress_generator
+=== RUN   TestHTTPFingerprints/WordPress_resource
+=== RUN   TestHTTPFingerprints/Next_data
+=== RUN   TestHTTPFingerprints/Drupal_header
+=== RUN   TestHTTPFingerprints/Angular_version
+=== RUN   TestHTTPFingerprints/PHP_version
+=== RUN   TestHTTPFingerprints/ASP.NET_version
+=== RUN   TestHTTPFingerprints/Laravel_cookie
+=== RUN   TestHTTPFingerprints/Django_paired_signals
+=== RUN   TestHTTPFingerprints/negative_WordPress_prose
+=== RUN   TestHTTPFingerprints/negative_Next_prose
+=== RUN   TestHTTPFingerprints/negative_Django_cookie_alone
+=== RUN   TestHTTPFingerprints/negative_similar_powered-by
+--- PASS: TestHTTPFingerprints (0.00s)
+    --- PASS: TestHTTPFingerprints/WordPress_generator (0.00s)
+    --- PASS: TestHTTPFingerprints/WordPress_resource (0.00s)
+    --- PASS: TestHTTPFingerprints/Next_data (0.00s)
+    --- PASS: TestHTTPFingerprints/Drupal_header (0.00s)
+    --- PASS: TestHTTPFingerprints/Angular_version (0.00s)
+    --- PASS: TestHTTPFingerprints/PHP_version (0.00s)
+    --- PASS: TestHTTPFingerprints/ASP.NET_version (0.00s)
+    --- PASS: TestHTTPFingerprints/Laravel_cookie (0.00s)
+    --- PASS: TestHTTPFingerprints/Django_paired_signals (0.00s)
+    --- PASS: TestHTTPFingerprints/negative_WordPress_prose (0.00s)
+    --- PASS: TestHTTPFingerprints/negative_Next_prose (0.00s)
+    --- PASS: TestHTTPFingerprints/negative_Django_cookie_alone (0.00s)
+    --- PASS: TestHTTPFingerprints/negative_similar_powered-by (0.00s)
+=== RUN   TestServiceFingerprints
+=== RUN   TestServiceFingerprints/OpenSSH
+=== RUN   TestServiceFingerprints/unknown_SSH_software
+=== RUN   TestServiceFingerprints/nginx_HTTP
+=== RUN   TestServiceFingerprints/unknown_HTTP_server
+=== RUN   TestServiceFingerprints/Postfix_SMTP
+=== RUN   TestServiceFingerprints/vsftpd
+=== RUN   TestServiceFingerprints/MySQL_handshake
+=== RUN   TestServiceFingerprints/Redis_PONG
+=== RUN   TestServiceFingerprints/memcached_version
+=== RUN   TestServiceFingerprints/known_port_without_evidence
+=== RUN   TestServiceFingerprints/generic_error_is_not_Redis
+=== RUN   TestServiceFingerprints/SMTP_prose_is_not_a_banner
+=== RUN   TestServiceFingerprints/malformed_SSH_does_not_panic
+--- PASS: TestServiceFingerprints (0.00s)
+    --- PASS: TestServiceFingerprints/OpenSSH (0.00s)
+    --- PASS: TestServiceFingerprints/unknown_SSH_software (0.00s)
+    --- PASS: TestServiceFingerprints/nginx_HTTP (0.00s)
+    --- PASS: TestServiceFingerprints/unknown_HTTP_server (0.00s)
+    --- PASS: TestServiceFingerprints/Postfix_SMTP (0.00s)
+    --- PASS: TestServiceFingerprints/vsftpd (0.00s)
+    --- PASS: TestServiceFingerprints/MySQL_handshake (0.00s)
+    --- PASS: TestServiceFingerprints/Redis_PONG (0.00s)
+    --- PASS: TestServiceFingerprints/memcached_version (0.00s)
+    --- PASS: TestServiceFingerprints/known_port_without_evidence (0.00s)
+    --- PASS: TestServiceFingerprints/generic_error_is_not_Redis (0.00s)
+    --- PASS: TestServiceFingerprints/SMTP_prose_is_not_a_banner (0.00s)
+    --- PASS: TestServiceFingerprints/malformed_SSH_does_not_panic (0.00s)
+=== RUN   TestFingerprintHelperManifestAndErrorIsolation
+--- PASS: TestFingerprintHelperManifestAndErrorIsolation (5.30s)
+=== RUN   TestWebProbeSharedIPContention
+    http_budget_contention_test.go:135: workers=9 max_helpers=18 success=128 failed=0 grants=256 target_requests=256 closed_before_headers=0
+--- PASS: TestWebProbeSharedIPContention (29.06s)
+=== RUN   TestHTTPPermitFailureClosesBeforeHeaders
+=== RUN   TestHTTPPermitFailureClosesBeforeHeaders/expired
+=== RUN   TestHTTPPermitFailureClosesBeforeHeaders/control_error
+=== RUN   TestHTTPPermitFailureClosesBeforeHeaders/cancelled
+--- PASS: TestHTTPPermitFailureClosesBeforeHeaders (0.30s)
+    --- PASS: TestHTTPPermitFailureClosesBeforeHeaders/expired (0.00s)
+    --- PASS: TestHTTPPermitFailureClosesBeforeHeaders/control_error (0.00s)
+    --- PASS: TestHTTPPermitFailureClosesBeforeHeaders/cancelled (0.30s)
+=== RUN   TestHTTPSProxyCountsInnerRequestsAndScopesBeforePermit
+--- PASS: TestHTTPSProxyCountsInnerRequestsAndScopesBeforePermit (0.01s)
+=== RUN   TestHTTPXObservation600KiBControlBytesWithinBatchLimit
+--- PASS: TestHTTPXObservation600KiBControlBytesWithinBatchLimit (0.01s)
+=== RUN   TestHTTPXPreservesCaseDistinctUpstreamApps
+--- PASS: TestHTTPXPreservesCaseDistinctUpstreamApps (0.00s)
+=== RUN   TestRuleSetCacheKeepsImmutableHTTPXCFF
+--- PASS: TestRuleSetCacheKeepsImmutableHTTPXCFF (0.00s)
+=== RUN   TestHTTPXJSONLWriterHandlesChunkedLines
+--- PASS: TestHTTPXJSONLWriterHandlesChunkedLines (0.00s)
+=== RUN   TestHTTPXScopeProxyAllowsOnlyAssignedOrigin
+--- PASS: TestHTTPXScopeProxyAllowsOnlyAssignedOrigin (0.00s)
+=== RUN   TestHTTPXCancellationKillsProcessGroup
+--- PASS: TestHTTPXCancellationKillsProcessGroup (0.10s)
+=== RUN   TestHTTPXDefaultPortsAndInputIdentity
+--- PASS: TestHTTPXDefaultPortsAndInputIdentity (0.00s)
+=== RUN   TestHTTPXEmptyOutputDoesNotCompleteTask
+--- PASS: TestHTTPXEmptyOutputDoesNotCompleteTask (0.00s)
+=== RUN   TestHTTPXRawResponseIsParseable
+--- PASS: TestHTTPXRawResponseIsParseable (0.00s)
+=== RUN   TestProcessGroupCancellationStopsDescendant
+--- PASS: TestProcessGroupCancellationStopsDescendant (0.39s)
+=== RUN   TestProcessGroupSupportsExplicitCancellationOwner
+--- PASS: TestProcessGroupSupportsExplicitCancellationOwner (0.00s)
+=== RUN   TestLinuxProcessStatIdentityAndRSS
+--- PASS: TestLinuxProcessStatIdentityAndRSS (0.00s)
+=== RUN   TestLinuxLiveToolRSSAndZeroMemoryAdmission
+    resource_linux_test.go:53: Linux direct child PID=714776 nmap_rss_mib=0.004 tools_processes=1 page_size=4096
+--- PASS: TestLinuxLiveToolRSSAndZeroMemoryAdmission (0.00s)
+=== RUN   TestLinuxBrowserTreeRSSIncludesChildren
+    resource_linux_test.go:81: PASS browser tree RSS 2.066 MiB > helper RSS 1.035 MiB; tree CPU sampled
+--- PASS: TestLinuxBrowserTreeRSSIncludesChildren (0.01s)
+=== RUN   TestToolTrackerIdentityReuseAndUnknownRSS
+--- PASS: TestToolTrackerIdentityReuseAndUnknownRSS (0.00s)
+=== RUN   TestToolTrackerDirectProcessLifetimes
+--- PASS: TestToolTrackerDirectProcessLifetimes (0.00s)
+=== RUN   TestRuleSetSingleflightCacheAndRunIsolation
+--- PASS: TestRuleSetSingleflightCacheAndRunIsolation (0.06s)
+=== RUN   TestRuleSetFailuresAndBadReferencesAreNotCached
+--- PASS: TestRuleSetFailuresAndBadReferencesAreNotCached (0.00s)
+=== RUN   TestRuleSetInvalidResponseAndCancellationAreNotCached
+=== RUN   TestRuleSetInvalidResponseAndCancellationAreNotCached/mismatched_response_ref
+=== RUN   TestRuleSetInvalidResponseAndCancellationAreNotCached/cancelled_download
+--- PASS: TestRuleSetInvalidResponseAndCancellationAreNotCached (0.01s)
+    --- PASS: TestRuleSetInvalidResponseAndCancellationAreNotCached/mismatched_response_ref (0.00s)
+    --- PASS: TestRuleSetInvalidResponseAndCancellationAreNotCached/cancelled_download (0.01s)
+=== RUN   TestRuleSetInlineCompatibilityAndLRUBound
+--- PASS: TestRuleSetInlineCompatibilityAndLRUBound (0.00s)
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/initial
+    web_browser_test.go:103: logical_requests=1 acknowledged_grants=2 prior_grants=0
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/retry
+    web_browser_test.go:103: logical_requests=1 acknowledged_grants=7 prior_grants=5
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal
+--- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount (1.01s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/initial (0.30s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/retry (0.30s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal (0.40s)
+=== RUN   TestBrowserSlotPreservesOrdinaryCapacity
+--- PASS: TestBrowserSlotPreservesOrdinaryCapacity (0.00s)
+=== RUN   TestBrowserEvidencePreservesIndependentPNG
+--- PASS: TestBrowserEvidencePreservesIndependentPNG (0.00s)
+=== RUN   TestBrowserMaxRequestsBudgetIncreased
+--- PASS: TestBrowserMaxRequestsBudgetIncreased (0.00s)
+=== RUN   TestP2AgentEnrichmentRealHelper
+--- PASS: TestP2AgentEnrichmentRealHelper (6.28s)
+=== RUN   TestP2ValidateTraceAndFixedIP
+--- PASS: TestP2ValidateTraceAndFixedIP (0.00s)
+=== RUN   TestP2AdmissionRefreshCountsLogicalOperation
+--- PASS: TestP2AdmissionRefreshCountsLogicalOperation (0.00s)
+=== RUN   TestP2WorstCaseEvidenceStaysBelowIngest
+--- PASS: TestP2WorstCaseEvidenceStaysBelowIngest (0.08s)
+=== RUN   TestP2OversizedEvidenceReturnsWithoutProgress
+=== RUN   TestP2OversizedEvidenceReturnsWithoutProgress/escaped_control_characters
+=== RUN   TestP2OversizedEvidenceReturnsWithoutProgress/overlong_input_url
+--- PASS: TestP2OversizedEvidenceReturnsWithoutProgress (0.11s)
+    --- PASS: TestP2OversizedEvidenceReturnsWithoutProgress/escaped_control_characters (0.08s)
+    --- PASS: TestP2OversizedEvidenceReturnsWithoutProgress/overlong_input_url (0.03s)
+=== RUN   TestP2CandidatePlanBoundAndResponseReuse
+--- PASS: TestP2CandidatePlanBoundAndResponseReuse (0.05s)
+=== RUN   TestP2SlowTLSSupplementRefreshesOneLogicalRequest
+    web_enrichment_test.go:342: slowTLS650ms > TTL500ms: 2central grants,1logical request,1actualGET
+--- PASS: TestP2SlowTLSSupplementRefreshesOneLogicalRequest (0.93s)
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/#00
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-future
+=== RUN   TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-v1
+--- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability (0.11s)
+    --- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/#00 (0.04s)
+    --- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-future (0.04s)
+    --- PASS: TestP2ClaimAdvertisesOnlyExactEnrichmentCapability/bounded-enrichment-v1 (0.04s)
+=== RUN   TestP2RealEightRequestAndCrossOriginBoundary
+--- PASS: TestP2RealEightRequestAndCrossOriginBoundary (6.09s)
+=== RUN   TestFullWebRealNavigationEvidence
+=== RUN   TestFullWebRealNavigationEvidence/multihop_resources
+    web_navigation_test.go:202: real helper: requests=6 hits=6 permits=6 redirects=4 primary_index=3 primary=https://127.0.0.1:43699/landing icon=https://127.0.0.1:43699/icon
+=== RUN   TestFullWebRealNavigationEvidence/same_url_favicon
+    web_navigation_test.go:202: real helper: requests=5 hits=5 permits=5 redirects=3 primary_index=3 primary=https://127.0.0.1:35251/landing icon=https://127.0.0.1:35251/landing
+=== RUN   TestFullWebRealNavigationEvidence/finite_revisit_200
+    web_navigation_test.go:202: real helper: requests=8 hits=8 permits=8 redirects=6 primary_index=5 primary=https://127.0.0.1:32831/landing icon=https://127.0.0.1:32831/icon
+=== RUN   TestFullWebRealNavigationEvidence/finite_revisit_302
+    web_navigation_test.go:202: real helper: requests=8 hits=8 permits=8 redirects=7 primary_index=5 primary=https://127.0.0.1:39151/landing icon=https://127.0.0.1:39151/icon
+=== RUN   TestFullWebRealNavigationEvidence/multihop_icon
+    web_navigation_test.go:202: real helper: requests=7 hits=7 permits=7 redirects=5 primary_index=3 primary=https://127.0.0.1:34709/landing icon=https://127.0.0.1:34709/actual-icon
+--- PASS: TestFullWebRealNavigationEvidence (1.51s)
+    --- PASS: TestFullWebRealNavigationEvidence/multihop_resources (0.30s)
+    --- PASS: TestFullWebRealNavigationEvidence/same_url_favicon (0.30s)
+    --- PASS: TestFullWebRealNavigationEvidence/finite_revisit_200 (0.31s)
+    --- PASS: TestFullWebRealNavigationEvidence/finite_revisit_302 (0.30s)
+    --- PASS: TestFullWebRealNavigationEvidence/multihop_icon (0.30s)
+=== RUN   TestWebProbePoolParallelReuseAndCancelIsolation
+--- PASS: TestWebProbePoolParallelReuseAndCancelIsolation (0.67s)
+=== RUN   TestRealWebProbeHelpers
+--- PASS: TestRealWebProbeHelpers (6.10s)
+=== RUN   TestWebProbeProcessReuseCancellationAndIdentity
+--- PASS: TestWebProbeProcessReuseCancellationAndIdentity (0.90s)
+=== RUN   TestWebProbePermitsTLSPageAndIcons
+--- PASS: TestWebProbePermitsTLSPageAndIcons (0.29s)
+=== RUN   TestNormalizedWebResponsePreservesRawHeaders
+--- PASS: TestNormalizedWebResponsePreservesRawHeaders (0.00s)
+=== RUN   TestWebProbeObservation400KiBChineseAndStage1TruncationFlag
+--- PASS: TestWebProbeObservation400KiBChineseAndStage1TruncationFlag (0.17s)
+=== RUN   TestScreenshotEngineReachesHelperAndCapabilityQuery
+--- PASS: TestScreenshotEngineReachesHelperAndCapabilityQuery (0.00s)
+=== RUN   TestObscuraCapabilityQueryAllowsCombinedChecks
+    web_screenshot_test.go:68: elapsed=3.30226529s ready=true reason=""
+--- PASS: TestObscuraCapabilityQueryAllowsCombinedChecks (3.30s)
+=== RUN   TestObscuraCapabilityQueryRemainsBounded
+    web_screenshot_test.go:89: elapsed=12.000490941s ready=false reason="JS/DOM (chrome): browser helper capability check failed; screenshot (obscura): browser helper capability check failed"
+--- PASS: TestObscuraCapabilityQueryRemainsBounded (12.00s)
+PASS
+ok  	scanplatform/internal/agent	96.030s

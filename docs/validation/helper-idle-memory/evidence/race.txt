@@ -1,0 +1,39 @@
+=== RUN   TestHelperMemoryPressureBusyCancelExitAndRaces
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:07 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:08 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:08 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:08 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:08 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:22:08 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+    helper_lifecycle_test.go:257: IPC requests=49 unique=49 success=46 canceled=1 exited=2 queued_canceled=0 pool=2/2 process_families=17 live_owned_processes=0
+--- PASS: TestHelperMemoryPressureBusyCancelExitAndRaces (2.55s)
+=== RUN   TestHelperMemoryPressureThresholdsAndHeartbeat
+2026/12/03 18:22:09 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    helper_lifecycle_test.go:320: unknown/768/1400 retained PIDs; 700 reclaimed=2 browser_memory_paused=1; 170 admission_paused=1; no fabricated RAM
+--- PASS: TestHelperMemoryPressureThresholdsAndHeartbeat (0.36s)
+=== RUN   TestProcessGroupCancellationStopsDescendant
+--- PASS: TestProcessGroupCancellationStopsDescendant (0.38s)
+=== RUN   TestProcessGroupSupportsExplicitCancellationOwner
+--- PASS: TestProcessGroupSupportsExplicitCancellationOwner (0.00s)
+=== RUN   TestLinuxProcessStatIdentityAndRSS
+--- PASS: TestLinuxProcessStatIdentityAndRSS (0.00s)
+=== RUN   TestLinuxLiveToolRSSAndZeroMemoryAdmission
+    resource_linux_test.go:53: Linux direct child PID=713662 nmap_rss_mib=0.004 tools_processes=1 page_size=4096
+--- PASS: TestLinuxLiveToolRSSAndZeroMemoryAdmission (0.00s)
+=== RUN   TestLinuxBrowserTreeRSSIncludesChildren
+    resource_linux_test.go:81: PASS browser tree RSS 1.941 MiB > helper RSS 0.949 MiB; tree CPU sampled
+--- PASS: TestLinuxBrowserTreeRSSIncludesChildren (0.01s)
+=== RUN   TestToolTrackerIdentityReuseAndUnknownRSS
+--- PASS: TestToolTrackerIdentityReuseAndUnknownRSS (0.00s)
+=== RUN   TestToolTrackerDirectProcessLifetimes
+--- PASS: TestToolTrackerDirectProcessLifetimes (0.01s)
+=== RUN   TestWebProbePoolParallelReuseAndCancelIsolation
+--- PASS: TestWebProbePoolParallelReuseAndCancelIsolation (0.75s)
+PASS
+ok  	scanplatform/internal/agent	5.102s

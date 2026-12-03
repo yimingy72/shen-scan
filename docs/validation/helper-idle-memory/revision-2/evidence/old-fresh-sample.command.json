@@ -1,0 +1,27 @@
+{
+  "run_head": "4582ed9c02609e9c9672912debdb72d1942ea474",
+  "run_tree": "5fecfa24ce31a38cf7ce043928277ee905ab38d1",
+  "command": [
+    "go",
+    "test",
+    "-overlay",
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/helper-idle-memory-r2/original-overlay.json",
+    "./internal/agent",
+    "-run",
+    "^TestReviewFreshSampleFence$",
+    "-count=1",
+    "-v",
+    "-timeout=60s"
+  ],
+  "cwd": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix",
+  "go_version": "go1.25.3",
+  "GOTOOLCHAIN": "local",
+  "exit_code": 1,
+  "lock": "/tmp/shen-scan-heavy-build.lock",
+  "GOMAXPROCS": 2,
+  "GOFLAGS": "-p=1",
+  "GOMEMLIMIT": "1500MiB",
+  "GOPROXY": "off",
+  "GOSUMDB": "off",
+  "original_probe_sha256": "a4c7a0a93be5bfe889063355b25404a4d837ea318d595369ad3edb07d9355cca"
+}

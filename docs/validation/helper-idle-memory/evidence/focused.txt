@@ -1,0 +1,34 @@
+=== RUN   TestHelperMemoryPressureRealWarmCycles
+    helper_idle_memory_test.go:89: real Wappalyzer corpus apps=7607 bytes=3769604 SHA256=349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc
+    helper_idle_memory_test.go:157: utc=2026-12-03T18:20:48.234772142Z cycle=0 warm pids=[710904 710899 710920] web_rss_mib=422.92578125 fingerprint_rss_mib=587.69140625 real_host=map[mem_available_mib:1379.234375 mem_total_mib:3905.703125 test_process_rss_mib:53.30078125]
+2026/12/03 18:20:48 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=170 browser_min_available_mib=768
+    helper_idle_memory_test.go:196: utc=2026-12-03T18:20:48.306610571Z cycle=0 reaped=3 claim=browser-1 elapsed=69.707752ms real_host=map[mem_available_mib:2289.87109375 mem_total_mib:3905.703125 test_process_rss_mib:53.390625]
+    helper_idle_memory_test.go:157: utc=2026-12-03T18:20:55.734459316Z cycle=1 warm pids=[710955 710960 710969] web_rss_mib=410.921875 fingerprint_rss_mib=609.21875 real_host=map[mem_available_mib:1350.703125 mem_total_mib:3905.703125 test_process_rss_mib:68.46484375]
+2026/12/03 18:20:55 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=170 browser_min_available_mib=768
+    helper_idle_memory_test.go:196: utc=2026-12-03T18:20:55.810842948Z cycle=1 reaped=3 claim=browser-2 elapsed=73.937354ms real_host=map[mem_available_mib:2273.43359375 mem_total_mib:3905.703125 test_process_rss_mib:68.46484375]
+    helper_idle_memory_test.go:157: utc=2026-12-03T18:21:03.020105002Z cycle=2 warm pids=[711004 710999 711017] web_rss_mib=406.0703125 fingerprint_rss_mib=611.94921875 real_host=map[mem_available_mib:1338.73046875 mem_total_mib:3905.703125 test_process_rss_mib:72.4765625]
+2026/12/03 18:21:03 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=170 browser_min_available_mib=768
+    helper_idle_memory_test.go:196: utc=2026-12-03T18:21:03.093826483Z cycle=2 reaped=3 claim=browser-3 elapsed=71.190033ms real_host=map[mem_available_mib:2265.2734375 mem_total_mib:3905.703125 test_process_rss_mib:72.4765625]
+    helper_idle_memory_test.go:230: cycles=3 HTTP_observations=6 browser_observations=3 browser_claims=3 target_requests=15 central_grants=15
+--- PASS: TestHelperMemoryPressureRealWarmCycles (22.15s)
+=== RUN   TestHelperMemoryPressureBusyCancelExitAndRaces
+2026/12/03 18:21:03 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:03 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:03 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:03 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:03 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:04 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:04 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:04 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:04 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:04 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:04 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/03 18:21:05 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+    helper_lifecycle_test.go:257: IPC requests=49 unique=49 success=46 canceled=1 exited=2 queued_canceled=0 pool=2/2 process_families=17 live_owned_processes=0
+--- PASS: TestHelperMemoryPressureBusyCancelExitAndRaces (2.44s)
+=== RUN   TestHelperMemoryPressureThresholdsAndHeartbeat
+2026/12/03 18:21:05 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    helper_lifecycle_test.go:320: unknown/768/1400 retained PIDs; 700 reclaimed=2 browser_memory_paused=1; 170 admission_paused=1; no fabricated RAM
+--- PASS: TestHelperMemoryPressureThresholdsAndHeartbeat (0.32s)
+PASS
+ok  	scanplatform/internal/agent	24.919s
