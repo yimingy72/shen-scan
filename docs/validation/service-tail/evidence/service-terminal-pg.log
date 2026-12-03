@@ -1,0 +1,8 @@
+=== RUN   TestServiceTailPendingDiscoveryTermination
+=== RUN   TestServiceTailPendingDiscoveryTermination/failed
+=== RUN   TestServiceTailPendingDiscoveryTermination/exhausted
+=== RUN   TestServiceTailPendingDiscoveryTermination/cancelled
+--- PASS: TestServiceTailPendingDiscoveryTermination (1.04s)
+    --- PASS: TestServiceTailPendingDiscoveryTermination/failed (0.38s)
+    --- PASS: TestServiceTailPendingDiscoveryTermination/exhausted (0.34s)
+    --- PASS: TestServiceTailPendingDiscoveryTermination/cancelled (0.32s)

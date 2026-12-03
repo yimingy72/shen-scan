@@ -1,0 +1,13 @@
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/initial
+    web_browser_test.go:101: logical request/grants conflated or helper attestation trusted: {JSDOMEnabled:0xc0000aed3f JSDOM:<nil> Screenshot:<nil> ID:fdc06e425d72193eebb87c5270d1ccba Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID:browser AttemptNo:1 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 Engine:wappalyzer-browser BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[] BlockedCount:0 EvidenceSHA256: Requests:1 PermitGrants:0xc0000aed88 Complete:false StopReason: Error:controlled fixture incomplete} grants=2
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/retry
+    web_browser_test.go:101: logical request/grants conflated or helper attestation trusted: {JSDOMEnabled:0xc00028edb8 JSDOM:<nil> Screenshot:<nil> ID:ac2e24c2ad47bd161a31763e8141d8df Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID:browser AttemptNo:6 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 Engine:wappalyzer-browser BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[] BlockedCount:0 EvidenceSHA256: Requests:1 PermitGrants:0xc00028edf0 Complete:false StopReason: Error:controlled fixture incomplete} grants=2
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal
+--- FAIL: TestBrowserRenewedPermitsKeepLogicalRequestCount (1.02s)
+    --- FAIL: TestBrowserRenewedPermitsKeepLogicalRequestCount/initial (0.31s)
+    --- FAIL: TestBrowserRenewedPermitsKeepLogicalRequestCount/retry (0.31s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal (0.40s)
+FAIL
+FAIL	scanplatform/internal/agent	1.027s
+FAIL

@@ -1,0 +1,23 @@
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies/empty_seed
+    browser_test.go:59: CDP binary requires a base64 string, wire={"requestId":"fixture-request","responseCode":200,"responseHeaders":[{"name":"Content-Type","value":"application/octet-stream"},{"name":"Content-Security-Policy","value":"worker-src 'none'; frame-src 'none'; object-src 'none'"},{"name":"Content-Length","value":"0"}],"body":null}
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies/explicit_empty
+    browser_test.go:67: status=200 bytes=0 CDP body=""
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies/utf8
+    browser_test.go:67: status=200 bytes=19 CDP body="5L2g5aW9IDxwPnJlYWR5PC9wPg=="
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies/binary
+    browser_test.go:67: status=200 bytes=4 CDP body="AP+AAQ=="
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies/head
+    browser_test.go:59: CDP binary requires a base64 string, wire={"requestId":"fixture-request","responseCode":200,"responseHeaders":[{"name":"Content-Type","value":"application/octet-stream"},{"name":"Content-Length","value":"0"}],"body":null}
+=== RUN   TestBrowserFulfillEmptyAndBinaryBodies/no_content
+    browser_test.go:59: CDP binary requires a base64 string, wire={"requestId":"fixture-request","responseCode":204,"responseHeaders":[{"name":"Content-Type","value":"application/octet-stream"},{"name":"Content-Length","value":"0"}],"body":null}
+--- FAIL: TestBrowserFulfillEmptyAndBinaryBodies (0.00s)
+    --- FAIL: TestBrowserFulfillEmptyAndBinaryBodies/empty_seed (0.00s)
+    --- PASS: TestBrowserFulfillEmptyAndBinaryBodies/explicit_empty (0.00s)
+    --- PASS: TestBrowserFulfillEmptyAndBinaryBodies/utf8 (0.00s)
+    --- PASS: TestBrowserFulfillEmptyAndBinaryBodies/binary (0.00s)
+    --- FAIL: TestBrowserFulfillEmptyAndBinaryBodies/head (0.00s)
+    --- FAIL: TestBrowserFulfillEmptyAndBinaryBodies/no_content (0.00s)
+FAIL
+exit status 1
+FAIL	scanplatform/webprobe	0.133s

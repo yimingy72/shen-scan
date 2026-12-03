@@ -1,0 +1,14 @@
+=== RUN   TestAdaptiveServiceParallelWaves
+=== RUN   TestAdaptiveServiceParallelWaves/small_silent
+    adaptive_test.go:97: one measured wave should fill existing slots: {Size:5 Samples:3 SecondsPerItem:11.115968749999999 VariableSecondsPerItem:0 Reason:observed FixedSeconds:0 TargetSeconds:0 HealthySamples:0 CostProfile:}
+=== RUN   TestAdaptiveServiceParallelWaves/two_waves
+    adaptive_test.go:97: one measured wave should fill existing slots: {Size:5 Samples:3 SecondsPerItem:9.919453125 VariableSecondsPerItem:0 Reason:degraded FixedSeconds:0 TargetSeconds:0 HealthySamples:0 CostProfile:}
+=== RUN   TestAdaptiveServiceParallelWaves/mixed_fast_slow
+    adaptive_test.go:97: one measured wave should fill existing slots: {Size:5 Samples:3 SecondsPerItem:7.171875 VariableSecondsPerItem:0 Reason:observed FixedSeconds:0 TargetSeconds:0 HealthySamples:0 CostProfile:}
+--- FAIL: TestAdaptiveServiceParallelWaves (0.00s)
+    --- FAIL: TestAdaptiveServiceParallelWaves/small_silent (0.00s)
+    --- FAIL: TestAdaptiveServiceParallelWaves/two_waves (0.00s)
+    --- FAIL: TestAdaptiveServiceParallelWaves/mixed_fast_slow (0.00s)
+FAIL
+FAIL	scanplatform/internal/control	0.008s
+FAIL

@@ -1,0 +1,14 @@
+=== RUN   TestReportingPermanentRejectionReleasesExecution
+=== RUN   TestReportingPermanentRejectionReleasesExecution/batches
+2026/12/03 15:23:48 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 422 Unprocessable Entity: fixture observation outside assigned entry"
+2026/12/03 15:23:49 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 422 Unprocessable Entity: fixture observation outside assigned entry"
+2026/12/03 15:23:50 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 422 Unprocessable Entity: fixture observation outside assigned entry"
+    agent_test.go:358: permanent rejection not terminal: context deadline exceeded rejects=3 completions=0 queued_bytes=0
+=== RUN   TestReportingPermanentRejectionReleasesExecution/complete
+2026/12/03 15:23:51 WARN complete failed; retrying task_id=task error="control API 422 Unprocessable Entity: fixture observation outside assigned entry"
+2026/12/03 15:23:52 WARN complete failed; retrying task_id=task error="control API 422 Unprocessable Entity: fixture observation outside assigned entry"
+2026/12/03 15:23:53 WARN complete failed; retrying task_id=task error="control API 422 Unprocessable Entity: fixture observation outside assigned entry"
+    agent_test.go:358: permanent rejection not terminal: context deadline exceeded rejects=3 completions=0 queued_bytes=0
+--- FAIL: TestReportingPermanentRejectionReleasesExecution (5.00s)
+    --- FAIL: TestReportingPermanentRejectionReleasesExecution/batches (2.50s)
+    --- FAIL: TestReportingPermanentRejectionReleasesExecution/complete (2.50s)

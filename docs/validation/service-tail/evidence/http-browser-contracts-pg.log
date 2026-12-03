@@ -1,0 +1,41 @@
+=== RUN   TestFullHTTPUpgradeEvidenceContract
+=== RUN   TestFullHTTPUpgradeEvidenceContract/default_ports
+=== RUN   TestFullHTTPUpgradeEvidenceContract/same_port
+=== RUN   TestFullHTTPUpgradeEvidenceContract/cross_host
+=== RUN   TestFullHTTPUpgradeEvidenceContract/arbitrary_port
+=== RUN   TestFullHTTPUpgradeEvidenceContract/no_chain
+=== RUN   TestFullHTTPUpgradeEvidenceContract/forged_location
+=== RUN   TestFullHTTPUpgradeEvidenceContract/forged_index
+=== RUN   TestFullHTTPUpgradeEvidenceContract/changed_ip
+=== RUN   TestFullHTTPUpgradeEvidenceContract/downgrade
+=== RUN   TestFullHTTPUpgradeEvidenceContract/downgrade_after_upgrade
+--- PASS: TestFullHTTPUpgradeEvidenceContract (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/default_ports (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/same_port (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/cross_host (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/arbitrary_port (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/no_chain (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/forged_location (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/forged_index (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/changed_ip (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/downgrade (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/downgrade_after_upgrade (0.00s)
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/complete
+    web_browser_test.go:280: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/browser-unavailable
+    web_browser_test.go:280: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/base-error-preserved
+    web_browser_test.go:280: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin-base-error
+--- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence (2.55s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/complete (0.64s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/browser-unavailable (0.62s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/base-error-preserved (0.60s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin (0.35s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin-base-error (0.35s)
+=== RUN   TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable
+--- PASS: TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable (0.31s)
+PASS
+ok  	scanplatform/internal/control	2.878s

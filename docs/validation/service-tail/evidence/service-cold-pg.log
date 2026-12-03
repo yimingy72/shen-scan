@@ -1,0 +1,14 @@
+=== RUN   TestServiceTailStreamingDiscovery
+=== RUN   TestServiceTailStreamingDiscovery/normal
+    service_tail_test.go:69: positive_ports=42 service_endpoints=42 service_tasks=4 late_priority_ports=2
+    service_tail_test.go:120: drained=4 api_fixture_elapsed=131.199632ms worst_case_tool_seconds_at_4_slots=60 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/dense_below_flood
+    service_tail_test.go:69: positive_ports=868 service_endpoints=868 service_tasks=73 late_priority_ports=2
+    service_tail_test.go:120: drained=73 api_fixture_elapsed=1.837495712s worst_case_tool_seconds_at_4_slots=1140 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/open_flood
+    service_tail_test.go:69: positive_ports=2050 service_endpoints=64 service_tasks=6 late_priority_ports=2
+    service_tail_test.go:120: drained=6 api_fixture_elapsed=179.920154ms worst_case_tool_seconds_at_4_slots=120 (not a network benchmark)
+--- PASS: TestServiceTailStreamingDiscovery (5.63s)
+    --- PASS: TestServiceTailStreamingDiscovery/normal (0.58s)
+    --- PASS: TestServiceTailStreamingDiscovery/dense_below_flood (3.08s)
+    --- PASS: TestServiceTailStreamingDiscovery/open_flood (1.97s)

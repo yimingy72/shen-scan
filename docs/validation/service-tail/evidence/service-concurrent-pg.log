@@ -1,0 +1,4 @@
+=== RUN   TestServiceTailConcurrentSlices
+--- PASS: TestServiceTailConcurrentSlices (0.86s)
+PASS
+ok  	scanplatform/internal/control	0.869s

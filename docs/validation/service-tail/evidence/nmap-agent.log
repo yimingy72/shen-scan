@@ -1,0 +1,8 @@
+=== RUN   TestNmapLoopbackHTTP
+    nmap_test.go:201: loopback TCP 35503: service=http product=nginx version=1.26.0 outcome=identified candidate=0xc0000123cf
+--- PASS: TestNmapLoopbackHTTP (6.44s)
+=== RUN   TestNmapRealSilentDeadline
+    nmap_test.go:242: real_nmap_deadline=2.003192984s explicit_incomplete_ports=4
+--- PASS: TestNmapRealSilentDeadline (2.00s)
+PASS
+ok  	scanplatform/internal/agent	8.453s

@@ -1,0 +1,371 @@
+{
+  "version": "Nmap version 7.80 ( https://nmap.org )\nPlatform: x86_64-pc-linux-gnu\nCompiled with: liblua-5.3.6 openssl-3.0.2 nmap-libssh2-1.8.2 libz-1.2.11 libpcre-8.39 libpcap-1.10.1 nmap-libdnet-1.12 ipv6\nCompiled without:\nAvailable nsock engines: epoll poll select\n",
+  "cases": [
+    {
+      "name": "fast4",
+      "kinds": [
+        "ssh",
+        "ssh",
+        "ssh",
+        "ssh"
+      ],
+      "command": [
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "44491,41109,35457,37273",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "seconds": 0.429,
+      "connections": 8,
+      "peak_live_connections": 4,
+      "xml_records": 4,
+      "records": [
+        {
+          "port": 35457,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6",
+            "extrainfo": "protocol 2.0",
+            "method": "probed",
+            "conf": "10"
+          }
+        },
+        {
+          "port": 37273,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6",
+            "extrainfo": "protocol 2.0",
+            "method": "probed",
+            "conf": "10"
+          }
+        },
+        {
+          "port": 41109,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6",
+            "extrainfo": "protocol 2.0",
+            "method": "probed",
+            "conf": "10"
+          }
+        },
+        {
+          "port": 44491,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6",
+            "extrainfo": "protocol 2.0",
+            "method": "probed",
+            "conf": "10"
+          }
+        }
+      ],
+      "missing_records": [],
+      "stderr": ""
+    },
+    {
+      "name": "silent3",
+      "kinds": [
+        "silent",
+        "silent",
+        "silent"
+      ],
+      "command": [
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "46505,33113,33921",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "seconds": 26.456,
+      "connections": 15,
+      "peak_live_connections": 3,
+      "xml_records": 3,
+      "records": [
+        {
+          "port": 33113,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 33921,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 46505,
+          "state": "open",
+          "service": {}
+        }
+      ],
+      "missing_records": [],
+      "stderr": ""
+    },
+    {
+      "name": "silent4",
+      "kinds": [
+        "silent",
+        "silent",
+        "silent",
+        "silent"
+      ],
+      "command": [
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "42327,34251,34833,35113",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "seconds": 26.474,
+      "connections": 20,
+      "peak_live_connections": 4,
+      "xml_records": 4,
+      "records": [
+        {
+          "port": 34251,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 34833,
+          "state": "open",
+          "service": {
+            "name": "unknown",
+            "method": "table",
+            "conf": "3"
+          }
+        },
+        {
+          "port": 35113,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 42327,
+          "state": "open",
+          "service": {}
+        }
+      ],
+      "missing_records": [],
+      "stderr": ""
+    },
+    {
+      "name": "silent5",
+      "kinds": [
+        "silent",
+        "silent",
+        "silent",
+        "silent",
+        "silent"
+      ],
+      "command": [
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "45483,44109,40617,35851,43457",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "seconds": 52.521,
+      "connections": 25,
+      "peak_live_connections": 5,
+      "xml_records": 5,
+      "records": [
+        {
+          "port": 35851,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 40617,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 43457,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 44109,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 45483,
+          "state": "open",
+          "service": {}
+        }
+      ],
+      "missing_records": [],
+      "stderr": ""
+    },
+    {
+      "name": "mixed4",
+      "kinds": [
+        "ssh",
+        "silent",
+        "ssh",
+        "silent"
+      ],
+      "command": [
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "40687,46457,32859,43825",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "seconds": 26.48,
+      "connections": 14,
+      "peak_live_connections": 4,
+      "xml_records": 4,
+      "records": [
+        {
+          "port": 32859,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6",
+            "extrainfo": "protocol 2.0",
+            "method": "probed",
+            "conf": "10"
+          }
+        },
+        {
+          "port": 40687,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6",
+            "extrainfo": "protocol 2.0",
+            "method": "probed",
+            "conf": "10"
+          }
+        },
+        {
+          "port": 43825,
+          "state": "open",
+          "service": {}
+        },
+        {
+          "port": 46457,
+          "state": "open",
+          "service": {}
+        }
+      ],
+      "missing_records": [],
+      "stderr": ""
+    },
+    {
+      "name": "timeout4",
+      "kinds": [
+        "silent",
+        "silent",
+        "silent",
+        "silent"
+      ],
+      "command": [
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "2s",
+        "-p",
+        "35679,44307,40083,38681",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "seconds": 6.468,
+      "connections": 8,
+      "peak_live_connections": 4,
+      "xml_records": 0,
+      "records": [],
+      "missing_records": [
+        35679,
+        38681,
+        40083,
+        44307
+      ],
+      "stderr": ""
+    }
+  ]
+}
