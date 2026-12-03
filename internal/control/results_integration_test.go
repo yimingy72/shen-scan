@@ -37,9 +37,9 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close(); _, _ = db.Exec(ctx, `DROP SCHEMA `+schemaName+` CASCADE`) })
 	var run Run
-	callAPI(t, s.Handler(), http.MethodPost, "/api/runs", "admin-results", map[string]any{"name": "grouping", "targets": []string{"192.0.2.10", "192.0.2.11", "example.com"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAPI(t, s.Handler(), http.MethodPost, "/api/runs", "admin-results", map[string]any{"name": "grouping", "targets": []string{"93.184.216.10", "93.184.216.11", "example.com"}, "modes": []string{"port", "http"}}, 201, &run)
 	var portID, httpID string
-	if err = s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND target_key='192.0.2.10'`, run.ID).Scan(&portID); err != nil {
+	if err = s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND target_key='93.184.216.10'`, run.ID).Scan(&portID); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND target_key='example.com'`, run.ID).Scan(&httpID); err != nil {
@@ -59,11 +59,11 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 		}
 		return id
 	}
-	insert(portID, 1, 0, Observation{Kind: "port", Target: "192.0.2.10", IP: "192.0.2.10", Port: 9999})
-	insert(portID, 2, 0, Observation{Kind: "port", Target: "192.0.2.10", IP: "192.0.2.10", Port: 80})
-	insert(portID, 2, 1, Observation{Kind: "port", Target: "192.0.2.10", IP: "192.0.2.10", Port: 80})
-	insert(portID, 2, 2, Observation{Kind: "service", Target: "192.0.2.10", IP: "192.0.2.10", Port: 80, Service: "http", Product: "nginx"})
-	httpObservation := insert(httpID, 2, 0, Observation{Kind: "http", Target: "http://example.com", URL: "https://redirect.example.net/", IP: "192.0.2.10", Port: 443, StatusCode: 200, Title: "Example", Technologies: []Technology{{Name: "WordPress"}}, ResponseRaw: "HTTP/1.1 200 OK\r\n\r\nfull body"})
+	insert(portID, 1, 0, Observation{Kind: "port", Target: "93.184.216.10", IP: "93.184.216.10", Port: 9999})
+	insert(portID, 2, 0, Observation{Kind: "port", Target: "93.184.216.10", IP: "93.184.216.10", Port: 80})
+	insert(portID, 2, 1, Observation{Kind: "port", Target: "93.184.216.10", IP: "93.184.216.10", Port: 80})
+	insert(portID, 2, 2, Observation{Kind: "service", Target: "93.184.216.10", IP: "93.184.216.10", Port: 80, Service: "http", Product: "nginx"})
+	httpObservation := insert(httpID, 2, 0, Observation{Kind: "http", Target: "http://example.com", URL: "https://redirect.example.net/", IP: "93.184.216.10", Port: 443, StatusCode: 200, Title: "Example", Technologies: []Technology{{Name: "WordPress"}}, ResponseRaw: "HTTP/1.1 200 OK\r\n\r\nfull body"})
 	insert(httpID, 2, 1, Observation{Kind: "http", Target: "https://example.com", URL: "https://example.com/", Port: 443, Error: "timeout"})
 	var result struct {
 		Items []struct {
@@ -86,11 +86,11 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 	}
 	for _, row := range result.Items {
 		switch row.Target {
-		case "192.0.2.10":
+		case "93.184.216.10":
 			if row.OpenPortCount != 1 || len(row.Ports) != 1 || row.Ports[0] != 80 || row.HTTPCount != 0 {
 				t.Fatalf("IP merged incorrectly: %+v", row)
 			}
-		case "192.0.2.11":
+		case "93.184.216.11":
 			if row.OpenPortCount != 0 || row.PortStatus != "completed" {
 				t.Fatalf("empty target missing completion: %+v", row)
 			}
@@ -107,7 +107,7 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 		}
 		Total int
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/ports?target=192.0.2.10", "admin-results", nil, 200, &ports)
+	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.10", "admin-results", nil, 200, &ports)
 	if ports.Total != 1 || ports.Items[0].Product != "nginx" {
 		t.Fatalf("ports=%+v", ports)
 	}

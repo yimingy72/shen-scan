@@ -55,7 +55,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 
 	var portRun Run
 	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
-		"name": "port slot", "targets": []string{"192.0.2.11", "192.0.2.12"}, "modes": []string{"port", "http"},
+		"name": "port slot", "targets": []string{"93.184.216.11", "93.184.216.12"}, "modes": []string{"port", "http"},
 	}, http.StatusCreated, &portRun)
 	var registered struct {
 		WorkerID    string `json:"worker_id"`
@@ -138,7 +138,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 		"items": []Observation{{Kind: "port", Target: portTargets[0], IP: portTargets[0], Port: 8080, Protocol: "tcp"}}}
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+firstClaim.Task.ID+"/batches", registered.WorkerToken, conflict, http.StatusConflict, nil)
 	foreign := map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "attempt_no": firstClaim.Task.AttemptNo, "batch_seq": 1,
-		"items": []Observation{{Kind: "port", Target: "192.0.2.99", IP: "192.0.2.99", Port: 80, Protocol: "tcp"}}}
+		"items": []Observation{{Kind: "port", Target: "93.184.216.99", IP: "93.184.216.99", Port: 80, Protocol: "tcp"}}}
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+firstClaim.Task.ID+"/batches", registered.WorkerToken, foreign, http.StatusUnprocessableEntity, nil)
 	var assetCount, targetCount int
 	if err := server.db.QueryRow(ctx, `SELECT count(*),count(DISTINCT target_key) FROM assets WHERE task_id=$1`, firstClaim.Task.ID).Scan(&assetCount, &targetCount); err != nil {

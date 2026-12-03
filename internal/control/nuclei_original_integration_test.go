@@ -44,7 +44,7 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 	handler := server.Handler()
 	var run Run
 	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-original", map[string]any{
-		"name": "original capability", "targets": []string{"192.0.2.21"}, "modes": []string{"http"}, "poc_enabled": true,
+		"name": "original capability", "targets": []string{"93.184.216.21"}, "modes": []string{"http"}, "poc_enabled": true,
 	}, http.StatusCreated, &run)
 
 	template := "id: fixture-original\ninfo:\n  name: Fixture original\n  author: shen\n  severity: info\n  metadata:\n    product: FixtureApp\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers:\n      - type: status\n        status: [200]\n"
@@ -70,7 +70,7 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 	}, http.StatusOK, nil)
 	var snapshotRun Run
 	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-original", map[string]any{
-		"name": "original snapshot", "targets": []string{"192.0.2.21"}, "modes": []string{"http"}, "poc_enabled": true,
+		"name": "original snapshot", "targets": []string{"93.184.216.21"}, "modes": []string{"http"}, "poc_enabled": true,
 		// The fixture has no purpose signal beyond product identity, so the
 		// conservative policy requires an explicit selection.
 		"poc_rule_ids": []string{library.Items[0].ID},
@@ -96,7 +96,7 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"endpoint": map[string]any{"ip": "192.0.2.21", "port": 8080, "url": "http://192.0.2.21:8080/app"},
+		"endpoint": map[string]any{"ip": "93.184.216.21", "port": 8080, "url": "http://93.184.216.21:8080/app"},
 		"rules":    []rulelib.Rule{rule}, "execution_timeout_seconds": 90,
 	})
 	var targetKey string

@@ -175,7 +175,7 @@ func TestAdaptiveHeterogeneousStartupManifest(t *testing.T) {
 			rate = 300
 		}
 		for n, work := range []int{4096, 8192, 16384, 32768} {
-			payload, _ := json.Marshal(map[string]any{"targets": []string{"192.0.2.44"}, "ports": fmt.Sprintf("1-%d", work), "rate_pps": 5000, "wait_seconds": 15})
+			payload, _ := json.Marshal(map[string]any{"targets": []string{"93.184.216.44"}, "ports": fmt.Sprintf("1-%d", work), "rate_pps": 5000, "wait_seconds": 15})
 			id := newID()
 			_, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,accepted_attempt_no,worker_id,session_id,derived_key,coverage,first_started_at,completed_at)
     VALUES($1,$2,'port',$3,'completed',1,1,$4,'session',$5,'complete',now()-$6::float8*interval '1 second',now())`, id, calibrationRun, payload, workers[i].ID, fmt.Sprintf("calibration-%d-%d", i, n), 15+float64(work)/rate)
@@ -185,7 +185,7 @@ func TestAdaptiveHeterogeneousStartupManifest(t *testing.T) {
 		}
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "weighted live reservations fixture", "targets": []string{"192.0.2.45"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "weighted live reservations fixture", "targets": []string{"93.184.216.45"}, "modes": []string{"port"}}, 201, &run)
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
 	bodies := make([]string, 2)
@@ -232,7 +232,7 @@ func TestAdaptiveHeterogeneousStartupManifest(t *testing.T) {
 		t.Fatal("manifest", count, next, bodies)
 	}
 	var pps int
-	if err = s.db.QueryRow(ctx, `SELECT COALESCE(sum(amount),0) FROM target_quotas WHERE scope='192.0.2.45' AND state<>'released'`).Scan(&pps); err != nil || pps != 10000 {
+	if err = s.db.QueryRow(ctx, `SELECT COALESCE(sum(amount),0) FROM target_quotas WHERE scope='93.184.216.45' AND state<>'released'`).Scan(&pps); err != nil || pps != 10000 {
 		t.Fatal("PPS quota", pps, err)
 	}
 }

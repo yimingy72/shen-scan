@@ -1,0 +1,197 @@
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/same_origin_redirect
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/wrong_input
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/wrong_primary
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/foreign_response
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/wrong_IP
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/unbound_redirect
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/cross_origin_followed
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/missing_chain
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/wrong_work
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/foreign_final
+=== RUN   TestHTTPEnrichmentScopeAndRuleProjection/userinfo
+--- PASS: TestHTTPEnrichmentScopeAndRuleProjection (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/same_origin_redirect (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/wrong_input (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/wrong_primary (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/foreign_response (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/wrong_IP (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/unbound_redirect (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/cross_origin_followed (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/missing_chain (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/wrong_work (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/foreign_final (0.00s)
+    --- PASS: TestHTTPEnrichmentScopeAndRuleProjection/userinfo (0.00s)
+=== RUN   TestPostgresHTTPEnrichmentSnapshotAndCapabilities
+--- PASS: TestPostgresHTTPEnrichmentSnapshotAndCapabilities (0.53s)
+=== RUN   TestPostgresPortBatchFrozenArtifactAndFutureSeeds
+--- PASS: TestPostgresPortBatchFrozenArtifactAndFutureSeeds (0.39s)
+=== RUN   TestReviewGrantedUpgradeChainPG
+=== RUN   TestReviewGrantedUpgradeChainPG/valid
+    reviewer_granted_test.go:68: prebatch grants=2 requested=2 pending_200=1
+    reviewer_granted_test.go:77: variant=valid trusted_input=http://93.184.216.199:8080/start report_input=http://93.184.216.199:8080/start final=https://93.184.216.199:8080/landing code=200 assets=1 response={"accepted":true}
+=== RUN   TestReviewGrantedUpgradeChainPG/fake_implicit
+    reviewer_granted_test.go:68: prebatch grants=1 requested=1 pending_200=0
+    reviewer_granted_test.go:77: variant=fake_implicit trusted_input=http://93.184.216.199:8080/start report_input=https://93.184.216.199:8080/landing final=https://93.184.216.199:8080/landing code=422 assets=0 response={"error":"items[0]: full HTTP input changed assigned entry"}
+=== RUN   TestReviewGrantedUpgradeChainPG/unlinked_final
+    reviewer_granted_test.go:68: prebatch grants=3 requested=3 pending_200=2
+    reviewer_granted_test.go:77: variant=unlinked_final trusted_input=http://93.184.216.199:8080/start report_input=http://93.184.216.199:8080/start final=https://93.184.216.199:8080/unlinked code=422 assets=0 response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+=== RUN   TestReviewGrantedUpgradeChainPG/unlinked_middle
+    reviewer_granted_test.go:68: prebatch grants=3 requested=3 pending_200=2
+    reviewer_granted_test.go:77: variant=unlinked_middle trusted_input=http://93.184.216.199:8080/start report_input=http://93.184.216.199:8080/start final=https://93.184.216.199:8080/landing code=422 assets=0 response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+--- PASS: TestReviewGrantedUpgradeChainPG (2.06s)
+    --- PASS: TestReviewGrantedUpgradeChainPG/valid (0.48s)
+    --- PASS: TestReviewGrantedUpgradeChainPG/fake_implicit (0.38s)
+    --- PASS: TestReviewGrantedUpgradeChainPG/unlinked_final (0.58s)
+    --- PASS: TestReviewGrantedUpgradeChainPG/unlinked_middle (0.62s)
+=== RUN   TestPostgresSchedulingInvariants
+=== RUN   TestPostgresSchedulingInvariants/large_cancel_response_over_closing_TLS_connection
+--- PASS: TestPostgresSchedulingInvariants (1.35s)
+    --- PASS: TestPostgresSchedulingInvariants/large_cancel_response_over_closing_TLS_connection (0.31s)
+=== RUN   TestServiceTailStreamingDiscovery
+=== RUN   TestServiceTailStreamingDiscovery/normal
+    service_tail_test.go:84: positive_ports=42 service_endpoints=42 service_tasks=4 late_priority_ports=2
+    service_tail_test.go:135: drained=4 api_fixture_elapsed=117.323203ms worst_case_tool_seconds_at_4_slots=60 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/dense_below_flood
+    service_tail_test.go:84: positive_ports=868 service_endpoints=868 service_tasks=73 late_priority_ports=2
+    service_tail_test.go:135: drained=73 api_fixture_elapsed=1.798896861s worst_case_tool_seconds_at_4_slots=1140 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/open_flood
+    service_tail_test.go:84: positive_ports=2050 service_endpoints=64 service_tasks=6 late_priority_ports=2
+    service_tail_test.go:135: drained=6 api_fixture_elapsed=162.277553ms worst_case_tool_seconds_at_4_slots=120 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/dense_hot
+    service_tail_test.go:84: positive_ports=868 service_endpoints=868 service_tasks=217 late_priority_ports=2
+    service_tail_test.go:135: drained=217 api_fixture_elapsed=4.943659876s worst_case_tool_seconds_at_4_slots=3300 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/flood_hot
+    service_tail_test.go:84: positive_ports=2050 service_endpoints=64 service_tasks=16 late_priority_ports=2
+    service_tail_test.go:135: drained=16 api_fixture_elapsed=299.038458ms worst_case_tool_seconds_at_4_slots=240 (not a network benchmark)
+--- PASS: TestServiceTailStreamingDiscovery (13.79s)
+    --- PASS: TestServiceTailStreamingDiscovery/normal (0.54s)
+    --- PASS: TestServiceTailStreamingDiscovery/dense_below_flood (2.97s)
+    --- PASS: TestServiceTailStreamingDiscovery/open_flood (1.80s)
+    --- PASS: TestServiceTailStreamingDiscovery/dense_hot (6.28s)
+    --- PASS: TestServiceTailStreamingDiscovery/flood_hot (2.19s)
+=== RUN   TestServiceTailConcurrentSlices
+--- PASS: TestServiceTailConcurrentSlices (0.80s)
+=== RUN   TestServiceTailQuotaAndFairness
+--- PASS: TestServiceTailQuotaAndFairness (0.40s)
+=== RUN   TestServiceTailPendingDiscoveryTermination
+=== RUN   TestServiceTailPendingDiscoveryTermination/failed
+=== RUN   TestServiceTailPendingDiscoveryTermination/exhausted
+=== RUN   TestServiceTailPendingDiscoveryTermination/cancelled
+--- PASS: TestServiceTailPendingDiscoveryTermination (1.12s)
+    --- PASS: TestServiceTailPendingDiscoveryTermination/failed (0.37s)
+    --- PASS: TestServiceTailPendingDiscoveryTermination/exhausted (0.39s)
+    --- PASS: TestServiceTailPendingDiscoveryTermination/cancelled (0.35s)
+=== RUN   TestDocumentationAddressGuard
+--- PASS: TestDocumentationAddressGuard (0.00s)
+=== RUN   TestDocumentationTargetSeeds
+--- PASS: TestDocumentationTargetSeeds (0.01s)
+=== RUN   TestPostgresDocumentationIntake
+=== RUN   TestPostgresDocumentationIntake/192.0.2.1
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/198.51.100.255
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/203.0.113.0
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/2001:db8::1
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/3fff:fff::1
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/http://192.0.2.1/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/https://198.51.100.1:8443/path?q=1
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/http://203.0.113.1/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/http://[2001:DB8::1]/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/https://[3fff::1]/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/http://[2001:db8::1%25fixture]/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/::ffff:192.0.2.1
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/http://[::ffff:c633:6401]/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/https://[::ffff:203.0.113.1]/
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/192.0.2.7/30
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/198.51.100.0/24
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/203.0.112.0/23
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/2001:db8::/126
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/3fff::/126
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/::ffff:192.0.2.0/126
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/::ffff:198.51.100.0/120
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+=== RUN   TestPostgresDocumentationIntake/::ffff:203.0.113.1/128
+    target_address_guard_test.go:111: status=400 runs=0 tasks=0; no Agent or target transport attached
+--- PASS: TestPostgresDocumentationIntake (0.40s)
+    --- PASS: TestPostgresDocumentationIntake/192.0.2.1 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/198.51.100.255 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/203.0.113.0 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/2001:db8::1 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/3fff:fff::1 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/http://192.0.2.1/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/https://198.51.100.1:8443/path?q=1 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/http://203.0.113.1/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/http://[2001:DB8::1]/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/https://[3fff::1]/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/http://[2001:db8::1%25fixture]/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/::ffff:192.0.2.1 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/http://[::ffff:c633:6401]/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/https://[::ffff:203.0.113.1]/ (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/192.0.2.7/30 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/198.51.100.0/24 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/203.0.112.0/23 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/2001:db8::/126 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/3fff::/126 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/::ffff:192.0.2.0/126 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/::ffff:198.51.100.0/120 (0.00s)
+    --- PASS: TestPostgresDocumentationIntake/::ffff:203.0.113.1/128 (0.00s)
+=== RUN   TestPostgresDocumentationResolvedPermit
+    target_address_guard_test.go:212: isolated mixed A/AAAA answers=[::ffff:203.0.113.1 93.184.216.34 192.0.2.1 2001:db8::1] queries=2
+=== RUN   TestPostgresDocumentationResolvedPermit/192.0.2.1
+    target_address_guard_test.go:259: resolved=192.0.2.1 kind=http permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/198.51.100.1
+    target_address_guard_test.go:259: resolved=198.51.100.1 kind=poc permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/203.0.113.1
+    target_address_guard_test.go:259: resolved=203.0.113.1 kind=http permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/2001:db8::1
+    target_address_guard_test.go:259: resolved=2001:db8::1 kind=poc permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/3fff::1
+    target_address_guard_test.go:259: resolved=3fff::1 kind=http permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/::ffff:192.0.2.1
+    target_address_guard_test.go:259: resolved=::ffff:192.0.2.1 kind=poc permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/93.184.216.34
+    target_address_guard_test.go:259: resolved=93.184.216.34 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+=== RUN   TestPostgresDocumentationResolvedPermit/2606:4700:4700::1111
+    target_address_guard_test.go:259: resolved=2606:4700:4700::1111 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+=== RUN   TestPostgresDocumentationResolvedPermit/::ffff:203.0.113.1
+    target_address_guard_test.go:259: resolved=::ffff:203.0.113.1 kind=http permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/93.184.216.34#01
+    target_address_guard_test.go:259: resolved=93.184.216.34 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+=== RUN   TestPostgresDocumentationResolvedPermit/192.0.2.1#01
+    target_address_guard_test.go:259: resolved=192.0.2.1 kind=http permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+=== RUN   TestPostgresDocumentationResolvedPermit/2001:db8::1#01
+    target_address_guard_test.go:259: resolved=2001:db8::1 kind=poc permit_status=400 DNS_queries=2 target_dial_attempts=0 receipts=0 bindings=0
+--- PASS: TestPostgresDocumentationResolvedPermit (0.37s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/192.0.2.1 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/198.51.100.1 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/203.0.113.1 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/2001:db8::1 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/3fff::1 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/::ffff:192.0.2.1 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/93.184.216.34 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/2606:4700:4700::1111 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/::ffff:203.0.113.1 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/93.184.216.34#01 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/192.0.2.1#01 (0.00s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/2001:db8::1#01 (0.00s)
+PASS
+ok  	scanplatform/internal/control	21.234s

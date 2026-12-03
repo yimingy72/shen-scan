@@ -24,7 +24,7 @@ func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 	}, http.StatusOK, &worker)
 	var run Run
 	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
-		"name": "binary observations", "targets": []string{"192.0.2.20"}, "modes": []string{"port", "http"},
+		"name": "binary observations", "targets": []string{"93.184.216.20"}, "modes": []string{"port", "http"},
 	}, http.StatusCreated, &run)
 	claim := func(kind string) Task {
 		t.Helper()
@@ -52,7 +52,7 @@ func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 		}, http.StatusOK, nil)
 	}
 	port := claim("port")
-	batch(port, []Observation{{Kind: "port", Target: "192.0.2.20", IP: "192.0.2.20", Port: 3306, Protocol: "tcp"}}, http.StatusOK)
+	batch(port, []Observation{{Kind: "port", Target: "93.184.216.20", IP: "93.184.216.20", Port: 3306, Protocol: "tcp"}}, http.StatusOK)
 	complete(port)
 	for _, kind := range []string{"service", "http"} {
 		task := claim(kind)
@@ -62,12 +62,12 @@ func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 		if err := json.Unmarshal(task.Payload, &payload); err != nil || len(payload.Endpoints) != 1 {
 			t.Fatalf("invalid assigned entry: %s %v", task.Payload, err)
 		}
-		item := Observation{Kind: kind, Target: "192.0.2.20", IP: "192.0.2.20", Port: 3306, Protocol: "tcp", WorkKey: payload.Endpoints[0].WorkKey}
+		item := Observation{Kind: kind, Target: "93.184.216.20", IP: "93.184.216.20", Port: 3306, Protocol: "tcp", WorkKey: payload.Endpoints[0].WorkKey}
 		if kind == "service" {
 			item.Banner = "J\x00\x00\x00\x0a8.4.11\x00 literal \\u0000 and ␀"
 			item.Service, item.Product, item.Version = "mysql", "MySQL", "8.4.11"
 		} else {
-			item.URL, item.Protocol, item.StatusCode = "http://192.0.2.20:3306/", "http", 200
+			item.URL, item.Protocol, item.StatusCode = "http://93.184.216.20:3306/", "http", 200
 			item.BodyExcerpt, item.ResponseRaw = "body\x00tail", "HTTP/1.1 200 OK\r\n\r\nbody\x00tail"
 			item.Headers = map[string][]string{"X-Fixture": {"literal \\u0000", "zero\x00end"}}
 			item = fullHTTPFixture(t, task, item)

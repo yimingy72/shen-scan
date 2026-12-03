@@ -32,15 +32,15 @@ func TestPostgresHTTPFailureRetainsReasonAndNoDerivedWork(t *testing.T) {
 	}
 	call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "failure", "hostname": "fixture", "session_id": "session"}, 200, &worker)
 	snapshot, _ := json.Marshal(ruleSnapshot{POC: []rulelib.Rule{testPOCRule("fixture-negative", nil)}})
-	ep := taskEndpoint{IP: "192.0.2.97", URL: "http://192.0.2.97/", WorkKey: "failure"}
+	ep := taskEndpoint{IP: "93.184.216.97", URL: "http://93.184.216.97/", WorkKey: "failure"}
 	payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "web_execution_profile": webevidence.FullProfile, "fingerprint_bundle": webevidence.FingerprintBundle})
-	if _, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,poc_enabled,rules_snapshot) VALUES('failure','failure','["192.0.2.97"]','{http}','running',true,$1)`, snapshot); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,poc_enabled,rules_snapshot) VALUES('failure','failure','["93.184.216.97"]','{http}','running',true,$1)`, snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('failure','failure','http',$1,'failure','192.0.2.97');`, payload); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('failure','failure','http',$1,'failure','93.184.216.97');`, payload); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('failure','192.0.2.97')`); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('failure','93.184.216.97')`); err != nil {
 		t.Fatal(err)
 	}
 	var claimed struct {
@@ -221,17 +221,17 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ep := taskEndpoint{IP: "192.0.2.99", URL: "http://192.0.2.99/start", WorkKey: "stable-entry"}
+	ep := taskEndpoint{IP: "93.184.216.99", URL: "http://93.184.216.99/start", WorkKey: "stable-entry"}
 	payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "fingerprint_bundle": packageDigest, "fingerprint_bundle_schema": fb.Schema, "web_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile})
 	if _, err := s.db.Exec(ctx, `INSERT INTO fingerprint_bundles(digest,source_revision,engine_revision,package,stats,source_notice,manifest_hash)VALUES($1,$2,$3,$4,'{}','local scheduler fixture',$5)`, packageDigest, strings.Repeat("b", 40), fb.EngineRevision, packageBytes, packageManifest); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, _ := json.Marshal(ruleSnapshot{FingerprintBundle: packageDigest, FingerprintBundleSchema: fb.Schema, WebExecutionProfile: webevidence.FullProfile, WebProfile: webevidence.Profile, WebEnrichmentProfile: webevidence.EnrichmentProfile})
-	_, err = s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot)VALUES('full-run','full','["192.0.2.99"]','{http}','running',$1);`, snapshot)
+	_, err = s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot)VALUES('full-run','full','["93.184.216.99"]','{http}','running',$1);`, snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key)VALUES('full-task','full-run','http',$1,'full-entry','192.0.2.99')`, payload)
+	_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key)VALUES('full-task','full-run','http',$1,'full-entry','93.184.216.99')`, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	permit(1, 1, 200)
 	// Build a real complete normalized request/response sample; the test exercises
 	// acceptance and resume semantics without touching a target outside this fixture.
-	response := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Completeness: "full", RequestRaw: "GET /start HTTP/1.1\r\nHost: 192.0.2.99\r\n\r\n", HeaderRaw: "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", Body: []byte("ok"), DecodedBytes: 2, BodySHA256: webevidence.SHA256([]byte("ok"))}
+	response := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Completeness: "full", RequestRaw: "GET /start HTTP/1.1\r\nHost: 93.184.216.99\r\n\r\n", HeaderRaw: "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", Body: []byte("ok"), DecodedBytes: 2, BodySHA256: webevidence.SHA256([]byte("ok"))}
 	upgrade := false
 	checkpoint := func(p webevidence.EntryProgress) Observation {
 		identity := webevidence.ExecutionIdentity{EntryURL: p.EntryURL, RulesRef: p.RulesRef, ManifestHash: p.ManifestHash, SelectionProfileHash: p.SelectionProfileHash, TaskID: task.ID, AttemptNo: task.AttemptNo, EntryID: ep.WorkKey, Segment: p.Segment}
@@ -319,7 +319,7 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	time.Sleep(110 * time.Millisecond)
 	responsePort = 443
 	permit(3, 2, 200)
-	upgrade, response.URL = true, "https://192.0.2.99/final"
+	upgrade, response.URL = true, "https://93.184.216.99/final"
 	p.Segment = 2
 	p.RequestsUsed = 3
 	p.CompletedRuleIDs = []string{"rule-one", "rule-two"}
@@ -357,11 +357,11 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	call("complete", "POST", "/api/tasks/full-task/complete", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "last_batch_seq": 0}, 200)
 	call("stale-attempt-batch", "POST", "/api/tasks/full-task/batches", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo + 1, "batch_seq": 2, "items": []Observation{checkpoint(p)}}, 409)
 	permit(4, 2, 409)
-	legacy, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{{IP: "192.0.2.98", URL: "http://192.0.2.98/", WorkKey: "legacy"}}, "fingerprint_bundle": strings.Repeat("b", 64), "fingerprint_bundle_schema": fb.LegacySchema, "web_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile})
+	legacy, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{{IP: "93.184.216.98", URL: "http://93.184.216.98/", WorkKey: "legacy"}}, "fingerprint_bundle": strings.Repeat("b", 64), "fingerprint_bundle_schema": fb.LegacySchema, "web_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile})
 	if _, err = s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status)VALUES('legacy-run','legacy','[]','{http}','running');`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key)VALUES('legacy-task','legacy-run','http',$1,'legacy-entry','192.0.2.98')`, legacy); err != nil {
+	if _, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key)VALUES('legacy-task','legacy-run','http',$1,'legacy-entry','93.184.216.98')`, legacy); err != nil {
 		t.Fatal(err)
 	}
 	if task = claim("legacy-v1-compatible", webevidence.FullProfile); task == nil || task.ID != "legacy-task" {

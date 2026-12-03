@@ -1,0 +1,273 @@
+=== RUN   TestDocumentationAddressGuard
+    target_address_guard_test.go:42: documentation address 192.0.2.0 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address ::ffff:192.0.2.0 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 192.0.2.255 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address ::ffff:192.0.2.255 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 192.0.2.0 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address ::ffff:192.0.2.0 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 192.0.2.255 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address ::ffff:192.0.2.255 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 198.51.100.0 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address ::ffff:198.51.100.0 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 198.51.100.255 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address ::ffff:198.51.100.255 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 198.51.100.0 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address ::ffff:198.51.100.0 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 198.51.100.255 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address ::ffff:198.51.100.255 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 203.0.113.0 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address ::ffff:203.0.113.0 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 203.0.113.255 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address ::ffff:203.0.113.255 accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 203.0.113.0 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address ::ffff:203.0.113.0 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 203.0.113.255 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address ::ffff:203.0.113.255 accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 2001:db8:: accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 2001:db8::%fixture accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff%fixture accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 2001:db8:: accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 2001:db8::%fixture accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff%fixture accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 3fff:: accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 3fff::%fixture accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff%fixture accepted (allowPrivate=false)
+    target_address_guard_test.go:42: documentation address 3fff:: accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 3fff::%fixture accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff accepted (allowPrivate=true)
+    target_address_guard_test.go:42: documentation address 3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff%fixture accepted (allowPrivate=true)
+    target_address_guard_test.go:63: protected address accepted: ::ffff:0.0.0.0 allowPrivate=false
+    target_address_guard_test.go:63: protected address accepted: ::ffff:0.0.0.0 allowPrivate=true
+--- FAIL: TestDocumentationAddressGuard (0.00s)
+=== RUN   TestDocumentationTargetSeeds
+    target_address_guard_test.go:89: target=192.0.2.1 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.1 modes=[port] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.1 modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.1 modes=[http] private=true: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.1 modes=[port] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.1 modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.255 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.255 modes=[port] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.255 modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.255 modes=[http] private=true: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.255 modes=[port] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.255 modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=203.0.113.0 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=203.0.113.0 modes=[port] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=203.0.113.0 modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=203.0.113.0 modes=[http] private=true: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=203.0.113.0 modes=[port] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=203.0.113.0 modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=2001:db8::1 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=2001:db8::1 modes=[http] private=true: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=3fff:fff::1 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=3fff:fff::1 modes=[http] private=true: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=http://192.0.2.1/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://192.0.2.1/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://192.0.2.1/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://192.0.2.1/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=https://198.51.100.1:8443/path?q=1 modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=https://198.51.100.1:8443/path?q=1 modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=https://198.51.100.1:8443/path?q=1 modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=https://198.51.100.1:8443/path?q=1 modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://203.0.113.1/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://203.0.113.1/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://203.0.113.1/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://203.0.113.1/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:DB8::1]/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:DB8::1]/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:DB8::1]/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:DB8::1]/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=https://[3fff::1]/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=https://[3fff::1]/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=https://[3fff::1]/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=https://[3fff::1]/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:db8::1%25fixture]/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:db8::1%25fixture]/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:db8::1%25fixture]/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://[2001:db8::1%25fixture]/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:192.0.2.1 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:192.0.2.1 modes=[http] private=true: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=http://[::ffff:c633:6401]/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://[::ffff:c633:6401]/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=http://[::ffff:c633:6401]/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=http://[::ffff:c633:6401]/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=https://[::ffff:203.0.113.1]/ modes=[http] private=false: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=https://[::ffff:203.0.113.1]/ modes=[port http] private=false: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=https://[::ffff:203.0.113.1]/ modes=[http] private=true: seeds=3 err=<nil>
+    target_address_guard_test.go:89: target=https://[::ffff:203.0.113.1]/ modes=[port http] private=true: seeds=2 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.7/30 modes=[http] private=false: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.7/30 modes=[port] private=false: seeds=5 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.7/30 modes=[port http] private=false: seeds=5 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.7/30 modes=[http] private=true: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.7/30 modes=[port] private=true: seeds=5 err=<nil>
+    target_address_guard_test.go:89: target=192.0.2.7/30 modes=[port http] private=true: seeds=5 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.0/24 modes=[http] private=false: seeds=514 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.0/24 modes=[port] private=false: seeds=257 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.0/24 modes=[port http] private=false: seeds=257 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.0/24 modes=[http] private=true: seeds=514 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.0/24 modes=[port] private=true: seeds=257 err=<nil>
+    target_address_guard_test.go:89: target=198.51.100.0/24 modes=[port http] private=true: seeds=257 err=<nil>
+    target_address_guard_test.go:89: target=203.0.112.0/23 modes=[http] private=false: seeds=1026 err=<nil>
+    target_address_guard_test.go:89: target=203.0.112.0/23 modes=[port] private=false: seeds=513 err=<nil>
+    target_address_guard_test.go:89: target=203.0.112.0/23 modes=[port http] private=false: seeds=513 err=<nil>
+    target_address_guard_test.go:89: target=203.0.112.0/23 modes=[http] private=true: seeds=1026 err=<nil>
+    target_address_guard_test.go:89: target=203.0.112.0/23 modes=[port] private=true: seeds=513 err=<nil>
+    target_address_guard_test.go:89: target=203.0.112.0/23 modes=[port http] private=true: seeds=513 err=<nil>
+    target_address_guard_test.go:89: target=2001:db8::/126 modes=[http] private=false: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=2001:db8::/126 modes=[http] private=true: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=3fff::/126 modes=[http] private=false: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=3fff::/126 modes=[http] private=true: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:192.0.2.0/126 modes=[http] private=false: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:192.0.2.0/126 modes=[http] private=true: seeds=10 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:198.51.100.0/120 modes=[http] private=false: seeds=514 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:198.51.100.0/120 modes=[http] private=true: seeds=514 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:203.0.113.1/128 modes=[http] private=false: seeds=4 err=<nil>
+    target_address_guard_test.go:89: target=::ffff:203.0.113.1/128 modes=[http] private=true: seeds=4 err=<nil>
+--- FAIL: TestDocumentationTargetSeeds (0.02s)
+=== RUN   TestPostgresDocumentationIntake
+=== RUN   TestPostgresDocumentationIntake/192.0.2.1
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== RUN   TestPostgresDocumentationIntake/198.51.100.255
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== RUN   TestPostgresDocumentationIntake/203.0.113.0
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== RUN   TestPostgresDocumentationIntake/2001:db8::1
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== RUN   TestPostgresDocumentationIntake/3fff:fff::1
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== RUN   TestPostgresDocumentationIntake/http://192.0.2.1/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/https://198.51.100.1:8443/path?q=1
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/http://203.0.113.1/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/http://[2001:DB8::1]/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/https://[3fff::1]/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/http://[2001:db8::1%25fixture]/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/::ffff:192.0.2.1
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== RUN   TestPostgresDocumentationIntake/http://[::ffff:c633:6401]/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/https://[::ffff:203.0.113.1]/
+    target_address_guard_test.go:111: status=201 runs=1 tasks=3; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=3
+=== RUN   TestPostgresDocumentationIntake/192.0.2.7/30
+    target_address_guard_test.go:111: status=201 runs=1 tasks=10; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=10
+=== RUN   TestPostgresDocumentationIntake/198.51.100.0/24
+    target_address_guard_test.go:111: status=201 runs=1 tasks=514; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=514
+=== RUN   TestPostgresDocumentationIntake/203.0.112.0/23
+    target_address_guard_test.go:111: status=201 runs=1 tasks=1026; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=1026
+=== RUN   TestPostgresDocumentationIntake/2001:db8::/126
+    target_address_guard_test.go:111: status=201 runs=1 tasks=10; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=10
+=== RUN   TestPostgresDocumentationIntake/3fff::/126
+    target_address_guard_test.go:111: status=201 runs=1 tasks=10; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=10
+=== RUN   TestPostgresDocumentationIntake/::ffff:192.0.2.0/126
+    target_address_guard_test.go:111: status=201 runs=1 tasks=10; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=10
+=== RUN   TestPostgresDocumentationIntake/::ffff:198.51.100.0/120
+    target_address_guard_test.go:111: status=201 runs=1 tasks=514; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=514
+=== RUN   TestPostgresDocumentationIntake/::ffff:203.0.113.1/128
+    target_address_guard_test.go:111: status=201 runs=1 tasks=4; no Agent or target transport attached
+    target_address_guard_test.go:113: rejected intake must be atomic: status=201 runs=1 tasks=4
+=== NAME  TestPostgresDocumentationIntake
+    target_address_guard_test.go:136: POST /api/runs: got 201 body={"web_scan_options":{"passive":true,"active":true,"js_dom":false,"screenshot":false},"id":"7ffb3b23-50ea-43b9-8e2e-81c9d8585f16","name":"still protected","targets":["192.0.2.1"],"modes":["http"],"status":"pending","created_at":"2026-12-03T18:24:24.273091Z","updated_at":"2026-12-03T18:24:24.273091Z","task_total":2,"task_done":0,"task_failed":0,"asset_count":0,"target_count":1,"target_done":0,"open_port_count":0,"http_count":0,"input_count":1,"poc_enabled":false,"finding_count":0,"verification_finding_count":0,"check_match_count":0,"discovery_match_count":0,"poc_checked_count":0,"error":""}
+--- FAIL: TestPostgresDocumentationIntake (1.06s)
+    --- FAIL: TestPostgresDocumentationIntake/192.0.2.1 (0.02s)
+    --- FAIL: TestPostgresDocumentationIntake/198.51.100.255 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/203.0.113.0 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/2001:db8::1 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/3fff:fff::1 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/http://192.0.2.1/ (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/https://198.51.100.1:8443/path?q=1 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/http://203.0.113.1/ (0.02s)
+    --- FAIL: TestPostgresDocumentationIntake/http://[2001:DB8::1]/ (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/https://[3fff::1]/ (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/http://[2001:db8::1%25fixture]/ (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/::ffff:192.0.2.1 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/http://[::ffff:c633:6401]/ (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/https://[::ffff:203.0.113.1]/ (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/192.0.2.7/30 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/198.51.100.0/24 (0.12s)
+    --- FAIL: TestPostgresDocumentationIntake/203.0.112.0/23 (0.27s)
+    --- FAIL: TestPostgresDocumentationIntake/2001:db8::/126 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/3fff::/126 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/::ffff:192.0.2.0/126 (0.01s)
+    --- FAIL: TestPostgresDocumentationIntake/::ffff:198.51.100.0/120 (0.12s)
+    --- FAIL: TestPostgresDocumentationIntake/::ffff:203.0.113.1/128 (0.01s)
+=== RUN   TestPostgresDocumentationResolvedPermit
+    target_address_guard_test.go:212: isolated mixed A/AAAA answers=[::ffff:203.0.113.1 93.184.216.34 192.0.2.1 2001:db8::1] queries=2
+=== RUN   TestPostgresDocumentationResolvedPermit/192.0.2.1
+    target_address_guard_test.go:259: resolved=192.0.2.1 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/198.51.100.1
+    target_address_guard_test.go:259: resolved=198.51.100.1 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/203.0.113.1
+    target_address_guard_test.go:259: resolved=203.0.113.1 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/2001:db8::1
+    target_address_guard_test.go:259: resolved=2001:db8::1 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/3fff::1
+    target_address_guard_test.go:259: resolved=3fff::1 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/::ffff:192.0.2.1
+    target_address_guard_test.go:259: resolved=::ffff:192.0.2.1 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/93.184.216.34
+    target_address_guard_test.go:259: resolved=93.184.216.34 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+=== RUN   TestPostgresDocumentationResolvedPermit/2606:4700:4700::1111
+    target_address_guard_test.go:259: resolved=2606:4700:4700::1111 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+=== RUN   TestPostgresDocumentationResolvedPermit/::ffff:203.0.113.1
+    target_address_guard_test.go:259: resolved=::ffff:203.0.113.1 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/93.184.216.34#01
+    target_address_guard_test.go:259: resolved=93.184.216.34 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+=== RUN   TestPostgresDocumentationResolvedPermit/192.0.2.1#01
+    target_address_guard_test.go:259: resolved=192.0.2.1 kind=http permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+=== RUN   TestPostgresDocumentationResolvedPermit/2001:db8::1#01
+    target_address_guard_test.go:259: resolved=2001:db8::1 kind=poc permit_status=200 DNS_queries=2 target_dial_attempts=1 receipts=1 bindings=1
+    target_address_guard_test.go:262: documentation DNS result reached pre-dial admission
+--- FAIL: TestPostgresDocumentationResolvedPermit (0.39s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/192.0.2.1 (0.02s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/198.51.100.1 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/203.0.113.1 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/2001:db8::1 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/3fff::1 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/::ffff:192.0.2.1 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/93.184.216.34 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/2606:4700:4700::1111 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/::ffff:203.0.113.1 (0.01s)
+    --- PASS: TestPostgresDocumentationResolvedPermit/93.184.216.34#01 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/192.0.2.1#01 (0.01s)
+    --- FAIL: TestPostgresDocumentationResolvedPermit/2001:db8::1#01 (0.01s)
+FAIL
+FAIL	scanplatform/internal/control	1.482s
+FAIL

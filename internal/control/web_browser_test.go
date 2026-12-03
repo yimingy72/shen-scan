@@ -60,17 +60,17 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			snapshot := ruleSnapshot{HTTP: []rulelib.Rule{rule}, FingerprintBundle: webevidence.FingerprintBundle, WebExecutionProfile: webevidence.FullProfile, WebBrowserProfile: webevidence.BrowserProfile}
 			cff, _, _ := browserCFF(snapshot)
 			snapshotRaw, _ := json.Marshal(snapshot)
-			_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('browser-run','browser','["192.0.2.90"]','{http}','running',$1)`, snapshotRaw)
+			_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('browser-run','browser','["93.184.216.90"]','{http}','running',$1)`, snapshotRaw)
 			if err != nil {
 				t.Fatal(err)
 			}
-			ep := taskEndpoint{IP: "192.0.2.90", URL: "http://192.0.2.90/", WorkKey: "browser-entry"}
+			ep := taskEndpoint{IP: "93.184.216.90", URL: "http://93.184.216.90/", WorkKey: "browser-entry"}
 			payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "web_execution_profile": webevidence.FullProfile, "web_browser_profile": webevidence.BrowserProfile, "fingerprint_bundle": webevidence.FingerprintBundle})
-			_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('browser-parent','browser-run','http',$1,'parent','192.0.2.90');`, payload)
+			_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('browser-parent','browser-run','http',$1,'parent','93.184.216.90');`, payload)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _ = s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('browser-parent','192.0.2.90')`)
+			_, _ = s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('browser-parent','93.184.216.90')`)
 			useRulesRef := variant.name == "complete"
 			claim := func(id, phase string) *Task {
 				var out struct {
@@ -89,7 +89,7 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			progress.Complete = true
 			identity := webevidence.ExecutionIdentity{EntryURL: progress.EntryURL, RulesRef: progress.RulesRef, SelectionProfileHash: progress.SelectionProfileHash, ManifestHash: progress.ManifestHash, TaskID: parent.ID, AttemptNo: parent.AttemptNo, EntryID: ep.WorkKey, Segment: progress.Segment}
 			body := []byte("<html><title>Parent</title></html>")
-			response := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Headers: map[string][]string{"Content-Type": {"text/html"}}, Completeness: "full", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body), RequestRaw: "GET / HTTP/1.1\r\nHost: 192.0.2.90\r\n\r\n", HeaderRaw: "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"}
+			response := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Headers: map[string][]string{"Content-Type": {"text/html"}}, Completeness: "full", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body), RequestRaw: "GET / HTTP/1.1\r\nHost: 93.184.216.90\r\n\r\n", HeaderRaw: "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"}
 			if variant.crossOrigin {
 				response.StatusCode = 302
 				response.Headers.Set("Location", "https://external.example/login")
@@ -212,12 +212,12 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 				t.Fatal("complete tiny HTML seed was not retained")
 			}
 			// A leased browser cannot block a quick ordinary task even at the same target.
-			fastRaw, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{{IP: ep.IP, URL: "http://192.0.2.90/fast", WorkKey: "fast"}}})
-			_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('fast-http','browser-run','http',$1,'fast','192.0.2.90')`, fastRaw)
+			fastRaw, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{{IP: ep.IP, URL: "http://93.184.216.90/fast", WorkKey: "fast"}}})
+			_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('fast-http','browser-run','http',$1,'fast','93.184.216.90')`, fastRaw)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _ = s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('fast-http','192.0.2.90')`)
+			_, _ = s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('fast-http','93.184.216.90')`)
 			fast := claim("fast-during-browser", "")
 			if fast == nil || fast.ID != "fast-http" {
 				t.Fatal("browser blocked ordinary HTTP")

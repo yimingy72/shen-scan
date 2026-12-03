@@ -78,7 +78,7 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 			var selectionHashes []string
 			for _, collectionOnly := range []bool{false, true} {
 				var run Run
-				body := map[string]any{"name": "defaults", "targets": []string{"http://192.0.2.42/default"}, "modes": []string{"http"}}
+				body := map[string]any{"name": "defaults", "targets": []string{"http://93.184.216.42/default"}, "modes": []string{"http"}}
 				if collectionOnly {
 					body["web_scan_options"] = webevidence.WebScanOptions{}
 				}
@@ -128,23 +128,23 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 				t.Fatal(err)
 			}
 			snapshotRaw, _ := json.Marshal(snapshot)
-			_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot)VALUES('options-run','options','["192.0.2.42"]','{http}','running',$1)`, snapshotRaw)
+			_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot)VALUES('options-run','options','["93.184.216.42"]','{http}','running',$1)`, snapshotRaw)
 			if err != nil {
 				t.Fatal(err)
 			}
-			endpoint := taskEndpoint{IP: "192.0.2.42", URL: "http://192.0.2.42/", WorkKey: "fixed-home"}
+			endpoint := taskEndpoint{IP: "93.184.216.42", URL: "http://93.184.216.42/", WorkKey: "fixed-home"}
 			parentIdentity := webevidence.ExecutionIdentity{TaskID: "options-parent", AttemptNo: 1, EntryURL: endpoint.URL, EntryID: endpoint.WorkKey}
 			probe := webevidence.ProbeResult{Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, Identity: parentIdentity, CFFSHA256: snapshot.BrowserCFFSHA256, Response: webevidence.Response{URL: endpoint.URL, ConnectIP: endpoint.IP, Host: endpoint.IP, StatusCode: 200, Completeness: "full", Headers: map[string][]string{"Content-Type": {"text/html"}}}}
 			evidence, _ := json.Marshal(map[string]any{"probe": probe, "fingerprint": webevidence.MatchResult{Active: &webevidence.ActiveResult{Complete: true}}})
 			base := Observation{Kind: "http", Target: endpoint.IP, IP: endpoint.IP, Port: 80, URL: endpoint.URL, WorkKey: endpoint.WorkKey, StatusCode: 200, Title: "base remains visible", Coverage: "complete", HTTPProgress: &webevidence.EntryProgress{Complete: true}, WebScanOptions: options, Evidence: string(evidence)}
 			raw, _ := json.Marshal(base)
 			payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{endpoint}, "web_scan_options": options, "web_browser_profile": webevidence.BrowserProfile})
-			_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key,state,attempt_no,accepted_attempt_no,completion_id,coverage)VALUES('options-parent','options-run','http',$1,'parent','192.0.2.42','completed',1,1,'parent-completion','complete')`, payload)
+			_, err = s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key,state,attempt_no,accepted_attempt_no,completion_id,coverage)VALUES('options-parent','options-run','http',$1,'parent','93.184.216.42','completed',1,1,'parent-completion','complete')`, payload)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _ = s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key)VALUES('options-parent','192.0.2.42')`)
-			_, err = s.db.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation)VALUES('options-parent-asset','options-run','options-parent',1,0,0,'192.0.2.42',$1)`, raw)
+			_, _ = s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key)VALUES('options-parent','93.184.216.42')`)
+			_, err = s.db.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation)VALUES('options-parent-asset','options-run','options-parent',1,0,0,'93.184.216.42',$1)`, raw)
 			if err != nil {
 				t.Fatal(err)
 			}

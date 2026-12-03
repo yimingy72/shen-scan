@@ -58,7 +58,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		}
 	}
 	exec(`UPDATE worker_pool SET enabled=true`)
-	exec(`INSERT INTO runs(id,name,targets,modes,status) VALUES('http-budget-run','budget','["192.0.2.1"]','{http}','running')`)
+	exec(`INSERT INTO runs(id,name,targets,modes,status) VALUES('http-budget-run','budget','["93.184.216.1"]','{http}','running')`)
 	tokens := []string{"local-budget-worker-one", "local-budget-worker-two"}
 	for i, token := range tokens {
 		hash := sha256.Sum256([]byte(token))
@@ -71,15 +71,15 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		if i%2 == 1 {
 			typ = "poc"
 		}
-		payload := fmt.Sprintf(`{"endpoints":[{"ip":"192.0.2.1","url":"http://host%d.example.test:8080/"},{"ip":"192.0.2.1","url":"https://host%d.example.test:8443/"}]}`, i, i)
+		payload := fmt.Sprintf(`{"endpoints":[{"ip":"93.184.216.1","url":"http://host%d.example.test:8080/"},{"ip":"93.184.216.1","url":"https://host%d.example.test:8443/"}]}`, i, i)
 		if i == 12 {
 			payload = `{"endpoints":[{"url":"http://host12.example.test:8080/"}]}`
 		}
 		if i == 13 {
-			payload = `{"endpoints":[{"ip":"192.0.2.2","url":"http://host13.example.test:8080/"}]}`
+			payload = `{"endpoints":[{"ip":"93.184.216.2","url":"http://host13.example.test:8080/"}]}`
 		}
-		exec(`INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,worker_id,session_id,lease_until,rate_until,derived_key,target_key) VALUES($1,'http-budget-run',$2,$3,'leased',1,$4,'s1',now()+interval '1 minute',now()+interval '1 minute',$1,'192.0.2.1')`, id, typ, []byte(payload), worker)
-		exec(`INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until) VALUES($1,$1,1,$2,$2,'s1','192.0.2.1','web_jobs',1,'active',now()+interval '1 minute')`, id, worker)
+		exec(`INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,worker_id,session_id,lease_until,rate_until,derived_key,target_key) VALUES($1,'http-budget-run',$2,$3,'leased',1,$4,'s1',now()+interval '1 minute',now()+interval '1 minute',$1,'93.184.216.1')`, id, typ, []byte(payload), worker)
+		exec(`INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until) VALUES($1,$1,1,$2,$2,'s1','93.184.216.1','web_jobs',1,'active',now()+interval '1 minute')`, id, worker)
 	}
 	var evidenceMu sync.Mutex
 	var evidence bytes.Buffer
@@ -112,7 +112,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		})
 	}
 	body := func(i int, id string) httpPermitRequest {
-		return httpPermitRequest{WorkerID: fmt.Sprintf("w%d", i%2), SessionID: "s1", AttemptNo: 1, RequestID: id, ConnectIP: "192.0.2.1", Host: fmt.Sprintf("host%d.example.test", i), Port: 8080}
+		return httpPermitRequest{WorkerID: fmt.Sprintf("w%d", i%2), SessionID: "s1", AttemptNo: 1, RequestID: id, ConnectIP: "93.184.216.1", Host: fmt.Sprintf("host%d.example.test", i), Port: 8080}
 	}
 	type result struct {
 		index, status int
@@ -179,7 +179,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 	// A distinct IP is still denied by a future cluster slot.
 	exec(`UPDATE http_cluster_budget SET next_at=clock_timestamp()+interval '500 milliseconds' WHERE singleton`)
 	clusterReq := body(13, "1")
-	clusterReq.ConnectIP = "192.0.2.2"
+	clusterReq.ConnectIP = "93.184.216.2"
 	if status, out := request(13, clusterReq); status != 200 || out.Granted || out.RetryAfterMS < 400 {
 		t.Fatalf("cluster budget: %d %+v", status, out)
 	}
@@ -189,7 +189,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		t.Fatalf("domain first binding: %d %+v", status, out)
 	}
 	domainReq := body(12, "2")
-	domainReq.ConnectIP = "192.0.2.3"
+	domainReq.ConnectIP = "93.184.216.3"
 	if status, _ := request(12, domainReq); status != 409 {
 		t.Fatalf("domain execution changed IP: %d", status)
 	}
@@ -198,7 +198,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		t.Fatalf("budget status: %v %v", stats, err)
 	}
 	invalid := body(winner.index, "3")
-	invalid.ConnectIP = "192.0.2.9"
+	invalid.ConnectIP = "93.184.216.9"
 	if status, _ := request(winner.index, invalid); status != 400 {
 		t.Fatalf("arbitrary IP status=%d", status)
 	}

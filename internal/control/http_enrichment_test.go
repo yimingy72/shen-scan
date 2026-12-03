@@ -12,9 +12,9 @@ import (
 )
 
 func enrichmentFixture() (taskEndpoint, Observation, webevidence.ProbeResult) {
-	ep := taskEndpoint{IP: "192.0.2.70", URL: "http://192.0.2.70/start", WorkKey: "original-entry"}
+	ep := taskEndpoint{IP: "93.184.216.70", URL: "http://93.184.216.70/start", WorkKey: "original-entry"}
 	input := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, StatusCode: 302}
-	final := webevidence.Response{URL: "http://192.0.2.70/login", ConnectIP: ep.IP, StatusCode: 200}
+	final := webevidence.Response{URL: "http://93.184.216.70/login", ConnectIP: ep.IP, StatusCode: 200}
 	probe := webevidence.ProbeResult{Protocol: webevidence.Protocol, EnrichmentProfile: webevidence.EnrichmentProfile,
 		InputURL: ep.URL, Response: final, Attempts: []webevidence.Response{input, final}, Requests: 2,
 		Redirects: []webevidence.RedirectStep{{FromURL: ep.URL, ToURL: final.URL, StatusCode: 302, AttemptIndex: 0, Outcome: "followed"}}}
@@ -44,18 +44,18 @@ func TestHTTPEnrichmentScopeAndRuleProjection(t *testing.T) {
 		bad  bool
 	}{
 		{"same origin redirect", func(*Observation, *webevidence.ProbeResult) {}, false},
-		{"wrong input", func(_ *Observation, p *webevidence.ProbeResult) { p.InputURL = "http://192.0.2.70/other" }, true},
+		{"wrong input", func(_ *Observation, p *webevidence.ProbeResult) { p.InputURL = "http://93.184.216.70/other" }, true},
 		{"wrong primary", func(_ *Observation, p *webevidence.ProbeResult) { p.Response.URL += "/other" }, true},
 		{"foreign response", func(_ *Observation, p *webevidence.ProbeResult) {
 			p.Icons = []webevidence.Response{{URL: "http://foreign.example/favicon.ico"}}
 		}, true},
 		{"wrong IP", func(_ *Observation, p *webevidence.ProbeResult) { p.Response.ConnectIP = "192.0.2.71" }, true},
 		{"unbound redirect", func(_ *Observation, p *webevidence.ProbeResult) { p.Redirects[0].AttemptIndex = 99 }, true},
-		{"cross origin followed", func(_ *Observation, p *webevidence.ProbeResult) { p.Redirects[0].ToURL = "https://192.0.2.70/login" }, true},
+		{"cross origin followed", func(_ *Observation, p *webevidence.ProbeResult) { p.Redirects[0].ToURL = "https://93.184.216.70/login" }, true},
 		{"missing chain", func(_ *Observation, p *webevidence.ProbeResult) { p.Redirects = nil }, true},
 		{"wrong work", func(o *Observation, _ *webevidence.ProbeResult) { o.WorkKey = "other" }, true},
 		{"foreign final", func(o *Observation, _ *webevidence.ProbeResult) { o.URL = "http://foreign.example/login" }, true},
-		{"userinfo", func(o *Observation, _ *webevidence.ProbeResult) { o.URL = "http://user@192.0.2.70/login" }, true},
+		{"userinfo", func(o *Observation, _ *webevidence.ProbeResult) { o.URL = "http://user@93.184.216.70/login" }, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, o, proof := enrichmentFixture()
@@ -68,12 +68,12 @@ func TestHTTPEnrichmentScopeAndRuleProjection(t *testing.T) {
 			}
 		})
 	}
-	for _, destination := range []string{"http://192.0.2.70/confirm", "http://foreign.example/confirm"} {
+	for _, destination := range []string{"http://93.184.216.70/confirm", "http://foreign.example/confirm"} {
 		_, observation, proof := enrichmentFixture()
 		encoded, _ := json.Marshal(map[string]any{"probe": proof, "supplements": []map[string]any{{"url": destination, "response": webevidence.Response{URL: destination, ConnectIP: ep.IP}}}})
 		observation.Evidence = string(encoded)
 		err := validateHTTPEnrichmentEvidence(ep, &observation, webevidence.EnrichmentProfile)
-		if (err == nil) != (destination == "http://192.0.2.70/confirm") {
+		if (err == nil) != (destination == "http://93.184.216.70/confirm") {
 			t.Fatalf("supplement scope %q: %v", destination, err)
 		}
 	}
@@ -81,7 +81,7 @@ func TestHTTPEnrichmentScopeAndRuleProjection(t *testing.T) {
 		t.Fatal("changed final path without redirect evidence accepted")
 	}
 	for _, failure := range []string{"unknown protocol setup failed", "DNS lookup failed", "web helper unavailable"} {
-		implicit := taskEndpoint{IP: "192.0.2.70", Port: 18080, WorkKey: "implicit-work"}
+		implicit := taskEndpoint{IP: "93.184.216.70", Port: 18080, WorkKey: "implicit-work"}
 		payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{implicit}, "web_enrichment_profile": webevidence.EnrichmentProfile})
 		o := Observation{Kind: "http", Target: implicit.IP, IP: implicit.IP, WorkKey: implicit.WorkKey, Error: failure, Outcome: "error", Coverage: "incomplete"}
 		if _, err := observationTarget("http", payload, implicit.IP, &o); err != nil {
@@ -133,7 +133,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	call(http.MethodPost, "/api/library", "admin-policy", collectionRule, 201, &collectionRule)
 	frozenPath := collectionRule.Collection.Path
 	var run Run
-	call(http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "new enrichment", "targets": []string{"http://192.0.2.70/start"}, "modes": []string{"http"}}, 201, &run)
+	call(http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "new enrichment", "targets": []string{"http://93.184.216.70/start"}, "modes": []string{"http"}}, 201, &run)
 	freezeLegacyRun(run.ID)
 	var snapshotProfile, payloadProfile string
 	if err := s.db.QueryRow(ctx, `SELECT r.rules_snapshot->>'web_enrichment_profile',t.payload->>'web_enrichment_profile'
@@ -166,7 +166,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	}
 	_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('old-enrichment','old','[]','{}','running','{}');
  INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('old-http','old-enrichment','http',
- '{"endpoints":[{"ip":"192.0.2.71","url":"http://192.0.2.71/","work_key":"legacy-entry"}]}','old-http','192.0.2.71')`)
+ '{"endpoints":[{"ip":"93.184.216.71","url":"http://93.184.216.71/","work_key":"legacy-entry"}]}','old-http','93.184.216.71')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 		callAPI(t, h, "POST", "/api/tasks/"+task.ID+"/batches", worker.Token,
 			map[string]any{"worker_id": worker.ID, "session_id": "s1", "attempt_no": task.AttemptNo, "batch_seq": 0, "items": []Observation{observation}}, want, nil)
 	}
-	batch(old, Observation{Kind: "http", Target: "192.0.2.71", IP: "192.0.2.71", URL: "http://192.0.2.71/", StatusCode: 200}, 200)
+	batch(old, Observation{Kind: "http", Target: "93.184.216.71", IP: "93.184.216.71", URL: "http://93.184.216.71/", StatusCode: 200}, 200)
 	complete := func(task *Task, want int) {
 		t.Helper()
 		callAPI(t, h, "POST", "/api/tasks/"+task.ID+"/complete", worker.Token, map[string]any{
@@ -257,7 +257,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	}
 	ep, observation, proof := enrichmentFixture()
 	observation.WorkKey = plan.Endpoints[0].WorkKey
-	proof.InputURL = "http://192.0.2.70/not-assigned"
+	proof.InputURL = "http://93.184.216.70/not-assigned"
 	observation.Evidence = enrichmentEvidence(proof)
 	batch(task, observation, 422)
 	complete(task, 409) // Rejected evidence did not commit a batch.
@@ -276,7 +276,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	pocRule := testPOCRule("poc-enrichment-explicit", []string{"FixtureApp"})
 	call(http.MethodPost, "/api/library", "admin-policy", pocRule, 201, &pocRule)
 	var enabledRun Run
-	call(http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "explicit PoC entry", "targets": []string{"http://192.0.2.73/original"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{pocRule.ID}}, 201, &enabledRun)
+	call(http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "explicit PoC entry", "targets": []string{"http://93.184.216.73/original"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{pocRule.ID}}, 201, &enabledRun)
 	freezeLegacyRun(enabledRun.ID)
 	enabledTask := claim("explicit-poc-entry", webevidence.EnrichmentProfile)
 	if enabledTask == nil || enabledTask.RunID != enabledRun.ID {
@@ -286,7 +286,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 		t.Fatal("invalid explicit PoC plan")
 	}
 	entry := plan.Endpoints[0]
-	primary := webevidence.Response{URL: "http://192.0.2.73/redirected/login", ConnectIP: "192.0.2.73", StatusCode: 200}
+	primary := webevidence.Response{URL: "http://93.184.216.73/redirected/login", ConnectIP: "93.184.216.73", StatusCode: 200}
 	pocProof := webevidence.ProbeResult{Protocol: webevidence.Protocol, EnrichmentProfile: webevidence.EnrichmentProfile,
 		InputURL: entry.URL, Response: primary, Requests: 2,
 		Attempts:  []webevidence.Response{{URL: entry.URL, ConnectIP: entry.IP, StatusCode: 302}, primary},
@@ -299,7 +299,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	}
 	_, err = s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('preprobe-run','preprobe','[]','{}','running','{}');
  INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('preprobe-http','preprobe-run','http',
- '{"web_enrichment_profile":"bounded-enrichment-v1","endpoints":[{"ip":"192.0.2.74","port":18080,"work_key":"implicit-work"}]}','preprobe-http','192.0.2.74')`)
+ '{"web_enrichment_profile":"bounded-enrichment-v1","endpoints":[{"ip":"93.184.216.74","port":18080,"work_key":"implicit-work"}]}','preprobe-http','93.184.216.74')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	if preprobe == nil || preprobe.ID != "preprobe-http" {
 		t.Fatalf("implicit task claim=%+v", preprobe)
 	}
-	batch(preprobe, Observation{Kind: "http", Target: "192.0.2.74", IP: "192.0.2.74", WorkKey: "implicit-work", Error: "DNS/helper setup failed", Outcome: "error", Coverage: "incomplete"}, 200)
+	batch(preprobe, Observation{Kind: "http", Target: "93.184.216.74", IP: "93.184.216.74", WorkKey: "implicit-work", Error: "DNS/helper setup failed", Outcome: "error", Coverage: "incomplete"}, 200)
 	complete(preprobe, 200)
 	if err = s.db.QueryRow(ctx, `SELECT coverage FROM tasks WHERE id='preprobe-http'`).Scan(&coverage); err != nil || coverage != "partial" {
 		t.Fatalf("preprobe completion coverage=%q err=%v", coverage, err)
@@ -320,11 +320,11 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 			t.Fatal(err)
 		}
 		parentID := "service-" + inherited.runID
-		payload, _ := json.Marshal(map[string]any{"http_enabled": true, "endpoints": []taskEndpoint{{IP: "192.0.2.72", Port: 8080}}})
-		_, err = tx.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key,attempt_no) VALUES($1,$2,'service',$3,$1,'192.0.2.72',1)`, parentID, inherited.runID, payload)
+		payload, _ := json.Marshal(map[string]any{"http_enabled": true, "endpoints": []taskEndpoint{{IP: "93.184.216.72", Port: 8080}}})
+		_, err = tx.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key,attempt_no) VALUES($1,$2,'service',$3,$1,'93.184.216.72',1)`, parentID, inherited.runID, payload)
 		if err == nil {
-			raw, _ := json.Marshal(Observation{Kind: "service", IP: "192.0.2.72", Port: 8080, Service: "http"})
-			_, err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES($1,$2,$3,1,0,0,'192.0.2.72',$4)`, "asset-"+parentID, inherited.runID, parentID, raw)
+			raw, _ := json.Marshal(Observation{Kind: "service", IP: "93.184.216.72", Port: 8080, Service: "http"})
+			_, err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES($1,$2,$3,1,0,0,'93.184.216.72',$4)`, "asset-"+parentID, inherited.runID, parentID, raw)
 		}
 		if err == nil {
 			err = deriveServiceWebTasks(ctx, tx, parentID, inherited.runID, 1, payload)

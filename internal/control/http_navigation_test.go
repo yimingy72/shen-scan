@@ -19,6 +19,7 @@ import (
 
 // The first four cases retain the reviewer's API counterexamples and controls.
 // All cases claim the original explicit entry and spend permits on its port.
+// Public-form IPs satisfy intake; responses below are synthesized, never fetched.
 func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 	for _, variant := range []string{"valid", "fake_implicit", "unlinked_final", "unlinked_middle", "multihop_resources", "missing_pre_upgrade_hop", "missing_post_upgrade_hop", "nonadjacent_hop", "resource_as_primary", "same_url_resource_as_primary", "forged_terminal_digest"} {
 		t.Run(variant, func(t *testing.T) {
@@ -33,7 +34,7 @@ func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 				Token string `json:"worker_token"`
 			}
 			call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "navigation", "hostname": "fixture", "session_id": "navigation"}, 200, &worker)
-			input := "http://192.0.2.199:8080/start"
+			input := "http://93.184.216.199:8080/start"
 			var run Run
 			call("POST", "/api/runs", "admin-policy", map[string]any{"name": variant, "targets": []string{input}, "modes": []string{"http"}}, 201, &run)
 			var out struct {
@@ -55,7 +56,7 @@ func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 				deadline := time.Now().Add(5 * time.Second)
 				for {
 					var permit httpPermitResponse
-					call("POST", "/api/tasks/"+task.ID+"/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "navigation", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(i), "connect_ip": "192.0.2.199", "host": "192.0.2.199", "port": 8080, "segment": progress.Segment}, 200, &permit)
+					call("POST", "/api/tasks/"+task.ID+"/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "navigation", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(i), "connect_ip": "93.184.216.199", "host": "93.184.216.199", "port": 8080, "segment": progress.Segment}, 200, &permit)
 					if permit.Granted {
 						break
 					}
@@ -67,7 +68,7 @@ func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 			}
 			progress.RequestsUsed = probe.Requests
 			evidence, _ := json.Marshal(map[string]any{"probe": probe})
-			item := Observation{WebScanOptions: p.WebScanOptions, Kind: "http", Target: "192.0.2.199", IP: "192.0.2.199", Port: 8080, URL: probe.Response.URL, WorkKey: p.Endpoints[0].WorkKey, StatusCode: 200, Outcome: "incomplete", Coverage: "partial", ExecutionProfile: webevidence.FullProfile, Evidence: string(evidence), HTTPProgress: &progress}
+			item := Observation{WebScanOptions: p.WebScanOptions, Kind: "http", Target: "93.184.216.199", IP: "93.184.216.199", Port: 8080, URL: probe.Response.URL, WorkKey: p.Endpoints[0].WorkKey, StatusCode: 200, Outcome: "incomplete", Coverage: "partial", ExecutionProfile: webevidence.FullProfile, Evidence: string(evidence), HTTPProgress: &progress}
 			raw, _ := json.Marshal(map[string]any{"worker_id": worker.ID, "session_id": "navigation", "attempt_no": task.AttemptNo, "batch_seq": 0, "items": []Observation{item}})
 			req := httptest.NewRequest("POST", "/api/tasks/"+task.ID+"/batches", bytes.NewReader(raw))
 			req.Header.Set("Authorization", "Bearer "+worker.Token)
@@ -91,8 +92,8 @@ func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 }
 
 func navigationChainFixture(input, variant string) webevidence.ProbeResult {
-	landing := "https://192.0.2.199:8080/landing"
-	response := webevidence.Response{URL: landing, ConnectIP: "192.0.2.199", StatusCode: 200, Completeness: "full"}
+	landing := "https://93.184.216.199:8080/landing"
+	response := webevidence.Response{URL: landing, ConnectIP: "93.184.216.199", StatusCode: 200, Completeness: "full"}
 	first := webevidence.Response{URL: input, ConnectIP: response.ConnectIP, StatusCode: 302, Headers: http.Header{"Location": {landing}}}
 	p := webevidence.ProbeResult{ID: "navigation", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, InputURL: input, Response: response, Attempts: []webevidence.Response{first, response}, Redirects: []webevidence.RedirectStep{{FromURL: input, ToURL: landing, StatusCode: 302, AttemptIndex: 0, Outcome: "followed"}}}
 	switch variant {
@@ -100,18 +101,18 @@ func navigationChainFixture(input, variant string) webevidence.ProbeResult {
 	case "fake_implicit":
 		p.InputURL, p.Attempts, p.Redirects = landing, []webevidence.Response{response}, nil
 	case "unlinked_final":
-		p.Response.URL = "https://192.0.2.199:8080/unlinked"
+		p.Response.URL = "https://93.184.216.199:8080/unlinked"
 		p.Attempts = append(p.Attempts, p.Response)
 	case "unlinked_middle":
 		middle := first
-		middle.URL = "http://192.0.2.199:8080/unlinked"
+		middle.URL = "http://93.184.216.199:8080/unlinked"
 		first.StatusCode, first.Headers = 200, nil
 		p.Attempts = []webevidence.Response{first, middle, response}
 		p.Redirects[0].FromURL, p.Redirects[0].AttemptIndex = middle.URL, 1
 	default:
 		// Three navigation redirects (relative before and after the upgrade),
 		// followed by a separate favicon redirect chain and a repeated page URL.
-		urls := []string{input, "http://192.0.2.199:8080/pre?x=1", "https://192.0.2.199:8080/secure", landing, "https://192.0.2.199:8080/favicon.ico", "https://192.0.2.199:8080/icon", landing}
+		urls := []string{input, "http://93.184.216.199:8080/pre?x=1", "https://93.184.216.199:8080/secure", landing, "https://93.184.216.199:8080/favicon.ico", "https://93.184.216.199:8080/icon", landing}
 		statuses := []int{302, 307, 303, 200, 302, 200, 200}
 		locations := []string{"/pre?x=1", urls[2], "/landing", "", "/icon", "", ""}
 		p.Attempts, p.Redirects = nil, nil

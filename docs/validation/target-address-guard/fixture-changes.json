@@ -1,0 +1,172 @@
+[
+  {
+    "file": "internal/control/adaptive_test.go",
+    "function": "TestAdaptiveHeterogeneousStartupManifest",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/early_port_test.go",
+    "function": "TestEarlyPortReceiptsAndRetry",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/early_port_test.go",
+    "function": "TestEarlyPortSharedFingerprintBudget",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_budget_test.go",
+    "function": "TestPostgresHTTPBudgetSharedAdmissionAndFences",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_enrichment_test.go",
+    "function": "TestPostgresHTTPEnrichmentSnapshotAndCapabilities",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_full_test.go",
+    "function": "TestPostgresHTTPFailureRetainsReasonAndNoDerivedWork",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_full_test.go",
+    "function": "TestPostgresHTTPFullCheckpointClaimBudgetAndFence",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_navigation_test.go",
+    "function": "TestPostgresHTTPExplicitNavigationChain",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_navigation_test.go",
+    "function": "navigationChainFixture",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_nuclei_integration_test.go",
+    "function": "integrationHTTPToNucleiClosure",
+    "reason": "admission-only public declaration and reported identity; existing task rewrite to owned loopback and exact-port permit wrapper preserved; optional binaries not executed in this validation"
+  },
+  {
+    "file": "internal/control/maintenance_test.go",
+    "function": "TestWorkerMaintenanceAndConfirmedStopCompatibility",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/maintenance_test.go",
+    "function": "TestUnknownQuotaSurvivesRunDeletion",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/maintenance_test.go",
+    "function": "TestWorkerMaintenanceSerializesWithConcurrentClaim",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/nuclei_original_integration_test.go",
+    "function": "TestOriginalNucleiCapabilityClaim",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/observation_storage_integration_test.go",
+    "function": "TestBinaryObservationBatchRoundTrip",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/p0_pipeline_test.go",
+    "function": "TestP0CorePipelineAndQuotaRecovery",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/p0_pipeline_test.go",
+    "function": "TestServiceWebDispatchFiltersOpenFloodUnknownPorts",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/p0_pipeline_test.go",
+    "function": "TestP0ExpiredStartupReservationDoesNotPoisonNewExecution",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/p0_pipeline_test.go",
+    "function": "TestP0ServiceWebDispatchPreservesSchemeEvidence",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/partition_test.go",
+    "function": "TestSmallPortRunUsesOneWavePerWorker",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/port_batch_test.go",
+    "function": "TestPostgresPortBatchFrozenArtifactAndFutureSeeds",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/results_integration_test.go",
+    "function": "TestResultGroupingAndAttemptFence",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/scheduling_integration_test.go",
+    "function": "TestPostgresSchedulingInvariants",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/service_coalescing_test.go",
+    "function": "TestEarlyQueuedServiceCoalescing",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/service_coalescing_test.go",
+    "function": "TestQueuedServiceCoalescingProfileAndCapacity",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/service_tail_test.go",
+    "function": "TestServiceTailStreamingDiscovery",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/service_tail_test.go",
+    "function": "TestServiceTailConcurrentSlices",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/service_tail_test.go",
+    "function": "TestServiceTailPendingDiscoveryTermination",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/targets_test.go",
+    "function": "TestP0WebInputSchemes",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/targets_test.go",
+    "function": "TestCIDRExpansionAndPrivateBoundary",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/web_browser_test.go",
+    "function": "TestPostgresBrowserPhaseMergeBudgetAndFence",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/web_scan_options_test.go",
+    "function": "TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation",
+    "reason": "intake/permit fixture and matching payload/evidence identities; no target network IO"
+  },
+  {
+    "file": "internal/control/http_enrichment_test.go",
+    "function": "enrichmentFixture",
+    "reason": "shared enrichment fixture must keep source URL/IP and same-origin assertions in sync with the admitted PG task"
+  },
+  {
+    "file": "internal/control/http_enrichment_test.go",
+    "function": "TestHTTPEnrichmentScopeAndRuleProjection",
+    "reason": "shared enrichment fixture must keep source URL/IP and same-origin assertions in sync with the admitted PG task"
+  }
+]

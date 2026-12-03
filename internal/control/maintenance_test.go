@@ -29,7 +29,7 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 	}
 	register("s1")
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "maintenance", "targets": []string{"192.0.2.80"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "maintenance", "targets": []string{"93.184.216.80"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(request string, capable bool) *Task {
 		t.Helper()
 		body := map[string]any{"worker_id": worker.ID, "session_id": "s1", "request_id": request, "types": []string{"port"}, "supports_port_ranges": true, "port_start_reserved": true}
@@ -142,9 +142,9 @@ func TestUnknownQuotaSurvivesRunDeletion(t *testing.T) {
 	}
 	callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "retained-instance", "hostname": "local", "session_id": "retained-session"}, 200, &worker)
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "retention", "targets": []string{"192.0.2.90"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "retention", "targets": []string{"93.184.216.90"}, "modes": []string{"port"}}, 201, &run)
 	if _, err := s.db.Exec(ctx, `INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until,suspect_since,revoke_deadline)
-	 SELECT 'retained-quota',id,1,$2,'retained-instance','retained-session','192.0.2.90','discovery_pps',5000,'suspect',now()-interval '1 second',now(),now()+interval '90 seconds' FROM tasks WHERE run_id=$1`, run.ID, worker.ID); err != nil {
+	 SELECT 'retained-quota',id,1,$2,'retained-instance','retained-session','93.184.216.90','discovery_pps',5000,'suspect',now()-interval '1 second',now(),now()+interval '90 seconds' FROM tasks WHERE run_id=$1`, run.ID, worker.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.Exec(ctx, `DELETE FROM runs WHERE id=$1`, run.ID); err != nil {
@@ -184,7 +184,7 @@ func TestWorkerMaintenanceSerializesWithConcurrentClaim(t *testing.T) {
 	}
 	callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "race-worker", "hostname": "local", "session_id": "s1"}, 200, &worker)
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "race", "targets": []string{"192.0.2.81"}, "modes": []string{"port"}}, 201, &run)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "race", "targets": []string{"93.184.216.81"}, "modes": []string{"port"}}, 201, &run)
 	guard, err := s.db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

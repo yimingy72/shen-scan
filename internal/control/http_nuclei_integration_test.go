@@ -112,7 +112,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	fpRaw, _ := json.Marshal(fp)
 	callAPI(t, h, "POST", "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(fpRaw)}, 201, nil)
 	callAPI(t, h, "PATCH", "/api/library/"+fp.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": 1}, 200, &fp)
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://198.51.100.80/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://93.184.217.80/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
 	// Production run API protection remains enabled.
 	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject loopback", "targets": []string{fixture.URL}, "modes": []string{"http"}}, 400, nil)
 	// Publish a real, small historical package through the existing import API.
@@ -129,7 +129,9 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 		t.Fatalf("bundle import: %d %s", receipt.Code, receipt.Body.String())
 	}
 	var run Run
-	runRequest := map[string]any{"name": "review actual binary", "targets": []string{"http://198.51.100.80/"}, "modes": []string{"http"}, "poc_enabled": true, "web_scan_options": webevidence.WebScanOptions{Active: true}}
+	// Admission-only declaration; the fixture below rewrites the task to its
+	// owned loopback server before running an Agent. Never dial this public IP.
+	runRequest := map[string]any{"name": "review actual binary", "targets": []string{"http://93.184.217.80/"}, "modes": []string{"http"}, "poc_enabled": true, "web_scan_options": webevidence.WebScanOptions{Active: true}}
 	if !automatic {
 		runRequest["poc_rule_ids"] = explicitIDs
 	}
@@ -407,7 +409,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	if string(snapRaw) != string(finalSnap) {
 		t.Fatal("run snapshot changed after library edit/execution")
 	}
-	raw, _ := json.MarshalIndent(map[string]any{"automatic": automatic, "status": status, "hits": recordHits, "findings": findings, "decisions": snap.POCDecisions, "frozen_rules": snap.POC, "http_snapshot": snap.HTTP, "fixture_permit_requests": permitRequests, "http_observation": httpObs, "derived_poc_payload": derived, "fixture_task_payload": json.RawMessage(payload), "declared_target": "http://198.51.100.80/", "edited_library_rule": afterEdit, "completed_poc_tasks": completed}, "", "  ")
+	raw, _ := json.MarshalIndent(map[string]any{"automatic": automatic, "status": status, "hits": recordHits, "findings": findings, "decisions": snap.POCDecisions, "frozen_rules": snap.POC, "http_snapshot": snap.HTTP, "fixture_permit_requests": permitRequests, "http_observation": httpObs, "derived_poc_payload": derived, "fixture_task_payload": json.RawMessage(payload), "declared_target": "http://93.184.217.80/", "edited_library_rule": afterEdit, "completed_poc_tasks": completed}, "", "  ")
 	if out := os.Getenv("INTEGRATION_EVIDENCE_DIR"); out != "" {
 		if err := os.WriteFile(fmt.Sprintf("%s/real-control-automatic-%v.json", out, automatic), raw, 0600); err != nil {
 			t.Fatal(err)
