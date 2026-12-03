@@ -1,0 +1,322 @@
+[
+  {
+    "path": "docs/validation/service-tail/nmap_fixture.py",
+    "sha256": "0af146df2668a18c733049d597d88104bf724bc8583e8e7863eabe8117f79bf2"
+  },
+  {
+    "path": "docs/validation/service-tail/REPORT.md",
+    "sha256": "278637d7f4d51e95a5598d76f2b50a8c664979dab64c9ff83730a844f4fa86c1"
+  },
+  {
+    "path": "docs/validation/service-tail/FILE_LIST.txt",
+    "sha256": "14b6e82f0b506cb8c8bd4350c0dea6b642f4a2df235e74cfe5bdfaff0ad8b119"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/baseline-control.log",
+    "sha256": "58d11a6f0be6baf54f30d030aead46b25a01d87bc7a10ae6a36c11f5416811dc"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/baseline-upload.log",
+    "sha256": "d2dbdf5424f64caebf2890f3153ed03317038917d2bdcaffe8af1119275d60f1"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/baseline-browser.log",
+    "sha256": "35f5c461207ecb867677a9339922ccce2d63717d375c67f9c267e502c48eebba"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/baseline-network.log",
+    "sha256": "45ade43efa495b134ddd1a7a0999f1fce8399285c43338fce4a104e66df17bdc"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/baseline-cdp.log",
+    "sha256": "8633feaf9f692bf117da598ce00514146a4fd2917f02688d2f40f3c79643ed50"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/baseline-adaptive.log",
+    "sha256": "d64f608fe06020841e2bb2c19ee0443ee110a28181437a5e48a14d7f24976339"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/control-final.log",
+    "sha256": "1319ac122e6421caa25c941c9de8e40f67a6440388719ed7ca539c007d51bfe1"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/packages-final.log",
+    "sha256": "396d57e77b6aa8df742ab91057a145413a2e1c49eaf016089c2c626265be4b60"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/agent-final.log",
+    "sha256": "9ecba67dda3228f6e16303ad33df71fd9e8294a202f9e3345cd64a7cc5f1369b"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/helper-final.log",
+    "sha256": "40f006b77edbda099916c8a2fc52f28e75ea9afbeaab916639d43df7303098d0"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/service-hot-pg.log",
+    "sha256": "dc44d4404f55a156164478b55ef721e06bc160faa86a451e6d0e18a68afce8e8"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/service-cold-pg.log",
+    "sha256": "8669b317443ff7fc782f881e59c5301cfe460b5d25df73e621fe80e5d2071488"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/service-concurrent-pg.log",
+    "sha256": "c700918164b051c8f2a9f673ad66513baf221c19cabe78b33fc408052186475f"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/service-terminal-pg.log",
+    "sha256": "f37af0379b032f82a85a4e9e3e71235bb9b3d501ed8731b3b8bb5f427d825910"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/quota-fairness-http-failure-pg.log",
+    "sha256": "0a5e5077df6b363fa2ba77a0e18586486cfbe34b36ebc6620d2a8d27e8cd571a"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/http-browser-contracts-pg.log",
+    "sha256": "6c0fc7f220294638aa2e222a7c08e42b70bd53e9838f4b10db2fcc4b4ed2345f"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/http-upgrade-pg.log",
+    "sha256": "bd4f725a0c93ee0010615ae0a151758897f9e31ff2bc69097ea24285e278b493"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/http-validation.log",
+    "sha256": "3a176f4076c49a1c2b0182350488ef16c50be58bfbd59cf469fbbe423bc19271"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/nmap-agent.log",
+    "sha256": "21d520bd80766947d7dbeffef2985cf8d93d81726de15ee744f09f580c246529"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/process-cleanup.log",
+    "sha256": "fb046c8086acf0b8d81050a081ddb8e822ae63ea1ddd6a009a986b5ffc74caf5"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/nmap-real.json",
+    "sha256": "2833c04e47a372ae423aa70b8e3151749d1bc04fb4a7877a492fe21704070dfa"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/web-build.log",
+    "sha256": "872c4791a24aa14535cd70319d50389384342ebeef479895f3c53721ea94024f"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/npm-ci.log",
+    "sha256": "32a58e2413e7adad61dd206b2cb70db238aeb01f0498130268c8a2e1613382b6"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/helper-build.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/root-build-final.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/vet-final.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "docs/validation/service-tail/evidence/manifest.json",
+    "sha256": "a055e96c6eae7ab4470d5e4142ceda2e7aafe7440b5794ceb8d16fd339df9187"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/run.py",
+    "sha256": "76271090652229f410c14ec2cd1f045e61cb9bf682f941b7bf13676ae0236be1"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-sources.json",
+    "sha256": "8f5c85f33413a89f30a9c33f1d3482cf1e531b91981684398c85f9aa4dd53da0"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/control-overlay.json",
+    "sha256": "6c939df9abfc0e1b52e2a955780df07d7035fc542567cfe4ff5cc1e29b1ade4a"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/pg-start.log",
+    "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/commands.jsonl",
+    "sha256": "6afe8c3903304000352a9ea67ffe5e938113f8d58f0f3bd64d7d1c8ad44dfb99"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-before.log",
+    "sha256": "0172fc02c674f2650863af7a66e5791e823031e97a7977d44fecf95d2643e92b"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/pg-reconfigure-stop.log",
+    "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/pg-start-fixed.log",
+    "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-before-fixed.log",
+    "sha256": "c73d606684940fad65e855ae78ad2ec9bdf47fef589c79c00d4448c485c00d93"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-after.log",
+    "sha256": "7d1401f3bb96eee9ee4ce021dec751755997695b86019da7de35a8e9af807851"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/agent-real-before-helper.log",
+    "sha256": "262a79d63fe5a5b2eca8163e18dbdf7f636753342df0034294a3f8b33ee86538"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/agent-real-before-helper-fixed.log",
+    "sha256": "97dd0b074bde02d905d951555519a02467ba72278d8d864f18630291855f87d8"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/control-navigation.log",
+    "sha256": "4b1e88d9d5e6022d11d885e9fdc6873fd710bcd6589ced2ab60295e7a7353c95"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/agent-real-before-helper-identity.log",
+    "sha256": "4b3c24d4d88e209cef29b6349744af9af557e84e8f6db231996ef86b8402c9d0"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/baseline-http_full.go.txt",
+    "sha256": "be618ee9c3e052f09305ca70de03cfb06d0d0897597154fe6e9e04631b99180b"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/baseline-navigation-overlay.json",
+    "sha256": "ccfd13b7af22cb5af35eccbd2604044d6baa4babac3119956e9e66786b25e771"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/control-navigation-before-granted.log",
+    "sha256": "224376319a5b7a969c80cc84987452e47135dc12c46f88697ad94a36700bb49f"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/helper-build.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/agent-real-after.log",
+    "sha256": "5af1be6b2a4da026169426034c35fa1f57cf27fae17b0412409c30fe987c7ec8"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/control-http-after.log",
+    "sha256": "244e1e8d4ab817505713da3ef1cddc7687cac99cd051be22207cdb7f5a636f57"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/helper-contracts.log",
+    "sha256": "ddf53c8c08cd8075d75e764861e989c72b3390dbccdf185d952c048a0356f457"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/agent-contracts.log",
+    "sha256": "a5f22f160843902a0f4ed292731aad523cad129ec1c1001436fd443e45b06d6d"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/control-hop-origin.log",
+    "sha256": "8bfcae1e08e6a9e97596b91f6a399431a61969d8ec3d097686678d41da76b169"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/fixed-auth-fetch.log",
+    "sha256": "23b96a79fa76f8edcd85e1b03837cbda4f5fa20c7616d3b4d21dee51c5b06978"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/auth-merge.log",
+    "sha256": "bb61c8b81c432809bcb35c3c7680dbaf1374b7db585485e0bdbe6ffe6a56a015"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/merged-api-tests.log",
+    "sha256": "8c30f7c46ab566411b23ed2e9e2bddb769225cacdc71b6b5eade39b4b775710e"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/merged-control-http-auth.log",
+    "sha256": "ccde5f700aa583041e10ad1d5561728870331e003ccd556ec6482d9cea2538c8"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/merged-web-build.log",
+    "sha256": "ac897a312b715b6caacad052d07828abe4e9c06dac8d60d96cfcc1c943145973"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/merged-root-build.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/audit.py",
+    "sha256": "e1d0dc14ee2a4000ef580066a946b1265d44dc28649298376a32b34f2c6cadc2"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/.gitattributes",
+    "sha256": "8ad30220468980ebb7b0f7a04bb4ed42b41a82345ed53fa6d063beb634b2edae"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/merge-fidelity.log",
+    "sha256": "6a315f9f1e58047ec1b87a6b6eea3da0035d1991af7cf89967d8ec6f73fc65ea"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/merge-fidelity.json",
+    "sha256": "fcd2ef345df24e83b96fb16bd1c7e34b76e9b86a53314a48a8c2dd0f1ca5a8d2"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/FIX_FILES_FROM_D4.txt",
+    "sha256": "897637a0cea8faf361fa812fa2e2b19825ee90d751a71712ff35107cbc6de860"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/FIX_FROM_D4.patch",
+    "sha256": "86df522e89cb00eee2cb33976bd9a69ec922dafc5bdd6bbe93366321b8b0153b"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/pg-stop.log",
+    "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/REPORT.md",
+    "sha256": "1e9f83aaf238377d1304ed454752da7026913f68e481d15e192bfe8b3214b198"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/cleanup-check.log",
+    "sha256": "6615c64447bf2b995558212d99ea106f90b06cf9288cfd79d51e2a85a7943100"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/FINAL_FILES_VS_AUTH_MAIN.txt",
+    "sha256": "0e54eb0f796097dae617ba432e2954d8b1978c5350f2668eca8a77790c63489f"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/ARTIFACTS.json",
+    "sha256": "c4d73fd0717343b3b686bb0fa99e033c0673a028ebdeaa00ad06fd2561c6ae9d"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-originals/SERVICE_TAIL_REVIEW.md",
+    "sha256": "865a19bdd883e50077b1742ac25fc4e63356fdad2e026068a6ed0ce4f007d8c0"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-originals/AUTHOR_HANDOFF.md",
+    "sha256": "b935c62d6420d62ff523f89637385d2b0ce44d124548708c2231f0310ea81b71"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-originals/control-overlay.json",
+    "sha256": "392c3f72d2eb3741624eba5831b508b63243af2312fe8f54777e980995ef8e24"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-originals/independent-control-final.log",
+    "sha256": "376144e4888ea69ab10e8217c1946d11fad3d725859149c305e5c4eb370dac02"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-originals/merged-control-boundaries.log",
+    "sha256": "1f54b87eb26828721581ed857b2b98fab313389109b7e926b9462f24b366a363"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/reviewer-originals/reviewer_control_test.go.txt",
+    "sha256": "c3551a68df569c0d3c4cd0ddbe80b6f2807118f4c5d9f14a1fe24c998df0f627"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/real-helper-before/multihop_resources.json",
+    "sha256": "1ee9306e85783f22fb3b23d6c635cd030ace7b37ac2d729672a1a6b4578d219f"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/real-helper-before/same_url_favicon.json",
+    "sha256": "a3a1f5c044333d61da7638b4893c62a53802f4d75c5a2463d06382591905ca1e"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/real-helper-after/multihop_resources.json",
+    "sha256": "67a7673cc3385d2514553aec673c745e8fa84dd7f5376e4944c1402d5fae2305"
+  },
+  {
+    "path": "docs/validation/service-tail/round2/real-helper-after/same_url_favicon.json",
+    "sha256": "4a1aebcee82c08fd7fb3abdec8ef80b534e9068d1411088d1721770831c9e2fe"
+  }
+]

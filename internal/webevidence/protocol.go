@@ -207,18 +207,22 @@ type BrowserResult struct {
 	BlockedCount           int                     `json:"blocked_count,omitempty"`
 	EvidenceSHA256         string                  `json:"evidence_sha256,omitempty"`
 	Requests               int                     `json:"requests"`
-	Complete               bool                    `json:"complete"`
-	StopReason             string                  `json:"stop_reason,omitempty"`
-	Error                  string                  `json:"error,omitempty"`
+	// Agent-attested cumulative acknowledged permit grants, including renewals
+	// and prior attempts; nil preserves compatibility with older Agents.
+	PermitGrants *int   `json:"permit_grants,omitempty"`
+	Complete     bool   `json:"complete"`
+	StopReason   string `json:"stop_reason,omitempty"`
+	Error        string `json:"error,omitempty"`
 }
 
 type BrowserStage struct {
-	JSDOM      *WebStage `json:"js_dom,omitempty"`
-	Screenshot *WebStage `json:"screenshot,omitempty"`
-	Profile    string    `json:"profile"`
-	State      string    `json:"state"` // pending, complete, partial, not_applicable
-	StopReason string    `json:"stop_reason,omitempty"`
-	Requests   int       `json:"requests,omitempty"`
+	JSDOM        *WebStage `json:"js_dom,omitempty"`
+	Screenshot   *WebStage `json:"screenshot,omitempty"`
+	Profile      string    `json:"profile"`
+	State        string    `json:"state"` // pending, complete, partial, not_applicable
+	StopReason   string    `json:"stop_reason,omitempty"`
+	Requests     int       `json:"requests,omitempty"`
+	PermitGrants *int      `json:"permit_grants,omitempty"`
 }
 
 // BrowserAssignment is fixed when the parent completes. Only deadline and

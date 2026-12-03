@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"os"
@@ -14,8 +15,138 @@ import (
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
+
+func TestPostgresHTTPFailureRetainsReasonAndNoDerivedWork(t *testing.T) {
+	s, h := newPolicyTestServer(t, "http_failure")
+	ctx := context.Background()
+	call := earlyEvidenceCaller(t, h)
+	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
+		t.Fatal(err)
+	}
+	var worker struct {
+		ID    string `json:"worker_id"`
+		Token string `json:"worker_token"`
+	}
+	call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "failure", "hostname": "fixture", "session_id": "session"}, 200, &worker)
+	snapshot, _ := json.Marshal(ruleSnapshot{POC: []rulelib.Rule{testPOCRule("fixture-negative", nil)}})
+	ep := taskEndpoint{IP: "192.0.2.97", URL: "http://192.0.2.97/", WorkKey: "failure"}
+	payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "web_execution_profile": webevidence.FullProfile, "fingerprint_bundle": webevidence.FingerprintBundle})
+	if _, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,poc_enabled,rules_snapshot) VALUES('failure','failure','["192.0.2.97"]','{http}','running',true,$1)`, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES('failure','failure','http',$1,'failure','192.0.2.97');`, payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO task_targets(task_id,target_key) VALUES('failure','192.0.2.97')`); err != nil {
+		t.Fatal(err)
+	}
+	var claimed struct {
+		Task *Task `json:"task"`
+	}
+	call("POST", "/api/tasks/claim", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "session", "request_id": "claim", "types": []string{"http"}, "supports_confirmed_stop": true, "supports_http_request_budget": true, "web_execution_profile": webevidence.FullProfile, "fingerprint_bundle": webevidence.FingerprintBundle}, 200, &claimed)
+	if claimed.Task == nil {
+		t.Fatal("missing HTTP task")
+	}
+	var p fullHTTPPayload
+	if err := json.Unmarshal(claimed.Task.Payload, &p); err != nil || p.Progress == nil {
+		t.Fatal(err, p)
+	}
+	call("POST", "/api/tasks/failure/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "session", "attempt_no": 1, "request_id": "1", "connect_ip": ep.IP, "host": ep.IP, "port": 80, "segment": p.Progress.Segment}, 200, nil)
+	p.Progress.RequestsUsed = 1
+	obs := Observation{Kind: "http", Target: ep.IP, IP: ep.IP, URL: ep.URL, WorkKey: ep.WorkKey, Outcome: "error", Coverage: "incomplete", Error: "web helper: httpx runner: connect: connection refused", ExecutionProfile: webevidence.FullProfile, HTTPProgress: p.Progress}
+	call("POST", "/api/tasks/failure/batches", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "session", "attempt_no": 1, "batch_seq": 0, "items": []Observation{obs}}, 200, nil)
+	call("POST", "/api/tasks/failure/complete", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "session", "attempt_no": 1, "last_batch_seq": 0}, 200, nil)
+	var outcome, coverage, observationCoverage, reason string
+	var children, webHits int
+	if err := s.db.QueryRow(ctx, `SELECT t.outcome,t.coverage,a.observation->>'coverage',a.observation->>'error',
+ (SELECT count(*) FROM tasks WHERE run_id='failure' AND id<>'failure'),
+ (SELECT count(*) FROM assets WHERE run_id='failure' AND COALESCE((observation->>'status_code')::int,0)>0)
+ FROM tasks t JOIN assets a ON a.task_id=t.id WHERE t.id='failure'`).Scan(&outcome, &coverage, &observationCoverage, &reason, &children, &webHits); err != nil {
+		t.Fatal(err)
+	}
+	if outcome != "incomplete" || coverage != "partial" || observationCoverage != "incomplete" || reason != obs.Error || children != 0 || webHits != 0 {
+		t.Fatal("failure invented success or downstream work", outcome, coverage, reason, children, webHits)
+	}
+}
+
+func TestFullHTTPUpgradeEvidenceContract(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, final string
+		mutate             func(*webevidence.ProbeResult)
+		valid              bool
+	}{
+		{"default_ports", "http://192.0.2.99/start", "https://192.0.2.99/final", nil, true},
+		{"same_port", "http://192.0.2.99:8080/start", "https://192.0.2.99:8080/final", nil, true},
+		{"cross_host", "http://192.0.2.99/start", "https://192.0.2.98/final", nil, false},
+		{"arbitrary_port", "http://192.0.2.99/start", "https://192.0.2.99:8443/final", nil, false},
+		{"port_change_after_upgrade", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) {
+			middle := webevidence.Response{URL: "https://192.0.2.99:80/secure", ConnectIP: "192.0.2.99", StatusCode: 302, Headers: http.Header{"Location": {p.Response.URL}}}
+			p.Attempts[0].Headers.Set("Location", middle.URL)
+			p.Attempts = []webevidence.Response{p.Attempts[0], middle, p.Response}
+			p.Redirects[0].ToURL = middle.URL
+			p.Redirects = append(p.Redirects, webevidence.RedirectStep{FromURL: middle.URL, ToURL: p.Response.URL, StatusCode: 302, AttemptIndex: 1, Outcome: "followed"})
+			p.Requests = 3
+		}, false},
+		{"no_chain", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Redirects = nil }, false},
+		{"forged_location", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Attempts[0].Headers.Set("Location", "https://elsewhere.example/") }, false},
+		{"forged_index", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Redirects[0].AttemptIndex = 1 }, false},
+		{"changed_ip", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) { p.Response.ConnectIP = "192.0.2.98" }, false},
+		{"downgrade", "https://192.0.2.99/start", "http://192.0.2.99/final", nil, false},
+		{"downgrade_after_upgrade", "http://192.0.2.99/start", "https://192.0.2.99/final", func(p *webevidence.ProbeResult) {
+			p.Attempts = append(p.Attempts, webevidence.Response{URL: "http://192.0.2.99/back", ConnectIP: "192.0.2.99", StatusCode: 200})
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ep := taskEndpoint{IP: "192.0.2.99", URL: tc.input, WorkKey: "entry"}
+			response := webevidence.Response{URL: tc.final, ConnectIP: ep.IP, StatusCode: 200, Completeness: "full"}
+			p := webevidence.ProbeResult{Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, InputURL: tc.input, Response: response, Requests: 2,
+				Attempts:  []webevidence.Response{{URL: tc.input, ConnectIP: ep.IP, StatusCode: 302, Headers: http.Header{"Location": {tc.final}}}, response},
+				Redirects: []webevidence.RedirectStep{{FromURL: tc.input, ToURL: tc.final, StatusCode: 302, AttemptIndex: 0, Outcome: "followed"}}}
+			if tc.mutate != nil {
+				tc.mutate(&p)
+			}
+			evidence, _ := json.Marshal(map[string]any{"probe": p})
+			item := Observation{Kind: "http", IP: ep.IP, Target: ep.IP, URL: tc.final, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: "partial", Outcome: "incomplete", ExecutionProfile: webevidence.FullProfile, Evidence: string(evidence), HTTPProgress: &webevidence.EntryProgress{}}
+			payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "web_execution_profile": webevidence.FullProfile})
+			_, err := observationTarget("http", payload, ep.IP, &item)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%t error=%v", tc.valid, err)
+			}
+		})
+	}
+}
+
+func TestFullHTTPImplicitProtocolConfirmation(t *testing.T) {
+	for _, first := range []int{-1, 0, 400} {
+		t.Run(fmt.Sprint("initial_status=", first), func(t *testing.T) {
+			ep := taskEndpoint{IP: "192.0.2.99", Port: 8080}
+			input, final := "http://192.0.2.99:8080/", "https://192.0.2.99:8080/"
+			response := webevidence.Response{URL: final, ConnectIP: ep.IP, StatusCode: 200}
+			p := webevidence.ProbeResult{InputURL: input, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Response: response, Attempts: []webevidence.Response{response}, Requests: 1}
+			if first >= 0 {
+				previous := webevidence.Response{URL: input, ConnectIP: ep.IP, StatusCode: first}
+				if first == 0 {
+					previous.Error = "protocol mismatch"
+				}
+				p.Attempts = append([]webevidence.Response{previous}, p.Attempts...)
+				p.Requests++
+			}
+			raw, _ := json.Marshal(map[string]any{"probe": p})
+			obs := Observation{Kind: "http", URL: final, IP: ep.IP, ExecutionProfile: webevidence.FullProfile, Evidence: string(raw), Outcome: "incomplete", Coverage: "partial", HTTPProgress: &webevidence.EntryProgress{}}
+			if err := validateFullHTTPEvidence(ep, &obs); err != nil {
+				t.Fatal("valid implicit protocol confirmation rejected", err)
+			}
+			// An explicit HTTP URL requires its actual redirect chain.
+			ep.URL = input
+			if err := validateFullHTTPEvidence(ep, &obs); err == nil {
+				t.Fatal("explicit URL accepted unproven upgrade")
+			}
+		})
+	}
+}
 
 func TestHTTPFullProgressBounds(t *testing.T) {
 	reserved := webevidence.EntryProgress{MaxRequests: 2048}
@@ -128,23 +259,32 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	if _, err = s.db.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{http_progress}',$1::jsonb) WHERE id='full-task'`, bounded); err != nil {
 		t.Fatal(err)
 	}
+	responsePort := 80
 	permit := func(seq, segment int, want int) {
+		// startWebProbeAdmission bills permitted upgrades against the assigned
+		// base port, retaining the central task binding and IP rate bucket.
 		call("permit", "POST", "/api/tasks/full-task/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(seq), "connect_ip": ep.IP, "host": ep.IP, "port": 80, "segment": segment}, want)
 	}
 	permit(1, 1, 200)
 	// Build a real complete normalized request/response sample; the test exercises
 	// acceptance and resume semantics without touching a target outside this fixture.
 	response := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Completeness: "full", RequestRaw: "GET /start HTTP/1.1\r\nHost: 192.0.2.99\r\n\r\n", HeaderRaw: "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", Body: []byte("ok"), DecodedBytes: 2, BodySHA256: webevidence.SHA256([]byte("ok"))}
+	upgrade := false
 	checkpoint := func(p webevidence.EntryProgress) Observation {
 		identity := webevidence.ExecutionIdentity{EntryURL: p.EntryURL, RulesRef: p.RulesRef, ManifestHash: p.ManifestHash, SelectionProfileHash: p.SelectionProfileHash, TaskID: task.ID, AttemptNo: task.AttemptNo, EntryID: ep.WorkKey, Segment: p.Segment}
 		probe := webevidence.ProbeResult{ID: "probe", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, InputURL: ep.URL, Response: response, Attempts: []webevidence.Response{response}, Requests: 1}
+		if upgrade {
+			probe.Requests = 2
+			probe.Attempts = []webevidence.Response{{URL: ep.URL, ConnectIP: ep.IP, StatusCode: 302, Headers: http.Header{"Location": {response.URL}}}, response}
+			probe.Redirects = []webevidence.RedirectStep{{FromURL: ep.URL, ToURL: response.URL, StatusCode: 302, AttemptIndex: 0, Outcome: "followed"}}
+		}
 		match := webevidence.MatchResult{ID: "match", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Identity: identity, Bundle: packageDigest, Active: &webevidence.ActiveResult{Complete: p.Complete, CompletedRuleIDs: p.CompletedRuleIDs, RemainingRuleIDs: p.RemainingRuleIDs}}
 		e, _ := json.Marshal(map[string]any{"probe": probe, "fingerprint": match})
 		coverage, outcome := "partial", "incomplete"
 		if p.Complete {
 			coverage, outcome = "complete", "identified"
 		}
-		return Observation{Technologies: []Technology{{Name: "preserved-positive", RuleID: "source-one", RuleIDs: []string{"source-one", "source-two"}}}, Kind: "http", Target: ep.IP, IP: ep.IP, Port: 80, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: coverage, Outcome: outcome, ExecutionProfile: webevidence.FullProfile, Evidence: string(e), HTTPProgress: &p}
+		return Observation{Technologies: []Technology{{Name: "preserved-positive", RuleID: "source-one", RuleIDs: []string{"source-one", "source-two"}}}, Kind: "http", Target: ep.IP, IP: ep.IP, Port: responsePort, URL: response.URL, WorkKey: ep.WorkKey, StatusCode: 200, Coverage: coverage, Outcome: outcome, ExecutionProfile: webevidence.FullProfile, Evidence: string(e), HTTPProgress: &p}
 	}
 	batch := func(seq int, o Observation, want int) {
 		call("checkpoint", "POST", "/api/tasks/full-task/batches", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "batch_seq": seq, "items": []Observation{o}}, want)
@@ -176,13 +316,30 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	// completed IDs and positive evidence in its accepted checkpoint.
 	time.Sleep(110 * time.Millisecond)
 	permit(2, 2, 200)
+	time.Sleep(110 * time.Millisecond)
+	responsePort = 443
+	permit(3, 2, 200)
+	upgrade, response.URL = true, "https://192.0.2.99/final"
 	p.Segment = 2
-	p.RequestsUsed = 2
+	p.RequestsUsed = 3
 	p.CompletedRuleIDs = []string{"rule-one", "rule-two"}
 	p.RemainingRuleIDs = nil
 	p.Complete = true
+	// The existing Agent admission contract grants this pinned-host upgrade;
+	// result intake must accept its original input and actual redirect evidence.
+	// A missing chain must still roll back without overwriting the prior asset.
+	bad := checkpoint(p)
+	var unbound map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(bad.Evidence), &unbound)
+	var badProbe webevidence.ProbeResult
+	_ = json.Unmarshal(unbound["probe"], &badProbe)
+	badProbe.Redirects = nil
+	unbound["probe"], _ = json.Marshal(badProbe)
+	badRaw, _ := json.Marshal(unbound)
+	bad.Evidence = string(badRaw)
+	batch(0, bad, 422)
 	batch(0, checkpoint(p), 200)
-	permit(3, 3, 409)
+	permit(4, 3, 409)
 	if err = s.db.QueryRow(ctx, `SELECT count(*) FROM assets WHERE task_id='full-task'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("segmentation duplicated asset: %d %v", count, err)
 	}
@@ -199,7 +356,7 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	}
 	call("complete", "POST", "/api/tasks/full-task/complete", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "last_batch_seq": 0}, 200)
 	call("stale-attempt-batch", "POST", "/api/tasks/full-task/batches", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo + 1, "batch_seq": 2, "items": []Observation{checkpoint(p)}}, 409)
-	permit(3, 2, 409)
+	permit(4, 2, 409)
 	legacy, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{{IP: "192.0.2.98", URL: "http://192.0.2.98/", WorkKey: "legacy"}}, "fingerprint_bundle": strings.Repeat("b", 64), "fingerprint_bundle_schema": fb.LegacySchema, "web_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile})
 	if _, err = s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status)VALUES('legacy-run','legacy','[]','{http}','running');`); err != nil {
 		t.Fatal(err)

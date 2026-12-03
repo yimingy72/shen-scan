@@ -1,0 +1,171 @@
+Auto-merging web/src/api.ts
+Merge made by the 'ort' strategy.
+ docs/validation/platform-auth/REPORT.md            | 131 +++++++++
+ .../platform-auth/after/401-login-required.png     | Bin 0 -> 27115 bytes
+ .../platform-auth/after/logout-refresh.png         | Bin 0 -> 26168 bytes
+ .../platform-auth/after/protected-screenshot.png   | Bin 0 -> 33339 bytes
+ .../after/refresh-before-validation.png            | Bin 0 -> 26311 bytes
+ docs/validation/platform-auth/after/results.json   |  85 ++++++
+ docs/validation/platform-auth/after/server.txt     |  50 ++++
+ .../validation/platform-auth/after/valid-login.png | Bin 0 -> 23516 bytes
+ docs/validation/platform-auth/aliyun-check.mjs     |  16 ++
+ docs/validation/platform-auth/aliyun-ui.json       |   1 +
+ docs/validation/platform-auth/api-tests.txt        |  68 +++++
+ docs/validation/platform-auth/artifact-sha256.txt  |   3 +
+ .../platform-auth/before/401-still-admin.png       | Bin 0 -> 27507 bytes
+ .../before/refresh-before-validation.png           | Bin 0 -> 24191 bytes
+ docs/validation/platform-auth/before/results.json  |  47 ++++
+ docs/validation/platform-auth/before/server.txt    |  19 ++
+ .../platform-auth/before/valid-login.png           | Bin 0 -> 23516 bytes
+ .../platform-auth/before/wrong-api-false-login.png | Bin 0 -> 17890 bytes
+ docs/validation/platform-auth/browser-check.mjs    | 303 +++++++++++++++++++++
+ docs/validation/platform-auth/control-tests.txt    |   6 +
+ docs/validation/platform-auth/followup/REPORT.md   |  95 +++++++
+ .../platform-auth/followup/after/aliyun-ui.exit    |   1 +
+ .../platform-auth/followup/after/aliyun-ui.txt     |   1 +
+ .../platform-auth/followup/after/api-tests.exit    |   1 +
+ .../platform-auth/followup/after/api-tests.txt     |  68 +++++
+ .../followup/after/browser-replay.exit             |   1 +
+ .../followup/after/browser-replay.txt              | 105 +++++++
+ .../platform-auth/followup/after/cleanup.txt       |   2 +
+ .../followup/after/confirmation-repro/results.json |  11 +
+ .../followup/after/confirmation-repro/server.log   |   7 +
+ .../after/holders/Library-401-logged-out.png       | Bin 0 -> 27070 bytes
+ .../after/holders/Library-logout-logged-out.png    | Bin 0 -> 26141 bytes
+ .../after/holders/TaskTools-401-logged-out.png     | Bin 0 -> 27070 bytes
+ .../after/holders/TaskTools-logout-logged-out.png  | Bin 0 -> 26141 bytes
+ .../followup/after/holders/results.json            |  38 +++
+ .../followup/after/holders/server.txt              |  40 +++
+ .../followup/after/independent-browser.exit        |   1 +
+ .../followup/after/independent-browser.txt         |  15 +
+ .../independent/401-with-open-confirmation.png     | Bin 0 -> 27070 bytes
+ .../after/independent/gate-only-verification.png   | Bin 0 -> 26234 bytes
+ .../followup/after/independent/results.json        |  68 +++++
+ .../followup/after/independent/server.log          |  58 ++++
+ .../followup/after/local-db-state.txt              |   9 +
+ .../platform-auth/followup/after/ports-closed.json |   9 +
+ .../followup/after/replay-adjustments.json         |  35 +++
+ .../after/replay/after/401-login-required.png      | Bin 0 -> 27070 bytes
+ .../followup/after/replay/after/logout-refresh.png | Bin 0 -> 26141 bytes
+ .../after/replay/after/protected-screenshot.png    | Bin 0 -> 33320 bytes
+ .../replay/after/refresh-before-validation.png     | Bin 0 -> 26282 bytes
+ .../followup/after/replay/after/results.json       |  85 ++++++
+ .../followup/after/replay/after/server.txt         |  50 ++++
+ .../followup/after/replay/after/valid-login.png    | Bin 0 -> 23516 bytes
+ .../followup/after/repro-confirmation.exit         |   1 +
+ .../followup/after/repro-confirmation.txt          |  11 +
+ .../followup/after/session-holders.exit            |   1 +
+ .../followup/after/session-holders.txt             |  10 +
+ .../platform-auth/followup/after/web-build.exit    |   1 +
+ .../platform-auth/followup/after/web-build.txt     |  27 ++
+ .../platform-auth/followup/artifact-sha256.txt     |   3 +
+ .../401-private-confirmation.png                   | Bin 0 -> 36255 bytes
+ .../followup/before/confirmation-repro/dom.txt     |  20 ++
+ .../before/confirmation-repro/results.json         |  30 ++
+ .../followup/before/confirmation-repro/server.log  |   7 +
+ .../followup/before/replay-adjustments.json        |  35 +++
+ .../followup/before/repro-confirmation.exit        |   1 +
+ .../followup/before/repro-confirmation.txt         |  30 ++
+ .../platform-auth/followup/prepare-replays.py      |  39 +++
+ .../followup/reviewer/PLATFORM_AUTH_REVIEW.md      | 104 +++++++
+ .../platform-auth/followup/reviewer/SOURCE.json    |  52 ++++
+ .../followup/reviewer/confirmation-repro.txt       |  33 +++
+ .../401-private-confirmation.png                   | Bin 0 -> 35377 bytes
+ .../followup/reviewer/confirmation-repro/dom.txt   |  20 ++
+ .../reviewer/confirmation-repro/results.json       |  30 ++
+ .../reviewer/confirmation-repro/server.log         |   7 +
+ .../followup/reviewer/independent-browser.mjs      | 238 ++++++++++++++++
+ .../followup/reviewer/independent-browser.txt      |  17 ++
+ .../followup/reviewer/independent-results.json     |  70 +++++
+ .../followup/reviewer/repro-confirmation.mjs       |  71 +++++
+ .../platform-auth/followup/session-holders.mjs     | 193 +++++++++++++
+ docs/validation/platform-auth/web-build.txt        |  27 ++
+ internal/control/platform_auth_test.go             |  37 +++
+ web/package.json                                   |   1 +
+ web/src/App.tsx                                    |  51 +++-
+ web/src/api.ts                                     |  81 ++++--
+ web/src/ui.tsx                                     |   1 +
+ web/tests/api.test.mjs                             |  99 +++++++
+ 86 files changed, 2741 insertions(+), 36 deletions(-)
+ create mode 100644 docs/validation/platform-auth/REPORT.md
+ create mode 100644 docs/validation/platform-auth/after/401-login-required.png
+ create mode 100644 docs/validation/platform-auth/after/logout-refresh.png
+ create mode 100644 docs/validation/platform-auth/after/protected-screenshot.png
+ create mode 100644 docs/validation/platform-auth/after/refresh-before-validation.png
+ create mode 100644 docs/validation/platform-auth/after/results.json
+ create mode 100644 docs/validation/platform-auth/after/server.txt
+ create mode 100644 docs/validation/platform-auth/after/valid-login.png
+ create mode 100644 docs/validation/platform-auth/aliyun-check.mjs
+ create mode 100644 docs/validation/platform-auth/aliyun-ui.json
+ create mode 100644 docs/validation/platform-auth/api-tests.txt
+ create mode 100644 docs/validation/platform-auth/artifact-sha256.txt
+ create mode 100644 docs/validation/platform-auth/before/401-still-admin.png
+ create mode 100644 docs/validation/platform-auth/before/refresh-before-validation.png
+ create mode 100644 docs/validation/platform-auth/before/results.json
+ create mode 100644 docs/validation/platform-auth/before/server.txt
+ create mode 100644 docs/validation/platform-auth/before/valid-login.png
+ create mode 100644 docs/validation/platform-auth/before/wrong-api-false-login.png
+ create mode 100644 docs/validation/platform-auth/browser-check.mjs
+ create mode 100644 docs/validation/platform-auth/control-tests.txt
+ create mode 100644 docs/validation/platform-auth/followup/REPORT.md
+ create mode 100644 docs/validation/platform-auth/followup/after/aliyun-ui.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/aliyun-ui.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/api-tests.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/api-tests.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/browser-replay.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/browser-replay.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/cleanup.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/confirmation-repro/results.json
+ create mode 100644 docs/validation/platform-auth/followup/after/confirmation-repro/server.log
+ create mode 100644 docs/validation/platform-auth/followup/after/holders/Library-401-logged-out.png
+ create mode 100644 docs/validation/platform-auth/followup/after/holders/Library-logout-logged-out.png
+ create mode 100644 docs/validation/platform-auth/followup/after/holders/TaskTools-401-logged-out.png
+ create mode 100644 docs/validation/platform-auth/followup/after/holders/TaskTools-logout-logged-out.png
+ create mode 100644 docs/validation/platform-auth/followup/after/holders/results.json
+ create mode 100644 docs/validation/platform-auth/followup/after/holders/server.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/independent-browser.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/independent-browser.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/independent/401-with-open-confirmation.png
+ create mode 100644 docs/validation/platform-auth/followup/after/independent/gate-only-verification.png
+ create mode 100644 docs/validation/platform-auth/followup/after/independent/results.json
+ create mode 100644 docs/validation/platform-auth/followup/after/independent/server.log
+ create mode 100644 docs/validation/platform-auth/followup/after/local-db-state.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/ports-closed.json
+ create mode 100644 docs/validation/platform-auth/followup/after/replay-adjustments.json
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/401-login-required.png
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/logout-refresh.png
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/protected-screenshot.png
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/refresh-before-validation.png
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/results.json
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/server.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/replay/after/valid-login.png
+ create mode 100644 docs/validation/platform-auth/followup/after/repro-confirmation.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/repro-confirmation.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/session-holders.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/session-holders.txt
+ create mode 100644 docs/validation/platform-auth/followup/after/web-build.exit
+ create mode 100644 docs/validation/platform-auth/followup/after/web-build.txt
+ create mode 100644 docs/validation/platform-auth/followup/artifact-sha256.txt
+ create mode 100644 docs/validation/platform-auth/followup/before/confirmation-repro/401-private-confirmation.png
+ create mode 100644 docs/validation/platform-auth/followup/before/confirmation-repro/dom.txt
+ create mode 100644 docs/validation/platform-auth/followup/before/confirmation-repro/results.json
+ create mode 100644 docs/validation/platform-auth/followup/before/confirmation-repro/server.log
+ create mode 100644 docs/validation/platform-auth/followup/before/replay-adjustments.json
+ create mode 100644 docs/validation/platform-auth/followup/before/repro-confirmation.exit
+ create mode 100644 docs/validation/platform-auth/followup/before/repro-confirmation.txt
+ create mode 100644 docs/validation/platform-auth/followup/prepare-replays.py
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/PLATFORM_AUTH_REVIEW.md
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/SOURCE.json
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/confirmation-repro.txt
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/confirmation-repro/401-private-confirmation.png
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/confirmation-repro/dom.txt
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/confirmation-repro/results.json
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/confirmation-repro/server.log
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/independent-browser.mjs
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/independent-browser.txt
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/independent-results.json
+ create mode 100644 docs/validation/platform-auth/followup/reviewer/repro-confirmation.mjs
+ create mode 100644 docs/validation/platform-auth/followup/session-holders.mjs
+ create mode 100644 docs/validation/platform-auth/web-build.txt
+ create mode 100644 internal/control/platform_auth_test.go
+ create mode 100644 web/tests/api.test.mjs

@@ -2387,9 +2387,10 @@ retry:
 
 	var faviconMMH3, faviconMD5, faviconPath, faviconURL string
 	var faviconData []byte
+	var faviconResponse *httpx.Response
 	if scanopts.Favicon {
 		var err error
-		faviconMMH3, faviconMD5, faviconPath, faviconData, faviconURL, err = r.HandleFaviconHash(hp, req, resp.Data, finalURL, true)
+		faviconMMH3, faviconMD5, faviconPath, faviconData, faviconURL, faviconResponse, err = r.handleFaviconHash(hp, req, resp, finalURL, true)
 		if err == nil {
 			builder.WriteString(" [")
 			if !scanopts.OutputWithNoColor {
@@ -2732,6 +2733,7 @@ retry:
 		RequestRaw:        requestDump,
 		Response:          resp,
 		FaviconData:       faviconData,
+		FaviconResponse:   faviconResponse,
 		FileNameHash:      fileNameHash,
 		CPE:               cpeMatches,
 		WordPress:         wpInfo,
@@ -2777,16 +2779,23 @@ func calculatePerceptionHash(screenshotBytes []byte) (uint64, error) {
 }
 
 func (r *Runner) HandleFaviconHash(hp *httpx.HTTPX, req *retryablehttp.Request, currentResp []byte, finalURL string, defaultProbe bool) (string, string, string, []byte, string, error) {
+	mmh3, md5h, path, data, uri, _, err := r.handleFaviconHash(hp, req, &httpx.Response{Data: currentResp}, finalURL, defaultProbe)
+	return mmh3, md5h, path, data, uri, err
+}
+
+// Keep the response that supplied the selected bytes, including redirects and
+// fallback candidates. The public byte-only helper retains its original API.
+func (r *Runner) handleFaviconHash(hp *httpx.HTTPX, req *retryablehttp.Request, currentResp *httpx.Response, finalURL string, defaultProbe bool) (string, string, string, []byte, string, *httpx.Response, error) {
 	// Check if current URI is ending with .ico => use current body without additional requests
 	if path.Ext(req.Path) == ".ico" {
-		mmh3, md5h, err := r.calculateFaviconHashWithRaw(currentResp)
-		return mmh3, md5h, req.Path, currentResp, req.String(), err
+		mmh3, md5h, err := r.calculateFaviconHashWithRaw(currentResp.Data)
+		return mmh3, md5h, req.Path, currentResp.Data, req.String(), currentResp, err
 	}
 
 	// Parse HTML: collect <link rel="...icon..."> hrefs + optional <base href>
-	hrefs, baseHref, err := extractPotentialFavIconsURLs(currentResp)
+	hrefs, baseHref, err := extractPotentialFavIconsURLs(currentResp.Data)
 	if err != nil {
-		return "", "", "", nil, "", err
+		return "", "", "", nil, "", nil, err
 	}
 
 	// If none found and probing allowed, add default /favicon.ico
@@ -2810,6 +2819,7 @@ func (r *Runner) HandleFaviconHash(hp *httpx.HTTPX, req *retryablehttp.Request, 
 	// Clone original request (reuse headers/cookies)
 	clone := req.Clone(req.Context())
 
+	var faviconResponse *httpx.Response
 	var (
 		faviconMMH3 string
 		faviconMD5  string
@@ -2839,7 +2849,7 @@ func (r *Runner) HandleFaviconHash(hp *httpx.HTTPX, req *retryablehttp.Request, 
 			if err != nil {
 				continue
 			}
-			return mmh3, md5h, "data:", data, "", nil
+			return mmh3, md5h, "data:", data, "", nil, nil
 		}
 
 		// Resolve relative/absolute href
@@ -2889,11 +2899,12 @@ func (r *Runner) HandleFaviconHash(hp *httpx.HTTPX, req *retryablehttp.Request, 
 		faviconPath = raw
 		faviconURL = clone.String()
 		faviconData = respFav.Data
+		faviconResponse = respFav
 		gologger.Debug().Msgf("favicon resolved url=%s raw_href=%s size=%d bytes", faviconURL, faviconPath, len(faviconData))
 		break
 	}
 
-	return faviconMMH3, faviconMD5, faviconPath, faviconData, faviconURL, nil
+	return faviconMMH3, faviconMD5, faviconPath, faviconData, faviconURL, faviconResponse, nil
 }
 
 func (r *Runner) calculateFaviconHashWithRaw(data []byte) (string, string, error) {

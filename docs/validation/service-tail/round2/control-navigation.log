@@ -1,0 +1,76 @@
+=== RUN   TestFullHTTPUpgradeEvidenceContract
+=== RUN   TestFullHTTPUpgradeEvidenceContract/default_ports
+=== RUN   TestFullHTTPUpgradeEvidenceContract/same_port
+=== RUN   TestFullHTTPUpgradeEvidenceContract/cross_host
+=== RUN   TestFullHTTPUpgradeEvidenceContract/arbitrary_port
+=== RUN   TestFullHTTPUpgradeEvidenceContract/no_chain
+=== RUN   TestFullHTTPUpgradeEvidenceContract/forged_location
+=== RUN   TestFullHTTPUpgradeEvidenceContract/forged_index
+=== RUN   TestFullHTTPUpgradeEvidenceContract/changed_ip
+=== RUN   TestFullHTTPUpgradeEvidenceContract/downgrade
+=== RUN   TestFullHTTPUpgradeEvidenceContract/downgrade_after_upgrade
+--- PASS: TestFullHTTPUpgradeEvidenceContract (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/default_ports (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/same_port (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/cross_host (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/arbitrary_port (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/no_chain (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/forged_location (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/forged_index (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/changed_ip (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/downgrade (0.00s)
+    --- PASS: TestFullHTTPUpgradeEvidenceContract/downgrade_after_upgrade (0.00s)
+=== RUN   TestFullHTTPImplicitProtocolConfirmation
+=== RUN   TestFullHTTPImplicitProtocolConfirmation/initial_status=-1
+=== RUN   TestFullHTTPImplicitProtocolConfirmation/initial_status=0
+=== RUN   TestFullHTTPImplicitProtocolConfirmation/initial_status=400
+--- PASS: TestFullHTTPImplicitProtocolConfirmation (0.00s)
+    --- PASS: TestFullHTTPImplicitProtocolConfirmation/initial_status=-1 (0.00s)
+    --- PASS: TestFullHTTPImplicitProtocolConfirmation/initial_status=0 (0.00s)
+    --- PASS: TestFullHTTPImplicitProtocolConfirmation/initial_status=400 (0.00s)
+=== RUN   TestPostgresHTTPExplicitNavigationChain
+=== RUN   TestPostgresHTTPExplicitNavigationChain/valid
+    http_navigation_test.go:74: variant=valid code=200 assets=1 grants=2 final=https://192.0.2.199:8080/landing response={"accepted":true}
+=== RUN   TestPostgresHTTPExplicitNavigationChain/fake_implicit
+    http_navigation_test.go:74: variant=fake_implicit code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP input changed assigned entry"}
+=== RUN   TestPostgresHTTPExplicitNavigationChain/unlinked_final
+    http_navigation_test.go:74: variant=unlinked_final code=422 assets=0 grants=1 final=https://192.0.2.199:8080/unlinked response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/3
+=== RUN   TestPostgresHTTPExplicitNavigationChain/unlinked_middle
+    http_navigation_test.go:74: variant=unlinked_middle code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/3
+=== RUN   TestPostgresHTTPExplicitNavigationChain/multihop_resources
+    http_navigation_test.go:74: variant=multihop_resources code=200 assets=1 grants=7 final=https://192.0.2.199:8080/landing response={"accepted":true}
+=== RUN   TestPostgresHTTPExplicitNavigationChain/missing_pre_upgrade_hop
+    http_navigation_test.go:74: variant=missing_pre_upgrade_hop code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/missing_post_upgrade_hop
+    http_navigation_test.go:74: variant=missing_post_upgrade_hop code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/nonadjacent_hop
+    http_navigation_test.go:74: variant=nonadjacent_hop code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/8
+=== RUN   TestPostgresHTTPExplicitNavigationChain/resource_as_primary
+    http_navigation_test.go:74: variant=resource_as_primary code=422 assets=0 grants=1 final=https://192.0.2.199:8080/icon response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/same_url_resource_as_primary
+    http_navigation_test.go:74: variant=same_url_resource_as_primary code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/forged_terminal_digest
+    http_navigation_test.go:74: variant=forged_terminal_digest code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP primary response is not the navigation terminal"}
+    http_navigation_test.go:76: got status/assets/grants 422/0/1 want 422/0/7
+--- FAIL: TestPostgresHTTPExplicitNavigationChain (4.69s)
+    --- PASS: TestPostgresHTTPExplicitNavigationChain/valid (0.42s)
+    --- PASS: TestPostgresHTTPExplicitNavigationChain/fake_implicit (0.42s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/unlinked_final (0.43s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/unlinked_middle (0.49s)
+    --- PASS: TestPostgresHTTPExplicitNavigationChain/multihop_resources (0.41s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/missing_pre_upgrade_hop (0.46s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/missing_post_upgrade_hop (0.38s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/nonadjacent_hop (0.42s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/resource_as_primary (0.42s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/same_url_resource_as_primary (0.39s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/forged_terminal_digest (0.46s)
+FAIL
+FAIL	scanplatform/internal/control	4.712s
+FAIL

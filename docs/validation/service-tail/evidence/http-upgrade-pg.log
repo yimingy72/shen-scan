@@ -1,0 +1,5 @@
+=== RUN   TestPostgresHTTPFullCheckpointClaimBudgetAndFence
+    http_full_test.go:279: PASS full capability claim fence, fixed deadline, cumulative grants=3, checkpoint replay, one entry asset=1, paused/stale fences, completion receipt
+--- PASS: TestPostgresHTTPFullCheckpointClaimBudgetAndFence (0.68s)
+PASS
+ok  	scanplatform/internal/control	0.689s

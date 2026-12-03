@@ -1,0 +1,6 @@
+=== RUN   TestPostgresHTTPFailureRetainsReasonAndNoDerivedWork
+--- PASS: TestPostgresHTTPFailureRetainsReasonAndNoDerivedWork (0.44s)
+=== RUN   TestServiceTailQuotaAndFairness
+--- PASS: TestServiceTailQuotaAndFairness (0.44s)
+PASS
+ok  	scanplatform/internal/control	0.895s

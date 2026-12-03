@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"net/http"
 	"strings"
 	"time"
 
@@ -27,6 +28,10 @@ type Response struct {
 	Pipeline      bool
 	Duration      time.Duration
 	Chain         []httputil.ChainItem
+
+	// TransportResponse is the exact terminal transaction returned by the client.
+	// Embedders can associate it with transport evidence without guessing by URL.
+	TransportResponse *http.Response `json:"-"`
 }
 
 // ChainItem request=>response

@@ -1,0 +1,36 @@
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/408
+2026/12/03 15:34:20 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 408 Request Timeout: retry"
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/409
+2026/12/03 15:34:21 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 409 Conflict: retry"
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/429
+2026/12/03 15:34:22 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 429 Too Many Requests: retry"
+=== RUN   TestBatchRetryKeepsSequenceAndCompletesContiguously/503
+2026/12/03 15:34:23 WARN batch upload failed; retrying same sequence task_id=task batch_seq=0 error="control API 503 Service Unavailable: retry"
+--- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously (4.03s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/408 (1.01s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/409 (1.01s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/429 (1.01s)
+    --- PASS: TestBatchRetryKeepsSequenceAndCompletesContiguously/503 (1.01s)
+=== RUN   TestReportingPermanentRejectionReleasesExecution
+=== RUN   TestReportingPermanentRejectionReleasesExecution/batches
+2026/12/03 15:34:24 WARN task released task_id=task reason="batch_seq=0 items=1 items_sha256=09fd0b208eca7a236ba41eddf3809492e4957a2f3bf439f3d481ef23b61af85b rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry" retryable=false
+    agent_test.go:367: rejections=1 elapsed=3.103252ms error=batch_seq=0 items=1 items_sha256=09fd0b208eca7a236ba41eddf3809492e4957a2f3bf439f3d481ef23b61af85b rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry
+=== RUN   TestReportingPermanentRejectionReleasesExecution/complete
+2026/12/03 15:34:24 WARN task released task_id=task reason="completion last_batch_seq=0 rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry" retryable=false
+    agent_test.go:367: rejections=1 elapsed=4.256591ms error=completion last_batch_seq=0 rejected: control API 422 Unprocessable Entity: fixture observation outside assigned entry
+--- PASS: TestReportingPermanentRejectionReleasesExecution (0.01s)
+    --- PASS: TestReportingPermanentRejectionReleasesExecution/batches (0.00s)
+    --- PASS: TestReportingPermanentRejectionReleasesExecution/complete (0.00s)
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/initial
+    web_browser_test.go:103: logical_requests=1 acknowledged_grants=2 prior_grants=0
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/retry
+    web_browser_test.go:103: logical_requests=1 acknowledged_grants=7 prior_grants=5
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal
+--- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount (1.03s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/initial (0.32s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/retry (0.30s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal (0.40s)
+PASS
+ok  	scanplatform/internal/agent	5.072s

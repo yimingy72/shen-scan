@@ -1,0 +1,297 @@
+{
+  "date_utc": "2026-12-03",
+  "task": "task_57bf8210a8b3",
+  "dispatch": "ctx_853b0560603f",
+  "fixed_auth_main": "bd1dabfe572d41995d492ac943cf40b0f4977207",
+  "tested_merge": "310553af6a8b7514beb3456974254eaa6d575790",
+  "commands_file": "commands.jsonl",
+  "copied_real_helper_observations": [
+    {
+      "source": "/tmp/service-tail-round2/real-helper-before/multihop_resources.json",
+      "path": "real-helper-before/multihop_resources.json",
+      "sha256": "1ee9306e85783f22fb3b23d6c635cd030ace7b37ac2d729672a1a6b4578d219f"
+    },
+    {
+      "source": "/tmp/service-tail-round2/real-helper-before/same_url_favicon.json",
+      "path": "real-helper-before/same_url_favicon.json",
+      "sha256": "a3a1f5c044333d61da7638b4893c62a53802f4d75c5a2463d06382591905ca1e"
+    },
+    {
+      "source": "/tmp/service-tail-round2/real-helper-after/multihop_resources.json",
+      "path": "real-helper-after/multihop_resources.json",
+      "sha256": "67a7673cc3385d2514553aec673c745e8fa84dd7f5376e4944c1402d5fae2305"
+    },
+    {
+      "source": "/tmp/service-tail-round2/real-helper-after/same_url_favicon.json",
+      "path": "real-helper-after/same_url_favicon.json",
+      "sha256": "4a1aebcee82c08fd7fb3abdec8ef80b534e9068d1411088d1721770831c9e2fe"
+    }
+  ],
+  "binaries": [
+    {
+      "path": "/tmp/service-tail-validation/web-probe-worker",
+      "sha256": "b6c7973dd0e38289b726448ec0366603f717f00f1e5ebe8ad0cc13b086a754c2",
+      "bytes": 61168254
+    },
+    {
+      "path": "/tmp/service-tail-round2/web-probe-worker",
+      "sha256": "e87d9bc2ad8b41611bcbcd5352f4291bfc2725c83aba347863baa65414906bb9",
+      "bytes": 61168678
+    }
+  ],
+  "notes": [
+    "Original reviewer source and logs copied byte-for-byte; only overlay/workspace paths and test PG port changed.",
+    "reviewer_control_test.go copy renamed with .txt suffix after runs to avoid compiling an evidence file as a Go package; updated overlay is semantically identical.",
+    "Baseline Control overlay replaces only http_full.go with exact d4 source; all tests stay current.",
+    "Original helper binary is the unchanged artifact built and validated in the prior author task; the new helper was built in this round at a separate path.",
+    "All database tests in listed passing Control runs executed without skips.",
+    "No production access, Nmap/performance rerun, Nuclei execution, or isolated Chrome bypass in this round."
+  ],
+  "artifacts": [
+    {
+      "path": ".gitattributes",
+      "bytes": 153,
+      "sha256": "8ad30220468980ebb7b0f7a04bb4ed42b41a82345ed53fa6d063beb634b2edae"
+    },
+    {
+      "path": "FINAL_FILES_VS_AUTH_MAIN.txt",
+      "bytes": 5669,
+      "sha256": "0e54eb0f796097dae617ba432e2954d8b1978c5350f2668eca8a77790c63489f"
+    },
+    {
+      "path": "FIX_FILES_FROM_D4.txt",
+      "bytes": 173,
+      "sha256": "897637a0cea8faf361fa812fa2e2b19825ee90d751a71712ff35107cbc6de860"
+    },
+    {
+      "path": "FIX_FROM_D4.patch",
+      "bytes": 23317,
+      "sha256": "86df522e89cb00eee2cb33976bd9a69ec922dafc5bdd6bbe93366321b8b0153b"
+    },
+    {
+      "path": "REPORT.md",
+      "bytes": 12927,
+      "sha256": "1e9f83aaf238377d1304ed454752da7026913f68e481d15e192bfe8b3214b198"
+    },
+    {
+      "path": "agent-contracts.log",
+      "bytes": 3746,
+      "sha256": "a5f22f160843902a0f4ed292731aad523cad129ec1c1001436fd443e45b06d6d"
+    },
+    {
+      "path": "agent-real-after.log",
+      "bytes": 774,
+      "sha256": "5af1be6b2a4da026169426034c35fa1f57cf27fae17b0412409c30fe987c7ec8"
+    },
+    {
+      "path": "agent-real-before-helper-fixed.log",
+      "bytes": 706,
+      "sha256": "97dd0b074bde02d905d951555519a02467ba72278d8d864f18630291855f87d8"
+    },
+    {
+      "path": "agent-real-before-helper-identity.log",
+      "bytes": 1231,
+      "sha256": "4b3c24d4d88e209cef29b6349744af9af557e84e8f6db231996ef86b8402c9d0"
+    },
+    {
+      "path": "agent-real-before-helper.log",
+      "bytes": 232,
+      "sha256": "262a79d63fe5a5b2eca8163e18dbdf7f636753342df0034294a3f8b33ee86538"
+    },
+    {
+      "path": "audit.py",
+      "bytes": 3349,
+      "sha256": "e1d0dc14ee2a4000ef580066a946b1265d44dc28649298376a32b34f2c6cadc2"
+    },
+    {
+      "path": "auth-merge.log",
+      "bytes": 12744,
+      "sha256": "bb61c8b81c432809bcb35c3c7680dbaf1374b7db585485e0bdbe6ffe6a56a015"
+    },
+    {
+      "path": "baseline-http_full.go.txt",
+      "bytes": 18132,
+      "sha256": "be618ee9c3e052f09305ca70de03cfb06d0d0897597154fe6e9e04631b99180b"
+    },
+    {
+      "path": "baseline-navigation-overlay.json",
+      "bytes": 250,
+      "sha256": "ccfd13b7af22cb5af35eccbd2604044d6baa4babac3119956e9e66786b25e771"
+    },
+    {
+      "path": "cleanup-check.log",
+      "bytes": 487,
+      "sha256": "6615c64447bf2b995558212d99ea106f90b06cf9288cfd79d51e2a85a7943100"
+    },
+    {
+      "path": "commands.jsonl",
+      "bytes": 13497,
+      "sha256": "6afe8c3903304000352a9ea67ffe5e938113f8d58f0f3bd64d7d1c8ad44dfb99"
+    },
+    {
+      "path": "control-hop-origin.log",
+      "bytes": 1609,
+      "sha256": "8bfcae1e08e6a9e97596b91f6a399431a61969d8ec3d097686678d41da76b169"
+    },
+    {
+      "path": "control-http-after.log",
+      "bytes": 9394,
+      "sha256": "244e1e8d4ab817505713da3ef1cddc7687cac99cd051be22207cdb7f5a636f57"
+    },
+    {
+      "path": "control-navigation-before-granted.log",
+      "bytes": 4141,
+      "sha256": "224376319a5b7a969c80cc84987452e47135dc12c46f88697ad94a36700bb49f"
+    },
+    {
+      "path": "control-navigation.log",
+      "bytes": 6603,
+      "sha256": "4b1e88d9d5e6022d11d885e9fdc6873fd710bcd6589ced2ab60295e7a7353c95"
+    },
+    {
+      "path": "control-overlay.json",
+      "bytes": 284,
+      "sha256": "6c939df9abfc0e1b52e2a955780df07d7035fc542567cfe4ff5cc1e29b1ade4a"
+    },
+    {
+      "path": "fixed-auth-fetch.log",
+      "bytes": 120,
+      "sha256": "23b96a79fa76f8edcd85e1b03837cbda4f5fa20c7616d3b4d21dee51c5b06978"
+    },
+    {
+      "path": "helper-build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "helper-contracts.log",
+      "bytes": 3800,
+      "sha256": "ddf53c8c08cd8075d75e764861e989c72b3390dbccdf185d952c048a0356f457"
+    },
+    {
+      "path": "merge-fidelity.json",
+      "bytes": 35362,
+      "sha256": "fcd2ef345df24e83b96fb16bd1c7e34b76e9b86a53314a48a8c2dd0f1ca5a8d2"
+    },
+    {
+      "path": "merge-fidelity.log",
+      "bytes": 296,
+      "sha256": "6a315f9f1e58047ec1b87a6b6eea3da0035d1991af7cf89967d8ec6f73fc65ea"
+    },
+    {
+      "path": "merged-api-tests.log",
+      "bytes": 2300,
+      "sha256": "8c30f7c46ab566411b23ed2e9e2bddb769225cacdc71b6b5eade39b4b775710e"
+    },
+    {
+      "path": "merged-control-http-auth.log",
+      "bytes": 8915,
+      "sha256": "ccde5f700aa583041e10ad1d5561728870331e003ccd556ec6482d9cea2538c8"
+    },
+    {
+      "path": "merged-root-build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "merged-web-build.log",
+      "bytes": 1432,
+      "sha256": "ac897a312b715b6caacad052d07828abe4e9c06dac8d60d96cfcc1c943145973"
+    },
+    {
+      "path": "pg-reconfigure-stop.log",
+      "bytes": 56,
+      "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+    },
+    {
+      "path": "pg-start-fixed.log",
+      "bytes": 52,
+      "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+    },
+    {
+      "path": "pg-start.log",
+      "bytes": 52,
+      "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+    },
+    {
+      "path": "pg-stop.log",
+      "bytes": 56,
+      "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+    },
+    {
+      "path": "real-helper-after/multihop_resources.json",
+      "bytes": 21671,
+      "sha256": "67a7673cc3385d2514553aec673c745e8fa84dd7f5376e4944c1402d5fae2305"
+    },
+    {
+      "path": "real-helper-after/same_url_favicon.json",
+      "bytes": 19382,
+      "sha256": "4a1aebcee82c08fd7fb3abdec8ef80b534e9068d1411088d1721770831c9e2fe"
+    },
+    {
+      "path": "real-helper-before/multihop_resources.json",
+      "bytes": 21672,
+      "sha256": "1ee9306e85783f22fb3b23d6c635cd030ace7b37ac2d729672a1a6b4578d219f"
+    },
+    {
+      "path": "real-helper-before/same_url_favicon.json",
+      "bytes": 21421,
+      "sha256": "a3a1f5c044333d61da7638b4893c62a53802f4d75c5a2463d06382591905ca1e"
+    },
+    {
+      "path": "reviewer-after.log",
+      "bytes": 1705,
+      "sha256": "7d1401f3bb96eee9ee4ce021dec751755997695b86019da7de35a8e9af807851"
+    },
+    {
+      "path": "reviewer-before-fixed.log",
+      "bytes": 1756,
+      "sha256": "c73d606684940fad65e855ae78ad2ec9bdf47fef589c79c00d4448c485c00d93"
+    },
+    {
+      "path": "reviewer-before.log",
+      "bytes": 1360,
+      "sha256": "0172fc02c674f2650863af7a66e5791e823031e97a7977d44fecf95d2643e92b"
+    },
+    {
+      "path": "reviewer-originals/AUTHOR_HANDOFF.md",
+      "bytes": 1503,
+      "sha256": "b935c62d6420d62ff523f89637385d2b0ce44d124548708c2231f0310ea81b71"
+    },
+    {
+      "path": "reviewer-originals/SERVICE_TAIL_REVIEW.md",
+      "bytes": 20981,
+      "sha256": "865a19bdd883e50077b1742ac25fc4e63356fdad2e026068a6ed0ce4f007d8c0"
+    },
+    {
+      "path": "reviewer-originals/control-overlay.json",
+      "bytes": 234,
+      "sha256": "392c3f72d2eb3741624eba5831b508b63243af2312fe8f54777e980995ef8e24"
+    },
+    {
+      "path": "reviewer-originals/independent-control-final.log",
+      "bytes": 1902,
+      "sha256": "376144e4888ea69ab10e8217c1946d11fad3d725859149c305e5c4eb370dac02"
+    },
+    {
+      "path": "reviewer-originals/merged-control-boundaries.log",
+      "bytes": 1838,
+      "sha256": "1f54b87eb26828721581ed857b2b98fab313389109b7e926b9462f24b366a363"
+    },
+    {
+      "path": "reviewer-originals/reviewer_control_test.go.txt",
+      "bytes": 10334,
+      "sha256": "c3551a68df569c0d3c4cd0ddbe80b6f2807118f4c5d9f14a1fe24c998df0f627"
+    },
+    {
+      "path": "reviewer-sources.json",
+      "bytes": 1819,
+      "sha256": "8f5c85f33413a89f30a9c33f1d3482cf1e531b91981684398c85f9aa4dd53da0"
+    },
+    {
+      "path": "run.py",
+      "bytes": 924,
+      "sha256": "76271090652229f410c14ec2cd1f045e61cb9bf682f941b7bf13676ae0236be1"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -247,54 +248,124 @@ func TestResourceParsers(t *testing.T) {
 }
 
 func TestBatchRetryKeepsSequenceAndCompletesContiguously(t *testing.T) {
-	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
-	defer fixture.Close()
-	var mu sync.Mutex
-	var batchBodies []string
-	completeSeq := -99
-	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		defer mu.Unlock()
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/batches"):
-			batchBodies = append(batchBodies, string(data))
-			if len(batchBodies) == 1 {
-				http.Error(w, `{"error":"retry"}`, http.StatusServiceUnavailable)
-				return
+	t.Setenv("WEB_PROBE_BINARY", "disabled")
+	for _, status := range []int{408, 409, 429, 503} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+			defer fixture.Close()
+			var mu sync.Mutex
+			var batchBodies []string
+			completeSeq := -99
+			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, _ := io.ReadAll(r.Body)
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/batches"):
+					batchBodies = append(batchBodies, string(data))
+					if len(batchBodies) == 1 {
+						http.Error(w, `{"error":"retry"}`, status)
+						return
+					}
+					fmt.Fprint(w, `{"accepted":true}`)
+				case strings.HasSuffix(r.URL.Path, "/complete"):
+					var request struct {
+						LastBatchSeq int `json:"last_batch_seq"`
+					}
+					_ = json.Unmarshal(data, &request)
+					completeSeq = request.LastBatchSeq
+					fmt.Fprint(w, `{"completed":true}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer control.Close()
+			a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "session", AllowPrivateTargets: true})
+			if err != nil {
+				t.Fatal(err)
 			}
-			fmt.Fprint(w, `{"accepted":true}`)
-		case strings.HasSuffix(r.URL.Path, "/complete"):
-			var request struct {
-				LastBatchSeq int `json:"last_batch_seq"`
+			a.workerID = "worker"
+			a.client.workerToken = "worker-token"
+			payload, _ := json.Marshal(httpPayload{Endpoints: []Endpoint{{URL: fixture.URL}}, TimeoutSeconds: 5})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := a.executeAndReport(ctx, Task{ID: "task", Type: "http", AttemptNo: 1, Payload: payload}); err != nil {
+				t.Fatal(err)
 			}
-			_ = json.Unmarshal(data, &request)
-			completeSeq = request.LastBatchSeq
-			fmt.Fprint(w, `{"completed":true}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer control.Close()
-	a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "session", AllowPrivateTargets: true})
-	if err != nil {
-		t.Fatal(err)
+			mu.Lock()
+			defer mu.Unlock()
+			if len(batchBodies) != 2 || batchBodies[0] != batchBodies[1] {
+				t.Fatalf("batch retry changed content: %#v", batchBodies)
+			}
+			if !strings.Contains(batchBodies[0], `"batch_seq":0`) || completeSeq != 0 {
+				t.Fatalf("unexpected sequence: batch=%s complete=%d", batchBodies[0], completeSeq)
+			}
+		})
 	}
-	a.workerID = "worker"
-	a.client.workerToken = "worker-token"
-	payload, _ := json.Marshal(httpPayload{Endpoints: []Endpoint{{URL: fixture.URL}}, TimeoutSeconds: 5})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := a.executeAndReport(ctx, Task{ID: "task", Type: "http", AttemptNo: 1, Payload: payload}); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(batchBodies) != 2 || batchBodies[0] != batchBodies[1] {
-		t.Fatalf("batch retry changed content: %#v", batchBodies)
-	}
-	if !strings.Contains(batchBodies[0], `"batch_seq":0`) || completeSeq != 0 {
-		t.Fatalf("unexpected sequence: batch=%s complete=%d", batchBodies[0], completeSeq)
+}
+
+func TestReportingPermanentRejectionReleasesExecution(t *testing.T) {
+	t.Setenv("WEB_PROBE_BINARY", "disabled")
+	for _, stage := range []string{"batches", "complete"} {
+		t.Run(stage, func(t *testing.T) {
+			fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+			defer fixture.Close()
+			var rejections, completions atomic.Int32
+			releases := make(chan struct {
+				Retryable bool   `json:"retryable"`
+				Stopped   bool   `json:"stopped"`
+				Reason    string `json:"reason"`
+			}, 1)
+			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/release") {
+					var body struct {
+						Retryable bool   `json:"retryable"`
+						Stopped   bool   `json:"stopped"`
+						Reason    string `json:"reason"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Error(err)
+					}
+					releases <- body
+					fmt.Fprint(w, `{"released":true}`)
+					return
+				}
+				if strings.HasSuffix(r.URL.Path, "/"+stage) {
+					rejections.Add(1)
+					http.Error(w, `{"error":"fixture observation outside assigned entry"}`, 422)
+					return
+				}
+				if strings.HasSuffix(r.URL.Path, "/complete") {
+					completions.Add(1)
+				}
+				fmt.Fprint(w, `{"accepted":true}`)
+			}))
+			defer control.Close()
+			a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "session", AllowPrivateTargets: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.workerID = "worker"
+			a.client.workerToken = "token"
+			payload, _ := json.Marshal(httpPayload{Endpoints: []Endpoint{{URL: fixture.URL}}, TimeoutSeconds: 1})
+			ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+			defer cancel()
+			started := time.Now()
+			task := Task{ID: "task", Type: "http", AttemptNo: 1, Payload: payload}
+			err = a.executeAndReport(ctx, task)
+			var taskErr *TaskError
+			if !errors.As(err, &taskErr) || taskErr.Retryable || !strings.Contains(taskErr.Reason, "422") || !strings.Contains(taskErr.Reason, "outside assigned entry") || rejections.Load() != 1 || completions.Load() != 0 || a.uploadQueuedBytes.Load() != 0 {
+				t.Fatalf("permanent rejection not terminal: %v rejects=%d completions=%d queued_bytes=%d", err, rejections.Load(), completions.Load(), a.uploadQueuedBytes.Load())
+			}
+			if stage == "batches" && (!strings.Contains(taskErr.Reason, "batch_seq=0 items=1 items_sha256=") || len(taskErr.Reason) > 1500) {
+				t.Fatal("missing bounded rejected batch audit", taskErr.Reason)
+			}
+			a.releaseTask(task, err)
+			if release := <-releases; release.Retryable || !release.Stopped || release.Reason != taskErr.Reason {
+				t.Fatal("release lost failure or stop evidence", release)
+			}
+			t.Logf("rejections=%d elapsed=%s error=%s", rejections.Load(), time.Since(started), taskErr.Reason)
+		})
 	}
 }
 

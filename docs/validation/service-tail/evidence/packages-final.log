@@ -1,0 +1,8 @@
+# scanplatform/internal/control [scanplatform/internal/control.test]
+internal/control/service_tail_test.go:282:37: claimed[0].TargetKey undefined (type *Task has no field or method TargetKey)
+internal/control/service_tail_test.go:282:98: claimed[1].TargetKey undefined (type *Task has no field or method TargetKey)
+FAIL	scanplatform/internal/control [build failed]
+ok  	scanplatform/internal/agent	71.540s
+ok  	scanplatform/internal/webevidence	0.029s
+ok  	scanplatform/internal/httpadmission	2.154s
+FAIL

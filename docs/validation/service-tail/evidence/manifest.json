@@ -1,0 +1,634 @@
+{
+  "date_utc": "2026-12-03",
+  "task": 47,
+  "scope": "Local code and loopback-only validation; production evidence supplied by independent read-only worker.",
+  "implementation_commits": [
+    {
+      "commit": "49d1d8779c144e63f0ad2f6a33d855f2a4268654",
+      "tree": "ef97aa3303b7870b8c63966764c0be47ddac66e7",
+      "subject": "Merge pull request #9 from yimingy72/yimingy72/http-packet-redirect-ui-fix"
+    },
+    {
+      "commit": "3a1beeb465927e4c3187586c386dd7b2d8723e29",
+      "tree": "7afeb81581af06661857369bd4edd31ec9c5576e",
+      "subject": "fix(browser): encode empty response bodies as CDP binary strings"
+    },
+    {
+      "commit": "30f7b4059431cfd79b645f94cd62b4004ab31fc1",
+      "tree": "41922d6331e0f84c01d934cc15e16d4f334c042a",
+      "subject": "fix(service): bound streaming discovery and estimate parallel probe waves"
+    },
+    {
+      "commit": "91d1a216710e8cee26102e4e702ec1b1d030c0b5",
+      "tree": "0dd004fd6a9864e2e931e9a3d26e6d5d88e41e83",
+      "subject": "fix(http): preserve failure evidence and align report admission contracts"
+    }
+  ],
+  "toolchains": {
+    "root": {
+      "version": "go1.25.0 linux/amd64",
+      "path": "/tmp/shen-go-toolchain/go/bin/go"
+    },
+    "helper": {
+      "version": "go1.26.0 linux/amd64",
+      "path": "/var/lib/orca/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go"
+    },
+    "postgres": {
+      "version": "16.2",
+      "bind": "127.0.0.1:15448",
+      "data_directory": "/tmp/service-tail-validation/pg"
+    },
+    "node": {
+      "version": "v22.23.5",
+      "bin_directory": "/var/lib/orca/.local/share/pi-node/node-v22.23.5-linux-x64/bin"
+    },
+    "nmap": {
+      "version": "7.80",
+      "package": "7.91+dfsg1+really7.80+dfsg1-2ubuntu0.1",
+      "installation": "Downloaded and extracted packages into task-local temporary directory; no system installation.",
+      "environment": {
+        "NMAPDIR": "/tmp/service-tail-validation/nmap/root/usr/share/nmap",
+        "LD_LIBRARY_PATH": "/tmp/service-tail-validation/nmap/root/usr/lib/x86_64-linux-gnu/blas:/tmp/service-tail-validation/nmap/root/usr/lib/x86_64-linux-gnu:/tmp/service-tail-validation/nmap/root/lib/x86_64-linux-gnu",
+        "PATH_prefix": "/tmp/service-tail-validation/nmap/root/usr/bin"
+      }
+    }
+  },
+  "commands_note": "reproduction_argv records equivalent explicit commands for the validated scope; it is not a verbatim transcript of shell prefixes/redirections. Results and exit codes come from the actual completed invocations. Excerpts identify original-file SHA256 and excluded failing fixture setup.",
+  "checks": [
+    {
+      "scope": "Complete Control package with real PostgreSQL",
+      "result": "PASS",
+      "exit_code": 0,
+      "seconds": 52.905,
+      "log": "control-final.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "CONTROL_TEST_DATABASE_URL=postgres://orca@127.0.0.1:15448/postgres?sslmode=disable",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "test",
+        "./internal/control",
+        "-count=1",
+        "-timeout=3m"
+      ]
+    },
+    {
+      "scope": "Combined Control/Agent/shared package invocation",
+      "result": "Overall FAIL, Agent and both shared packages PASS; final Control rerun passed",
+      "exit_code": 1,
+      "package_seconds": {
+        "internal/agent": 71.54,
+        "internal/webevidence": 0.029,
+        "internal/httpadmission": 2.154
+      },
+      "log": "packages-final.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "CONTROL_TEST_DATABASE_URL=postgres://orca@127.0.0.1:15448/postgres?sslmode=disable",
+        "TEST_WEB_PROBE_BINARY=/tmp/service-tail-validation/web-probe-worker",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "test",
+        "./internal/control",
+        "./internal/agent",
+        "./internal/webevidence",
+        "./internal/httpadmission",
+        "-count=1"
+      ]
+    },
+    {
+      "scope": "Final Agent permanent rejection/retry and real expired-permit renewal/cancellation",
+      "result": "PASS",
+      "exit_code": 0,
+      "seconds": 5.072,
+      "log": "agent-final.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "test",
+        "./internal/agent",
+        "-run",
+        "TestReportingPermanentRejection|TestBatchRetry|TestBrowserRenewedPermits",
+        "-count=1",
+        "-v"
+      ]
+    },
+    {
+      "scope": "Real HTTP helper and Rod serialization, isolation-unavailable path",
+      "result": "PASS",
+      "exit_code": 0,
+      "seconds": 4.317,
+      "log": "helper-final.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "/var/lib/orca/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go",
+        "test",
+        "-C",
+        "cmd/web-probe-worker",
+        "-run",
+        "TestFull|TestBrowserFulfillEmptyAndBinaryBodies|TestBrowserIsolationUnavailable",
+        "-count=1",
+        "-v"
+      ]
+    },
+    {
+      "scope": "Hot service queues with real PostgreSQL",
+      "result": "PASS",
+      "exit_code": 0,
+      "seconds": 8.238,
+      "log": "service-hot-pg.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "CONTROL_TEST_DATABASE_URL=postgres://orca@127.0.0.1:15448/postgres?sslmode=disable",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "test",
+        "./internal/control",
+        "-run",
+        "TestServiceTailStreamingDiscovery/(dense_hot|flood_hot)",
+        "-count=1",
+        "-v"
+      ]
+    },
+    {
+      "scope": "Real Nmap Agent HTTP identification and four-silent-port deadline",
+      "result": "Agent package PASS; separate Control setup in original command failed and was corrected",
+      "package_seconds": 8.453,
+      "log": "nmap-agent.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "SCAN_NMAP_INTEGRATION=1",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "test",
+        "./internal/agent",
+        "-run",
+        "TestNmapLoopbackHTTP|TestNmapRealSilentDeadline",
+        "-count=1",
+        "-v"
+      ]
+    },
+    {
+      "scope": "Root server and Agent build",
+      "result": "PASS",
+      "exit_code": 0,
+      "log": "root-build-final.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "build",
+        "./cmd/server",
+        "./cmd/agent"
+      ]
+    },
+    {
+      "scope": "Real helper build used by Agent suite",
+      "result": "PASS",
+      "exit_code": 0,
+      "log": "helper-build.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "/var/lib/orca/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go",
+        "build",
+        "-C",
+        "cmd/web-probe-worker",
+        "-o",
+        "/tmp/service-tail-validation/web-probe-worker",
+        "."
+      ]
+    },
+    {
+      "scope": "Go vet on changed root packages",
+      "result": "PASS",
+      "exit_code": 0,
+      "log": "vet-final.log",
+      "reproduction_argv": [
+        "flock",
+        "/tmp/shen-scan-heavy-build.lock",
+        "env",
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=2",
+        "GOFLAGS=-p=1",
+        "GOMEMLIMIT=1500MiB",
+        "/tmp/shen-go-toolchain/go/bin/go",
+        "vet",
+        "./internal/control",
+        "./internal/agent",
+        "./internal/webevidence",
+        "./internal/httpadmission"
+      ]
+    },
+    {
+      "scope": "Frontend dependencies",
+      "result": "PASS",
+      "exit_code": 0,
+      "log": "npm-ci.log",
+      "cwd": "web",
+      "reproduction_argv": [
+        "npm",
+        "ci",
+        "--no-audit",
+        "--no-fund"
+      ]
+    },
+    {
+      "scope": "Frontend TypeScript/Vite build",
+      "result": "PASS with existing large-chunk warning",
+      "exit_code": 0,
+      "log": "web-build.log",
+      "cwd": "web",
+      "reproduction_argv": [
+        "npm",
+        "run",
+        "build"
+      ]
+    },
+    {
+      "scope": "Real Nmap local parallel-wave fixture",
+      "result": "PASS",
+      "exit_code": 0,
+      "log": "nmap-real.json",
+      "reproduction_argv": [
+        "python3",
+        "docs/validation/service-tail/nmap_fixture.py",
+        "--nmap",
+        "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+        "--output",
+        "/tmp/nmap-real.json"
+      ]
+    }
+  ],
+  "baseline": {
+    "revision": "49d1d8779c144e63f0ad2f6a33d855f2a4268654",
+    "method": "Go -overlay of listed production files; current tests and optional protocol field retained for compilation. Original worktree/old commits were not reset.",
+    "expected_result": "FAIL for old streaming cap, hot batch estimate, full HTTP upgrade, parent outcome ordering, permanent rejection, expired-grant attestation, network failure callback and nil CDP body.",
+    "files": [
+      {
+        "path": "cmd/web-probe-worker/browser.go",
+        "sha256": "28698046f38adc91aab7099cda076d57e59e5502e560ede74ef045367e40ed6e"
+      },
+      {
+        "path": "cmd/web-probe-worker/full.go",
+        "sha256": "418d4185bed17ae40319a6616fafcedf007448ea824c08e9dcb598e283ed912f"
+      },
+      {
+        "path": "internal/agent/agent.go",
+        "sha256": "a34e7ac388d47d7cdb8fb0c009d20355f8cab425afafb216cf606b496c7d5f70"
+      },
+      {
+        "path": "internal/agent/client.go",
+        "sha256": "924013909539fab9836b2a472abd0fd98bf6ac872471ab41800790e0eee58cff"
+      },
+      {
+        "path": "internal/agent/http_budget.go",
+        "sha256": "ccc07315218b3ebea471d8d3dac44b36e52e174d66e7fa0ab9bb0d9fbcec8ed3"
+      },
+      {
+        "path": "internal/agent/web_browser.go",
+        "sha256": "a75e0ec6ac7946856c08b59928ca1f01035324b1a39779d85ce4c4e64825930d"
+      },
+      {
+        "path": "internal/control/adaptive.go",
+        "sha256": "fd497ae94a772f210245c8a0d387b5d61415249ef4d286a20ef4c6b89e434c4c"
+      },
+      {
+        "path": "internal/control/agent.go",
+        "sha256": "85f9bbde6e2f240769d32ad546d4c32f6a29261e5395f19003a4145e8d00f4dc"
+      },
+      {
+        "path": "internal/control/early_port.go",
+        "sha256": "cb7613ad14dc31f70fce612851565c1f2c8a02b01d4be7d5ae536b746560133f"
+      },
+      {
+        "path": "internal/control/http_full.go",
+        "sha256": "0490d2b94df357587e3085e3b0364a10f99237e2c58806578002662eb93052de"
+      },
+      {
+        "path": "internal/control/results.go",
+        "sha256": "0c3e2a635edfdca925ec9282bb799d97c3756268eeef2aa25d16754849809543"
+      },
+      {
+        "path": "internal/control/target_index.go",
+        "sha256": "dbfb47ae2b49bf123845a0d1622078e99c3315f53a964db415a0f6d7e27d1c75"
+      },
+      {
+        "path": "internal/control/target_policy.go",
+        "sha256": "fb7e64ab0e334c63dc150a608a6fd60a42c9d2087d5a93ff57a05ea3fe5e1a0b"
+      },
+      {
+        "path": "internal/control/web_browser.go",
+        "sha256": "68df7384e037ee98a3a88c9a0067648f88cdafe5138ef0515d582d06420fb865"
+      }
+    ],
+    "reproduce": "Write git show <revision>:<path> for each listed file to a temporary directory and build a Go overlay Replace map from absolute source paths to those files; add -overlay=/path/to/map.json to corresponding go test commands. Use the current tests, not the old tests."
+  },
+  "production_evidence": {
+    "obtained_by": "Independent production read-only worker ctx_ecf56e3b0890; this source worker read its local evidence files and made no production queries.",
+    "rejected_payloads": "Not persisted; local upgrade/count counterexamples are not asserted to reconstruct the exact rejected production bodies.",
+    "sources": [
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/REPORT.md",
+        "sha256": "7f9807bd8e97eca4e0a76cd094cb392c3a70cf91a3ec36afb9ba6e6e502fc7b5"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/SUMMARY.md",
+        "sha256": "ce37909692064723d4f14c147f927e4d19a21a6a572b67a0cdcdb436ef80a842"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/summary.json",
+        "sha256": "06f5811e5696c8583351015c1383cb41160d39d61fa9215465e18f1403463a2d"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/two_targets_all_service.csv",
+        "sha256": "561daee061cf6d57200a7eba1130e8755cf701646db5cc7ce1ef83b1e43e1914"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/receipt_batch_timeline.csv",
+        "sha256": "9ee40606fc996be38e1b8433e48d8b5a60a0aa96b01e2c12a8888ced571e1b48"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/tail_nine_proof.csv",
+        "sha256": "3936b64b4dd62cb74396834c12b5b0532eb4bc3220fac3c8ed14a48459e3b50a"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/attempt_intervals.csv",
+        "sha256": "eb0c415d5bc4de2478293f13210d050fce20d096db68209b3c22d5ea86eac498"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/minute_timeline.csv",
+        "sha256": "c7bf1b8ac8a647ef3b5afcdb7f3449bfea0e440896742e6d6b0e67deba3c06d9"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/log_error_groups.csv",
+        "sha256": "48b7dcea91ef3de9d6d79a1aedcf8dcba949eb5e532c423dcbb0f01f7b1ef8f0"
+      },
+      {
+        "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/validation.json",
+        "sha256": "89eb382ad793322012c64834b201ab507ca98cef8e941af7baa0855c811de3b5"
+      }
+    ]
+  },
+  "not_run": [
+    "Production scans/deployment",
+    "Full isolated Chrome rendering integration (required privileged isolation launcher unavailable)",
+    "Real Nuclei execution",
+    "Whole repository multi-module build"
+  ],
+  "cleanup": {
+    "postgres": "Only this task-local cluster /tmp/service-tail-validation/pg was stopped after validation, using pg_ctl -m fast -w stop; exit 0. Data files retained for review."
+  },
+  "artifacts": [
+    {
+      "path": "baseline-control.log",
+      "sha256": "58d11a6f0be6baf54f30d030aead46b25a01d87bc7a10ae6a36c11f5416811dc",
+      "bytes": 1381,
+      "original_path": "/tmp/service-tail-validation/baseline-final-regressions.log",
+      "original_sha256": "53453dee9b4910518e6438176a5c0389c5cee8e1580378db8cc172447a140025",
+      "note": "Control package excerpt; expected baseline failures. Later Agent output excluded."
+    },
+    {
+      "path": "baseline-upload.log",
+      "sha256": "d2dbdf5424f64caebf2890f3153ed03317038917d2bdcaffe8af1119275d60f1",
+      "bytes": 1672,
+      "original_path": "/tmp/service-tail-validation/baseline-final-regressions.log",
+      "original_sha256": "53453dee9b4910518e6438176a5c0389c5cee8e1580378db8cc172447a140025",
+      "note": "Expected permanent-422 retry failures only. Earlier browser fixture had an EOF setup defect and is not used as evidence."
+    },
+    {
+      "path": "baseline-browser.log",
+      "sha256": "35f5c461207ecb867677a9339922ccce2d63717d375c67f9c267e502c48eebba",
+      "bytes": 2574,
+      "original_path": "/tmp/service-tail-validation/browser-before-final.log",
+      "original_sha256": "35f5c461207ecb867677a9339922ccce2d63717d375c67f9c267e502c48eebba",
+      "note": "Corrected fixture with populated CFF and controlled helper output; expected baseline failures. Current optional protocol field retained for compilation, not a rebuilt old bundle."
+    },
+    {
+      "path": "baseline-network.log",
+      "sha256": "45ade43efa495b134ddd1a7a0999f1fce8399285c43338fce4a104e66df17bdc",
+      "bytes": 575,
+      "original_path": "/tmp/service-tail-validation/http-before.log",
+      "original_sha256": "45ade43efa495b134ddd1a7a0999f1fce8399285c43338fce4a104e66df17bdc",
+      "note": "Complete original output."
+    },
+    {
+      "path": "baseline-cdp.log",
+      "sha256": "8633feaf9f692bf117da598ce00514146a4fd2917f02688d2f40f3c79643ed50",
+      "bytes": 1967,
+      "original_path": "/tmp/service-tail-validation/cdp-before.log",
+      "original_sha256": "8633feaf9f692bf117da598ce00514146a4fd2917f02688d2f40f3c79643ed50",
+      "note": "Complete original output."
+    },
+    {
+      "path": "baseline-adaptive.log",
+      "sha256": "d64f608fe06020841e2bb2c19ee0443ee110a28181437a5e48a14d7f24976339",
+      "bytes": 1179,
+      "original_path": "/tmp/service-tail-validation/adaptive-before.log",
+      "original_sha256": "d64f608fe06020841e2bb2c19ee0443ee110a28181437a5e48a14d7f24976339",
+      "note": "Complete original output."
+    },
+    {
+      "path": "control-final.log",
+      "sha256": "1319ac122e6421caa25c941c9de8e40f67a6440388719ed7ca539c007d51bfe1",
+      "bytes": 43,
+      "original_path": "/tmp/service-tail-validation/control-final.log",
+      "original_sha256": "1319ac122e6421caa25c941c9de8e40f67a6440388719ed7ca539c007d51bfe1",
+      "note": "Complete original output."
+    },
+    {
+      "path": "packages-final.log",
+      "sha256": "396d57e77b6aa8df742ab91057a145413a2e1c49eaf016089c2c626265be4b60",
+      "bytes": 505,
+      "original_path": "/tmp/service-tail-validation/packages-final.log",
+      "original_sha256": "396d57e77b6aa8df742ab91057a145413a2e1c49eaf016089c2c626265be4b60",
+      "note": "Overall command exited 1 because the new Control fixture used Task.TargetKey, which does not exist. Agent, webevidence and httpadmission passed. The fixture was corrected and the entire Control package reran successfully in control-final.log."
+    },
+    {
+      "path": "agent-final.log",
+      "sha256": "9ecba67dda3228f6e16303ad33df71fd9e8294a202f9e3345cd64a7cc5f1369b",
+      "bytes": 3388,
+      "original_path": "/tmp/service-tail-validation/agent-final.log",
+      "original_sha256": "9ecba67dda3228f6e16303ad33df71fd9e8294a202f9e3345cd64a7cc5f1369b",
+      "note": "Complete original output."
+    },
+    {
+      "path": "helper-final.log",
+      "sha256": "40f006b77edbda099916c8a2fc52f28e75ea9afbeaab916639d43df7303098d0",
+      "bytes": 5133,
+      "original_path": "/tmp/service-tail-validation/helper-final.log",
+      "original_sha256": "40f006b77edbda099916c8a2fc52f28e75ea9afbeaab916639d43df7303098d0",
+      "note": "Complete original output."
+    },
+    {
+      "path": "service-hot-pg.log",
+      "sha256": "dc44d4404f55a156164478b55ef721e06bc160faa86a451e6d0e18a68afce8e8",
+      "bytes": 882,
+      "original_path": "/tmp/service-tail-validation/service-hot-pg-after.log",
+      "original_sha256": "dc44d4404f55a156164478b55ef721e06bc160faa86a451e6d0e18a68afce8e8",
+      "note": "Complete original output."
+    },
+    {
+      "path": "service-cold-pg.log",
+      "sha256": "8669b317443ff7fc782f881e59c5301cfe460b5d25df73e621fe80e5d2071488",
+      "bytes": 1206,
+      "original_path": "/tmp/service-tail-validation/targeted-after.log",
+      "original_sha256": "d90b3322ce03a28b34b1f8a6eef29c1c6d45111a066d7cec058cbd6b1355ce76",
+      "note": "Passing cold-streaming subtest excerpt. Overall original command failed in a separate concurrent-slice setup that was corrected and passed separately and in the final Control suite."
+    },
+    {
+      "path": "service-concurrent-pg.log",
+      "sha256": "c700918164b051c8f2a9f673ad66513baf221c19cabe78b33fc408052186475f",
+      "bytes": 139,
+      "original_path": "/tmp/service-tail-validation/concurrent-after.log",
+      "original_sha256": "c700918164b051c8f2a9f673ad66513baf221c19cabe78b33fc408052186475f",
+      "note": "Complete original output."
+    },
+    {
+      "path": "service-terminal-pg.log",
+      "sha256": "f37af0379b032f82a85a4e9e3e71235bb9b3d501ed8731b3b8bb5f427d825910",
+      "bytes": 522,
+      "original_path": "/tmp/service-tail-validation/targeted-after.log",
+      "original_sha256": "d90b3322ce03a28b34b1f8a6eef29c1c6d45111a066d7cec058cbd6b1355ce76",
+      "note": "Passing failed/exhausted/cancelled discovery subtest excerpt; full final Control suite also passed."
+    },
+    {
+      "path": "quota-fairness-http-failure-pg.log",
+      "sha256": "0a5e5077df6b363fa2ba77a0e18586486cfbe34b36ebc6620d2a8d27e8cd571a",
+      "bytes": 273,
+      "original_path": "/tmp/service-tail-validation/fairness-after.log",
+      "original_sha256": "0a5e5077df6b363fa2ba77a0e18586486cfbe34b36ebc6620d2a8d27e8cd571a",
+      "note": "Complete original output."
+    },
+    {
+      "path": "http-browser-contracts-pg.log",
+      "sha256": "6c0fc7f220294638aa2e222a7c08e42b70bd53e9838f4b10db2fcc4b4ed2345f",
+      "bytes": 3382,
+      "original_path": "/tmp/service-tail-validation/contracts-pg-after.log",
+      "original_sha256": "6c0fc7f220294638aa2e222a7c08e42b70bd53e9838f4b10db2fcc4b4ed2345f",
+      "note": "Complete original output."
+    },
+    {
+      "path": "http-upgrade-pg.log",
+      "sha256": "bd4f725a0c93ee0010615ae0a151758897f9e31ff2bc69097ea24285e278b493",
+      "bytes": 351,
+      "original_path": "/tmp/service-tail-validation/http-upgrade-pg-after.log",
+      "original_sha256": "bd4f725a0c93ee0010615ae0a151758897f9e31ff2bc69097ea24285e278b493",
+      "note": "Complete original output."
+    },
+    {
+      "path": "http-validation.log",
+      "sha256": "3a176f4076c49a1c2b0182350488ef16c50be58bfbd59cf469fbbe423bc19271",
+      "bytes": 1966,
+      "original_path": "/tmp/service-tail-validation/http-coverage-after.log",
+      "original_sha256": "9ee38c3c1db0ee72022f3f52a7c379f6a37347353c0247ee519f715bbcca58dc",
+      "note": "Passing explicit upgrade and implicit TLS-confirmation contract tests. Original command also contained an initial PG fixture prepared-statement setup error; corrected failure fixture passed in quota-fairness-http-failure-pg.log and final Control suite."
+    },
+    {
+      "path": "nmap-agent.log",
+      "sha256": "21d520bd80766947d7dbeffef2985cf8d93d81726de15ee744f09f580c246529",
+      "bytes": 405,
+      "original_path": "/tmp/service-tail-validation/real-contracts-after.log",
+      "original_sha256": "c8984c8c9e3ae31e42089e5d44cb86bc1a0afe6ef2bd864fd1447b15ca22b0fe",
+      "note": "Passing real Nmap Agent package excerpt. Subsequent PG fixture initially billed the upgraded port instead of the assigned port; it was corrected and passed in http-upgrade-pg.log and the final Control suite."
+    },
+    {
+      "path": "process-cleanup.log",
+      "sha256": "fb046c8086acf0b8d81050a081ddb8e822ae63ea1ddd6a009a986b5ffc74caf5",
+      "bytes": 520,
+      "original_path": "/tmp/service-tail-validation/targeted-after.log",
+      "original_sha256": "d90b3322ce03a28b34b1f8a6eef29c1c6d45111a066d7cec058cbd6b1355ce76",
+      "note": "Real controlled shell child-process test, not a real Nmap performance test. Other Agent tests also passed; unrelated original Control fixture failure is described above."
+    },
+    {
+      "path": "nmap-real.json",
+      "sha256": "2833c04e47a372ae423aa70b8e3151749d1bc04fb4a7877a492fe21704070dfa",
+      "bytes": 7845,
+      "original_path": "/tmp/service-tail-validation/nmap-real.json",
+      "original_sha256": "2833c04e47a372ae423aa70b8e3151749d1bc04fb4a7877a492fe21704070dfa",
+      "note": "Complete original output."
+    },
+    {
+      "path": "web-build.log",
+      "sha256": "872c4791a24aa14535cd70319d50389384342ebeef479895f3c53721ea94024f",
+      "bytes": 1431,
+      "original_path": "/tmp/service-tail-validation/web-build.log",
+      "original_sha256": "54fcf9b1c5b33b0176b71dc27a476bc9168b8567deae91367960c1718781bee3",
+      "note": "Complete output with trailing whitespace removed from Vite reporter lines for git diff --check; original source hash retained."
+    },
+    {
+      "path": "npm-ci.log",
+      "sha256": "32a58e2413e7adad61dd206b2cb70db238aeb01f0498130268c8a2e1613382b6",
+      "bytes": 25,
+      "original_path": "/tmp/service-tail-validation/npm-ci.log",
+      "original_sha256": "32a58e2413e7adad61dd206b2cb70db238aeb01f0498130268c8a2e1613382b6",
+      "note": "Complete original output."
+    },
+    {
+      "path": "helper-build.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original_path": "/tmp/service-tail-validation/helper-build.log",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": "No stdout/stderr; successful exit 0 was confirmed by the execution tool. This empty file alone does not encode the exit status."
+    },
+    {
+      "path": "root-build-final.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original_path": "/tmp/service-tail-validation/root-build-final.log",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": "No stdout/stderr; successful exit 0 was confirmed by the execution tool. This empty file alone does not encode the exit status."
+    },
+    {
+      "path": "vet-final.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original_path": "/tmp/service-tail-validation/vet-final.log",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": "No stdout/stderr; successful exit 0 was confirmed by the execution tool. This empty file alone does not encode the exit status."
+    }
+  ]
+}

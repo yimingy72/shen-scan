@@ -1,0 +1,8 @@
+=== RUN   TestNmapTailDeadlineAndCancellation
+=== RUN   TestNmapTailDeadlineAndCancellation/cancelled=false
+    nmap_test.go:248: processes=1 tool_elapsed=201.344228ms observations=2
+=== RUN   TestNmapTailDeadlineAndCancellation/cancelled=true
+    nmap_test.go:248: processes=1 tool_elapsed=101.228251ms observations=1
+--- PASS: TestNmapTailDeadlineAndCancellation (2.40s)
+    --- PASS: TestNmapTailDeadlineAndCancellation/cancelled=false (1.20s)
+    --- PASS: TestNmapTailDeadlineAndCancellation/cancelled=true (1.20s)

@@ -1,0 +1,20 @@
+=== RUN   TestPostgresHTTPFullCheckpointClaimBudgetAndFence
+    http_full_test.go:280: checkpoint got 422 want 200: {"error":"items[0]: HTTP observation URL is outside assigned entry"}
+--- FAIL: TestPostgresHTTPFullCheckpointClaimBudgetAndFence (0.64s)
+=== RUN   TestServiceTailStreamingDiscovery
+=== RUN   TestServiceTailStreamingDiscovery/open_flood
+    service_tail_test.go:82: positive_ports=2050 service_endpoints=1024 service_tasks=86 late_priority_ports=0
+    service_tail_test.go:84: coverage/budget mismatch: receipts=2050 selected=1024 priority=0
+=== RUN   TestServiceTailStreamingDiscovery/dense_hot
+    service_tail_test.go:82: positive_ports=868 service_endpoints=868 service_tasks=290 late_priority_ports=2
+    service_tail_test.go:84: coverage/budget mismatch: receipts=868 selected=868 priority=2
+--- FAIL: TestServiceTailStreamingDiscovery (3.76s)
+    --- FAIL: TestServiceTailStreamingDiscovery/open_flood (2.22s)
+    --- FAIL: TestServiceTailStreamingDiscovery/dense_hot (1.54s)
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin
+    web_browser_test.go:124: partial complete incomplete not_applicable 0
+--- FAIL: TestPostgresBrowserPhaseMergeBudgetAndFence (0.40s)
+    --- FAIL: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin (0.40s)
+FAIL
+FAIL	scanplatform/internal/control	4.823s

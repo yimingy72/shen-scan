@@ -1,0 +1,17 @@
+=== RUN   TestReviewExplicitUpgradeChainPG
+=== RUN   TestReviewExplicitUpgradeChainPG/valid
+    reviewer_control_test.go:21: failed to connect to `user=orca database=postgres`: 127.0.0.1:15448 (127.0.0.1): dial error: dial tcp 127.0.0.1:15448: connect: connection refused
+=== RUN   TestReviewExplicitUpgradeChainPG/fake_implicit
+    reviewer_control_test.go:21: failed to connect to `user=orca database=postgres`: 127.0.0.1:15448 (127.0.0.1): dial error: dial tcp 127.0.0.1:15448: connect: connection refused
+=== RUN   TestReviewExplicitUpgradeChainPG/unlinked_final
+    reviewer_control_test.go:21: failed to connect to `user=orca database=postgres`: 127.0.0.1:15448 (127.0.0.1): dial error: dial tcp 127.0.0.1:15448: connect: connection refused
+=== RUN   TestReviewExplicitUpgradeChainPG/unlinked_middle
+    reviewer_control_test.go:21: failed to connect to `user=orca database=postgres`: 127.0.0.1:15448 (127.0.0.1): dial error: dial tcp 127.0.0.1:15448: connect: connection refused
+--- FAIL: TestReviewExplicitUpgradeChainPG (0.00s)
+    --- FAIL: TestReviewExplicitUpgradeChainPG/valid (0.00s)
+    --- FAIL: TestReviewExplicitUpgradeChainPG/fake_implicit (0.00s)
+    --- FAIL: TestReviewExplicitUpgradeChainPG/unlinked_final (0.00s)
+    --- FAIL: TestReviewExplicitUpgradeChainPG/unlinked_middle (0.00s)
+FAIL
+FAIL	scanplatform/internal/control	0.010s
+FAIL

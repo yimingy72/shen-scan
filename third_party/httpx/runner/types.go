@@ -101,6 +101,7 @@ type Result struct {
 	RequestRaw         []byte                        `json:"-" csv:"-" md:"-" mapstructure:"-"`
 	Response           *httpx.Response               `json:"-" csv:"-" md:"-" mapstructure:"-"`
 	FaviconData        []byte                        `json:"-" csv:"-" md:"-" mapstructure:"-"`
+	FaviconResponse    *httpx.Response               `json:"-" csv:"-" md:"-" mapstructure:"-"`
 	Trace              *retryablehttp.TraceInfo      `json:"trace,omitempty" csv:"-" md:"-" mapstructure:"trace"`
 	FileNameHash       string                        `json:"-" csv:"-" md:"-" mapstructure:"-"`
 	CPE                []CPEInfo                     `json:"cpe,omitempty" csv:"cpe" md:"cpe" mapstructure:"cpe"`

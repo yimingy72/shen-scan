@@ -1,0 +1,6 @@
+=== RUN   TestFullRunnerBlockedFaviconKeepsNavigation
+    full_response_test.go:128: blocked auxiliary chain replaced navigation: primary=https://127.0.0.1:40717/favicon.ico status=302
+--- FAIL: TestFullRunnerBlockedFaviconKeepsNavigation (0.10s)
+FAIL
+FAIL	scanplatform/webprobe	0.225s
+FAIL

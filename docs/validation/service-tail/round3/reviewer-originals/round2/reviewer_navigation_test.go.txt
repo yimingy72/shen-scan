@@ -1,0 +1,86 @@
+package agent
+
+import (
+ "bytes"
+ "context"
+ "encoding/json"
+ "fmt"
+ "net/http"
+ "net/http/httptest"
+ "net/url"
+ "os"
+ "path/filepath"
+ "sync/atomic"
+ "testing"
+ "time"
+ "scanplatform/internal/webevidence"
+)
+
+// Independent stateful fixture: a URL may occur first as a redirect, later as
+// a terminal response, and again as a favicon. Distinct headers and raw bodies
+// identify the transaction, not merely a matching URL or HTTP status.
+func TestReviewNavigationResponseOwnership(t *testing.T) {
+ binary:=helperForEnrichment(t)
+ cert:=httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter,*http.Request){}))
+ config:=cert.TLS.Clone();cert.Close()
+ for _, c:=range []struct{name string; revisit, sameIcon, redirectIcon bool; status, requests int}{
+  {"legal_multihop_resources",false,false,true,200,5},
+  {"same_url_favicon",false,true,false,200,4},
+  {"finite_revisit_200",true,false,false,200,6},
+  {"finite_revisit_302",true,false,false,302,6},
+ } {t.Run(c.name,func(t *testing.T){
+  var hits,pageHits atomic.Int32
+  iconBody:=[]byte{0,0,1,0,255,128,32,10}
+  iconURL:="/favicon.ico";if c.sameIcon{iconURL="/page"}
+  mainBody:=[]byte(fmt.Sprintf(`<html><title>review terminal</title><link rel="icon" href="%s"><p>独立终点证据</p></html>`,iconURL))
+  server:=httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   hits.Add(1)
+   w.Header().Set("X-Review-Source","redirect")
+   switch r.URL.Path{
+   case "/start":w.Header().Set("Location","/before?stage=1");w.WriteHeader(302)
+   case "/before":w.Header().Set("Location","https://"+r.Host+"/page");w.WriteHeader(307)
+   case "/bounce":w.Header().Set("Location","/page");w.WriteHeader(303)
+   case "/page":
+    n:=pageHits.Add(1)
+    if c.revisit&&n==1{w.Header().Set("Location","/bounce");w.Header().Set("X-Review-Source","earlier-page");w.WriteHeader(302);w.Write([]byte("earlier redirect body"));return}
+    if c.sameIcon&&n>1{w.Header().Set("X-Review-Source","icon");w.Header().Set("Content-Type","image/x-icon");w.Write(iconBody);return}
+    w.Header().Set("X-Review-Source","main");w.Header().Set("Content-Type","text/html; charset=utf-8");w.WriteHeader(c.status);w.Write(mainBody)
+   case "/favicon.ico":
+    if c.redirectIcon{w.Header().Set("Location","/actual-icon");w.WriteHeader(302);return}
+    w.Header().Set("X-Review-Source","icon");w.Header().Set("Content-Type","image/x-icon");w.Write(iconBody)
+   case "/actual-icon":w.Header().Set("X-Review-Source","icon");w.Header().Set("Content-Type","image/x-icon");w.Write(iconBody)
+   default:t.Errorf("unexpected request %s",r.URL);w.WriteHeader(404)
+   }
+  }))
+  server.Listener=&navigationListener{Listener:server.Listener,tls:config};server.Start();defer server.Close()
+  parsed,_:=url.Parse(server.URL+"/start")
+  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
+  budget:=&webEntryBudget{maximum:16}
+  admission,token,closeAdmission,err:=startWebProbeAdmission(ctx,c.name,"127.0.0.1",parsed,false,&webAdmissionLimit{entry:budget,maxRequests:16})
+  if err!=nil{t.Fatal(err)};defer closeAdmission()
+  options:=&webevidence.WebScanOptions{}
+  input:=webevidence.ProbeRequest{ID:c.name,Protocol:webevidence.Protocol,ExecutionProfile:webevidence.FullProfile,URL:parsed.String(),ConnectIP:"127.0.0.1",Identity:webevidence.ExecutionIdentity{TaskID:"independent-nav",AttemptNo:1,EntryID:"entry",Segment:1},CFFSHA256:webevidence.SHA256(nil),MaxRequests:16,TimeoutMillis:1000,EntryTimeoutMillis:5000,AdmissionURL:admission,AdmissionToken:token,WebScanOptions:options}
+  process:=webProbeProcess{slot:make(chan struct{},1)};defer process.stop()
+  raw,err:=process.run(ctx,binary,input);if err!=nil{t.Fatal(err)}
+  var p webevidence.ProbeResult
+  if err=json.Unmarshal(raw,&p);err!=nil||p.Error!=""{t.Fatalf("helper failed %v %s",err,raw)}
+  if err=validateFullWebResult(input,p);err!=nil{t.Errorf("Agent rejected real helper: %v",err)}
+  terminal:=-1
+  for i,a:=range p.Attempts{t.Logf("attempt=%d url=%s status=%d source=%s sha=%s time=%s",i,a.URL,a.StatusCode,a.Headers.Get("X-Review-Source"),a.BodySHA256,a.ObservedAt);if a.Headers.Get("X-Review-Source")=="main"{terminal=i}}
+  if terminal<0{t.Fatal("fixture has no actual main response")}
+  main:=p.Attempts[terminal]
+  if p.Requests!=c.requests||p.Requests!=int(hits.Load())||p.Requests!=budget.count(){t.Errorf("counts requests/hits/permits=%d/%d/%d want=%d",p.Requests,hits.Load(),budget.count(),c.requests)}
+  if p.Response.URL!=main.URL||p.Response.StatusCode!=main.StatusCode||!p.Response.ObservedAt.Equal(main.ObservedAt)||p.Response.Headers.Get("X-Review-Source")!="main"||p.Response.BodySHA256!=main.BodySHA256||!bytes.Equal(p.Response.Body,mainBody){t.Errorf("PRIMARY_MIXED: actual_terminal=%d response_status=%d source=%s response_time=%s terminal_time=%s response_sha=%s terminal_sha=%s",terminal,p.Response.StatusCode,p.Response.Headers.Get("X-Review-Source"),p.Response.ObservedAt,main.ObservedAt,p.Response.BodySHA256,main.BodySHA256)}
+  if len(p.Icons)!=1{t.Errorf("icons=%d want1",len(p.Icons))}else{
+   icon:=p.Icons[0];match:=false
+   for _,a:=range p.Attempts{if a.URL==icon.URL&&a.StatusCode==icon.StatusCode&&a.ObservedAt.Equal(icon.ObservedAt)&&a.BodySHA256==icon.BodySHA256&&a.Headers.Get("X-Review-Source")=="icon"{match=true}}
+   if !match||!bytes.Equal(icon.Body,iconBody){t.Errorf("ICON_MIXED: url=%s status=%d source=%s sha=%s time=%s; no actual icon transaction owns these fields",icon.URL,icon.StatusCode,icon.Headers.Get("X-Review-Source"),icon.BodySHA256,icon.ObservedAt)}
+  }
+  payload:=httpPayload{BrowserAssignment:webevidence.BrowserAssignment{WebScanOptions:options}}
+  observation:=fullWebObservation(webProbeObservation(Endpoint{IP:"127.0.0.1",URL:input.URL,WorkKey:"entry"},p,nil),p,webevidence.MatchResult{},payload,webevidence.EntryProgress{RequestsUsed:budget.count()})
+  dir:=os.Getenv("TEST_REVIEW_NAV_DIR");if dir==""{t.Fatal("set TEST_REVIEW_NAV_DIR")};if err=os.MkdirAll(dir,0700);err!=nil{t.Fatal(err)}
+  out,_:=json.MarshalIndent(observation,"","  ");if err=os.WriteFile(filepath.Join(dir,c.name+".json"),out,0600);err!=nil{t.Fatal(err)}
+  if err=os.WriteFile(filepath.Join(dir,c.name+"-raw.json"),raw,0600);err!=nil{t.Fatal(err)}
+  t.Logf("requests=%d permits=%d main_index=%d main_status=%d saved actual compressed observation",p.Requests,budget.count(),terminal,main.StatusCode)
+ })}
+}

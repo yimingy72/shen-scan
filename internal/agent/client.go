@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,21 @@ const (
 	maxControlResponse = 4 << 20
 	maxRuleSetResponse = 16 << 20
 )
+
+type controlAPIError struct {
+	status  int
+	message string
+}
+
+func (e *controlAPIError) Error() string { return e.message }
+
+// A fixed batch/completion body cannot repair a malformed, oversized or
+// semantically invalid report. Keep other responses (including 408, 409 and
+// 429) on the existing lease/execution-bounded retry path.
+func invalidReport(err error) bool {
+	var apiErr *controlAPIError
+	return errors.As(err, &apiErr) && (apiErr.status == http.StatusBadRequest || apiErr.status == http.StatusRequestEntityTooLarge || apiErr.status == http.StatusUnprocessableEntity)
+}
 
 type Client struct {
 	serviceCapabilityOnce   sync.Once
@@ -250,9 +266,9 @@ func (c *Client) doLimit(ctx context.Context, client *http.Client, method, reque
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
-			return sentAt, fmt.Errorf("control API %s: %s", resp.Status, apiErr.Error)
+			return sentAt, &controlAPIError{resp.StatusCode, fmt.Sprintf("control API %s: %s", resp.Status, apiErr.Error)}
 		}
-		return sentAt, fmt.Errorf("control API %s: %s", resp.Status, strings.TrimSpace(string(data)))
+		return sentAt, &controlAPIError{resp.StatusCode, fmt.Sprintf("control API %s: %s", resp.Status, strings.TrimSpace(string(data)))}
 	}
 	if out != nil && len(data) != 0 {
 		if err := json.Unmarshal(data, out); err != nil {

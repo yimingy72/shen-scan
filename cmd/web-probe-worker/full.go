@@ -92,7 +92,9 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
 		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
 		NoFallbackScheme: !input.AlternateScheme, DisableStdin: true, DisableStdout: true,
-		Silent: true, NoColor: true, HostMaxErrors: -1, OutputCDN: "false",
+		// Probe keeps failed results in OnResult; it only changes SDK output,
+		// not the request, protocol, retry or admission budgets.
+		Silent: true, NoColor: true, Probe: true, HostMaxErrors: -1, OutputCDN: "false",
 		ExtractTitle: true, TechDetect: passive, Wappalyzer: matcher, Favicon: true,
 		TLSGrab: true, FollowHostRedirects: true, MaxRedirects: 10, ChainInStdout: true, CPEDetect: passive, WordPress: passive,
 		StatusCode: true, ContentLength: true, OutputServerHeader: true,
@@ -115,7 +117,10 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	blockedErr := capture.blockedErr
 	capture.mu.Unlock()
 	blockedTerminated := false
-	if (blockedErr != nil || (native != nil && (errors.Is(native.Err, errBlockedDowngrade) || errors.Is(native.Err, errBlockedOrigin)))) && len(result.Attempts) > 0 && result.Attempts[len(result.Attempts)-1].StatusCode > 0 {
+	// A blocked favicon chain must not replace a completed SDK navigation.
+	// Only synthesize the stopped navigation when the SDK returned no response.
+	missingNavigation := native == nil || native.Response == nil
+	if missingNavigation && (blockedErr != nil || (native != nil && (errors.Is(native.Err, errBlockedDowngrade) || errors.Is(native.Err, errBlockedOrigin)))) && len(result.Attempts) > 0 && result.Attempts[len(result.Attempts)-1].StatusCode > 0 {
 		blockedTerminated = true
 		result.Response = result.Attempts[len(result.Attempts)-1]
 		result.Title = hx.ExtractTitle(&hx.Response{Data: result.Response.Body, Raw: result.Response.HeaderRaw + string(result.Response.Body)})
@@ -146,55 +151,28 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		result.Technologies = append([]string(nil), native.Technologies...)
 		sort.Strings(result.Technologies)
 	}
-	// Copy the native json:"-" bytes before any SDK JSON serialization.
+	// The SDK retains the actual terminal transaction for navigation and favicon
+	// collection. URL/status alone cannot distinguish a revisit or a resource at
+	// the same URL. Keep each captured response intact, including its body bytes.
 	if !blockedTerminated && native.Response != nil {
-		finalURL := native.FinalURL
-		if finalURL == "" {
-			finalURL = native.URL
-		}
-		finalParsed, _ := url.Parse(finalURL)
-		for _, attempt := range result.Attempts {
-			if attempt.StatusCode != native.Response.StatusCode {
-				continue
+		if response, ok := capture.observedResponse(native.Response); ok {
+			result.Response = response
+		} else {
+			finalURL := native.FinalURL
+			if finalURL == "" {
+				finalURL = native.URL
 			}
-			if attempt.URL == finalURL {
-				result.Response = attempt
-				continue
-			}
-			if finalParsed != nil {
-				if attemptParsed, err := url.Parse(attempt.URL); err == nil && redirectIdentity(attemptParsed) == redirectIdentity(finalParsed) {
-					result.Response = attempt
-				}
-			}
-		}
-		if result.Response.StatusCode == 0 {
 			result.Response = webevidence.Response{URL: finalURL, Host: target.Host, ConnectIP: input.ConnectIP, Completeness: "partial", Error: "SDK response lacks observed transport evidence"}
 		}
-		if result.Response.Completeness == "full" {
-			result.Response.Body = append([]byte(nil), native.Response.Data...)
-			result.Response.BodySHA256 = webevidence.SHA256(result.Response.Body)
-			result.Response.DecodedBytes = len(result.Response.Body)
-		}
-		if len(native.RequestRaw) > 0 && result.Response.RequestRaw == "" {
-			result.Response.RequestRaw = string(native.RequestRaw)
-		}
 	}
+	var evidenceErr error
 	if len(native.FaviconData) > 0 {
-		found := false
-		for _, attempt := range result.Attempts {
-			if attempt.URL == native.FaviconURL {
-				icon := attempt
-				if icon.Completeness == "full" {
-					icon.Body = append([]byte(nil), native.FaviconData...)
-					icon.BodySHA256 = webevidence.SHA256(icon.Body)
-					icon.DecodedBytes = len(icon.Body)
-				}
-				result.Icons = append(result.Icons, icon)
-				found = true
-			}
-		}
-		if !found && native.FaviconPath == "data:" {
+		if icon, ok := capture.observedResponse(native.FaviconResponse); ok {
+			result.Icons = append(result.Icons, icon)
+		} else if native.FaviconPath == "data:" {
 			result.Icons = append(result.Icons, webevidence.Response{URL: input.URL, Host: host, ConnectIP: input.ConnectIP, BodyStorage: "inline-favicon-data-url", Body: append([]byte(nil), native.FaviconData...), DecodedBytes: len(native.FaviconData), BodySHA256: webevidence.SHA256(native.FaviconData), Completeness: "full"})
+		} else {
+			evidenceErr = errors.New("SDK favicon lacks observed transport evidence")
 		}
 	}
 	result.Redirects, err = reconcileFullRedirects(ctx, target, input.AlternateScheme, result.Attempts)
@@ -207,6 +185,9 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	}
 	if native.Err != nil {
 		return result, fmt.Errorf("httpx runner: %w", native.Err)
+	}
+	if evidenceErr != nil {
+		return result, evidenceErr
 	}
 	if native.Failed || result.Response.StatusCode == 0 {
 		return result, errors.New("httpx runner returned no successful HTTP response")
@@ -320,6 +301,20 @@ type fullCapture struct {
 	httpsLocked     bool
 	blockedErr      error
 	attempts        []webevidence.Response
+	responses       map[*http.Response]int
+}
+
+func (capture *fullCapture) observedResponse(native *hx.Response) (webevidence.Response, bool) {
+	if native == nil || native.TransportResponse == nil {
+		return webevidence.Response{}, false
+	}
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	index, ok := capture.responses[native.TransportResponse]
+	if !ok {
+		return webevidence.Response{}, false
+	}
+	return capture.attempts[index], true
 }
 
 func (capture *fullCapture) wrap(base http.RoundTripper) http.RoundTripper {
@@ -467,6 +462,12 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 		capture.httpsLocked = true
 	}
 	capture.attempts[sequence-1] = attempt
+	if response != nil {
+		if capture.responses == nil {
+			capture.responses = make(map[*http.Response]int)
+		}
+		capture.responses[response] = sequence - 1
+	}
 	capture.mu.Unlock()
 	return response, err
 }

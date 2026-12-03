@@ -1,0 +1,34 @@
+[
+  {
+    "path": "cmd/web-probe-worker/full.go",
+    "sha256": "63cecee24afa5142ee18e14b19830b83257b0674e0b632d1fb43d74663d0cdfb"
+  },
+  {
+    "path": "internal/agent/web_navigation_test.go",
+    "sha256": "7be84b1c243dc2c7d2c210a593012d22678251fc94fa5c1279d03cbaea6bef9c"
+  },
+  {
+    "path": "internal/control/http_navigation_test.go",
+    "sha256": "523c13ca9610bf5ec4f419cf5f5f87d97de5745d51735ebcdb03f28a28918d9a"
+  },
+  {
+    "path": "third_party/httpx/common/httpx/httpx.go",
+    "sha256": "af85b0c7382e0434b91bf8bfd4434a805de8c1c9f831b86144ab1aa8519628df"
+  },
+  {
+    "path": "third_party/httpx/common/httpx/response.go",
+    "sha256": "e06a739a542d521184dd44b3194ab7b608e7a2c915bdac73d034f7cce5aa569e"
+  },
+  {
+    "path": "third_party/httpx/runner/runner.go",
+    "sha256": "258005680c773bb07cf2904697f30809e3916504ef2972303ee40bca676124bc"
+  },
+  {
+    "path": "third_party/httpx/runner/types.go",
+    "sha256": "ed514d848d3187605f2205ec1ea56f91c892951f2f84af03544a199861dc1207"
+  },
+  {
+    "path": "cmd/web-probe-worker/full_response_test.go",
+    "sha256": "e257481c6d0b7914808738d3bb81c6ef1adb06208daca22c85db49534e7032df"
+  }
+]

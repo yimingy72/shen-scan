@@ -1,0 +1,18 @@
+=== RUN   TestReviewActualNavigationReceived
+=== RUN   TestReviewActualNavigationReceived/legal_multihop_resources
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=legal_multihop_resources requests=5 primary=https://127.0.0.1:36813/page status=200 error=<nil>
+=== RUN   TestReviewActualNavigationReceived/same_url_favicon
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=same_url_favicon requests=4 primary=https://127.0.0.1:32881/page status=200 error=<nil>
+=== RUN   TestReviewActualNavigationReceived/finite_revisit_200
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=finite_revisit_200 requests=6 primary=https://127.0.0.1:36783/page status=200 error=<nil>
+=== RUN   TestReviewActualNavigationReceived/finite_revisit_302
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=finite_revisit_302 requests=6 primary=https://127.0.0.1:35471/page status=302 error=full HTTP primary response is not the navigation terminal
+    reviewer_received_test.go:20: legitimate bounded navigation rejected: full HTTP primary response is not the navigation terminal
+--- FAIL: TestReviewActualNavigationReceived (0.01s)
+    --- PASS: TestReviewActualNavigationReceived/legal_multihop_resources (0.00s)
+    --- PASS: TestReviewActualNavigationReceived/same_url_favicon (0.00s)
+    --- PASS: TestReviewActualNavigationReceived/finite_revisit_200 (0.00s)
+    --- FAIL: TestReviewActualNavigationReceived/finite_revisit_302 (0.00s)
+FAIL
+FAIL	scanplatform/internal/control	0.013s
+FAIL

@@ -78,6 +78,35 @@ func TestAdaptiveServiceBatchBounds(t *testing.T) {
 	}
 }
 
+func TestAdaptiveServiceParallelWaves(t *testing.T) {
+	// Production medians, redacted: successful small batches spend approximately
+	// one receive/probe wave, while five silent ports need two. Per-port division
+	// incorrectly learns three ports per batch and wastes the fourth existing slot.
+	for _, tc := range []struct {
+		name    string
+		samples []batchCostSample
+		want    int
+	}{
+		{"small_silent", []batchCostSample{{2, 27.519, false}, {3, 26.865, false}, {4, 27.155, false}}, 4},
+		{"two_waves", []batchCostSample{{5, 53.364, false}, {4, 26.975, false}, {5, 53.031, false}}, 4},
+		{"mixed_fast_slow", []batchCostSample{{4, 27, false}, {3, 27, false}, {4, 27, false}}, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tuneServiceBatch(tc.samples, serviceBatchMaximum, serviceBatchTargetSeconds)
+			if got.Size != tc.want {
+				t.Fatalf("one measured wave should fill existing slots: %+v", got)
+			}
+		})
+	}
+	bad := make([]batchCostSample, 8)
+	for i := range bad {
+		bad[i] = batchCostSample{4, 60, true}
+	}
+	if got := tuneServiceBatch(bad, serviceBatchMaximum, serviceBatchTargetSeconds); got.Size != 1 || got.Reason != "degraded" {
+		t.Fatal("timeout history cannot enlarge work", got)
+	}
+}
+
 func TestAdaptiveWeightedPortCosts(t *testing.T) {
 	samples := []portCostSample{}
 	for _, work := range []float64{8192, 16384, 32768, 65535} {

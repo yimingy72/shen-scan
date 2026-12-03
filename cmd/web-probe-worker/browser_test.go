@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/shirou/gopsutil/v4/process"
@@ -23,11 +24,77 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	wapp "github.com/projectdiscovery/wappalyzergo"
 	"scanplatform/internal/webevidence"
 )
+
+// Exercise the real Rod request serializer, at the CDP boundary. JSON null is
+// not the CDP binary type (a base64 string), even for an HTTP empty response.
+type fulfillCapture struct {
+	method string
+	wire   []byte
+}
+
+func (c *fulfillCapture) Event() <-chan *cdp.Event { return nil }
+func (c *fulfillCapture) Call(_ context.Context, _, method string, params interface{}) ([]byte, error) {
+	c.method = method
+	var err error
+	c.wire, err = json.Marshal(params)
+	return nil, err
+}
+
+func TestBrowserFulfillEmptyAndBinaryBodies(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int
+		body     []byte
+		document bool
+	}{
+		{"empty_seed", 200, nil, true}, {"explicit_empty", 200, []byte{}, true},
+		{"utf8", 200, []byte("你好 <p>ready</p>"), true}, {"binary", 200, []byte{0, 255, 128, 1}, false},
+		{"head", 200, nil, false}, {"no_content", 204, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := &fulfillCapture{}
+			page := rod.New().Client(capture).PageFromSession("fixture-session")
+			err := browserFulfill(page, &proto.FetchRequestPaused{RequestID: "fixture-request"}, tc.status, http.Header{"Content-Type": {"application/octet-stream"}, "Content-Encoding": {"gzip"}, "Content-Length": {"999"}}, tc.body, tc.document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire struct {
+				Body    json.RawMessage           `json:"body"`
+				Status  int                       `json:"responseCode"`
+				Headers []*proto.FetchHeaderEntry `json:"responseHeaders"`
+			}
+			if err = json.Unmarshal(capture.wire, &wire); err != nil {
+				t.Fatal(err)
+			}
+			if capture.method != "Fetch.fulfillRequest" || len(wire.Body) == 0 || wire.Body[0] != '"' {
+				t.Fatalf("CDP binary requires a base64 string, wire=%s", capture.wire)
+			}
+			var encoded string
+			if err = json.Unmarshal(wire.Body, &encoded); err != nil {
+				t.Fatal(err)
+			}
+			body, err := base64.StdEncoding.DecodeString(encoded)
+			if err != nil || !bytes.Equal(body, tc.body) || wire.Status != tc.status {
+				t.Fatal("changed response", string(capture.wire), err)
+			}
+			headers := http.Header{}
+			for _, h := range wire.Headers {
+				headers.Add(h.Name, h.Value)
+			}
+			if headers.Get("Content-Length") != fmt.Sprint(len(tc.body)) || headers.Get("Content-Encoding") != "" {
+				t.Fatal("stale transport headers", headers)
+			}
+			t.Logf("status=%d bytes=%d CDP body=%s", wire.Status, len(body), wire.Body)
+		})
+	}
+}
 
 func TestBrowserControlledExecution(t *testing.T) {
 	requireBrowserIntegration(t)

@@ -1,0 +1,12 @@
+=== RUN   TestServiceTailStreamingDiscovery
+=== RUN   TestServiceTailStreamingDiscovery/dense_hot
+    service_tail_test.go:82: positive_ports=868 service_endpoints=868 service_tasks=217 late_priority_ports=2
+    service_tail_test.go:133: drained=217 api_fixture_elapsed=4.966623825s worst_case_tool_seconds_at_4_slots=3300 (not a network benchmark)
+=== RUN   TestServiceTailStreamingDiscovery/flood_hot
+    service_tail_test.go:82: positive_ports=2050 service_endpoints=64 service_tasks=16 late_priority_ports=2
+    service_tail_test.go:133: drained=16 api_fixture_elapsed=299.590742ms worst_case_tool_seconds_at_4_slots=240 (not a network benchmark)
+--- PASS: TestServiceTailStreamingDiscovery (8.23s)
+    --- PASS: TestServiceTailStreamingDiscovery/dense_hot (6.29s)
+    --- PASS: TestServiceTailStreamingDiscovery/flood_hot (1.94s)
+PASS
+ok  	scanplatform/internal/control	8.238s

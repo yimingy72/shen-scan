@@ -1,0 +1,27 @@
+=== RUN   TestFullWebAdmissionUsesConfiguredCumulativeBound
+--- PASS: TestFullWebAdmissionUsesConfiguredCumulativeBound (0.00s)
+=== RUN   TestFullWebIdentityAndCoverage
+--- PASS: TestFullWebIdentityAndCoverage (0.00s)
+=== RUN   TestFullWebControlledHTTPSUpgradeValidationAndAdmission
+--- PASS: TestFullWebControlledHTTPSUpgradeValidationAndAdmission (0.00s)
+=== RUN   TestStoreFullWebEvidenceStaysBelowBatchLimit
+--- PASS: TestStoreFullWebEvidenceStaysBelowBatchLimit (0.17s)
+=== RUN   TestFullWebRealNavigationEvidence
+=== RUN   TestFullWebRealNavigationEvidence/multihop_resources
+    web_navigation_test.go:202: real helper: requests=6 hits=6 permits=6 redirects=4 primary_index=3 primary=https://127.0.0.1:45185/landing icon=https://127.0.0.1:45185/icon
+=== RUN   TestFullWebRealNavigationEvidence/same_url_favicon
+    web_navigation_test.go:202: real helper: requests=5 hits=5 permits=5 redirects=3 primary_index=3 primary=https://127.0.0.1:44963/landing icon=https://127.0.0.1:44963/landing
+=== RUN   TestFullWebRealNavigationEvidence/finite_revisit_200
+    web_navigation_test.go:202: real helper: requests=8 hits=8 permits=8 redirects=6 primary_index=5 primary=https://127.0.0.1:42651/landing icon=https://127.0.0.1:42651/icon
+=== RUN   TestFullWebRealNavigationEvidence/finite_revisit_302
+    web_navigation_test.go:202: real helper: requests=8 hits=8 permits=8 redirects=7 primary_index=5 primary=https://127.0.0.1:36913/landing icon=https://127.0.0.1:36913/icon
+=== RUN   TestFullWebRealNavigationEvidence/multihop_icon
+    web_navigation_test.go:202: real helper: requests=7 hits=7 permits=7 redirects=5 primary_index=3 primary=https://127.0.0.1:42413/landing icon=https://127.0.0.1:42413/actual-icon
+--- PASS: TestFullWebRealNavigationEvidence (1.58s)
+    --- PASS: TestFullWebRealNavigationEvidence/multihop_resources (0.31s)
+    --- PASS: TestFullWebRealNavigationEvidence/same_url_favicon (0.31s)
+    --- PASS: TestFullWebRealNavigationEvidence/finite_revisit_200 (0.32s)
+    --- PASS: TestFullWebRealNavigationEvidence/finite_revisit_302 (0.32s)
+    --- PASS: TestFullWebRealNavigationEvidence/multihop_icon (0.32s)
+PASS
+ok  	scanplatform/internal/agent	1.767s

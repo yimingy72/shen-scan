@@ -1,0 +1,4 @@
+# scanplatform/internal/agent [scanplatform/internal/agent.test]
+internal/agent/web_navigation_test.go:138:170: unknown field WebScanOptions in struct literal of type httpPayload
+FAIL	scanplatform/internal/agent [build failed]
+FAIL

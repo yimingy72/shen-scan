@@ -685,6 +685,9 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 				batch = batch[:0]
 				batchBytes = 2
 				return nil
+			} else if invalidReport(err) {
+				raw, _ := json.Marshal(items)
+				return &TaskError{Reason: fmt.Sprintf("batch_seq=%d items=%d items_sha256=%s rejected: %v", seq, len(items), webevidence.SHA256(raw), err), Retryable: false}
 			} else {
 				a.log.Warn("batch upload failed; retrying same sequence", "task_id", task.ID, "batch_seq", seq, "error", err)
 			}
@@ -743,6 +746,8 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 	for {
 		if err := a.client.Complete(ctx, a.workerID, a.cfg.SessionID, task, seq); err == nil {
 			return nil
+		} else if invalidReport(err) {
+			return &TaskError{Reason: fmt.Sprintf("completion last_batch_seq=%d rejected: %v", seq, err), Retryable: false}
 		} else {
 			a.log.Warn("complete failed; retrying", "task_id", task.ID, "error", err)
 		}

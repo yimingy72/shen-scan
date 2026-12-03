@@ -1,0 +1,21 @@
+=== RUN   TestPlatformAuthBoundaries
+--- PASS: TestPlatformAuthBoundaries (0.31s)
+=== RUN   TestReviewExplicitUpgradeChainPG
+=== RUN   TestReviewExplicitUpgradeChainPG/valid
+    reviewer_control_test.go:61: variant=valid trusted_input=http://192.0.2.199:8080/start report_input=http://192.0.2.199:8080/start final=https://192.0.2.199:8080/landing code=200 assets=1 response={"accepted":true}
+=== RUN   TestReviewExplicitUpgradeChainPG/fake_implicit
+    reviewer_control_test.go:61: variant=fake_implicit trusted_input=http://192.0.2.199:8080/start report_input=https://192.0.2.199:8080/landing final=https://192.0.2.199:8080/landing code=422 assets=0 response={"error":"items[0]: full HTTP input changed assigned entry"}
+=== RUN   TestReviewExplicitUpgradeChainPG/unlinked_final
+    reviewer_control_test.go:61: variant=unlinked_final trusted_input=http://192.0.2.199:8080/start report_input=http://192.0.2.199:8080/start final=https://192.0.2.199:8080/unlinked code=200 assets=1 response={"accepted":true}
+    reviewer_control_test.go:63: unbound explicit upgrade accepted: got 200 want 422
+=== RUN   TestReviewExplicitUpgradeChainPG/unlinked_middle
+    reviewer_control_test.go:61: variant=unlinked_middle trusted_input=http://192.0.2.199:8080/start report_input=http://192.0.2.199:8080/start final=https://192.0.2.199:8080/landing code=200 assets=1 response={"accepted":true}
+    reviewer_control_test.go:63: unbound explicit upgrade accepted: got 200 want 422
+--- FAIL: TestReviewExplicitUpgradeChainPG (1.52s)
+    --- PASS: TestReviewExplicitUpgradeChainPG/valid (0.35s)
+    --- PASS: TestReviewExplicitUpgradeChainPG/fake_implicit (0.39s)
+    --- FAIL: TestReviewExplicitUpgradeChainPG/unlinked_final (0.39s)
+    --- FAIL: TestReviewExplicitUpgradeChainPG/unlinked_middle (0.39s)
+FAIL
+FAIL	scanplatform/internal/control	1.841s
+FAIL

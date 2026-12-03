@@ -100,17 +100,63 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 	return t
 }
 
-// tuneServiceBatch starts cold at a bounded size and treats a sample that burns
-// half of the 60-second Nmap budget as already unsafe. Service batches share one
-// Nmap host timeout, so the requested target is clamped to
-// serviceBatchTargetSeconds: no caller may compute an unhealthy threshold above
-// 45 seconds (target*1.5), which would silently disagree with real dispatch.
+// nmap-light-v1 uses four service slots (nmapArgs). Successful silent 3/4-port
+// batches both take one probe wave; five take two, verified by the loopback
+// Nmap fixture. Charging that wait per port systematically underfills batches.
+// This is an advisory cost estimate, never a connection/rate guarantee. Failed
+// and over-budget single-wave samples still tighten down to one endpoint.
 func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
 	maximum = max(1, min(serviceBatchMaximum, maximum))
 	if !finitePositive(target) || target > serviceBatchTargetSeconds {
 		target = serviceBatchTargetSeconds
 	}
-	return tuneBatchFrom(samples, min(serviceBatchColdSize, maximum), maximum, target)
+	const slots = 4
+	t := BatchTuning{Size: min(serviceBatchColdSize, maximum), Reason: "cold", TargetSeconds: target}
+	degraded := false
+	for _, sample := range samples {
+		if sample.items < 1 || !finitePositive(sample.seconds) {
+			continue
+		}
+		t.Samples++
+		candidate := t.Size
+		if sample.unhealthy {
+			degraded = true
+			// Preserve the existing gradual downshift. A short failed tiny
+			// batch cannot establish a per-wave throughput estimate.
+			candidate = t.Size * 3 / 4
+		} else {
+			cost := sample.seconds / float64((sample.items+slots-1)/slots) / slots
+			if t.HealthySamples == 0 {
+				t.VariableSecondsPerItem = cost
+				t.SecondsPerItem = sample.seconds / float64(sample.items)
+			} else {
+				t.VariableSecondsPerItem = .75*t.VariableSecondsPerItem + .25*cost
+				t.SecondsPerItem = .75*t.SecondsPerItem + .25*sample.seconds/float64(sample.items)
+			}
+			t.HealthySamples++
+			candidate = int(math.Floor(target/(slots*t.VariableSecondsPerItem))) * slots
+			if candidate < slots {
+				// A single wave cannot meet the target; retain conservative
+				// endpoint reduction rather than assuming concurrency is free.
+				candidate = int(math.Floor(target / (sample.seconds / float64(sample.items))))
+			}
+			if sample.seconds >= target*1.5 {
+				degraded = true
+			}
+			if t.HealthySamples < 3 || degraded {
+				candidate = min(candidate, t.Size)
+			}
+			candidate = min(candidate, t.Size+slots)
+		}
+		t.Size = max(1, min(maximum, candidate))
+	}
+	if t.Samples > 0 {
+		t.Reason = "observed"
+		if degraded {
+			t.Reason = "degraded"
+		}
+	}
+	return t
 }
 
 func validPortCostProfile(profile string) bool {

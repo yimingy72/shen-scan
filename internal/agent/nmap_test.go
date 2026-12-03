@@ -201,6 +201,96 @@ func TestNmapLoopbackHTTP(t *testing.T) {
 	t.Logf("loopback TCP %d: service=%s product=%s version=%s outcome=%s candidate=%v", address.Port, got[0].Service, got[0].Product, got[0].Version, got[0].Outcome, got[0].WebCandidate)
 }
 
+func TestNmapRealSilentDeadline(t *testing.T) {
+	if os.Getenv("SCAN_NMAP_INTEGRATION") != "1" {
+		t.Skip("set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap")
+	}
+	var endpoints []Endpoint
+	for i := 0; i < 4; i++ {
+		listener, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { listener.Close() })
+		endpoints = append(endpoints, Endpoint{IP: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port})
+		go func() {
+			for {
+				c, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				go func() { defer c.Close(); c.SetDeadline(time.Now().Add(5 * time.Second)); io.Copy(io.Discard, c) }()
+			}
+		}()
+	}
+	a, err := New(Config{ControlURL: "http://127.0.0.1:1", JoinToken: "fixture", InstanceID: "fixture", Hostname: "fixture", SessionID: "fixture", AllowPrivateTargets: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	var observations []Observation
+	err = a.runNmapService(context.Background(), servicePayload{Endpoints: endpoints, TimeoutSeconds: 2}, func(o Observation) error { observations = append(observations, o); return nil })
+	elapsed := time.Since(started)
+	if err != nil || len(observations) != 4 || elapsed > 4*time.Second {
+		t.Fatal("real tool escaped independent deadline", elapsed, err, observations)
+	}
+	for _, o := range observations {
+		if o.Outcome != "timeout" || o.Coverage != "incomplete" || o.Error == "" {
+			t.Fatal("missing endpoint falsely completed", o)
+		}
+	}
+	t.Logf("real_nmap_deadline=%s explicit_incomplete_ports=%d", elapsed, len(observations))
+}
+
+// A slow tool and its pipe-holding descendant must stop within the caller's
+// budget, while the completed sibling remains evidence and all missing ports
+// are explicitly incomplete. No external address is contacted by this fixture.
+func TestNmapTailDeadlineAndCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixture")
+	}
+	for _, cancelled := range []bool{false, true} {
+		t.Run(fmt.Sprint("cancelled=", cancelled), func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "nmap-fixture")
+			marker := filepath.Join(dir, "escaped-child")
+			fixture := "#!/bin/sh\n(sleep 1; printf escaped > '" + marker + "') &\nprintf '%s' '<nmaprun><host><address addr=\"127.0.0.2\" addrtype=\"ipv4\"/><ports><port protocol=\"tcp\" portid=\"18081\"><state state=\"open\"/><service name=\"http\" method=\"probed\" conf=\"10\"/></port>'\nwait\n"
+			if err := os.WriteFile(path, []byte(fixture), 0700); err != nil {
+				t.Fatal(err)
+			}
+			a, err := New(Config{ControlURL: "http://127.0.0.1:1", JoinToken: "test", InstanceID: "test", Hostname: "test", SessionID: "test", AllowPrivateTargets: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if cancelled {
+				timer := time.AfterFunc(100*time.Millisecond, cancel)
+				defer timer.Stop()
+			}
+			var got []Observation
+			started := time.Now()
+			err = a.runNmapBatch(ctx, path, []Endpoint{{IP: "127.0.0.2", Port: 18081}, {IP: "127.0.0.2", Port: 18082}}, 200*time.Millisecond, func(o Observation) error { got = append(got, o); return nil })
+			elapsed := time.Since(started)
+			if elapsed > 2*time.Second {
+				t.Fatal("tool outlived execution budget", elapsed)
+			}
+			if cancelled {
+				if err == nil || len(got) != 1 {
+					t.Fatal("cancelled execution invented terminal evidence", got, err)
+				}
+			} else if err != nil || len(got) != 2 || got[0].Outcome != "identified" || got[1].Outcome != "timeout" || got[1].Coverage != "incomplete" || got[1].Error == "" {
+				t.Fatal(got, err)
+			}
+			time.Sleep(time.Until(started.Add(1200 * time.Millisecond)))
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatal("descendant escaped", err)
+			}
+			t.Logf("processes=1 tool_elapsed=%s observations=%d", elapsed, len(got))
+		})
+	}
+}
+
 func TestPortClaimHoldsLocalReservation(t *testing.T) {
 	var a *Agent
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

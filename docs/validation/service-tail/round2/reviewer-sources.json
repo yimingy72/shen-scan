@@ -1,0 +1,32 @@
+[
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/SERVICE_TAIL_REVIEW.md",
+    "copy": "docs/validation/service-tail/round2/reviewer-originals/SERVICE_TAIL_REVIEW.md",
+    "sha256": "865a19bdd883e50077b1742ac25fc4e63356fdad2e026068a6ed0ce4f007d8c0"
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/AUTHOR_HANDOFF.md",
+    "copy": "docs/validation/service-tail/round2/reviewer-originals/AUTHOR_HANDOFF.md",
+    "sha256": "b935c62d6420d62ff523f89637385d2b0ce44d124548708c2231f0310ea81b71"
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/reviewer_control_test.go",
+    "copy": "docs/validation/service-tail/round2/reviewer-originals/reviewer_control_test.go.txt",
+    "sha256": "c3551a68df569c0d3c4cd0ddbe80b6f2807118f4c5d9f14a1fe24c998df0f627"
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/control-overlay.json",
+    "copy": "docs/validation/service-tail/round2/reviewer-originals/control-overlay.json",
+    "sha256": "392c3f72d2eb3741624eba5831b508b63243af2312fe8f54777e980995ef8e24"
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/independent-control-final.log",
+    "copy": "docs/validation/service-tail/round2/reviewer-originals/independent-control-final.log",
+    "sha256": "376144e4888ea69ab10e8217c1946d11fad3d725859149c305e5c4eb370dac02"
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/merged-control-boundaries.log",
+    "copy": "docs/validation/service-tail/round2/reviewer-originals/merged-control-boundaries.log",
+    "sha256": "1f54b87eb26828721581ed857b2b98fab313389109b7e926b9462f24b366a363"
+  }
+]

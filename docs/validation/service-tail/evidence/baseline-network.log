@@ -1,0 +1,11 @@
+=== RUN   TestFullRunnerNetworkFailureEvidence
+=== RUN   TestFullRunnerNetworkFailureEvidence/slow=false
+    full_test.go:45: lost network failure: httpx runner completed without OnResult
+=== RUN   TestFullRunnerNetworkFailureEvidence/slow=true
+    full_test.go:45: lost network failure: httpx runner completed without OnResult
+--- FAIL: TestFullRunnerNetworkFailureEvidence (0.28s)
+    --- FAIL: TestFullRunnerNetworkFailureEvidence/slow=false (0.09s)
+    --- FAIL: TestFullRunnerNetworkFailureEvidence/slow=true (0.19s)
+FAIL
+exit status 1
+FAIL	scanplatform/webprobe	0.418s

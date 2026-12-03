@@ -1,0 +1,74 @@
+{
+  "tools": {
+    "root_go": "go version go1.25.0 linux/amd64",
+    "helper_go": "go version go1.26.0 linux/amd64",
+    "node": "v22.23.5",
+    "postgres": "pg_ctl (PostgreSQL) 16.2"
+  },
+  "binaries": [
+    {
+      "path": "/tmp/service-tail-round3/before-web-probe-worker",
+      "bytes": 61168678,
+      "sha256": "e87d9bc2ad8b41611bcbcd5352f4291bfc2725c83aba347863baa65414906bb9"
+    },
+    {
+      "path": "/tmp/service-tail-round3/web-probe-worker",
+      "bytes": 61178971,
+      "sha256": "94c52540b3d2d60419b7b7fd4e4f8c0d5d5d3b185e4e77e8de5b91613eea3c1b"
+    },
+    {
+      "path": "/tmp/service-tail-round3/final-web-probe-worker",
+      "bytes": 61179003,
+      "sha256": "64f99ab4e35dd0aec81b9aed5a5c85edd47e93e86895786fdbc9d29daab24d77"
+    }
+  ],
+  "closed_recorded_loopback_ports": [
+    15448,
+    32881,
+    33409,
+    33557,
+    34141,
+    35471,
+    35845,
+    35929,
+    35947,
+    36539,
+    36687,
+    36783,
+    36813,
+    36913,
+    36931,
+    38465,
+    39131,
+    39329,
+    40145,
+    40333,
+    40717,
+    40857,
+    40863,
+    41079,
+    41225,
+    42305,
+    42413,
+    42651,
+    42801,
+    43167,
+    43249,
+    43491,
+    43589,
+    43835,
+    44963,
+    45185,
+    45341,
+    45429,
+    45973,
+    46001,
+    46029,
+    46311,
+    46487
+  ],
+  "pg_postmaster_pid_absent": true,
+  "remaining_task_helpers": [],
+  "fixture_and_admission_cleanup": "Test defers closed fixtures/admission and stopped helper processes; recorded ports independently checked.",
+  "pg_data_retained": "/tmp/service-tail-validation/pg"
+}

@@ -111,6 +111,8 @@ export interface PortResult {
   positive_port_receipt_id?: string
   port: number; is_open: boolean; service?: string; product?: string; version?: string; error?: string
   service_observation_id?: string
+  service_state?: string
+  service_reason?: string
   http: { id: string; url: string; title?: string; status_code: number; technologies?: Technology[] }[]
 }
 export interface CloudAccount {

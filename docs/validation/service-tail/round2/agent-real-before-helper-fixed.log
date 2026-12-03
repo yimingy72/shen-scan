@@ -1,0 +1,11 @@
+=== RUN   TestFullWebRealNavigationEvidence
+=== RUN   TestFullWebRealNavigationEvidence/multihop_resources
+    web_navigation_test.go:150: real helper: requests=6 permits=6 redirects=4 attempts=6 primary_index=3 primary=https://127.0.0.1:40637/landing last=https://127.0.0.1:40637/icon
+=== RUN   TestFullWebRealNavigationEvidence/same_url_favicon
+    web_navigation_test.go:130: fixture coverage: requests=5 hits=5 permits=5 attempts=5 icons=2 redirects=3
+--- FAIL: TestFullWebRealNavigationEvidence (0.82s)
+    --- PASS: TestFullWebRealNavigationEvidence/multihop_resources (0.51s)
+    --- FAIL: TestFullWebRealNavigationEvidence/same_url_favicon (0.31s)
+FAIL
+FAIL	scanplatform/internal/agent	0.828s
+FAIL

@@ -1,0 +1,46 @@
+=== RUN   TestPostgresHTTPExplicitNavigationChain
+=== RUN   TestPostgresHTTPExplicitNavigationChain/valid
+    http_navigation_test.go:85: variant=valid code=200 assets=1 grants=2 final=https://192.0.2.199:8080/landing response={"accepted":true}
+=== RUN   TestPostgresHTTPExplicitNavigationChain/fake_implicit
+    http_navigation_test.go:85: variant=fake_implicit code=422 assets=0 grants=1 final=https://192.0.2.199:8080/landing response={"error":"items[0]: full HTTP input changed assigned entry"}
+=== RUN   TestPostgresHTTPExplicitNavigationChain/unlinked_final
+    http_navigation_test.go:85: variant=unlinked_final code=200 assets=1 grants=3 final=https://192.0.2.199:8080/unlinked response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/3 want 422/0/3
+=== RUN   TestPostgresHTTPExplicitNavigationChain/unlinked_middle
+    http_navigation_test.go:85: variant=unlinked_middle code=200 assets=1 grants=3 final=https://192.0.2.199:8080/landing response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/3 want 422/0/3
+=== RUN   TestPostgresHTTPExplicitNavigationChain/multihop_resources
+    http_navigation_test.go:85: variant=multihop_resources code=200 assets=1 grants=7 final=https://192.0.2.199:8080/landing response={"accepted":true}
+=== RUN   TestPostgresHTTPExplicitNavigationChain/missing_pre_upgrade_hop
+    http_navigation_test.go:85: variant=missing_pre_upgrade_hop code=200 assets=1 grants=7 final=https://192.0.2.199:8080/landing response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/7 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/missing_post_upgrade_hop
+    http_navigation_test.go:85: variant=missing_post_upgrade_hop code=200 assets=1 grants=7 final=https://192.0.2.199:8080/landing response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/7 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/nonadjacent_hop
+    http_navigation_test.go:85: variant=nonadjacent_hop code=200 assets=1 grants=8 final=https://192.0.2.199:8080/landing response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/8 want 422/0/8
+=== RUN   TestPostgresHTTPExplicitNavigationChain/resource_as_primary
+    http_navigation_test.go:85: variant=resource_as_primary code=200 assets=1 grants=7 final=https://192.0.2.199:8080/icon response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/7 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/same_url_resource_as_primary
+    http_navigation_test.go:85: variant=same_url_resource_as_primary code=200 assets=1 grants=7 final=https://192.0.2.199:8080/landing response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/7 want 422/0/7
+=== RUN   TestPostgresHTTPExplicitNavigationChain/forged_terminal_digest
+    http_navigation_test.go:85: variant=forged_terminal_digest code=200 assets=1 grants=7 final=https://192.0.2.199:8080/landing response={"accepted":true}
+    http_navigation_test.go:87: got status/assets/grants 200/1/7 want 422/0/7
+--- FAIL: TestPostgresHTTPExplicitNavigationChain (9.39s)
+    --- PASS: TestPostgresHTTPExplicitNavigationChain/valid (0.58s)
+    --- PASS: TestPostgresHTTPExplicitNavigationChain/fake_implicit (0.37s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/unlinked_final (0.66s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/unlinked_middle (0.60s)
+    --- PASS: TestPostgresHTTPExplicitNavigationChain/multihop_resources (1.04s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/missing_pre_upgrade_hop (1.03s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/missing_post_upgrade_hop (1.04s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/nonadjacent_hop (1.09s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/resource_as_primary (1.01s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/same_url_resource_as_primary (0.97s)
+    --- FAIL: TestPostgresHTTPExplicitNavigationChain/forged_terminal_digest (1.00s)
+FAIL
+FAIL	scanplatform/internal/control	9.398s
+FAIL
