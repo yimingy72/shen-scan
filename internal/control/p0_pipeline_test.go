@@ -347,6 +347,9 @@ func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
 		{Kind: "service", IP: "192.0.2.21", Port: 80, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
 		{Kind: "service", IP: "192.0.2.21", Port: 8080, Service: "http", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
 		{Kind: "service", IP: "192.0.2.21", Port: 8443, Service: "http", ServiceTunnel: "ssl", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
+		// An unidentified inner protocol behind TLS is still a plausible HTTPS
+		// entry point and must survive the bounded flood queue.
+		{Kind: "service", IP: "192.0.2.21", Port: 18443, Service: "unknown", ServiceTunnel: "tls", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
 		{Kind: "service", IP: "192.0.2.21", Port: 12345, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
 		{Kind: "service", IP: "192.0.2.21", Port: 2375, Service: "unknown", Outcome: "unknown", ServiceConfidence: "nmap_probed", WebCandidate: &yes},
 		// A dense host below the flood threshold keeps its unknown findings.
@@ -369,25 +372,30 @@ func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
 	if err = deriveServiceWebTasks(ctx, tx, parentID, run.ID, 1, []byte(`{"http_enabled":true}`)); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, `SELECT target_key,(payload->'endpoints'->0->>'port')::int FROM tasks WHERE run_id=$1 AND type='http' ORDER BY target_key,(payload->'endpoints'->0->>'port')::int`, run.ID)
+	rows, err := tx.Query(ctx, `SELECT target_key,(payload->'endpoints'->0->>'port')::int,COALESCE(payload->'endpoints'->0->>'url','') FROM tasks WHERE run_id=$1 AND type='http' ORDER BY target_key,(payload->'endpoints'->0->>'port')::int`, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 	derived := map[string][]int{}
+	derivedURL := map[int]string{}
 	for rows.Next() {
-		var target string
+		var target, url string
 		var port int
-		if err = rows.Scan(&target, &port); err != nil {
+		if err = rows.Scan(&target, &port, &url); err != nil {
 			t.Fatal(err)
 		}
 		derived[target] = append(derived[target], port)
+		derivedURL[port] = url
 	}
 	if err = rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(derived["192.0.2.21"]); got != "[80 8080 8443]" {
+	if got := fmt.Sprint(derived["192.0.2.21"]); got != "[80 8080 8443 18443]" {
 		t.Fatalf("open-flood HTTP dispatch = %s", got)
+	}
+	if got := derivedURL[18443]; got != "https://192.0.2.21:18443/" {
+		t.Fatalf("TLS-wrapped unknown was not queued as HTTPS: %q", got)
 	}
 	if got := fmt.Sprint(derived["192.0.2.22"]); got != "[12345]" {
 		t.Fatalf("bounded target lost its unknown endpoint: %s", got)

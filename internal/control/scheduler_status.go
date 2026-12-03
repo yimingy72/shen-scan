@@ -20,7 +20,7 @@ func (s *Server) schedulerStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "load port batch model failed")
 		return
 	}
-	service, err := loadAdaptiveBatch(r.Context(), tx, "service", 32, 45)
+	service, err := loadAdaptiveBatch(r.Context(), tx, "service", serviceBatchMaximum, serviceBatchTargetSeconds)
 	if err != nil {
 		writeError(w, 503, "load service batch model failed")
 		return

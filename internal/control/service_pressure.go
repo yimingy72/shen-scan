@@ -153,7 +153,7 @@ func (s *Server) loadServicePressure(ctx context.Context, previous bool) (servic
 	if err != nil {
 		return p, err
 	}
-	tuning, err := loadAdaptiveBatch(ctx, tx, "service", 32, 45)
+	tuning, err := loadAdaptiveBatch(ctx, tx, "service", serviceBatchMaximum, serviceBatchTargetSeconds)
 	if err != nil {
 		return p, err
 	}

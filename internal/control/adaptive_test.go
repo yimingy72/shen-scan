@@ -58,6 +58,24 @@ func TestAdaptiveServiceBatchBounds(t *testing.T) {
 	if grown.Reason != "observed" || grown.Size < serviceBatchColdSize || grown.Size > serviceBatchMaximum {
 		t.Fatalf("healthy service history left bounds: %+v", grown)
 	}
+	// No caller may widen the service target: the old 45s value would put the
+	// unhealthy threshold at 67.5s, past the 60s Nmap host timeout.
+	for _, target := range []float64{45, 90, 0, -1, math.NaN(), math.Inf(1)} {
+		tuning := tuneServiceBatch([]batchCostSample{{serviceBatchMaximum, 45, false}}, serviceBatchMaximum, target)
+		if tuning.Reason != "degraded" || tuning.Size != degraded.Size {
+			t.Fatalf("target %v escaped the service clamp: %+v", target, tuning)
+		}
+	}
+	// Cold starts at 12: the first one or two healthy samples stay predictable
+	// instead of shrinking an optimistic 16.
+	one := tuneServiceBatch([]batchCostSample{{serviceBatchColdSize, 30, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
+	if one.Reason != "observed" || one.Size != serviceBatchColdSize {
+		t.Fatalf("first healthy sample jumped off the cold size: %+v", one)
+	}
+	two := tuneServiceBatch([]batchCostSample{{serviceBatchColdSize, 30, false}, {serviceBatchColdSize, 30, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
+	if two.Reason != "observed" || two.Size != serviceBatchColdSize {
+		t.Fatalf("sparse healthy history changed the cold size: %+v", two)
+	}
 }
 
 func TestAdaptiveWeightedPortCosts(t *testing.T) {

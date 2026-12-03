@@ -68,7 +68,9 @@ func deriveServiceWebTasks(ctx context.Context, tx pgx.Tx, taskID, runID string,
 		flood[target] = openFlood
 	}
 	for _, o := range candidates {
-		if flood[canonicalTarget(o.IP)] && serviceIsUnknown(o) && !isCommonWebPort(o.Port) {
+		// Keep conventional Web ports and TLS-wrapped endpoints: an unidentified
+		// inner protocol on a TLS port is still a plausible HTTPS entry point.
+		if flood[canonicalTarget(o.IP)] && serviceIsUnknown(o) && !isCommonWebPort(o.Port) && !serviceTunnelTLS(o) {
 			continue
 		}
 		ep := map[string]any{"ip": o.IP, "port": o.Port}
@@ -111,6 +113,16 @@ func serviceNeedsWeb(o Observation) bool {
 func serviceIsUnknown(o Observation) bool {
 	switch strings.ToLower(strings.TrimSpace(o.Service)) {
 	case "", "unknown", "tcpwrapped":
+		return true
+	}
+	return false
+}
+
+// serviceTunnelTLS reports a TLS wrapper. It is positive HTTPS evidence even
+// when Nmap could not name the inner protocol, so a bounded Web queue keeps it.
+func serviceTunnelTLS(o Observation) bool {
+	switch strings.ToLower(strings.TrimSpace(o.ServiceTunnel)) {
+	case "ssl", "tls":
 		return true
 	}
 	return false

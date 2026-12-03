@@ -101,16 +101,16 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 }
 
 // tuneServiceBatch starts cold at a bounded size and treats a sample that burns
-// half of the 60-second Nmap budget as already unsafe: the generic tuneBatch
-// unhealthy threshold (target*1.5) then trips at 45 seconds, before the deadline
-// truncates a whole batch.
+// half of the 60-second Nmap budget as already unsafe. Service batches share one
+// Nmap host timeout, so the requested target is clamped to
+// serviceBatchTargetSeconds: no caller may compute an unhealthy threshold above
+// 45 seconds (target*1.5), which would silently disagree with real dispatch.
 func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
 	maximum = max(1, min(serviceBatchMaximum, maximum))
-	tuning := tuneBatch(samples, maximum, target)
-	if tuning.Samples == 0 {
-		tuning.Size = min(serviceBatchColdSize, maximum)
+	if !finitePositive(target) || target > serviceBatchTargetSeconds {
+		target = serviceBatchTargetSeconds
 	}
-	return tuning
+	return tuneBatchFrom(samples, min(serviceBatchColdSize, maximum), maximum, target)
 }
 
 func validPortCostProfile(profile string) bool {
@@ -147,12 +147,20 @@ type batchCostSample struct {
 }
 
 func tuneBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
-	tuning := BatchTuning{Size: maximum, Reason: "cold"}
+	return tuneBatchFrom(samples, maximum, maximum, target)
+}
+
+// tuneBatchFrom smooths from an explicit cold size while keeping maximum as the
+// hard cap. Starting at the cold size makes the first one or two samples move
+// predictably instead of just shrinking an optimistic maximum.
+func tuneBatchFrom(samples []batchCostSample, cold, maximum int, target float64) BatchTuning {
+	cold = max(1, min(maximum, cold))
+	tuning := BatchTuning{Size: cold, Reason: "cold"}
 	if maximum < 1 || !finitePositive(target) {
 		tuning.Size = 1
 		return tuning
 	}
-	size := float64(maximum)
+	size := float64(cold)
 	unhealthy := false
 	for _, sample := range samples {
 		if sample.items < 1 || !finitePositive(sample.seconds) {
