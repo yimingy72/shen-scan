@@ -906,6 +906,11 @@ func waitBrowserSettle(ctx context.Context, page *rod.Page, inFlight *atomic.Int
 }
 
 func browserFulfill(page *rod.Page, e *proto.FetchRequestPaused, status int, headers http.Header, body []byte, document bool) error {
+	// Rod encodes a nil []byte as JSON null, which is not a CDP binary
+	// parameter. An empty HTTP body must still be the base64 string "".
+	if body == nil {
+		body = []byte{}
+	}
 	values := []*proto.FetchHeaderEntry{}
 	for key, entries := range headers {
 		switch strings.ToLower(key) {
