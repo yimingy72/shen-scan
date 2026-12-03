@@ -271,6 +271,7 @@ get_response:
 	}
 
 	var resp Response
+	resp.TransportResponse = httpresp
 	resp.Input = req.Host
 
 	resp.Headers = httpresp.Header.Clone()

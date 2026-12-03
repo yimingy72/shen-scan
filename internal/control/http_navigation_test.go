@@ -151,7 +151,7 @@ func TestFullHTTPRealNavigationEvidence(t *testing.T) {
 	if dir == "" {
 		t.Skip("set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output")
 	}
-	for _, variant := range []string{"multihop_resources", "same_url_favicon"} {
+	for _, variant := range []string{"multihop_resources", "same_url_favicon", "finite_revisit_200", "finite_revisit_302", "multihop_icon"} {
 		t.Run(variant, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join(dir, variant+".json"))
 			if err != nil {
