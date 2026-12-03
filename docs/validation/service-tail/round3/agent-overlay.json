@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/internal/agent/reviewer_navigation_test.go": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/round3/reviewer-originals/round2/reviewer_navigation_test.go.txt"
+  }
+}

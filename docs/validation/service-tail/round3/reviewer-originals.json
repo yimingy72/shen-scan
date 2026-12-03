@@ -1,0 +1,170 @@
+[
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/SERVICE_TAIL_REVIEW-ROUND2.md",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/SERVICE_TAIL_REVIEW-ROUND2.md",
+    "sha256": "41e232c5f23c73d667874af45de9b35dd0bfb21b532102d7c3f20edea6976ba7",
+    "bytes": 20263
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/AUTHOR_HANDOFF-ROUND2.md",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/AUTHOR_HANDOFF-ROUND2.md",
+    "sha256": "065ede95053860c9377dc5d72fb031e37bf0143eb18973728489421b8c1ff436",
+    "bytes": 4496
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/reviewer_navigation_test.go.txt",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/reviewer_navigation_test.go.txt",
+    "sha256": "46f5357fa981846c502c1f0dd8ffbe478fb87eb349fd8664ce2a8fa564078e7b",
+    "bytes": 6387
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/reviewer_received_test.go.txt",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/reviewer_received_test.go.txt",
+    "sha256": "50acfea7ce809ea758a428af98594e242007655b7b3d21400470a83bc871c774",
+    "bytes": 1074
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/agent-overlay.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/agent-overlay.json",
+    "sha256": "84f183ef59696a8625a20a8aa800b4ec7ae8c03a09027dd5a4fe6bdf69e5068f",
+    "bytes": 249
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/independent-findings.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/independent-findings.json",
+    "sha256": "643c864e5264da40ccf4219ead73762d4f12775869406427dac1e4d79d43dcee",
+    "bytes": 25466
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/independent-real-helper.log",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/independent-real-helper.log",
+    "sha256": "5924fa028dcc2399d713b7e4cf47f8442a581377477cbd2192d0606e620ac06b",
+    "bytes": 6540
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/independent-real-received.log",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/independent-real-received.log",
+    "sha256": "7ab031061e7e41ee07581d8ce7326a5eee93c5aaf9ce5838d3d06f560e2306e1",
+    "bytes": 1678
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/old-helper-independent.log",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/old-helper-independent.log",
+    "sha256": "2617d0cef89e2a146fa9228f528d1d65fb81e875c535bd937ca57bd4b3daa80e",
+    "bytes": 6582
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/old-helper-new-control.log",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/old-helper-new-control.log",
+    "sha256": "f84dca7d05afef80340b326d5cf3de788a272fbf8c4fef1598568094b6f41d93",
+    "bytes": 478
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/reviewer_granted_test.go.txt",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/reviewer_granted_test.go.txt",
+    "sha256": "795eaad17f5bcecd83283ff07a9e6e909a0721ac7c90fce32be65035389655ca",
+    "bytes": 6297
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/control-new.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/control-new.json",
+    "sha256": "53904efa1b07805d11f4eaa60c434804d056890de4d7d96bbbb0f8c1df93cfd9",
+    "bytes": 455
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/legal_multihop_resources.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/legal_multihop_resources.json",
+    "sha256": "3d1e5615d20e4bedefbcd73d9b2233d7bfdad8dafdbbf785db6473f69e2bfe99",
+    "bytes": 19776
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/legal_multihop_resources-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/legal_multihop_resources-raw.json",
+    "sha256": "ad045ab8bd894dfb6541311e7cd7a24248d016bb61109abc98ebaf522ea24d95",
+    "bytes": 16467
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/same_url_favicon.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/same_url_favicon.json",
+    "sha256": "034aa56ff8781156b10f79377319f6011c7e17db94c065a8b562ff3c93af518d",
+    "bytes": 17326
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/same_url_favicon-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/same_url_favicon-raw.json",
+    "sha256": "cf999d4359978edb17c809e9efac551e2fff0186849921d2b75fedaffeb8a3c3",
+    "bytes": 14171
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/finite_revisit_200.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/finite_revisit_200.json",
+    "sha256": "dcba9b65dddefc1c91a257bec247f834cdfff77a7289622da32eb61d81b3f545",
+    "bytes": 23281
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/finite_revisit_200-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/finite_revisit_200-raw.json",
+    "sha256": "fa25cde2cbd4796e34d589daf9fee817aaae423237a5f4171a622f548a09c10a",
+    "bytes": 19729
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/finite_revisit_302.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/finite_revisit_302.json",
+    "sha256": "0f50818e9eade5ff512ccde2eeecb4fdc46b32d5b2212d56967dccb7f7298a4d",
+    "bytes": 23570
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-independent/finite_revisit_302-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-independent/finite_revisit_302-raw.json",
+    "sha256": "0c8a58c53b1579d841bf1cdd64ab98968e8fc5c4cab3895b48a28fb3651ff004",
+    "bytes": 19912
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/legal_multihop_resources.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/legal_multihop_resources.json",
+    "sha256": "8049ce35852f5f0d125cee6a54b35e6ff034ef93c86b9b39b21e01034ab21dce",
+    "bytes": 19778
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/legal_multihop_resources-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/legal_multihop_resources-raw.json",
+    "sha256": "d22f31b45bb1a73c05bae929eec14f7ea77e42fd1aa26ee9405021e02f1e1ef8",
+    "bytes": 16469
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/same_url_favicon.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/same_url_favicon.json",
+    "sha256": "0c0dc8277f6902b06688c776e1d826ec947007e2015a01bf2e643fa20584e79f",
+    "bytes": 19384
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/same_url_favicon-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/same_url_favicon-raw.json",
+    "sha256": "7556a5d4c5d2fe840a1df054c75be8fe1b0f280ebf7e489ef8cbf145326b9a59",
+    "bytes": 16196
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/finite_revisit_200.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/finite_revisit_200.json",
+    "sha256": "f8bc8bbbcf84f780dec44c40541e2b31c869adbeca056ad28d3a088c4cecc9d1",
+    "bytes": 23281
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/finite_revisit_200-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/finite_revisit_200-raw.json",
+    "sha256": "19335323d905e9e51e31c349e2d4a6eb7891454fb7b4756d68b8459931b9bae7",
+    "bytes": 19729
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/finite_revisit_302.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/finite_revisit_302.json",
+    "sha256": "007af01baf6bd9574d33c444c843dc6d77e0132f3725156a51623871f16ad35d",
+    "bytes": 23412
+  },
+  {
+    "source": "/var/lib/orca/orca/workspaces/shen-scan/service-tail-review/review-evidence/round2/real-old-helper/finite_revisit_302-raw.json",
+    "copy": "docs/validation/service-tail/round3/reviewer-originals/round2/real-old-helper/finite_revisit_302-raw.json",
+    "sha256": "b5c9abe3ee3aad3456f45c05854cefd50785063d313dbaa5501bcc4d55062839",
+    "bytes": 19845
+  }
+]

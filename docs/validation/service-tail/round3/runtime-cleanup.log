@@ -1,0 +1,1 @@
+{"tools": {"root_go": "go version go1.25.0 linux/amd64", "helper_go": "go version go1.26.0 linux/amd64", "node": "v22.23.5", "postgres": "pg_ctl (PostgreSQL) 16.2"}, "closed_recorded_ports": 43, "remaining_helpers": []}

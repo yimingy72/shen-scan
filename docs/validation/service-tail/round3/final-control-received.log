@@ -1,0 +1,33 @@
+=== RUN   TestFullHTTPRealNavigationEvidence
+=== RUN   TestFullHTTPRealNavigationEvidence/multihop_resources
+    http_navigation_test.go:178: real helper accepted: attempts=6 redirects=4 final=https://127.0.0.1:46311/landing
+=== RUN   TestFullHTTPRealNavigationEvidence/same_url_favicon
+    http_navigation_test.go:178: real helper accepted: attempts=5 redirects=3 final=https://127.0.0.1:45341/landing
+=== RUN   TestFullHTTPRealNavigationEvidence/finite_revisit_200
+    http_navigation_test.go:178: real helper accepted: attempts=8 redirects=6 final=https://127.0.0.1:45429/landing
+=== RUN   TestFullHTTPRealNavigationEvidence/finite_revisit_302
+    http_navigation_test.go:178: real helper accepted: attempts=8 redirects=7 final=https://127.0.0.1:40857/landing
+=== RUN   TestFullHTTPRealNavigationEvidence/multihop_icon
+    http_navigation_test.go:178: real helper accepted: attempts=7 redirects=5 final=https://127.0.0.1:34141/landing
+--- PASS: TestFullHTTPRealNavigationEvidence (0.01s)
+    --- PASS: TestFullHTTPRealNavigationEvidence/multihop_resources (0.00s)
+    --- PASS: TestFullHTTPRealNavigationEvidence/same_url_favicon (0.00s)
+    --- PASS: TestFullHTTPRealNavigationEvidence/finite_revisit_200 (0.00s)
+    --- PASS: TestFullHTTPRealNavigationEvidence/finite_revisit_302 (0.00s)
+    --- PASS: TestFullHTTPRealNavigationEvidence/multihop_icon (0.00s)
+=== RUN   TestReviewActualNavigationReceived
+=== RUN   TestReviewActualNavigationReceived/legal_multihop_resources
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=legal_multihop_resources requests=5 primary=https://127.0.0.1:46001/page status=200 error=<nil>
+=== RUN   TestReviewActualNavigationReceived/same_url_favicon
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=same_url_favicon requests=4 primary=https://127.0.0.1:33557/page status=200 error=<nil>
+=== RUN   TestReviewActualNavigationReceived/finite_revisit_200
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=finite_revisit_200 requests=6 primary=https://127.0.0.1:43835/page status=200 error=<nil>
+=== RUN   TestReviewActualNavigationReceived/finite_revisit_302
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=finite_revisit_302 requests=6 primary=https://127.0.0.1:43249/page status=302 error=<nil>
+--- PASS: TestReviewActualNavigationReceived (0.01s)
+    --- PASS: TestReviewActualNavigationReceived/legal_multihop_resources (0.00s)
+    --- PASS: TestReviewActualNavigationReceived/same_url_favicon (0.00s)
+    --- PASS: TestReviewActualNavigationReceived/finite_revisit_200 (0.00s)
+    --- PASS: TestReviewActualNavigationReceived/finite_revisit_302 (0.00s)
+PASS
+ok  	scanplatform/internal/control	0.027s

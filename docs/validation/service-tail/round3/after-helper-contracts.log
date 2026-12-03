@@ -1,0 +1,66 @@
+=== RUN   TestFullPassiveDisabledCollectsInfo
+--- PASS: TestFullPassiveDisabledCollectsInfo (0.14s)
+=== RUN   TestFullRunnerFaviconTransactionSources
+=== RUN   TestFullRunnerFaviconTransactionSources/direct_ico
+    full_response_test.go:99: requests=1 hits=1 permits=1 main=http://127.0.0.1:43491/icon.ico icon=http://127.0.0.1:43491/icon.ico storage=
+=== RUN   TestFullRunnerFaviconTransactionSources/redirected_ico
+    full_response_test.go:99: requests=2 hits=2 permits=2 main=http://127.0.0.1:45973/actual-icon icon=http://127.0.0.1:45973/actual-icon storage=
+=== RUN   TestFullRunnerFaviconTransactionSources/inline_data
+    full_response_test.go:99: requests=1 hits=1 permits=1 main=http://127.0.0.1:40863/page icon=http://127.0.0.1:40863/page storage=inline-favicon-data-url
+=== RUN   TestFullRunnerFaviconTransactionSources/relative_fallback
+    full_response_test.go:99: requests=4 hits=4 permits=4 main=http://127.0.0.1:40333/dir/page icon=http://127.0.0.1:40333/actual-icon storage=
+--- PASS: TestFullRunnerFaviconTransactionSources (0.38s)
+    --- PASS: TestFullRunnerFaviconTransactionSources/direct_ico (0.10s)
+    --- PASS: TestFullRunnerFaviconTransactionSources/redirected_ico (0.10s)
+    --- PASS: TestFullRunnerFaviconTransactionSources/inline_data (0.09s)
+    --- PASS: TestFullRunnerFaviconTransactionSources/relative_fallback (0.09s)
+=== RUN   TestFullRunnerNetworkFailureEvidence
+=== RUN   TestFullRunnerNetworkFailureEvidence/slow=false
+    full_test.go:57: requests=1 network_failure=httpx runner: Get "http://127.0.0.1:40145": cause="port closed or filtered" port=127.0.0.1:40145 chain="connection refused"
+=== RUN   TestFullRunnerNetworkFailureEvidence/slow=true
+    full_test.go:57: requests=1 network_failure=httpx runner: GET http://127.0.0.1:42801 giving up after 1 attempts: Get "http://127.0.0.1:42801": context deadline exceeded
+--- PASS: TestFullRunnerNetworkFailureEvidence (0.26s)
+    --- PASS: TestFullRunnerNetworkFailureEvidence/slow=false (0.08s)
+    --- PASS: TestFullRunnerNetworkFailureEvidence/slow=true (0.18s)
+=== RUN   TestFullRunnerImplicitTLSConfirmation
+    full_test.go:71: attempt=0 url=https://127.0.0.1:36687 status=200 error=
+    full_test.go:71: attempt=1 url=https://127.0.0.1:36687/favicon.ico status=200 error=
+--- PASS: TestFullRunnerImplicitTLSConfirmation (0.10s)
+=== RUN   TestFullRunnerTLSFaviconAdmission
+--- PASS: TestFullRunnerTLSFaviconAdmission (0.10s)
+=== RUN   TestFullRunnerTruncationAndCancellation
+=== RUN   TestFullRunnerTruncationAndCancellation/encoded
+=== RUN   TestFullRunnerTruncationAndCancellation/decoded
+=== RUN   TestFullRunnerTruncationAndCancellation/canceled
+--- PASS: TestFullRunnerTruncationAndCancellation (1.72s)
+    --- PASS: TestFullRunnerTruncationAndCancellation/encoded (0.83s)
+    --- PASS: TestFullRunnerTruncationAndCancellation/decoded (0.81s)
+    --- PASS: TestFullRunnerTruncationAndCancellation/canceled (0.08s)
+=== RUN   TestFullRunnerRetryAndSlowTLSPermits
+=== RUN   TestFullRunnerRetryAndSlowTLSPermits/no_retry_on_close
+=== RUN   TestFullRunnerRetryAndSlowTLSPermits/alternate_scheme_timeout_cap
+=== RUN   TestFullRunnerRetryAndSlowTLSPermits/slow_tls
+--- PASS: TestFullRunnerRetryAndSlowTLSPermits (1.38s)
+    --- PASS: TestFullRunnerRetryAndSlowTLSPermits/no_retry_on_close (0.09s)
+    --- PASS: TestFullRunnerRetryAndSlowTLSPermits/alternate_scheme_timeout_cap (0.00s)
+    --- PASS: TestFullRunnerRetryAndSlowTLSPermits/slow_tls (1.30s)
+=== RUN   TestFullRunnerCapabilityGaps
+=== RUN   TestFullRunnerCapabilityGaps/response_only
+=== RUN   TestFullRunnerCapabilityGaps/js_property
+--- PASS: TestFullRunnerCapabilityGaps (0.15s)
+    --- PASS: TestFullRunnerCapabilityGaps/response_only (0.08s)
+    --- PASS: TestFullRunnerCapabilityGaps/js_property (0.07s)
+=== RUN   TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock
+=== RUN   TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/policy_matrix
+=== RUN   TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/end_to_end_80_to_443_with_fixed_ip
+=== RUN   TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/cross_host_redirect_recorded_without_connecting
+=== RUN   TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/http_to_https_to_http_downgrade_blocked_before_network
+=== RUN   TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/probeFull_https_to_http_downgrade_retains_terminal_302
+--- PASS: TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock (0.21s)
+    --- PASS: TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/policy_matrix (0.00s)
+    --- PASS: TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/end_to_end_80_to_443_with_fixed_ip (0.01s)
+    --- PASS: TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/cross_host_redirect_recorded_without_connecting (0.11s)
+    --- PASS: TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/http_to_https_to_http_downgrade_blocked_before_network (0.01s)
+    --- PASS: TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock/probeFull_https_to_http_downgrade_retains_terminal_302 (0.09s)
+PASS
+ok  	scanplatform/webprobe	4.589s

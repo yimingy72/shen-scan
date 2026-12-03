@@ -1,0 +1,22 @@
+package control
+
+import (
+ "encoding/json"
+ "os"
+ "path/filepath"
+ "testing"
+ "scanplatform/internal/webevidence"
+)
+
+func TestReviewActualNavigationReceived(t *testing.T){
+ dir:=os.Getenv("TEST_REVIEW_NAV_DIR");if dir==""{t.Fatal("set TEST_REVIEW_NAV_DIR")}
+ for _,name:=range []string{"legal_multihop_resources","same_url_favicon","finite_revisit_200","finite_revisit_302"}{t.Run(name,func(t *testing.T){
+  raw,err:=os.ReadFile(filepath.Join(dir,name+".json"));if err!=nil{t.Fatal(err)}
+  var obs Observation;if err=json.Unmarshal(raw,&obs);err!=nil{t.Fatal(err)}
+  var e struct{Probe webevidence.ProbeResult `json:"probe"`};if err=json.Unmarshal([]byte(obs.Evidence),&e);err!=nil{t.Fatal(err)}
+  ep:=taskEndpoint{URL:e.Probe.InputURL,IP:"127.0.0.1"}
+  err=validateFullHTTPEvidence(ep,&obs)
+  t.Logf("actual helper -> Agent -> compressed observation -> Control: variant=%s requests=%d primary=%s status=%d error=%v",name,e.Probe.Requests,e.Probe.Response.URL,e.Probe.Response.StatusCode,err)
+  if err!=nil{t.Errorf("legitimate bounded navigation rejected: %v",err)}
+ })}
+}

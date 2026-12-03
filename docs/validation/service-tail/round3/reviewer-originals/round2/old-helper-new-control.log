@@ -1,0 +1,7 @@
+=== RUN   TestReviewActualNavigationReceived
+=== RUN   TestReviewActualNavigationReceived/finite_revisit_302
+    reviewer_received_test.go:19: actual helper -> Agent -> compressed observation -> Control: variant=finite_revisit_302 requests=6 primary=https://127.0.0.1:33949/page status=302 error=<nil>
+--- PASS: TestReviewActualNavigationReceived (0.00s)
+    --- PASS: TestReviewActualNavigationReceived/finite_revisit_302 (0.00s)
+PASS
+ok  	scanplatform/internal/control	0.010s

@@ -1,0 +1,4 @@
+# Preserve verbatim reviewer sources and raw command output in this directory.
+*.log -whitespace
+*.patch -whitespace
+reviewer-originals/** -whitespace

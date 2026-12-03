@@ -1,0 +1,177 @@
+=== RUN   TestFullWebRealNavigationEvidence
+=== RUN   TestFullWebRealNavigationEvidence/multihop_resources
+    web_navigation_test.go:168: response fields do not belong to captured transaction 5: got={URL:https://127.0.0.1:46029/favicon.ico ConnectIP:127.0.0.1 Host:127.0.0.1:46029 ObservedAt:2026-12-03 17:05:59.277197891 +0000 UTC StatusCode:302 Proto:HTTP/1.1 Headers:map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:05:59 GMT] Location:[/icon] X-Fixture-Transaction:[5]] RequestRaw:GET /favicon.ico HTTP/1.1
+        Host: 127.0.0.1:46029
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        
+         HeaderRaw:HTTP/1.1 302 Found
+        Connection: close
+        Date: Thu, 03 Dec 2026 17:05:59 GMT
+        Location: /icon
+        X-Fixture-Transaction: 5
+        Content-Length: 0
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:0 DecodedBytes:8 Completeness:full Error: TLS:0xc0000beb80} captured={URL:https://127.0.0.1:46029/icon ConnectIP:127.0.0.1 Host:127.0.0.1:46029 ObservedAt:2026-12-03 17:05:59.282105029 +0000 UTC StatusCode:200 Proto:HTTP/1.1 Headers:map[Content-Length:[8] Content-Type:[image/x-icon] Date:[Thu, 03 Dec 2026 17:05:59 GMT] X-Fixture-Transaction:[6]] RequestRaw:GET /icon HTTP/1.1
+        Host: 127.0.0.1:46029
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        Referer: https://127.0.0.1:46029/favicon.ico
+        
+         HeaderRaw:HTTP/1.1 200 OK
+        Connection: close
+        Content-Length: 8
+        Content-Type: image/x-icon
+        Date: Thu, 03 Dec 2026 17:05:59 GMT
+        X-Fixture-Transaction: 6
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:8 DecodedBytes:8 Completeness:full Error: TLS:0xc0000beb40}
+    web_navigation_test.go:168: transaction 5 lost fixture headers/bytes: headers=map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:05:59 GMT] Location:[/icon] X-Fixture-Transaction:[5]] body=00000100ff80200a sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe
+    web_navigation_test.go:202: real helper: requests=6 hits=6 permits=6 redirects=4 primary_index=3 primary=https://127.0.0.1:46029/landing icon=https://127.0.0.1:46029/favicon.ico
+=== RUN   TestFullWebRealNavigationEvidence/same_url_favicon
+    web_navigation_test.go:202: real helper: requests=5 hits=5 permits=5 redirects=3 primary_index=3 primary=https://127.0.0.1:36931/landing icon=https://127.0.0.1:36931/landing
+=== RUN   TestFullWebRealNavigationEvidence/finite_revisit_200
+    web_navigation_test.go:168: response fields do not belong to captured transaction 7: got={URL:https://127.0.0.1:36539/favicon.ico ConnectIP:127.0.0.1 Host:127.0.0.1:36539 ObservedAt:2026-12-03 17:05:59.914370128 +0000 UTC StatusCode:302 Proto:HTTP/1.1 Headers:map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:05:59 GMT] Location:[/icon] X-Fixture-Transaction:[7]] RequestRaw:GET /favicon.ico HTTP/1.1
+        Host: 127.0.0.1:36539
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        
+         HeaderRaw:HTTP/1.1 302 Found
+        Connection: close
+        Date: Thu, 03 Dec 2026 17:05:59 GMT
+        Location: /icon
+        X-Fixture-Transaction: 7
+        Content-Length: 0
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:0 DecodedBytes:8 Completeness:full Error: TLS:0xc0002a0d80} captured={URL:https://127.0.0.1:36539/icon ConnectIP:127.0.0.1 Host:127.0.0.1:36539 ObservedAt:2026-12-03 17:05:59.918733386 +0000 UTC StatusCode:200 Proto:HTTP/1.1 Headers:map[Content-Length:[8] Content-Type:[image/x-icon] Date:[Thu, 03 Dec 2026 17:05:59 GMT] X-Fixture-Transaction:[8]] RequestRaw:GET /icon HTTP/1.1
+        Host: 127.0.0.1:36539
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        Referer: https://127.0.0.1:36539/favicon.ico
+        
+         HeaderRaw:HTTP/1.1 200 OK
+        Connection: close
+        Content-Length: 8
+        Content-Type: image/x-icon
+        Date: Thu, 03 Dec 2026 17:05:59 GMT
+        X-Fixture-Transaction: 8
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:8 DecodedBytes:8 Completeness:full Error: TLS:0xc0002a0d40}
+    web_navigation_test.go:168: transaction 7 lost fixture headers/bytes: headers=map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:05:59 GMT] Location:[/icon] X-Fixture-Transaction:[7]] body=00000100ff80200a sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe
+    web_navigation_test.go:202: real helper: requests=8 hits=8 permits=8 redirects=6 primary_index=5 primary=https://127.0.0.1:36539/landing icon=https://127.0.0.1:36539/favicon.ico
+=== RUN   TestFullWebRealNavigationEvidence/finite_revisit_302
+    web_navigation_test.go:167: response fields do not belong to captured transaction 5: got={URL:https://127.0.0.1:46487/landing ConnectIP:127.0.0.1 Host:127.0.0.1:46487 ObservedAt:2026-12-03 17:06:00.219098801 +0000 UTC StatusCode:302 Proto:HTTP/1.1 Headers:map[Content-Length:[21] Content-Type:[text/plain; charset=utf-8] Date:[Thu, 03 Dec 2026 17:06:00 GMT] Location:[/bounce] X-Fixture-Transaction:[4]] RequestRaw:GET /landing HTTP/1.1
+        Host: 127.0.0.1:46487
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        Referer: https://127.0.0.1:46487/secure
+        
+         HeaderRaw:HTTP/1.1 302 Found
+        Connection: close
+        Content-Length: 21
+        Content-Type: text/plain; charset=utf-8
+        Date: Thu, 03 Dec 2026 17:06:00 GMT
+        Location: /bounce
+        X-Fixture-Transaction: 4
+        
+         Body:[60 104 116 109 108 62 60 116 105 116 108 101 62 110 97 118 105 103 97 116 105 111 110 60 47 116 105 116 108 101 62 60 108 105 110 107 32 114 101 108 61 34 105 99 111 110 34 32 104 114 101 102 61 34 47 102 97 118 105 99 111 110 46 105 99 111 34 62 60 112 62 231 156 159 229 174 158 228 184 187 229 147 141 229 186 148 60 47 112 62 60 47 104 116 109 108 62] BodyStorage: BodySHA256:51021519b5adbec15d8b90668f2d77170b9ab48b75913360edc71f06b6e3fdc5 EncodedBytes:21 DecodedBytes:97 Completeness:full Error: TLS:0xc0002a1cc0} captured={URL:https://127.0.0.1:46487/landing ConnectIP:127.0.0.1 Host:127.0.0.1:46487 ObservedAt:2026-12-03 17:06:00.230992989 +0000 UTC StatusCode:302 Proto:HTTP/1.1 Headers:map[Content-Length:[97] Content-Type:[text/html; charset=utf-8] Date:[Thu, 03 Dec 2026 17:06:00 GMT] X-Fixture-Transaction:[6]] RequestRaw:GET /landing HTTP/1.1
+        Host: 127.0.0.1:46487
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        Referer: https://127.0.0.1:46487/bounce
+        
+         HeaderRaw:HTTP/1.1 302 Found
+        Connection: close
+        Content-Length: 97
+        Content-Type: text/html; charset=utf-8
+        Date: Thu, 03 Dec 2026 17:06:00 GMT
+        X-Fixture-Transaction: 6
+        
+         Body:[60 104 116 109 108 62 60 116 105 116 108 101 62 110 97 118 105 103 97 116 105 111 110 60 47 116 105 116 108 101 62 60 108 105 110 107 32 114 101 108 61 34 105 99 111 110 34 32 104 114 101 102 61 34 47 102 97 118 105 99 111 110 46 105 99 111 34 62 60 112 62 231 156 159 229 174 158 228 184 187 229 147 141 229 186 148 60 47 112 62 60 47 104 116 109 108 62] BodyStorage: BodySHA256:51021519b5adbec15d8b90668f2d77170b9ab48b75913360edc71f06b6e3fdc5 EncodedBytes:97 DecodedBytes:97 Completeness:full Error: TLS:0xc0002a1e00}
+    web_navigation_test.go:167: transaction 5 lost fixture headers/bytes: headers=map[Content-Length:[21] Content-Type:[text/plain; charset=utf-8] Date:[Thu, 03 Dec 2026 17:06:00 GMT] Location:[/bounce] X-Fixture-Transaction:[4]] body=3c68746d6c3e3c7469746c653e6e617669676174696f6e3c2f7469746c653e3c6c696e6b2072656c3d2269636f6e2220687265663d222f66617669636f6e2e69636f223e3c703ee79c9fe5ae9ee4b8bbe5938de5ba943c2f703e3c2f68746d6c3e sha=51021519b5adbec15d8b90668f2d77170b9ab48b75913360edc71f06b6e3fdc5
+    web_navigation_test.go:168: response fields do not belong to captured transaction 7: got={URL:https://127.0.0.1:46487/favicon.ico ConnectIP:127.0.0.1 Host:127.0.0.1:46487 ObservedAt:2026-12-03 17:06:00.237172755 +0000 UTC StatusCode:302 Proto:HTTP/1.1 Headers:map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:06:00 GMT] Location:[/icon] X-Fixture-Transaction:[7]] RequestRaw:GET /favicon.ico HTTP/1.1
+        Host: 127.0.0.1:46487
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        
+         HeaderRaw:HTTP/1.1 302 Found
+        Connection: close
+        Date: Thu, 03 Dec 2026 17:06:00 GMT
+        Location: /icon
+        X-Fixture-Transaction: 7
+        Content-Length: 0
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:0 DecodedBytes:8 Completeness:full Error: TLS:0xc0002a1ec0} captured={URL:https://127.0.0.1:46487/icon ConnectIP:127.0.0.1 Host:127.0.0.1:46487 ObservedAt:2026-12-03 17:06:00.243215665 +0000 UTC StatusCode:200 Proto:HTTP/1.1 Headers:map[Content-Length:[8] Content-Type:[image/x-icon] Date:[Thu, 03 Dec 2026 17:06:00 GMT] X-Fixture-Transaction:[8]] RequestRaw:GET /icon HTTP/1.1
+        Host: 127.0.0.1:46487
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        Referer: https://127.0.0.1:46487/favicon.ico
+        
+         HeaderRaw:HTTP/1.1 200 OK
+        Connection: close
+        Content-Length: 8
+        Content-Type: image/x-icon
+        Date: Thu, 03 Dec 2026 17:06:00 GMT
+        X-Fixture-Transaction: 8
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:8 DecodedBytes:8 Completeness:full Error: TLS:0xc0002a1e80}
+    web_navigation_test.go:168: transaction 7 lost fixture headers/bytes: headers=map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:06:00 GMT] Location:[/icon] X-Fixture-Transaction:[7]] body=00000100ff80200a sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe
+    web_navigation_test.go:202: real helper: requests=8 hits=8 permits=8 redirects=7 primary_index=5 primary=https://127.0.0.1:46487/landing icon=https://127.0.0.1:46487/favicon.ico
+=== RUN   TestFullWebRealNavigationEvidence/multihop_icon
+    web_navigation_test.go:168: response fields do not belong to captured transaction 6: got={URL:https://127.0.0.1:43589/favicon.ico ConnectIP:127.0.0.1 Host:127.0.0.1:43589 ObservedAt:2026-12-03 17:06:00.560513815 +0000 UTC StatusCode:302 Proto:HTTP/1.1 Headers:map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:06:00 GMT] Location:[/icon] X-Fixture-Transaction:[5]] RequestRaw:GET /favicon.ico HTTP/1.1
+        Host: 127.0.0.1:43589
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        
+         HeaderRaw:HTTP/1.1 302 Found
+        Connection: close
+        Date: Thu, 03 Dec 2026 17:06:00 GMT
+        Location: /icon
+        X-Fixture-Transaction: 5
+        Content-Length: 0
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:0 DecodedBytes:8 Completeness:full Error: TLS:0xc000104f40} captured={URL:https://127.0.0.1:43589/actual-icon ConnectIP:127.0.0.1 Host:127.0.0.1:43589 ObservedAt:2026-12-03 17:06:00.569589661 +0000 UTC StatusCode:200 Proto:HTTP/1.1 Headers:map[Content-Length:[8] Content-Type:[image/x-icon] Date:[Thu, 03 Dec 2026 17:06:00 GMT] X-Fixture-Transaction:[7]] RequestRaw:GET /actual-icon HTTP/1.1
+        Host: 127.0.0.1:43589
+        User-Agent: shen-scan/3
+        Connection: close
+        Accept-Charset: utf-8
+        Accept-Encoding: identity
+        Referer: https://127.0.0.1:43589/icon
+        
+         HeaderRaw:HTTP/1.1 200 OK
+        Connection: close
+        Content-Length: 8
+        Content-Type: image/x-icon
+        Date: Thu, 03 Dec 2026 17:06:00 GMT
+        X-Fixture-Transaction: 7
+        
+         Body:[0 0 1 0 255 128 32 10] BodyStorage: BodySHA256:3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe EncodedBytes:8 DecodedBytes:8 Completeness:full Error: TLS:0xc000104f00}
+    web_navigation_test.go:168: transaction 6 lost fixture headers/bytes: headers=map[Content-Length:[0] Date:[Thu, 03 Dec 2026 17:06:00 GMT] Location:[/icon] X-Fixture-Transaction:[5]] body=00000100ff80200a sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe
+    web_navigation_test.go:202: real helper: requests=7 hits=7 permits=7 redirects=5 primary_index=3 primary=https://127.0.0.1:43589/landing icon=https://127.0.0.1:43589/favicon.ico
+--- FAIL: TestFullWebRealNavigationEvidence (1.61s)
+    --- FAIL: TestFullWebRealNavigationEvidence/multihop_resources (0.32s)
+    --- PASS: TestFullWebRealNavigationEvidence/same_url_favicon (0.33s)
+    --- FAIL: TestFullWebRealNavigationEvidence/finite_revisit_200 (0.31s)
+    --- FAIL: TestFullWebRealNavigationEvidence/finite_revisit_302 (0.33s)
+    --- FAIL: TestFullWebRealNavigationEvidence/multihop_icon (0.32s)
+FAIL
+FAIL	scanplatform/internal/agent	1.619s
+FAIL

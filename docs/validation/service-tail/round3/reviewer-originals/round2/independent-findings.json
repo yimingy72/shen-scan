@@ -1,0 +1,958 @@
+[
+  {
+    "variant": "legal_multihop_resources",
+    "source": "real-independent",
+    "requests": 5,
+    "primary": {
+      "url": "https://127.0.0.1:45583/page",
+      "status_code": 200,
+      "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+      "observed_at": "2026-12-03T16:44:15.7856211Z",
+      "source": [
+        "main"
+      ],
+      "location": null,
+      "content_length": [
+        "105"
+      ],
+      "body_bytes": 105
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:45583/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:15.782216556Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:45583/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:15.784413178Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:45583/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:45583/page",
+        "status_code": 200,
+        "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+        "observed_at": "2026-12-03T16:44:15.7856211Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "105"
+        ],
+        "body_bytes": 105
+      },
+      {
+        "url": "https://127.0.0.1:45583/favicon.ico",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:15.79156524Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/actual-icon"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:45583/actual-icon",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:15.796316536Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:45583/favicon.ico",
+        "status_code": 302,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:15.79156524Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/actual-icon"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "same_url_favicon",
+    "source": "real-independent",
+    "requests": 4,
+    "primary": {
+      "url": "https://127.0.0.1:36087/page",
+      "status_code": 200,
+      "body_sha256": "fc7b3ef42e43b113496fea43355c4c9d793a212a8524845e354d2cd091f14f3e",
+      "observed_at": "2026-12-03T16:44:16.0884793Z",
+      "source": [
+        "main"
+      ],
+      "location": null,
+      "content_length": [
+        "98"
+      ],
+      "body_bytes": 98
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:36087/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.085244301Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:36087/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.087167391Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:36087/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:36087/page",
+        "status_code": 200,
+        "body_sha256": "fc7b3ef42e43b113496fea43355c4c9d793a212a8524845e354d2cd091f14f3e",
+        "observed_at": "2026-12-03T16:44:16.0884793Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "98"
+        ],
+        "body_bytes": 98
+      },
+      {
+        "url": "https://127.0.0.1:36087/page",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:16.093879656Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:36087/page",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:16.093879656Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "finite_revisit_200",
+    "source": "real-independent",
+    "requests": 6,
+    "primary": {
+      "url": "https://127.0.0.1:46301/page",
+      "status_code": 200,
+      "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+      "observed_at": "2026-12-03T16:44:16.380245332Z",
+      "source": [
+        "main"
+      ],
+      "location": null,
+      "content_length": [
+        "105"
+      ],
+      "body_bytes": 105
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:46301/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.365784343Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:46301/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.367601055Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:46301/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:46301/page",
+        "status_code": 302,
+        "body_sha256": "dfb56db2f8f8c75fef63b6174cbcdc8d1246e7a687f3b8081a1b19dfcb840f00",
+        "observed_at": "2026-12-03T16:44:16.368677976Z",
+        "source": [
+          "earlier-page"
+        ],
+        "location": [
+          "/bounce"
+        ],
+        "content_length": [
+          "21"
+        ],
+        "body_bytes": 21
+      },
+      {
+        "url": "https://127.0.0.1:46301/bounce",
+        "status_code": 303,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.374304949Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:46301/page",
+        "status_code": 200,
+        "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+        "observed_at": "2026-12-03T16:44:16.380245332Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "105"
+        ],
+        "body_bytes": 105
+      },
+      {
+        "url": "https://127.0.0.1:46301/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:16.385549247Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:46301/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:16.385549247Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "finite_revisit_302",
+    "source": "real-independent",
+    "requests": 6,
+    "primary": {
+      "url": "https://127.0.0.1:37547/page",
+      "status_code": 302,
+      "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+      "observed_at": "2026-12-03T16:44:16.692051124Z",
+      "source": [
+        "earlier-page"
+      ],
+      "location": [
+        "/bounce"
+      ],
+      "content_length": [
+        "21"
+      ],
+      "body_bytes": 105
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:37547/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.689414867Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:37547/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.691104928Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:37547/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:37547/page",
+        "status_code": 302,
+        "body_sha256": "dfb56db2f8f8c75fef63b6174cbcdc8d1246e7a687f3b8081a1b19dfcb840f00",
+        "observed_at": "2026-12-03T16:44:16.692051124Z",
+        "source": [
+          "earlier-page"
+        ],
+        "location": [
+          "/bounce"
+        ],
+        "content_length": [
+          "21"
+        ],
+        "body_bytes": 21
+      },
+      {
+        "url": "https://127.0.0.1:37547/bounce",
+        "status_code": 303,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:44:16.697673871Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:37547/page",
+        "status_code": 302,
+        "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+        "observed_at": "2026-12-03T16:44:16.702333384Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "105"
+        ],
+        "body_bytes": 105
+      },
+      {
+        "url": "https://127.0.0.1:37547/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:16.707889841Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:37547/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:44:16.707889841Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "legal_multihop_resources",
+    "source": "real-old-helper",
+    "requests": 5,
+    "primary": {
+      "url": "https://127.0.0.1:42063/page",
+      "status_code": 200,
+      "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+      "observed_at": "2026-12-03T16:46:18.556672771Z",
+      "source": [
+        "main"
+      ],
+      "location": null,
+      "content_length": [
+        "105"
+      ],
+      "body_bytes": 105
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:42063/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:18.552592727Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:42063/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:18.55514687Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:42063/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:42063/page",
+        "status_code": 200,
+        "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+        "observed_at": "2026-12-03T16:46:18.556672771Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "105"
+        ],
+        "body_bytes": 105
+      },
+      {
+        "url": "https://127.0.0.1:42063/favicon.ico",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:18.56243166Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/actual-icon"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:42063/actual-icon",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:18.567762334Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:42063/favicon.ico",
+        "status_code": 302,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:18.56243166Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/actual-icon"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "same_url_favicon",
+    "source": "real-old-helper",
+    "requests": 4,
+    "primary": {
+      "url": "https://127.0.0.1:39005/page",
+      "status_code": 200,
+      "body_sha256": "fc7b3ef42e43b113496fea43355c4c9d793a212a8524845e354d2cd091f14f3e",
+      "observed_at": "2026-12-03T16:46:18.893044893Z",
+      "source": [
+        "icon"
+      ],
+      "location": null,
+      "content_length": [
+        "8"
+      ],
+      "body_bytes": 98
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:39005/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:18.878567396Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:39005/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:18.883945479Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:39005/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:39005/page",
+        "status_code": 200,
+        "body_sha256": "fc7b3ef42e43b113496fea43355c4c9d793a212a8524845e354d2cd091f14f3e",
+        "observed_at": "2026-12-03T16:46:18.885267409Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "98"
+        ],
+        "body_bytes": 98
+      },
+      {
+        "url": "https://127.0.0.1:39005/page",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:18.893044893Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:39005/page",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:18.885267409Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "98"
+        ],
+        "body_bytes": 8
+      },
+      {
+        "url": "https://127.0.0.1:39005/page",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:18.893044893Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "finite_revisit_200",
+    "source": "real-old-helper",
+    "requests": 6,
+    "primary": {
+      "url": "https://127.0.0.1:42429/page",
+      "status_code": 200,
+      "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+      "observed_at": "2026-12-03T16:46:19.212622684Z",
+      "source": [
+        "main"
+      ],
+      "location": null,
+      "content_length": [
+        "105"
+      ],
+      "body_bytes": 105
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:42429/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:19.197196247Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:42429/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:19.199029808Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:42429/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:42429/page",
+        "status_code": 302,
+        "body_sha256": "dfb56db2f8f8c75fef63b6174cbcdc8d1246e7a687f3b8081a1b19dfcb840f00",
+        "observed_at": "2026-12-03T16:46:19.20034635Z",
+        "source": [
+          "earlier-page"
+        ],
+        "location": [
+          "/bounce"
+        ],
+        "content_length": [
+          "21"
+        ],
+        "body_bytes": 21
+      },
+      {
+        "url": "https://127.0.0.1:42429/bounce",
+        "status_code": 303,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:19.205527121Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:42429/page",
+        "status_code": 200,
+        "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+        "observed_at": "2026-12-03T16:46:19.212622684Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "105"
+        ],
+        "body_bytes": 105
+      },
+      {
+        "url": "https://127.0.0.1:42429/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:19.219546892Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:42429/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:19.219546892Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  },
+  {
+    "variant": "finite_revisit_302",
+    "source": "real-old-helper",
+    "requests": 6,
+    "primary": {
+      "url": "https://127.0.0.1:33949/page",
+      "status_code": 302,
+      "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+      "observed_at": "2026-12-03T16:46:19.595636872Z",
+      "source": [
+        "main"
+      ],
+      "location": null,
+      "content_length": [
+        "105"
+      ],
+      "body_bytes": 105
+    },
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:33949/start",
+        "status_code": 302,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:19.582835006Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/before?stage=1"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "http://127.0.0.1:33949/before?stage=1",
+        "status_code": 307,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:19.58465211Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "https://127.0.0.1:33949/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:33949/page",
+        "status_code": 302,
+        "body_sha256": "dfb56db2f8f8c75fef63b6174cbcdc8d1246e7a687f3b8081a1b19dfcb840f00",
+        "observed_at": "2026-12-03T16:46:19.586141369Z",
+        "source": [
+          "earlier-page"
+        ],
+        "location": [
+          "/bounce"
+        ],
+        "content_length": [
+          "21"
+        ],
+        "body_bytes": 21
+      },
+      {
+        "url": "https://127.0.0.1:33949/bounce",
+        "status_code": 303,
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed_at": "2026-12-03T16:46:19.591114922Z",
+        "source": [
+          "redirect"
+        ],
+        "location": [
+          "/page"
+        ],
+        "content_length": [
+          "0"
+        ],
+        "body_bytes": 0
+      },
+      {
+        "url": "https://127.0.0.1:33949/page",
+        "status_code": 302,
+        "body_sha256": "098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd",
+        "observed_at": "2026-12-03T16:46:19.595636872Z",
+        "source": [
+          "main"
+        ],
+        "location": null,
+        "content_length": [
+          "105"
+        ],
+        "body_bytes": 105
+      },
+      {
+        "url": "https://127.0.0.1:33949/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:19.60067867Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ],
+    "icons": [
+      {
+        "url": "https://127.0.0.1:33949/favicon.ico",
+        "status_code": 200,
+        "body_sha256": "3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe",
+        "observed_at": "2026-12-03T16:46:19.60067867Z",
+        "source": [
+          "icon"
+        ],
+        "location": null,
+        "content_length": [
+          "8"
+        ],
+        "body_bytes": 8
+      }
+    ]
+  }
+]

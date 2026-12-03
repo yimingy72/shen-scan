@@ -1,0 +1,87 @@
+package control
+
+import (
+ "bytes"
+ "context"
+ "encoding/json"
+ "fmt"
+ "net/http"
+ "net/http/httptest"
+ "testing"
+ "time"
+ "scanplatform/internal/webevidence"
+ fb "scanplatform/internal/fingerprintbundle"
+)
+
+// Use public creation, claim, budget and upload, without modifying endpoint URL
+// or progress in storage. A response from an unlinked request is not evidence
+// that the assigned entry redirected to that response.
+func TestReviewGrantedUpgradeChainPG(t *testing.T) {
+ for _, variant := range []string{"valid", "fake_implicit", "unlinked_final", "unlinked_middle"} {
+ t.Run(variant,func(t *testing.T){
+  s,h:=newPolicyTestServer(t,"review_upgrade")
+  ctx:=context.Background()
+  call:=earlyEvidenceCaller(t,h)
+  if _,err:=s.db.Exec(ctx,`UPDATE worker_pool SET enabled=true`);err!=nil{t.Fatal(err)}
+  var w struct{ID string `json:"worker_id"`; Token string `json:"worker_token"`}
+  call("POST","/api/workers/register","join-policy",map[string]any{"instance_id":"review","hostname":"fixture","session_id":"review"},200,&w)
+  input:="http://192.0.2.199:8080/start"
+  var run Run
+  call("POST","/api/runs","admin-policy",map[string]any{"name":"review","targets":[]string{input},"modes":[]string{"http"}},201,&run)
+  var out struct{Task *Task `json:"task"`}
+  call("POST","/api/tasks/claim",w.Token,map[string]any{"worker_id":w.ID,"session_id":"review","request_id":"claim","types":[]string{"http"},"supports_web_scan_options":true,"web_evidence_profile":webevidence.Profile,"web_enrichment_profile":webevidence.EnrichmentProfile,"fingerprint_bundle_schema":fb.Schema,"supports_confirmed_stop":true,"supports_http_request_budget":true,"web_execution_profile":webevidence.FullProfile,"fingerprint_bundle":webevidence.FingerprintBundle},200,&out)
+  if out.Task==nil{t.Fatal("missing task")}
+  task:=out.Task
+  var p fullHTTPPayload
+  if err:=json.Unmarshal(task.Payload,&p);err!=nil || p.Progress==nil{t.Fatal(err,string(task.Payload))}
+  if p.Endpoints[0].URL!=input{t.Fatal("assignment changed",p.Endpoints)}
+  progress:=*p.Progress
+  identity:=webevidence.ExecutionIdentity{EntryURL:progress.EntryURL,RulesRef:progress.RulesRef,ManifestHash:progress.ManifestHash,SelectionProfileHash:progress.SelectionProfileHash,TaskID:task.ID,AttemptNo:task.AttemptNo,EntryID:p.Endpoints[0].WorkKey,Segment:progress.Segment}
+  response:=webevidence.Response{URL:"https://192.0.2.199:8080/landing",ConnectIP:"192.0.2.199",StatusCode:200,Completeness:"full"}
+  first:=webevidence.Response{URL:input,ConnectIP:response.ConnectIP,StatusCode:302,Headers:http.Header{"Location":{response.URL}}}
+  probe:=webevidence.ProbeResult{ID:"review",Protocol:webevidence.Protocol,Profile:webevidence.FullProfile,ExecutionProfile:webevidence.FullProfile,Identity:identity,InputURL:input,Response:response,Attempts:[]webevidence.Response{first,response},Requests:2,Redirects:[]webevidence.RedirectStep{{FromURL:input,ToURL:response.URL,StatusCode:302,AttemptIndex:0,Outcome:"followed"}}}
+  switch variant {
+  case "fake_implicit":
+   probe.InputURL=response.URL;probe.Attempts=[]webevidence.Response{response};probe.Redirects=nil;probe.Requests=1
+  case "unlinked_final":
+   probe.Response.URL="https://192.0.2.199:8080/unlinked";probe.Attempts=append(probe.Attempts,probe.Response);probe.Requests=3
+  case "unlinked_middle":
+   middle:=first;middle.URL="http://192.0.2.199:8080/unlinked"
+   probe.Attempts[0].StatusCode=200;probe.Attempts[0].Headers=nil
+   probe.Attempts=[]webevidence.Response{probe.Attempts[0],middle,response};probe.Redirects[0].FromURL=middle.URL;probe.Redirects[0].AttemptIndex=1;probe.Requests=3
+  }
+  pending := 0
+  for i:=0;i<probe.Requests;i++ {
+   deadline := time.Now().Add(5*time.Second)
+   for {
+    var permit httpPermitResponse
+    call("POST","/api/tasks/"+task.ID+"/http-permit",w.Token,map[string]any{"worker_id":w.ID,"session_id":"review","attempt_no":task.AttemptNo,"request_id":fmt.Sprint(i+1),"connect_ip":response.ConnectIP,"host":response.ConnectIP,"port":8080,"segment":progress.Segment},200,&permit)
+    if permit.Granted { break }
+    pending++
+    if time.Now().After(deadline) || permit.RetryAfterMS<1 || permit.RetryAfterMS>5000 {t.Fatal("invalid pending permit",permit)}
+    time.Sleep(time.Duration(permit.RetryAfterMS)*time.Millisecond)
+   }
+  }
+  var grantsBefore int
+  if err:=s.db.QueryRow(ctx,`SELECT (payload->'http_progress'->>'requests_used')::int FROM tasks WHERE id=$1`,task.ID).Scan(&grantsBefore);err!=nil{t.Fatal(err)}
+  if grantsBefore!=probe.Requests{t.Fatalf("grants before batch=%d want=%d",grantsBefore,probe.Requests)}
+  t.Logf("prebatch grants=%d requested=%d pending_200=%d",grantsBefore,probe.Requests,pending)
+  progress.RequestsUsed=probe.Requests
+  evidence,_:=json.Marshal(map[string]any{"probe":probe})
+  o:=Observation{WebScanOptions:p.WebScanOptions,Kind:"http",Target:"192.0.2.199",IP:"192.0.2.199",Port:8080,URL:probe.Response.URL,WorkKey:p.Endpoints[0].WorkKey,StatusCode:200,Outcome:"incomplete",Coverage:"partial",ExecutionProfile:webevidence.FullProfile,Evidence:string(evidence),HTTPProgress:&progress}
+  raw,_:=json.Marshal(map[string]any{"worker_id":w.ID,"session_id":"review","attempt_no":task.AttemptNo,"batch_seq":0,"items":[]Observation{o}})
+  req:=httptest.NewRequest("POST","/api/tasks/"+task.ID+"/batches",bytes.NewReader(raw));req.Header.Set("Authorization","Bearer "+w.Token);req.Header.Set("Content-Type","application/json")
+  rec:=httptest.NewRecorder();h.ServeHTTP(rec,req)
+  var assets int
+  if err:=s.db.QueryRow(ctx,`SELECT count(*) FROM assets WHERE task_id=$1`,task.ID).Scan(&assets);err!=nil{t.Fatal(err)}
+  t.Logf("variant=%s trusted_input=%s report_input=%s final=%s code=%d assets=%d response=%s",variant,input,probe.InputURL,probe.Response.URL,rec.Code,assets,rec.Body.String())
+  var grantsAfter int
+  if err:=s.db.QueryRow(ctx,`SELECT (payload->'http_progress'->>'requests_used')::int FROM tasks WHERE id=$1`,task.ID).Scan(&grantsAfter);err!=nil{t.Fatal(err)}
+  if grantsAfter!=grantsBefore{t.Fatalf("grant drift after upload %d -> %d",grantsBefore,grantsAfter)}
+  want:=422;wantAssets:=0;if variant=="valid"{want=200;wantAssets=1}
+  if assets!=wantAssets{t.Errorf("assets=%d want=%d",assets,wantAssets)}
+  if rec.Code!=want{t.Errorf("unbound explicit upgrade accepted: got %d want %d",rec.Code,want)}
+ })
+ }
+}
+

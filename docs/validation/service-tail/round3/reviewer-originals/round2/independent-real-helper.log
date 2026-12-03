@@ -1,0 +1,40 @@
+=== RUN   TestReviewNavigationResponseOwnership
+=== RUN   TestReviewNavigationResponseOwnership/legal_multihop_resources
+    reviewer_navigation_test.go:69: attempt=0 url=http://127.0.0.1:45583/start status=302 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:15.782216556 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=1 url=http://127.0.0.1:45583/before?stage=1 status=307 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:15.784413178 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=2 url=https://127.0.0.1:45583/page status=200 source=main sha=098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd time=2026-12-03 16:44:15.7856211 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=3 url=https://127.0.0.1:45583/favicon.ico status=302 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:15.79156524 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=4 url=https://127.0.0.1:45583/actual-icon status=200 source=icon sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe time=2026-12-03 16:44:15.796316536 +0000 UTC
+    reviewer_navigation_test.go:77: ICON_MIXED: url=https://127.0.0.1:45583/favicon.ico status=302 source=redirect sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe time=2026-12-03 16:44:15.79156524 +0000 UTC; no actual icon transaction owns these fields
+    reviewer_navigation_test.go:84: requests=5 permits=5 main_index=2 main_status=200 saved actual compressed observation
+=== RUN   TestReviewNavigationResponseOwnership/same_url_favicon
+    reviewer_navigation_test.go:69: attempt=0 url=http://127.0.0.1:36087/start status=302 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.085244301 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=1 url=http://127.0.0.1:36087/before?stage=1 status=307 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.087167391 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=2 url=https://127.0.0.1:36087/page status=200 source=main sha=fc7b3ef42e43b113496fea43355c4c9d793a212a8524845e354d2cd091f14f3e time=2026-12-03 16:44:16.0884793 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=3 url=https://127.0.0.1:36087/page status=200 source=icon sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe time=2026-12-03 16:44:16.093879656 +0000 UTC
+    reviewer_navigation_test.go:84: requests=4 permits=4 main_index=2 main_status=200 saved actual compressed observation
+=== RUN   TestReviewNavigationResponseOwnership/finite_revisit_200
+    reviewer_navigation_test.go:69: attempt=0 url=http://127.0.0.1:46301/start status=302 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.365784343 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=1 url=http://127.0.0.1:46301/before?stage=1 status=307 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.367601055 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=2 url=https://127.0.0.1:46301/page status=302 source=earlier-page sha=dfb56db2f8f8c75fef63b6174cbcdc8d1246e7a687f3b8081a1b19dfcb840f00 time=2026-12-03 16:44:16.368677976 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=3 url=https://127.0.0.1:46301/bounce status=303 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.374304949 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=4 url=https://127.0.0.1:46301/page status=200 source=main sha=098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd time=2026-12-03 16:44:16.380245332 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=5 url=https://127.0.0.1:46301/favicon.ico status=200 source=icon sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe time=2026-12-03 16:44:16.385549247 +0000 UTC
+    reviewer_navigation_test.go:84: requests=6 permits=6 main_index=4 main_status=200 saved actual compressed observation
+=== RUN   TestReviewNavigationResponseOwnership/finite_revisit_302
+    reviewer_navigation_test.go:69: attempt=0 url=http://127.0.0.1:37547/start status=302 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.689414867 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=1 url=http://127.0.0.1:37547/before?stage=1 status=307 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.691104928 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=2 url=https://127.0.0.1:37547/page status=302 source=earlier-page sha=dfb56db2f8f8c75fef63b6174cbcdc8d1246e7a687f3b8081a1b19dfcb840f00 time=2026-12-03 16:44:16.692051124 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=3 url=https://127.0.0.1:37547/bounce status=303 source=redirect sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 time=2026-12-03 16:44:16.697673871 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=4 url=https://127.0.0.1:37547/page status=302 source=main sha=098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd time=2026-12-03 16:44:16.702333384 +0000 UTC
+    reviewer_navigation_test.go:69: attempt=5 url=https://127.0.0.1:37547/favicon.ico status=200 source=icon sha=3c7977179dd27c1a63f711dea02c5560d8d51dc1b873369305b08f05209558fe time=2026-12-03 16:44:16.707889841 +0000 UTC
+    reviewer_navigation_test.go:73: PRIMARY_MIXED: actual_terminal=4 response_status=302 source=earlier-page response_time=2026-12-03 16:44:16.692051124 +0000 UTC terminal_time=2026-12-03 16:44:16.702333384 +0000 UTC response_sha=098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd terminal_sha=098f5d06a9ff99c5037d967bfe1a72f846b258633310b0cdf1a723a25400e9dd
+    reviewer_navigation_test.go:84: requests=6 permits=6 main_index=4 main_status=302 saved actual compressed observation
+--- FAIL: TestReviewNavigationResponseOwnership (1.23s)
+    --- FAIL: TestReviewNavigationResponseOwnership/legal_multihop_resources (0.32s)
+    --- PASS: TestReviewNavigationResponseOwnership/same_url_favicon (0.30s)
+    --- PASS: TestReviewNavigationResponseOwnership/finite_revisit_200 (0.30s)
+    --- FAIL: TestReviewNavigationResponseOwnership/finite_revisit_302 (0.32s)
+FAIL
+FAIL	scanplatform/internal/agent	1.239s
+FAIL
