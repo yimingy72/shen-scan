@@ -2,12 +2,73 @@ package control
 
 import (
 	"context"
+	"errors"
+	"os"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
 
-const openFloodThreshold = 1024
+const (
+	openFloodThreshold = 1024
+	// A target below the flood threshold keeps the historical budget (every
+	// positive port). Flood targets get a small bounded fingerprint subset so a
+	// wildcard SYN responder cannot fill every service and HTTP queue.
+	defaultFingerprintLimit          = 1024
+	defaultOpenFloodFingerprintLimit = 64
+	maxOpenFloodFingerprintLimit     = 1024
+)
+
+// openFloodFingerprintLimit is the per-target fingerprint subset for open-flood
+// hosts. It is bounded by the full (non-flood) limit so operators can widen the
+// budget explicitly but never exceed the historical maximum.
+func openFloodFingerprintLimit() int {
+	limit := defaultOpenFloodFingerprintLimit
+	if value, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT"))); err == nil && value >= 1 && value <= maxOpenFloodFingerprintLimit {
+		limit = value
+	}
+	return limit
+}
+
+// Common Web entry ports are probed first inside a bounded fingerprint budget,
+// so an open-flood target still reaches its real HTTP services.
+var commonWebPorts = []int{80, 443, 8080, 8443, 8000, 8008, 8081, 8088, 8888, 8880, 3000, 3001, 5000, 7001, 7002, 8090, 9000, 9001, 9080, 9090, 9200, 9443}
+
+// High-value non-Web service ports are next: they are cheap to identify and
+// keep protocol-confirmed filtering meaningful on dense hosts.
+var priorityServicePorts = []int{21, 22, 23, 25, 53, 110, 139, 143, 389, 445, 465, 587, 636, 993, 995, 1433, 1521, 2375, 2376, 3306, 3389, 5432, 5900, 6379, 11211, 27017}
+
+// fingerprintPriorityPorts is ordered: Web first, then service evidence.
+var fingerprintPriorityPorts = func() []int {
+	ports := make([]int, 0, len(commonWebPorts)+len(priorityServicePorts))
+	ports = append(ports, commonWebPorts...)
+	ports = append(ports, priorityServicePorts...)
+	return ports
+}()
+
+var commonWebPortSet = func() map[int]bool {
+	set := make(map[int]bool, len(commonWebPorts))
+	for _, port := range commonWebPorts {
+		set[port] = true
+	}
+	return set
+}()
+
+// isCommonWebPort reports whether a port is a conventional HTTP(S) entry point.
+// It never widens protocol evidence; it only decides what a bounded queue keeps.
+func isCommonWebPort(port int) bool { return commonWebPortSet[port] }
+
+// targetOpenFlood reads the sticky run-scoped flood decision for one target.
+func targetOpenFlood(ctx context.Context, tx pgx.Tx, runID, target string) (bool, error) {
+	var flood bool
+	err := tx.QueryRow(ctx, `SELECT open_flood FROM run_target_policies WHERE run_id=$1 AND target_key=$2`, runID, target).Scan(&flood)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return flood, err
+}
 
 // Port evidence is never capped. Dense targets get a bounded, explicit
 // fingerprint policy so one wildcard SYN responder cannot fill every queue.
@@ -24,11 +85,16 @@ func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, port
 	if err != nil {
 		return nil, err
 	}
+	flood := priorPorts > openFloodThreshold
 	err = tx.QueryRow(ctx, `INSERT INTO run_target_policies(run_id,target_key,open_flood,open_port_count,fingerprint_limit)
-        VALUES($1,$2,$3,$4,1024) ON CONFLICT(run_id,target_key) DO UPDATE SET
+        VALUES($1,$2,$3,$4,CASE WHEN $3 THEN $5::int ELSE $6::int END) ON CONFLICT(run_id,target_key) DO UPDATE SET
         open_flood=run_target_policies.open_flood OR EXCLUDED.open_flood,
-        open_port_count=GREATEST(run_target_policies.open_port_count,EXCLUDED.open_port_count),updated_at=now()
-        RETURNING fingerprint_limit,fingerprint_count`, runID, target, priorPorts > openFloodThreshold, priorPorts).Scan(&limit, &alreadySelected)
+        open_port_count=GREATEST(run_target_policies.open_port_count,EXCLUDED.open_port_count),
+        fingerprint_limit=CASE WHEN run_target_policies.open_flood OR EXCLUDED.open_flood
+            THEN LEAST(run_target_policies.fingerprint_limit,EXCLUDED.fingerprint_limit)
+            ELSE GREATEST(run_target_policies.fingerprint_limit,EXCLUDED.fingerprint_limit) END,
+        updated_at=now()
+        RETURNING fingerprint_limit,fingerprint_count`, runID, target, flood, priorPorts, openFloodFingerprintLimit(), defaultFingerprintLimit).Scan(&limit, &alreadySelected)
 	if err != nil {
 		return nil, err
 	}
@@ -50,8 +116,13 @@ func sampleFingerprintPorts(ports []int, limit int) []int {
 		available[port] = true
 	}
 	chosen := make(map[int]bool, limit)
-	for _, port := range []int{21, 22, 23, 25, 53, 80, 110, 139, 143, 389, 443, 445, 465, 587, 636, 993, 995, 1433, 1521, 2375, 2376, 3000, 3306, 3389, 5000, 5432, 5900, 6379, 8000, 8080, 8081, 8443, 8888, 9000, 9200, 11211, 27017} {
-		if len(chosen) < limit && available[port] {
+	// Bound the budget but keep the ports an operator actually cares about:
+	// common Web ports first, then high-value service ports, then a spread.
+	for _, port := range fingerprintPriorityPorts {
+		if len(chosen) >= limit {
+			break
+		}
+		if available[port] {
 			chosen[port] = true
 		}
 	}

@@ -33,6 +33,33 @@ func TestAdaptiveBatchCosts(t *testing.T) {
 	}
 }
 
+func TestAdaptiveServiceBatchBounds(t *testing.T) {
+	cold := tuneServiceBatch(nil, serviceBatchMaximum, serviceBatchTargetSeconds)
+	if cold.Size != serviceBatchColdSize || cold.Reason != "cold" {
+		t.Fatalf("cold service batch = %+v", cold)
+	}
+	if capped := tuneServiceBatch(nil, 32, serviceBatchTargetSeconds); capped.Size != serviceBatchColdSize {
+		t.Fatalf("service batch ignored the hard cap: %+v", capped)
+	}
+	// A batch that consumes 45 of the 60 Nmap seconds is already unsafe.
+	degraded := tuneServiceBatch([]batchCostSample{{serviceBatchMaximum, 45, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
+	if degraded.Reason != "degraded" || degraded.Size >= serviceBatchMaximum {
+		t.Fatalf("slow service batch was not tightened: %+v", degraded)
+	}
+	failed := tuneServiceBatch([]batchCostSample{{serviceBatchMaximum, 1, true}}, serviceBatchMaximum, serviceBatchTargetSeconds)
+	if failed.Reason != "degraded" || failed.Size >= serviceBatchMaximum {
+		t.Fatalf("failed service batch was not tightened: %+v", failed)
+	}
+	samples := make([]batchCostSample, 8)
+	for i := range samples {
+		samples[i] = batchCostSample{serviceBatchColdSize, 1.2, false}
+	}
+	grown := tuneServiceBatch(samples, serviceBatchMaximum, serviceBatchTargetSeconds)
+	if grown.Reason != "observed" || grown.Size < serviceBatchColdSize || grown.Size > serviceBatchMaximum {
+		t.Fatalf("healthy service history left bounds: %+v", grown)
+	}
+}
+
 func TestAdaptiveWeightedPortCosts(t *testing.T) {
 	samples := []portCostSample{}
 	for _, work := range []float64{8192, 16384, 32768, 65535} {

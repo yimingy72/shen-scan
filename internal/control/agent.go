@@ -1273,7 +1273,7 @@ func derivePortTasks(ctx context.Context, tx pgx.Tx, taskID, runID string, attem
 		ips = append(ips, ip)
 	}
 	sort.Strings(ips)
-	tuning, err := loadAdaptiveBatch(ctx, tx, "service", 32, 45)
+	tuning, err := loadAdaptiveBatch(ctx, tx, "service", serviceBatchMaximum, serviceBatchTargetSeconds)
 	if err != nil {
 		return err
 	}

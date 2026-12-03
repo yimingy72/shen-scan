@@ -30,6 +30,12 @@ const (
 	portBatchWaitSeconds   = 15
 	portBatchTargetSeconds = 135
 	portBatchHardSeconds   = 180
+	// Every service batch shares one 60-second Nmap host timeout. Cold batches
+	// stay small and any optimistic batch is capped, so a single dense target
+	// cannot truncate dozens of endpoints at the deadline.
+	serviceBatchColdSize      = 12
+	serviceBatchMaximum       = 16
+	serviceBatchTargetSeconds = 30
 )
 
 // Port batches pay one known receive tail per process, not once per IP.
@@ -92,6 +98,19 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 		t.Reason = "degraded"
 	}
 	return t
+}
+
+// tuneServiceBatch starts cold at a bounded size and treats a sample that burns
+// half of the 60-second Nmap budget as already unsafe: the generic tuneBatch
+// unhealthy threshold (target*1.5) then trips at 45 seconds, before the deadline
+// truncates a whole batch.
+func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
+	maximum = max(1, min(serviceBatchMaximum, maximum))
+	tuning := tuneBatch(samples, maximum, target)
+	if tuning.Samples == 0 {
+		tuning.Size = min(serviceBatchColdSize, maximum)
+	}
+	return tuning
 }
 
 func validPortCostProfile(profile string) bool {
@@ -246,7 +265,7 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 		t.CostProfile = costProfile
 		return t, nil
 	}
-	return tuneBatch(samples, maximum, target), nil
+	return tuneServiceBatch(samples, maximum, target), nil
 }
 
 func (s *Server) adaptivePortSeeds(ctx context.Context, seeds []taskSeed, width int) ([]taskSeed, error) {

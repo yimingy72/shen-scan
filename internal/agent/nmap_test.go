@@ -50,13 +50,13 @@ func TestNmapStreamPreservesCompletedPortsAndRejectsGuesses(t *testing.T) {
 	if err == nil || len(parsed.seen) != 3 || len(got) != 3 {
 		t.Fatalf("lost completed records: %+v %v", got, err)
 	}
-	if !got[0].WebCandidate || got[0].WorkKey != "http" || got[0].Outcome != "identified" {
+	if got[0].WebCandidate == nil || !*got[0].WebCandidate || got[0].WorkKey != "http" || got[0].Outcome != "identified" {
 		t.Fatalf("nonstandard HTTP not identified: %+v", got[0])
 	}
-	if got[1].Outcome != "unknown" || got[1].Service != "unknown" || !got[1].WebCandidate {
+	if got[1].Outcome != "unknown" || got[1].Service != "unknown" || got[1].WebCandidate == nil || !*got[1].WebCandidate {
 		t.Fatalf("table guess treated as identity: %+v", got[1])
 	}
-	if got[2].WebCandidate {
+	if got[2].WebCandidate == nil || *got[2].WebCandidate || got[2].ServiceConfidence != confirmedServiceConfidence {
 		t.Fatalf("known SSH sent to Web: %+v", got[2])
 	}
 	_, err = parseNmapXML(strings.NewReader(`<nmaprun><host><ports><port protocol="tcp" portid="80"/></ports></host></nmaprun>`), endpoints, func(Observation) error { return nil })
@@ -66,6 +66,84 @@ func TestNmapStreamPreservesCompletedPortsAndRejectsGuesses(t *testing.T) {
 	_, err = parseNmapXML(strings.NewReader(input), endpoints, func(Observation) error { return io.ErrClosedPipe })
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
+	}
+}
+
+func TestNmapProtocolEvidenceDecidesWebCandidate(t *testing.T) {
+	cases := []struct {
+		port             int
+		name, method     string
+		tunnel           string
+		conf             int
+		candidate        bool
+		confidence       string
+		outcome, service string
+	}{
+		{18091, "ssh", "probed", "", 10, false, confirmedServiceConfidence, "identified", "ssh"},
+		{18092, "ms-wbt-server", "probed", "", 10, false, confirmedServiceConfidence, "identified", "ms-wbt-server"},
+		{18093, "postgresql", "probed", "", 10, false, confirmedServiceConfidence, "identified", "postgresql"},
+		{18094, "unknown", "probed", "", 10, true, "nmap_probed", "unknown", "unknown"},
+		{18095, "tcpwrapped", "probed", "", 10, true, "nmap_probed", "unknown", "unknown"},
+		{18096, "http", "table", "", 3, true, "nmap_table", "unknown", "unknown"},
+		{18097, "ssl", "probed", "ssl", 10, true, confirmedServiceConfidence, "identified", "ssl"},
+		{18098, "redis", "probed", "", 5, true, "nmap_probed", "identified", "redis"},
+	}
+	endpoints := make([]Endpoint, len(cases))
+	for i, test := range cases {
+		endpoints[i] = Endpoint{IP: "192.0.2.11", Port: test.port}
+	}
+	var document strings.Builder
+	document.WriteString(`<nmaprun><host><address addr="192.0.2.11" addrtype="ipv4"/><ports>`)
+	for _, test := range cases {
+		fmt.Fprintf(&document, `<port protocol="tcp" portid="%d"><state state="open"/><service name="%s" method="%s" tunnel="%s" conf="%d"/></port>`, test.port, test.name, test.method, test.tunnel, test.conf)
+	}
+	document.WriteString(`</ports></host></nmaprun>`)
+	var got []Observation
+	if _, err := parseNmapXML(strings.NewReader(document.String()), endpoints, func(obs Observation) error {
+		got = append(got, obs)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(cases) {
+		t.Fatalf("parsed %d of %d records", len(got), len(cases))
+	}
+	for i, test := range cases {
+		obs := got[i]
+		if obs.WebCandidate == nil {
+			t.Fatalf("%s: protocol evidence dropped candidate decision: %+v", test.name, obs)
+		}
+		if *obs.WebCandidate != test.candidate || obs.ServiceConfidence != test.confidence || obs.Outcome != test.outcome || obs.Service != test.service {
+			t.Fatalf("%s: got candidate=%v confidence=%s outcome=%s service=%s", test.name, *obs.WebCandidate, obs.ServiceConfidence, obs.Outcome, obs.Service)
+		}
+	}
+}
+
+func TestWebCandidateExplicitFalseSurvivesJSON(t *testing.T) {
+	rejected := nmapObservation(Endpoint{IP: "192.0.2.10", Port: 22})
+	rejected.Outcome, rejected.Service = "identified", "ssh"
+	rejected.WebCandidate = webCandidate(false)
+	encoded, err := json.Marshal(rejected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"web_candidate":false`) {
+		t.Fatalf("explicit false was dropped from JSON: %s", encoded)
+	}
+	var decoded struct {
+		WebCandidate *bool `json:"web_candidate"`
+	}
+	if err = json.Unmarshal(encoded, &decoded); err != nil || decoded.WebCandidate == nil || *decoded.WebCandidate {
+		t.Fatalf("explicit false did not round-trip: %+v %v", decoded, err)
+	}
+	// Legacy and non-Nmap observations carry no decision and stay candidates.
+	undecided, err := json.Marshal(nmapObservation(Endpoint{IP: "192.0.2.10", Port: 80}))
+	if err != nil || strings.Contains(string(undecided), "web_candidate") {
+		t.Fatalf("unset candidate decision was invented: %s %v", undecided, err)
+	}
+	decoded.WebCandidate = nil
+	if err = json.Unmarshal([]byte(`{"kind":"service"}`), &decoded); err != nil || decoded.WebCandidate != nil {
+		t.Fatalf("legacy observation gained a decision: %+v %v", decoded, err)
 	}
 }
 
@@ -117,7 +195,7 @@ func TestNmapLoopbackHTTP(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	err = a.runNmapService(ctx, servicePayload{Endpoints: []Endpoint{{IP: "127.0.0.1", Port: address.Port}}, TimeoutSeconds: 15}, func(obs Observation) error { got = append(got, obs); return nil })
-	if err != nil || len(got) != 1 || !got[0].WebCandidate || got[0].Outcome != "identified" {
+	if err != nil || len(got) != 1 || got[0].WebCandidate == nil || !*got[0].WebCandidate || got[0].Outcome != "identified" {
 		t.Fatalf("loopback result %+v, %v", got, err)
 	}
 	t.Logf("loopback TCP %d: service=%s product=%s version=%s outcome=%s candidate=%v", address.Port, got[0].Service, got[0].Product, got[0].Version, got[0].Outcome, got[0].WebCandidate)

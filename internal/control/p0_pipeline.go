@@ -52,7 +52,25 @@ func deriveServiceWebTasks(ctx context.Context, tx pgx.Tx, taskID, runID string,
 	if err = rows.Err(); err != nil {
 		return err
 	}
+	// An open-flood target answers on almost every port, so its unidentified
+	// ports are mostly wildcard noise. Keep the bounded queue on conventional Web
+	// ports instead of turning a thousand tarpit ports into HTTP work.
+	flood := make(map[string]bool, len(candidates))
 	for _, o := range candidates {
+		target := canonicalTarget(o.IP)
+		if _, known := flood[target]; known {
+			continue
+		}
+		openFlood, floodErr := targetOpenFlood(ctx, tx, runID, target)
+		if floodErr != nil {
+			return floodErr
+		}
+		flood[target] = openFlood
+	}
+	for _, o := range candidates {
+		if flood[canonicalTarget(o.IP)] && serviceIsUnknown(o) && !isCommonWebPort(o.Port) {
+			continue
+		}
 		ep := map[string]any{"ip": o.IP, "port": o.Port}
 		// Preserve Nmap's protocol evidence, including TLS on nonstandard ports.
 		// Unknown services retain the bounded same-port protocol confirmation.
@@ -77,12 +95,25 @@ func serviceNeedsWeb(o Observation) bool {
 	if o.Error != "" || o.Outcome == "error" || o.Outcome == "incomplete" || o.Outcome == "skipped" || o.Outcome == "skipped_by_policy" {
 		return false
 	}
-	// An explicit false is accepted only with strong protocol evidence; Nmap's
-	// probed/conf=10 pair also occurs on soft matches and is not this evidence.
-	if o.WebCandidate != nil && !*o.WebCandidate && o.ServiceConfidence == "protocol_confirmed" && o.Error == "" {
+	// An explicit false is trusted only with protocol evidence. Agents write
+	// "protocol_confirmed" for a probed match at conf>=8; "nmap_probed" is the
+	// same parser evidence under the legacy label. Table guesses and unknown
+	// services never carry an explicit false, so they stay candidates.
+	if o.WebCandidate != nil && !*o.WebCandidate && o.Error == "" &&
+		(o.ServiceConfidence == "protocol_confirmed" || o.ServiceConfidence == "nmap_probed") {
 		return false
 	}
 	return true
+}
+
+// serviceIsUnknown reports whether Nmap failed to identify the protocol. Such
+// endpoints are usually a wildcard responder on an open-flood host.
+func serviceIsUnknown(o Observation) bool {
+	switch strings.ToLower(strings.TrimSpace(o.Service)) {
+	case "", "unknown", "tcpwrapped":
+		return true
+	}
+	return false
 }
 
 func completeOutcome(ctx context.Context, tx pgx.Tx, taskID, typeName string, attempt int, payload []byte) (string, string, error) {
