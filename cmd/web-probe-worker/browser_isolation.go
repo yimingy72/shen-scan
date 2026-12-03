@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/go-rod/rod/lib/launcher"
+	"github.com/shirou/gopsutil/v4/process"
+	"scanplatform/internal/webevidence"
 )
 
 const browserMacSandbox = `(version 1)(allow default)(deny network-outbound)(allow network-inbound (local ip "localhost:*"))`
@@ -52,30 +54,14 @@ func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (s
 		if !ok || stat.Uid != 0 || info.Mode().Perm()&0022 != 0 || info.Mode().Perm()&0111 == 0 || !info.Mode().IsRegular() {
 			return "", errors.New("browser isolation launcher must be root-owned and not writable by group/other")
 		}
-		checkCtx, cancel := context.WithTimeout(ctx, time.Second)
-		defer cancel()
-		raw, err := exec.CommandContext(checkCtx, wrapper, "--shen-browser-isolation-check").Output()
+		uid, err := browserIsolationCheck(ctx, wrapper, backend)
 		if err != nil {
-			return "", fmt.Errorf("browser egress isolation verification failed: %w", err)
-		}
-		var proof struct {
-			Isolation string `json:"isolation"`
-			UID       int    `json:"uid"`
-			CDPPort   int    `json:"cdp_port"`
-			Verified  bool   `json:"verified"`
-		}
-		// Some iptables backends print the verified matching rule before the
-		// wrapper's final proof line. The root-owned wrapper's final JSON is
-		// authoritative only when the whole check command exited successfully.
-		lines := bytes.Split(bytes.TrimSpace(raw), []byte("\n"))
-		proofRaw := lines[len(lines)-1]
-		if len(raw) > 4096 || json.Unmarshal(proofRaw, &proof) != nil || !proof.Verified || proof.Isolation != "uid-firewall-v1" || proof.UID <= 0 || proof.CDPPort != browserCDPPort {
-			return "", errors.New("browser isolation wrapper returned invalid firewall proof")
+			return "", err
 		}
 		if os.Geteuid() != 0 {
 			return "", errors.New("browser isolation launcher requires root helper for controlled Go requests and profile ownership")
 		}
-		if err = os.Chown(profile, proof.UID, -1); err != nil {
+		if err = os.Chown(profile, uid, -1); err != nil {
 			return "", fmt.Errorf("browser profile ownership: %w", err)
 		}
 		return wrapper, nil
@@ -96,5 +82,64 @@ func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (s
 		return wrapper, nil
 	default:
 		return "", errors.New("browser OS egress isolation unavailable on this platform")
+	}
+}
+
+// The caller checks wrapper ownership before executing this trusted preflight.
+func browserIsolationCheck(ctx context.Context, wrapper, backend string) (int, error) {
+	timeout := time.Second
+	if backend == "obscura" {
+		timeout = webevidence.ObscuraIsolationCheckTimeout
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(checkCtx, wrapper, "--shen-browser-isolation-check")
+	if backend == "obscura" {
+		// Keep the inherited Agent process group, so an outer helper kill still
+		// reaches this check. On local cancellation, also stop the shell's checksum
+		// descendants; killing only the shell leaves them running with open pipes.
+		cmd.Cancel = func() error {
+			if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+				return err
+			}
+			if p, err := process.NewProcess(int32(cmd.Process.Pid)); err == nil {
+				killIsolationCheckChildren(p)
+			}
+			return cmd.Process.Kill()
+		}
+		cmd.WaitDelay = 100 * time.Millisecond
+	}
+	raw, err := cmd.Output()
+	if err != nil {
+		if backend == "obscura" && checkCtx.Err() != nil {
+			err = context.Cause(checkCtx)
+		}
+		return 0, fmt.Errorf("browser egress isolation verification failed: %w", err)
+	}
+	var proof struct {
+		Isolation string `json:"isolation"`
+		UID       int    `json:"uid"`
+		CDPPort   int    `json:"cdp_port"`
+		Verified  bool   `json:"verified"`
+	}
+	// Some iptables backends print the verified matching rule before the
+	// wrapper's final proof line. The root-owned wrapper's final JSON is
+	// authoritative only when the whole check command exited successfully.
+	lines := bytes.Split(bytes.TrimSpace(raw), []byte("\n"))
+	proofRaw := lines[len(lines)-1]
+	if len(raw) > 4096 || json.Unmarshal(proofRaw, &proof) != nil || !proof.Verified || proof.Isolation != "uid-firewall-v1" || proof.UID <= 0 || proof.CDPPort != browserCDPPort {
+		return 0, errors.New("browser isolation wrapper returned invalid firewall proof")
+	}
+	return proof.UID, nil
+}
+
+// Only used for the root-owned, finite preflight script, never a renderer. Stop
+// each parent before enumerating children so it cannot start another check step.
+func killIsolationCheckChildren(parent *process.Process) {
+	children, _ := parent.Children()
+	for _, child := range children {
+		_ = child.Suspend()
+		killIsolationCheckChildren(child)
+		_ = child.Kill()
 	}
 }

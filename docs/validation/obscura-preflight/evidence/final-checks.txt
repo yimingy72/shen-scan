@@ -1,0 +1,87 @@
+=== RUN   TestRendererCapabilityMatrix
+=== RUN   TestRendererCapabilityMatrix/chrome-only
+=== RUN   TestRendererCapabilityMatrix/obscura-only
+=== RUN   TestRendererCapabilityMatrix/both
+=== RUN   TestRendererCapabilityMatrix/neither
+=== RUN   TestRendererCapabilityMatrix/default-chrome
+=== RUN   TestRendererCapabilityMatrix/chrome-selected
+=== RUN   TestRendererCapabilityMatrix/invalid-config
+--- PASS: TestRendererCapabilityMatrix (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/chrome-only (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/obscura-only (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/both (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/neither (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/default-chrome (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/chrome-selected (0.00s)
+    --- PASS: TestRendererCapabilityMatrix/invalid-config (0.00s)
+=== RUN   TestWebProbeCapabilitiesWithoutBrowser
+--- PASS: TestWebProbeCapabilitiesWithoutBrowser (0.00s)
+=== RUN   TestObscuraCapabilityAllowsSlowPreflight
+    browser_capabilities_test.go:84: elapsed=2.20346679s ready=true reason=""
+--- PASS: TestObscuraCapabilityAllowsSlowPreflight (2.20s)
+=== RUN   TestObscuraCapabilityPreflightFailure
+--- PASS: TestObscuraCapabilityPreflightFailure (0.00s)
+=== RUN   TestObscuraPreflightConsumers
+    browser_isolation_linux_test.go:32: private namespace results:
+        === RUN   TestObscuraPreflightConsumers
+        === RUN   TestObscuraPreflightConsumers/capabilities
+            browser_isolation_linux_test.go:83: elapsed=2.203437475s slow check rejection preserved
+        === RUN   TestObscuraPreflightConsumers/screenshot
+            browser_isolation_linux_test.go:83: elapsed=2.203982385s slow check rejection preserved
+        --- PASS: TestObscuraPreflightConsumers (4.41s)
+            --- PASS: TestObscuraPreflightConsumers/capabilities (2.20s)
+            --- PASS: TestObscuraPreflightConsumers/screenshot (2.20s)
+        PASS
+--- PASS: TestObscuraPreflightConsumers (4.55s)
+=== RUN   TestObscuraPreflightSlowWrapper
+    browser_isolation_test.go:34: elapsed=2.203451188s uid=997 error=<nil>
+--- PASS: TestObscuraPreflightSlowWrapper (2.20s)
+=== RUN   TestObscuraPreflightBoundsAndCleanup
+=== RUN   TestObscuraPreflightBoundsAndCleanup/timeout
+    browser_isolation_test.go:88: elapsed=3.046402673s uid=0 error=browser egress isolation verification failed: context deadline exceeded
+=== RUN   TestObscuraPreflightBoundsAndCleanup/parent-deadline
+    browser_isolation_test.go:88: elapsed=289.328133ms uid=0 error=browser egress isolation verification failed: context deadline exceeded
+=== RUN   TestObscuraPreflightBoundsAndCleanup/parent-cancel
+    browser_isolation_test.go:88: elapsed=50.253813ms uid=0 error=browser egress isolation verification failed: context canceled
+--- PASS: TestObscuraPreflightBoundsAndCleanup (3.39s)
+    --- PASS: TestObscuraPreflightBoundsAndCleanup/timeout (3.05s)
+    --- PASS: TestObscuraPreflightBoundsAndCleanup/parent-deadline (0.29s)
+    --- PASS: TestObscuraPreflightBoundsAndCleanup/parent-cancel (0.05s)
+=== RUN   TestObscuraPreflightFailsClosed
+=== RUN   TestObscuraPreflightFailsClosed/nonzero-after-proof
+=== RUN   TestObscuraPreflightFailsClosed/invalid-json
+=== RUN   TestObscuraPreflightFailsClosed/unverified
+=== RUN   TestObscuraPreflightFailsClosed/root-uid
+=== RUN   TestObscuraPreflightFailsClosed/wrong-port
+=== RUN   TestObscuraPreflightFailsClosed/wrong-isolation
+=== RUN   TestObscuraPreflightFailsClosed/checksum-mismatch
+=== RUN   TestObscuraPreflightFailsClosed/missing-wrapper
+--- PASS: TestObscuraPreflightFailsClosed (0.01s)
+    --- PASS: TestObscuraPreflightFailsClosed/nonzero-after-proof (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/invalid-json (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/unverified (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/root-uid (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/wrong-port (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/wrong-isolation (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/checksum-mismatch (0.00s)
+    --- PASS: TestObscuraPreflightFailsClosed/missing-wrapper (0.00s)
+=== RUN   TestBrowserIsolationUnavailable
+--- PASS: TestBrowserIsolationUnavailable (0.00s)
+=== RUN   TestScreenshotConfigurationFailsClosed
+--- PASS: TestScreenshotConfigurationFailsClosed (0.00s)
+=== RUN   TestScreenshotQueuedCancellation
+--- PASS: TestScreenshotQueuedCancellation (0.02s)
+PASS
+ok  	scanplatform/webprobe	12.515s
+=== RUN   TestChromeTasksUpdateTheSharedChromeRuntime
+--- PASS: TestChromeTasksUpdateTheSharedChromeRuntime (0.00s)
+=== RUN   TestLegacyHelperDoesNotProveBothRuntimes
+--- PASS: TestLegacyHelperDoesNotProveBothRuntimes (0.00s)
+=== RUN   TestProcessGroupCancellationStopsDescendant
+--- PASS: TestProcessGroupCancellationStopsDescendant (0.38s)
+=== RUN   TestProcessGroupSupportsExplicitCancellationOwner
+--- PASS: TestProcessGroupSupportsExplicitCancellationOwner (0.00s)
+PASS
+ok  	scanplatform/internal/agent	0.395s
+4f2209021b9f6ac6fd48db3b01418d5b6fce3878e7659049a3fdedba79debc7e  .cache/obscura-preflight/web-probe-worker
+ef686e0e62073171291c4b91548b544305ea2d8b0490b392fe0530295bac39f2  .cache/obscura-preflight/agent

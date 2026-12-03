@@ -54,7 +54,16 @@ func rendererCapabilityStatus(parent context.Context, backend string) webevidenc
 		status.UnavailableReason = "browser isolation requires root helper with non-root renderer wrapper"
 		return status
 	}
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	return rendererCapabilityStatusWithLauncher(parent, backend, browserIsolatedLauncherFor)
+}
+
+func rendererCapabilityStatusWithLauncher(parent context.Context, backend string, isolatedLauncher func(context.Context, string, string) (string, error)) webevidence.RendererCapability {
+	status := webevidence.RendererCapability{Engine: backend}
+	timeout := 2 * time.Second
+	if backend == "obscura" {
+		timeout = webevidence.ObscuraRendererCapabilityTimeout
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	profile, err := os.MkdirTemp("/tmp", "shen-browser-capability-*")
 	if err != nil {
@@ -64,7 +73,7 @@ func rendererCapabilityStatus(parent context.Context, backend string) webevidenc
 	defer os.RemoveAll(profile)
 	// Reuse the exact startup preflight: root-owned wrapper verifies ready marker,
 	// installed minimum version and both real UID firewall chains before its proof.
-	if _, err = browserIsolatedLauncherFor(ctx, profile, backend); err != nil {
+	if _, err = isolatedLauncher(ctx, profile, backend); err != nil {
 		status.UnavailableReason = err.Error()
 		return status
 	}

@@ -1,0 +1,7 @@
+=== RUN   TestObscuraPreflightSlowWrapper
+    browser_isolation_test.go:27: elapsed=2.2039202s uid=0 error=browser egress isolation verification failed: signal: killed
+    browser_isolation_test.go:29: legitimate slow preflight rejected: uid=0 err=browser egress isolation verification failed: signal: killed
+--- FAIL: TestObscuraPreflightSlowWrapper (2.20s)
+FAIL
+FAIL	scanplatform/webprobe	2.353s
+FAIL

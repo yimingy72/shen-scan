@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"scanplatform/internal/webevidence"
 )
@@ -45,5 +46,48 @@ esac
 	p.stop()
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("helper temporary directory retained")
+	}
+}
+
+func TestObscuraCapabilityQueryAllowsCombinedChecks(t *testing.T) {
+	helper := filepath.Join(t.TempDir(), "helper")
+	// Models sequential Chrome + Obscura preflight exceeding the old Agent 3s
+	// budget; no renderer, firewall or native binary is used by this fixture.
+	script := `#!/bin/sh
+sleep 3.3
+printf '{"js_dom_runtime":{"engine":"chrome","ready":true},"screenshot_runtime":{"engine":"obscura","ready":true,"version":"Obscura fixture"}}\n'
+`
+	if err := os.WriteFile(helper, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEB_PROBE_BINARY", helper)
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "obscura")
+	a := &Agent{}
+	started := time.Now()
+	status := a.browserAvailability()
+	t.Logf("elapsed=%s ready=%v reason=%q", time.Since(started), status.Ready, status.UnavailableReason)
+	if !status.Ready || status.Screenshot.Version != "Obscura fixture" {
+		t.Fatalf("combined checks truncated: %+v", status)
+	}
+	started = time.Now()
+	if !a.browserAvailability().Ready || time.Since(started) > time.Second {
+		t.Fatal("capability query was not cached")
+	}
+}
+
+func TestObscuraCapabilityQueryRemainsBounded(t *testing.T) {
+	helper := filepath.Join(t.TempDir(), "helper")
+	if err := os.WriteFile(helper, []byte("#!/bin/sh\nexec sleep 30\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEB_PROBE_BINARY", helper)
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "obscura")
+	a := &Agent{}
+	started := time.Now()
+	status := a.browserAvailability()
+	elapsed := time.Since(started)
+	t.Logf("elapsed=%s ready=%v reason=%q", elapsed, status.Ready, status.UnavailableReason)
+	if status.Ready || status.Screenshot.Ready || elapsed < webevidence.ObscuraHelperCapabilityTimeout || elapsed > webevidence.ObscuraHelperCapabilityTimeout+time.Second {
+		t.Fatalf("unbounded or truncated capability check: elapsed=%s status=%+v", elapsed, status)
 	}
 }

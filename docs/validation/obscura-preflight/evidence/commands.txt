@@ -1,0 +1,23 @@
+All go invocations below used /var/lib/orca/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go, GOMAXPROCS=2, and flock /tmp/shen-scan-heavy-build.lock.
+
+before.txt / before.exit: cwd cmd/web-probe-worker
+  go test -p=1 -count=1 -run '^TestObscuraPreflightSlowWrapper$' -v .
+  Original one-second execution/proof block mechanically extracted without changing timeout/cancellation; regression expected success but returned exit 1.
+
+agent-after.txt / agent-after.exit: cwd repository root
+  go test -p=1 -count=1 -run '^(TestObscuraCapabilityQuery|TestScreenshotEngineReachesHelperAndCapabilityQuery|TestRuntimeCapability|TestRuntimeDefault|TestBrowser)' -v ./internal/agent ./internal/webevidence
+
+final-checks.txt / final-checks.exit: sequential, shell set -e
+  cd cmd/web-probe-worker
+  go test -p=1 -count=1 -run '^(TestObscuraPreflight|TestObscuraCapability|TestRendererCapabilityMatrix|TestWebProbeCapabilitiesWithoutBrowser|TestScreenshotConfigurationFailsClosed|TestScreenshotQueuedCancellation|TestBrowserIsolationUnavailable)' -v .
+  go build -p=1 -o ../../.cache/obscura-preflight/web-probe-worker .
+  cd ../..
+  go test -p=1 -count=1 -run '^(TestProcessGroup|TestChromeTasksUpdateTheSharedChromeRuntime|TestLegacyHelperDoesNotProveBothRuntimes)' -v ./internal/agent
+  sha256sum .cache/obscura-preflight/web-probe-worker .cache/obscura-preflight/agent
+
+Earlier build section (exit 0; complete output at .cache/obscura-preflight/build.txt and build.exit):
+  cd cmd/web-probe-worker
+  go build -p=1 -o ../../.cache/obscura-preflight/web-probe-worker .
+  cd ../..
+  go build -p=1 -o .cache/obscura-preflight/agent ./cmd/agent
+The helper was rebuilt after preserving Chrome's original timeout error text and guarding against an already-exited wrapper during cancellation; final hashes are in final-checks.txt.
