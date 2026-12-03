@@ -263,17 +263,18 @@ func TestEnrichmentStopsAndRetainsLastResponse(t *testing.T) {
 func TestEnrichmentBlocksCrossOriginAndLimitsHops(t *testing.T) {
 	var outside atomic.Int32
 	foreign, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) { outside.Add(1) })
-	for _, kind := range []string{"port", "host", "scheme"} {
+	for _, kind := range []string{"port", "host", "scheme_downgrade"} {
 		t.Run(kind, func(t *testing.T) {
 			var requested atomic.Int32
-			target, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+			secure := kind == "scheme_downgrade"
+			target, _ := enrichmentFixture(t, secure, func(w http.ResponseWriter, r *http.Request) {
 				requested.Add(1)
 				destination := foreign.URL + "/outside"
 				if kind == "host" {
 					destination = "http://outside.invalid:" + strings.Split(r.Host, ":")[1] + "/outside"
 				}
-				if kind == "scheme" {
-					destination = "https://" + r.Host + "/outside"
+				if kind == "scheme_downgrade" {
+					destination = "http://" + r.Host + "/outside"
 				}
 				w.Header().Set("Location", destination)
 				w.WriteHeader(302)

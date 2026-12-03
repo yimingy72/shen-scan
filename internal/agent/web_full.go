@@ -79,7 +79,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		return err
 	}
 	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
-	admission, token, closeAdmission, err := startWebAdmissionLimited(segmentCtx, id, ip, parsed, input.AlternateScheme, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
+	admission, token, closeAdmission, err := startWebProbeAdmission(segmentCtx, id, ip, parsed, input.AlternateScheme, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
 	if err != nil {
 		return emit(failure(err))
 	}
@@ -162,7 +162,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		if segmentDeadline.After(progress.Deadline) {
 			segmentDeadline = progress.Deadline
 		}
-		admission, token, closeAdmission, err = startWebAdmissionLimited(segmentCtx, matchID, ip, parsed, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining)})
+		admission, token, closeAdmission, err = startWebProbeAdmission(segmentCtx, matchID, ip, parsed, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining)})
 		if err != nil {
 			return err
 		}
@@ -298,8 +298,65 @@ func fullWebObservation(base Observation, probe webevidence.ProbeResult, match w
 		}
 	}
 	evidence := webEvidenceEnvelope{Probe: compactProbe(probe), Fingerprint: compactFullMatch(match), AssignedBundle: payload.FingerprintBundle, BundleSchema: payload.FingerprintBundleSchema, RequestsBudgetUsed: progress.RequestsUsed}
-	storeWebEvidence(&base, &evidence, false)
+	storeFullWebEvidence(&base, &evidence)
 	return base
+}
+
+func storeFullWebEvidence(obs *Observation, evidence *webEvidenceEnvelope) {
+	storeWebEvidence(obs, evidence, false)
+	raw, _ := json.Marshal(obs)
+	limit := maxBatchBytes - 8192
+	if len(raw) < limit {
+		return
+	}
+	if evidence.Fingerprint.Active != nil {
+		changed := false
+		for i := len(evidence.Fingerprint.Active.Responses) - 1; i >= 0 && len(raw) >= limit; i-- {
+			if len(evidence.Fingerprint.Active.Responses[i].Body) > 0 {
+				evidence.Fingerprint.Active.Responses[i].Body = nil
+				evidence.Fingerprint.Active.Responses[i].BodyStorage = "hash_only"
+				changed = true
+			}
+		}
+		if changed {
+			storeWebEvidence(obs, evidence, false)
+			raw, _ = json.Marshal(obs)
+			if len(raw) < limit {
+				return
+			}
+		}
+	}
+	for i := len(evidence.Probe.Attempts) - 1; i >= 0 && len(raw) >= limit; i-- {
+		if len(evidence.Probe.Attempts[i].Body) > 0 {
+			evidence.Probe.Attempts[i].Body = nil
+			evidence.Probe.Attempts[i].BodyStorage = "hash_only"
+			storeWebEvidence(obs, evidence, false)
+			raw, _ = json.Marshal(obs)
+		}
+	}
+	if len(raw) < limit {
+		return
+	}
+	if len(evidence.Probe.SDKResult) > 16<<10 {
+		evidence.Probe.SDKResult = nil
+		storeWebEvidence(obs, evidence, false)
+		raw, _ = json.Marshal(obs)
+		if len(raw) < limit {
+			return
+		}
+	}
+	if len(obs.BodyExcerpt) > 32<<10 {
+		obs.BodyExcerpt, _ = truncateBytes([]byte(obs.BodyExcerpt), 32<<10)
+		obs.Truncated = true
+		raw, _ = json.Marshal(obs)
+		if len(raw) < limit {
+			return
+		}
+	}
+	if len(obs.ResponseRaw) > 192<<10 {
+		obs.ResponseRaw, _ = truncateBytes([]byte(obs.ResponseRaw), 192<<10)
+		obs.Truncated = true
+	}
 }
 func mergeFullIDs(old, next []string) []string {
 	seen := map[string]bool{}
@@ -342,7 +399,7 @@ func validateFullWebResult(input webevidence.ProbeRequest, result webevidence.Pr
 	base, _ := url.Parse(input.URL)
 	for _, r := range append(append([]webevidence.Response{result.Response}, result.Attempts...), result.Icons...) {
 		u, err := parseWebURL(r.URL)
-		if err != nil || r.ConnectIP != input.ConnectIP || !sameAuthority(u, base) || u.Scheme != base.Scheme && !input.AlternateScheme {
+		if err != nil || r.ConnectIP != input.ConnectIP || !allowedWebEntryURL(base, u, input.AlternateScheme) {
 			return fmt.Errorf("full web helper response escaped assigned entry")
 		}
 		if r.Completeness == "full" && (len(r.Body) > webevidence.MaxBody || r.DecodedBytes != len(r.Body) || webevidence.SHA256(r.Body) != r.BodySHA256) {
@@ -357,10 +414,8 @@ func compactFullMatch(match webevidence.MatchResult) webevidence.MatchResult {
 		return match
 	}
 	active := *match.Active
-	active.Responses = append([]webevidence.Response(nil), active.Responses...)
+	active.Responses = compactInlineResponses(active.Responses, 16<<10, 64<<10)
 	for i := range active.Responses {
-		active.Responses[i].Body = nil
-		active.Responses[i].BodyStorage = "hash_only"
 		active.Responses[i].RequestRaw, _ = truncateBytes([]byte(active.Responses[i].RequestRaw), 16<<10)
 		active.Responses[i].HeaderRaw, _ = truncateBytes([]byte(active.Responses[i].HeaderRaw), 16<<10)
 		active.Responses[i].TLS = nil

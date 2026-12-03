@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/rulelib"
@@ -25,8 +26,8 @@ import (
 const (
 	maxHTTPBody    = 1 << 20
 	maxRawRequest  = 64 << 10
-	maxRawResponse = 192 << 10
-	maxBodyExcerpt = 32 << 10
+	maxRawResponse = 512 << 10
+	maxBodyExcerpt = 128 << 10
 )
 
 var titlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
@@ -483,11 +484,32 @@ func rawHTTPResponse(resp *http.Response, body []byte) []byte {
 	return out.Bytes()
 }
 
-func truncateBytes(in []byte, limit int) (string, bool) {
-	if len(in) <= limit {
-		return string(in), false
+func truncateUTF8Bytes(in []byte, limit int) ([]byte, bool) {
+	if limit <= 0 {
+		return nil, len(in) > 0
 	}
-	return string(in[:limit]), true
+	if len(in) <= limit {
+		return in, false
+	}
+	cut := limit
+	if !utf8.RuneStart(in[cut]) {
+		minCut := cut - 3
+		if minCut < 0 {
+			minCut = 0
+		}
+		for cut > minCut && !utf8.RuneStart(in[cut]) {
+			cut--
+		}
+		if !utf8.RuneStart(in[cut]) {
+			cut = limit
+		}
+	}
+	return in[:cut], true
+}
+
+func truncateBytes(in []byte, limit int) (string, bool) {
+	kept, truncated := truncateUTF8Bytes(in, limit)
+	return string(kept), truncated
 }
 
 func minDuration(a, b time.Duration) time.Duration {

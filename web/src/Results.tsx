@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Key } from 'react'
 import { Alert, Button, Descriptions, Drawer, Input, Pagination, Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
-import { ArrowLeftOutlined, GlobalOutlined, HddOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, CheckOutlined, CopyOutlined, GlobalOutlined, HddOutlined } from '@ant-design/icons'
 import { ApiClient, type Asset, type PageData, type PortResult, type Run, type TargetResult, formatTime } from './api'
 import { LoadError, NoData, Refresh, SmallTags, Status, isIP, number, useLoad } from './ui'
 import { RunActions } from './App'
@@ -57,11 +57,86 @@ function TargetDetails({ api, runId, result, openEvidence }: { api: ApiClient; r
   return <div className="target-detail"><div className="target-detail-heading"><span className="mono strong">{result.target}</span>{result.fingerprint_limited && <Tooltip title={`${result.fingerprint_count} 个端口进入指纹队列，其余完整保留端口发现记录`}><Tag color="warning">高开放率 · 指纹受限</Tag></Tooltip>}<span className="muted">{result.port_state === 'not_scanned' ? 'HTTP 指纹' : 'TCP 1–65535'}</span>{result.port_state !== 'not_scanned' && <Status value={result.port_state} label={result.port_state === 'completed' ? '端口扫描完成' : undefined} />}{result.port_coverage === 'partial' && <Tag color="orange">全端口覆盖未完成</Tag>}<span className="bar-spacer" /><span className="muted">步骤 {result.task_done}/{result.task_total}</span></div>{result.failure_reason && <Alert type="warning" showIcon className="inline-alert" title="部分步骤失败，当前结果不完整" description={result.failure_reason} />}<Tabs size="small" activeKey={tab} onChange={setTab} items={[...(result.port_state !== 'not_scanned' ? [{ key: 'ports', label: `开放端口 ${number(result.open_port_count)}`, children: <PortTable api={api} runId={runId} result={result} openEvidence={openEvidence} /> }] : []), { key: 'http', label: `HTTP 探测`, children: <HTTPTable api={api} runId={runId} target={result.target} polling={['pending', 'running'].includes(result.state)} defaultStatus={result.http_count ? 'responded' : 'all'} openEvidence={openEvidence} /> }]} destroyOnHidden /></div>
 }
 
+const packetEncoder = new TextEncoder()
+function formatPacketSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB (${bytes.toLocaleString()} B)`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB (${bytes.toLocaleString()} B)`
+}
+function formatShortSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
+}
+
+function parsePrimaryDecodedBytes(raw?: string): number | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed = JSON.parse(raw) as { probe?: { response?: { decoded_bytes?: number } } }
+    const n = parsed?.probe?.response?.decoded_bytes
+    return typeof n === 'number' && n > 0 ? n : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function PacketBlockView({ value, truncated, note }: { value: string; truncated?: boolean; note?: string }) {
+  const [copied, setCopied] = useState(false)
+  const size = packetEncoder.encode(value).length
+  const copy = () => {
+    const done = () => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    }
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(value).then(done).catch(() => undefined)
+      return
+    }
+    try {
+      const area = document.createElement('textarea')
+      area.value = value
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      document.body.removeChild(area)
+      done()
+    } catch {
+      // ignore fallback errors
+    }
+  }
+  return <>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+      <Space size={6} wrap>
+        <span className="muted mono">大小 {formatPacketSize(size)}</span>
+        {truncated && <Tag color="orange">已截断</Tag>}
+        {note && <span className="cell-secondary">{note}</span>}
+      </Space>
+      <Button size="small" icon={copied ? <CheckOutlined /> : <CopyOutlined />} onClick={copy}>{copied ? '已复制' : '复制报文'}</Button>
+    </div>
+    <pre className="evidence-block">{value}</pre>
+  </>
+}
+
 function EvidenceDrawer({ api, id, runName, close }: { api: ApiClient; id?: string; runName?: string; close: () => void }) {
   const data = useLoad<Asset>(api, id ? `/observations/${encodeURIComponent(id)}` : null)
   const a = data.data
-  const blocks = a ? [{ key: 'receipt', label: '接收凭证', value: a.positive_port_receipt ? JSON.stringify(a.positive_port_receipt, null, 2) : '' }, { key: 'response', label: '响应报文', value: a.response_raw }, { key: 'request', label: '请求报文', value: a.request_raw }, { key: 'nuclei', label: 'Nuclei 输出', value: findingEvidence(a.evidence).jsonl }, { key: 'banner', label: '服务 Banner', value: a.banner }, { key: 'body', label: '响应正文', value: a.body_excerpt }, { key: 'headers', label: '响应头', value: a.headers ? JSON.stringify(a.headers, null, 2) : '' }].filter(x => x.value) : []
-  return <Drawer open={!!id} onClose={close} title={a?.kind === 'poc' ? 'PoC 检查详情' : a?.kind === 'service' ? '服务识别详情' : a?.kind === 'port' ? '端口发现详情' : 'HTTP 结果详情'} size={840} loading={data.loading && !a} destroyOnHidden><LoadError error={data.error} retry={() => void data.reload()} />{a && <div className="evidence-content"><div className="evidence-heading"><Typography.Text copyable className="mono evidence-url">{a.url || `${a.ip || a.target}:${a.port}`}</Typography.Text>{a.kind === 'poc' ? <Space><Severity value={a.severity} /><FindingStatus value={a.finding_status} purpose={a.purpose} /></Space> : a.status_code ? statusCode(a.status_code) : <Tag>{a.protocol?.toUpperCase() || 'TCP'}</Tag>}</div><Descriptions size="small" column={2} items={[{ key: 'run', label: '来源任务', children: runName || a.run_id, span: 2 }, { key: 'target', label: '探测目标', children: <span className="mono">{a.target}</span> }, { key: 'ip', label: '连接地址', children: <span className="mono">{a.ip ? `${a.ip}:${a.port}` : a.status_code || a.kind === 'poc' ? '未记录连接 IP' : '未建立连接'}</span> }, ...(a.kind === 'poc' ? [{ key: 'rule', label: '检查规则', children: `${a.rule_name || a.rule_id} · v${a.rule_revision}`, span: 2 }, { key: 'engine', label: '执行引擎', children: a.engine === 'nuclei' ? 'Nuclei' : '原生只读检查' }, { key: 'ruleid', label: '规则 ID', children: a.rule_id }, { key: 'purpose', label: '检查类型', children: <RulePurpose value={a.purpose} /> }, ...(a.verification ? [{ key: 'cve', label: '关联 CVE', children: a.verification.cves.join(' · ') }, { key: 'proof', label: '验证条件', children: a.verification.summary, span: 2 }, { key: 'upstream', label: '审核来源', children: <a href={`${a.verification.source_pin.repository}/blob/${a.verification.source_pin.revision}/${a.verification.source_pin.path}`} target="_blank" rel="noreferrer">{a.verification.source_pin.path} · {a.verification.source_pin.revision.slice(0, 12)}</a>, span: 2 }] : []), ...(a.trigger_reason ? [{ key: 'trigger', label: '触发依据', children: a.matched_products?.length ? `${a.matched_products.join(' / ')} · ${triggerLabel(a.trigger_reason)}` : triggerLabel(a.trigger_reason), span: 2 }] : [])] : a.kind === 'port' ? [{ key: 'port-result', label: '发现结果', children: 'TCP 开放' }, ...(a.positive_port_receipt ? [{ key: 'accepted', label: '凭证接收', children: formatTime(a.positive_port_receipt.accepted_at) }, { key: 'source-attempt', label: '执行版本', children: a.positive_port_receipt.source_attempt_no }, { key: 'source-batch', label: '结果批次', children: a.positive_port_receipt.batch_seq }] : [])] : a.kind === 'http' ? [{ key: 'title', label: '页面标题', children: a.title || '—', span: 2 }, { key: 'server', label: 'Server', children: a.server || '—' }] : [{ key: 'service', label: '服务', children: a.service || '未识别' }, { key: 'product', label: '产品 / 版本', children: serviceIdentity(a) }]), { key: 'time', label: '发现时间', children: formatTime(a.observed_at) }]} />{a.kind === 'poc' && a.evidence && <Alert type="info" showIcon title="检查依据" description={findingEvidence(a.evidence).summary} />}{a.error && <Alert type="warning" showIcon title="探测异常" description={a.error} />}{a.truncated && <Alert type="info" showIcon title="报文超过采集上限，已标记截断" />}{a.kind === 'http' && <><HTTPScreenshot api={api} asset={a} detail /><WebCollectionEvidence raw={a.evidence} finalURL={a.url} stage={a.browser} options={a.web_scan_options} /></>}{!!a.technologies?.length && <div className="fingerprint-evidence"><h3>指纹与识别依据</h3>{a.technologies.map((t, i) => <details className="verification-check" key={`${t.name}-${i}`}><summary><Tag color={t.candidate ? 'warning' : undefined}>{t.name}{t.version && ` ${t.version}`}{t.candidate && ' · 候选'}</Tag></summary>{(t.rule_ids?.length || t.rule_id) && <div className="compact-note mono">来源规则：{(t.rule_ids || [t.rule_id]).join(' · ')}</div>}<pre className="evidence-block">{t.evidence || '未记录识别依据'}</pre></details>)}</div>}{!!a.checks?.length && <div><h3 className="section-caption">逐请求验证证据 · {a.checks.length} 次请求</h3>{a.checks.map((check, index) => <details className="verification-check" key={index}><summary>{index + 1}. {check.request_raw.split('\r\n')[0]}</summary><pre className="evidence-block">{check.request_raw}</pre><pre className="evidence-block">{check.response_raw}</pre></details>)}</div>}{blocks.length ? <Tabs size="small" items={blocks.map(block => ({ key: block.key, label: block.label, children: <pre className="evidence-block">{block.value}</pre> }))} /> : <div className="compact-note">{a.kind === 'port' ? '端口发现记录不包含 HTTP 报文。' : '这条历史结果未保存原始报文。'}</div>}</div>}</Drawer>
+  const primaryDecodedBytes = a?.kind === 'http' ? parsePrimaryDecodedBytes(a.evidence) : undefined
+  const bodyExcerptBytes = a?.body_excerpt ? packetEncoder.encode(a.body_excerpt).length : 0
+  const bodyTruncated = !!(a?.body_excerpt && ((primaryDecodedBytes && bodyExcerptBytes < primaryDecodedBytes) || a?.truncated))
+  type EvidenceBlock = { key: string; label: string; value?: string; truncated?: boolean; note?: string }
+  const rawBlocks: EvidenceBlock[] = a ? [
+    { key: 'receipt', label: '接收凭证', value: a.positive_port_receipt ? JSON.stringify(a.positive_port_receipt, null, 2) : '' },
+    { key: 'response', label: '响应报文', value: a.response_raw, truncated: !!a.truncated, note: primaryDecodedBytes ? `原始解码正文 ${formatShortSize(primaryDecodedBytes)}` : undefined },
+    { key: 'request', label: '请求报文', value: a.request_raw, truncated: !!a.truncated },
+    { key: 'nuclei', label: 'Nuclei 输出', value: findingEvidence(a.evidence).jsonl },
+    { key: 'banner', label: '服务 Banner', value: a.banner },
+    { key: 'body', label: '响应正文', value: a.body_excerpt, truncated: bodyTruncated, note: primaryDecodedBytes && bodyExcerptBytes < primaryDecodedBytes ? `已截取前 ${formatShortSize(bodyExcerptBytes)} / 共 ${formatShortSize(primaryDecodedBytes)}` : undefined },
+    { key: 'headers', label: '响应头', value: a.headers ? JSON.stringify(a.headers, null, 2) : '' },
+  ] : []
+  const blocks = rawBlocks.filter((x): x is EvidenceBlock & { value: string } => Boolean(x.value))
+  return <Drawer open={!!id} onClose={close} title={a?.kind === 'poc' ? 'PoC 检查详情' : a?.kind === 'service' ? '服务识别详情' : a?.kind === 'port' ? '端口发现详情' : 'HTTP 结果详情'} size={840} loading={data.loading && !a} destroyOnHidden><LoadError error={data.error} retry={() => void data.reload()} />{a && <div className="evidence-content"><div className="evidence-heading"><Typography.Text copyable className="mono evidence-url">{a.url || `${a.ip || a.target}:${a.port}`}</Typography.Text>{a.kind === 'poc' ? <Space><Severity value={a.severity} /><FindingStatus value={a.finding_status} purpose={a.purpose} /></Space> : a.status_code ? statusCode(a.status_code) : <Tag>{a.protocol?.toUpperCase() || 'TCP'}</Tag>}</div><Descriptions size="small" column={2} items={[{ key: 'run', label: '来源任务', children: runName || a.run_id, span: 2 }, { key: 'target', label: '探测目标', children: <span className="mono">{a.target}</span> }, { key: 'ip', label: '连接地址', children: <span className="mono">{a.ip ? `${a.ip}:${a.port}` : a.status_code || a.kind === 'poc' ? '未记录连接 IP' : '未建立连接'}</span> }, ...(a.kind === 'poc' ? [{ key: 'rule', label: '检查规则', children: `${a.rule_name || a.rule_id} · v${a.rule_revision}`, span: 2 }, { key: 'engine', label: '执行引擎', children: a.engine === 'nuclei' ? 'Nuclei' : '原生只读检查' }, { key: 'ruleid', label: '规则 ID', children: a.rule_id }, { key: 'purpose', label: '检查类型', children: <RulePurpose value={a.purpose} /> }, ...(a.verification ? [{ key: 'cve', label: '关联 CVE', children: a.verification.cves.join(' · ') }, { key: 'proof', label: '验证条件', children: a.verification.summary, span: 2 }, { key: 'upstream', label: '审核来源', children: <a href={`${a.verification.source_pin.repository}/blob/${a.verification.source_pin.revision}/${a.verification.source_pin.path}`} target="_blank" rel="noreferrer">{a.verification.source_pin.path} · {a.verification.source_pin.revision.slice(0, 12)}</a>, span: 2 }] : []), ...(a.trigger_reason ? [{ key: 'trigger', label: '触发依据', children: a.matched_products?.length ? `${a.matched_products.join(' / ')} · ${triggerLabel(a.trigger_reason)}` : triggerLabel(a.trigger_reason), span: 2 }] : [])] : a.kind === 'port' ? [{ key: 'port-result', label: '发现结果', children: 'TCP 开放' }, ...(a.positive_port_receipt ? [{ key: 'accepted', label: '凭证接收', children: formatTime(a.positive_port_receipt.accepted_at) }, { key: 'source-attempt', label: '执行版本', children: a.positive_port_receipt.source_attempt_no }, { key: 'source-batch', label: '结果批次', children: a.positive_port_receipt.batch_seq }] : [])] : a.kind === 'http' ? [{ key: 'title', label: '页面标题', children: a.title || '—', span: 2 }, { key: 'server', label: 'Server', children: a.server || '—' }] : [{ key: 'service', label: '服务', children: a.service || '未识别' }, { key: 'product', label: '产品 / 版本', children: serviceIdentity(a) }]), { key: 'time', label: '发现时间', children: formatTime(a.observed_at) }]} />{a.kind === 'poc' && a.evidence && <Alert type="info" showIcon title="检查依据" description={findingEvidence(a.evidence).summary} />}{a.error && <Alert type="warning" showIcon title="探测异常" description={a.error} />}{a.truncated && <Alert type="info" showIcon title="报文超过采集上限，已标记截断" />}{a.kind === 'http' && <><HTTPScreenshot api={api} asset={a} detail /><WebCollectionEvidence raw={a.evidence} finalURL={a.url} stage={a.browser} options={a.web_scan_options} /></>}{!!a.technologies?.length && <div className="fingerprint-evidence"><h3>指纹与识别依据</h3>{a.technologies.map((t, i) => <details className="verification-check" key={`${t.name}-${i}`}><summary><Tag color={t.candidate ? 'warning' : undefined}>{t.name}{t.version && ` ${t.version}`}{t.candidate && ' · 候选'}</Tag></summary>{(t.rule_ids?.length || t.rule_id) && <div className="compact-note mono">来源规则：{(t.rule_ids || [t.rule_id]).join(' · ')}</div>}<pre className="evidence-block">{t.evidence || '未记录识别依据'}</pre></details>)}</div>}{!!a.checks?.length && <div><h3 className="section-caption">逐请求验证证据 · {a.checks.length} 次请求</h3>{a.checks.map((check, index) => <details className="verification-check" key={index}><summary>{index + 1}. {check.request_raw.split('\r\n')[0]}</summary><PacketBlockView value={check.request_raw} /><PacketBlockView value={check.response_raw} /></details>)}</div>}{blocks.length ? <Tabs size="small" items={blocks.map(block => ({ key: block.key, label: `${block.label} (${formatShortSize(packetEncoder.encode(block.value).length)})`, children: <PacketBlockView value={block.value} truncated={block.truncated} note={block.note} /> }))} /> : <div className="compact-note">{a.kind === 'port' ? '端口发现记录不包含 HTTP 报文。' : '这条历史结果未保存原始报文。'}</div>}</div>}</Drawer>
 }
 
 export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, deletedRun, active = true }: { api: ApiClient; runs: Run[]; runId: string; selectRun: (id: string) => void; reloadRuns: () => void; copyRun: (id: string) => void; deletedRun: (id: string) => void; active?: boolean }) {

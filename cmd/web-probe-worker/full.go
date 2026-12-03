@@ -56,10 +56,8 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 			}
 		}
 	}
-	timeout := time.Duration(input.TimeoutMillis) * time.Millisecond
-	if timeout <= 0 || timeout > 8*time.Second {
-		timeout = 8 * time.Second
-	}
+	maxTimeout := fullRequestTimeout(input)
+	timeout := maxTimeout
 	entryTimeout := time.Duration(input.EntryTimeoutMillis) * time.Millisecond
 	if entryTimeout <= 0 || entryTimeout > 90*time.Second {
 		entryTimeout = 90 * time.Second
@@ -86,7 +84,7 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	var native *runner.Result
 	options := &runner.Options{
 		Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
-		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 1, Delay: -1,
+		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
 		NoFallbackScheme: !input.AlternateScheme, DisableStdin: true, DisableStdout: true,
 		Silent: true, NoColor: true, HostMaxErrors: -1, OutputCDN: "false",
 		ExtractTitle: true, TechDetect: passive, Wappalyzer: matcher, Favicon: true,
@@ -125,9 +123,19 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		if finalURL == "" {
 			finalURL = native.URL
 		}
+		finalParsed, _ := url.Parse(finalURL)
 		for _, attempt := range result.Attempts {
-			if attempt.URL == finalURL && attempt.StatusCode == native.Response.StatusCode {
+			if attempt.StatusCode != native.Response.StatusCode {
+				continue
+			}
+			if attempt.URL == finalURL {
 				result.Response = attempt
+				continue
+			}
+			if finalParsed != nil {
+				if attemptParsed, err := url.Parse(attempt.URL); err == nil && redirectIdentity(attemptParsed) == redirectIdentity(finalParsed) {
+					result.Response = attempt
+				}
 			}
 		}
 		if result.Response.StatusCode == 0 {
@@ -178,6 +186,12 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 					step.Outcome = "followed"
 					break
 				}
+				if next != nil {
+					if followingURL, err := url.Parse(following.URL); err == nil && redirectIdentity(followingURL) == redirectIdentity(next) {
+						step.Outcome = "followed"
+						break
+					}
+				}
 			}
 		}
 		result.Redirects = append(result.Redirects, step)
@@ -193,6 +207,47 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		return result, errors.New("httpx runner returned no successful HTTP response")
 	}
 	return result, nil
+}
+
+func fullRequestTimeout(input webevidence.ProbeRequest) time.Duration {
+	maxTimeout := 8 * time.Second
+	if input.AlternateScheme {
+		maxTimeout = 5 * time.Second
+	}
+	timeout := time.Duration(input.TimeoutMillis) * time.Millisecond
+	if timeout <= 0 || timeout > maxTimeout {
+		return maxTimeout
+	}
+	return timeout
+}
+
+func allowedFullDialPort(target *url.URL, port string) bool {
+	if target == nil {
+		return false
+	}
+	if port == portOf(target) {
+		return true
+	}
+	return target.Scheme == "http" && portOf(target) == "80" && port == "443"
+}
+
+func allowedFullRequestURL(target, next *url.URL, alternate bool) bool {
+	if target == nil || next == nil || next.User != nil || (next.Scheme != "http" && next.Scheme != "https") {
+		return false
+	}
+	if sameOriginOrHTTPSUpgrade(target, next) {
+		return true
+	}
+	return alternate && strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(target.Hostname(), ".")) && portOf(next) == portOf(target)
+}
+
+func (capture *fullCapture) requestHost(u *url.URL) string {
+	if capture.target != nil && u != nil && capture.target.Scheme == "http" && portOf(capture.target) == "80" && u.Scheme == "https" && portOf(u) == "443" {
+		if h, p, err := net.SplitHostPort(capture.host); err == nil && p == "80" {
+			return h
+		}
+	}
+	return capture.host
 }
 
 type fullCapture struct {
@@ -229,7 +284,7 @@ func (capture *fullCapture) wrap(base http.RoundTripper) http.RoundTripper {
 		return func(ctx context.Context, network, address string) (net.Conn, error) {
 			ctx = httpadmission.RequestContext(ctx)
 			host, port, err := net.SplitHostPort(address)
-			if err != nil || !strings.EqualFold(host, capture.target.Hostname()) || port != portOf(capture.target) {
+			if err != nil || !strings.EqualFold(strings.TrimSuffix(host, "."), strings.TrimSuffix(capture.target.Hostname(), ".")) || !allowedFullDialPort(capture.target, port) {
 				return nil, errors.New("dial outside fixed HTTP entry")
 			}
 			ctx, err = httpadmission.BeforeDial(ctx, capture.input.ConnectIP, host, port)
@@ -258,20 +313,21 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 	if capture.ctx.Err() != nil {
 		return nil, context.Cause(capture.ctx)
 	}
-	if request.URL.User != nil || !strings.EqualFold(request.URL.Hostname(), capture.target.Hostname()) || portOf(request.URL) != portOf(capture.target) || (request.URL.Scheme != capture.target.Scheme && !capture.input.AlternateScheme) {
+	if !allowedFullRequestURL(capture.target, request.URL, capture.input.AlternateScheme) {
 		return nil, errors.New("request outside fixed HTTP origin")
 	}
+	reqHost := capture.requestHost(request.URL)
 	capture.mu.Lock()
 	if capture.input.MaxRequests > 0 && len(capture.attempts) >= capture.input.MaxRequests {
 		capture.mu.Unlock()
 		return nil, errors.New("explicit HTTP request budget exhausted")
 	}
 	sequence := len(capture.attempts) + 1
-	attempt := webevidence.Response{URL: request.URL.String(), Host: request.Host, ConnectIP: capture.input.ConnectIP, ObservedAt: time.Now().UTC(), Completeness: "missing"}
+	attempt := webevidence.Response{URL: request.URL.String(), Host: reqHost, ConnectIP: capture.input.ConnectIP, ObservedAt: time.Now().UTC(), Completeness: "missing"}
 	capture.attempts = append(capture.attempts, attempt)
 	capture.mu.Unlock()
 	request = request.Clone(capture.ctx)
-	request.Host = capture.host
+	request.Host = reqHost
 	request.Close = true
 	request = request.WithContext(context.WithValue(request.Context(), fastdialer.IP, capture.input.ConnectIP))
 	raw, _ := httputil.DumpRequestOut(request, true)

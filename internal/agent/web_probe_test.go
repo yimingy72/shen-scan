@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
@@ -212,4 +215,129 @@ func TestWebProbePermitsTLSPageAndIcons(t *testing.T) {
 	if json.Unmarshal(output, &result) != nil || result.Response.StatusCode != 0 || !strings.Contains(result.Response.Error, "admission") || requests.Load() != 3 || permits.Load() != 3 {
 		t.Fatalf("denied helper callback emitted traffic: actual=%d permits=%d result=%+v", requests.Load(), permits.Load(), result)
 	}
+}
+
+func TestNormalizedWebResponsePreservesRawHeaders(t *testing.T) {
+	headerRaw := "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\nContent-Length: 999\r\nX-Custom: raw-header\r\n\r\n"
+	body := []byte("<html>应付职工薪酬</html>")
+	got := string(normalizedWebResponse(webevidence.Response{
+		StatusCode: 200,
+		Proto:      "HTTP/1.1",
+		HeaderRaw:  headerRaw,
+		Headers:    http.Header{"Content-Encoding": []string{"gzip"}, "X-Custom": []string{"raw-header"}},
+		Body:       body,
+	}))
+	if got != headerRaw+string(body) {
+		t.Fatalf("normalizedWebResponse rewrote raw headers:\ngot:  %q\nwant: %q", got, headerRaw+string(body))
+	}
+	for _, want := range []string{"Content-Encoding: gzip", "Transfer-Encoding: chunked", "Content-Length: 999", "应付职工薪酬"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in %q", want, got)
+		}
+	}
+
+	// Fallback when HeaderRaw is empty still constructs readable response.
+	fallback := string(normalizedWebResponse(webevidence.Response{
+		StatusCode: 200,
+		Proto:      "HTTP/1.1",
+		Headers:    http.Header{"Server": []string{"nginx"}, "Content-Encoding": []string{"gzip"}},
+		Body:       []byte("hello"),
+	}))
+	if !strings.HasPrefix(fallback, "HTTP/1.1 200 OK\r\n") || !strings.Contains(fallback, "Content-Encoding: gzip") || !strings.HasSuffix(fallback, "\r\n\r\nhello") {
+		t.Fatalf("unexpected fallback response: %q", fallback)
+	}
+}
+
+func TestCompactProbePreservesBoundedUTF8AttemptBodies(t *testing.T) {
+	smallBody := []byte("<html>小响应体</html>")
+	// Construct a >64KiB body where byte 65536 lands inside a 3-byte Chinese rune.
+	largeBody := append(bytes.Repeat([]byte("a"), maxAttemptBodyBytes-1), []byte("薪酬结束")...)
+	extraBody := bytes.Repeat([]byte("b"), maxAttemptBodyBytes)
+
+	input := webevidence.ProbeResult{
+		Response: webevidence.Response{Body: smallBody, DecodedBytes: len(smallBody), BodySHA256: webevidence.SHA256(smallBody), Completeness: "full"},
+		Attempts: []webevidence.Response{
+			{URL: "http://example.com/1", Body: append([]byte(nil), smallBody...), DecodedBytes: len(smallBody), BodySHA256: webevidence.SHA256(smallBody), Completeness: "full"},
+			{URL: "http://example.com/2", Body: append([]byte(nil), largeBody...), DecodedBytes: len(largeBody), BodySHA256: webevidence.SHA256(largeBody), Completeness: "full"},
+			{URL: "http://example.com/3", Body: append([]byte(nil), extraBody...), DecodedBytes: len(extraBody), BodySHA256: webevidence.SHA256(extraBody), Completeness: "full"},
+			{URL: "http://example.com/4", Body: append([]byte(nil), extraBody...), DecodedBytes: len(extraBody), BodySHA256: webevidence.SHA256(extraBody), Completeness: "full"},
+			{URL: "http://example.com/5", Body: append([]byte(nil), extraBody...), DecodedBytes: len(extraBody), BodySHA256: webevidence.SHA256(extraBody), Completeness: "full"},
+			{URL: "http://example.com/6", Body: append([]byte(nil), extraBody...), DecodedBytes: len(extraBody), BodySHA256: webevidence.SHA256(extraBody), Completeness: "full"},
+		},
+		Icons: []webevidence.Response{{Body: []byte("icon"), DecodedBytes: 4, BodySHA256: webevidence.SHA256([]byte("icon"))}},
+	}
+
+	persisted := compactProbe(input)
+	// First attempt kept in full.
+	if persisted.Attempts[0].BodyStorage != "inline" || !bytes.Equal(persisted.Attempts[0].Body, smallBody) {
+		t.Fatalf("attempt 0 wrong: storage=%s len=%d", persisted.Attempts[0].BodyStorage, len(persisted.Attempts[0].Body))
+	}
+	// Second attempt truncated cleanly at UTF-8 boundary with original DecodedBytes & SHA256 preserved.
+	a1 := persisted.Attempts[1]
+	if a1.BodyStorage != "inline_truncated" || len(a1.Body) != maxAttemptBodyBytes-1 || !utf8.Valid(a1.Body) {
+		t.Fatalf("attempt 1 UTF-8 truncation failed: storage=%s len=%d valid=%v", a1.BodyStorage, len(a1.Body), utf8.Valid(a1.Body))
+	}
+	if a1.DecodedBytes != len(largeBody) || a1.BodySHA256 != webevidence.SHA256(largeBody) {
+		t.Fatalf("attempt 1 lost original metadata: decoded=%d sha=%s", a1.DecodedBytes, a1.BodySHA256)
+	}
+	// Later attempt after 256KiB total budget falls back to hash_only while preserving metadata.
+	last := persisted.Attempts[5]
+	if last.BodyStorage != "hash_only" || len(last.Body) != 0 || last.DecodedBytes != len(extraBody) || last.BodySHA256 != webevidence.SHA256(extraBody) {
+		t.Fatalf("attempt 5 did not fall back to hash_only cleanly: storage=%s len=%d decoded=%d", last.BodyStorage, len(last.Body), last.DecodedBytes)
+	}
+	// Caller input must remain untouched.
+	if len(input.Attempts[5].Body) != len(extraBody) || len(input.Attempts[1].Body) != len(largeBody) {
+		t.Fatal("compactProbe mutated input attempts")
+	}
+}
+
+func TestWebCapabilityTimeoutRetryAndErrorDistinction(t *testing.T) {
+	oldTimeout := webCapabilityTimeout
+	webCapabilityTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { webCapabilityTimeout = oldTimeout })
+
+	t.Run("retry_recovers_after_first_timeout", func(t *testing.T) {
+		dir := t.TempDir()
+		marker := filepath.Join(dir, "attempt1")
+		helper := filepath.Join(dir, "flaky-helper")
+		script := fmt.Sprintf(`#!/bin/sh
+if [ ! -f %q ]; then
+  touch %q
+  sleep 1
+fi
+echo '{"request_admission":"loopback-v2","stream_protocol":"jsonl-item-v1"}'
+`, marker, marker)
+		if err := os.WriteFile(helper, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := runHelperCapabilities(context.Background(), helper, "--capabilities")
+		if err != nil {
+			t.Fatalf("expected retry to recover from first timeout, got %v", err)
+		}
+		if !strings.Contains(string(raw), "loopback-v2") {
+			t.Fatalf("unexpected capability output: %s", raw)
+		}
+	})
+
+	t.Run("persistent_timeout_is_distinct_from_missing_capability", func(t *testing.T) {
+		dir := t.TempDir()
+		slow := filepath.Join(dir, "slow-helper")
+		if err := os.WriteFile(slow, []byte("#!/bin/sh\nsleep 2\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		var proc webProbeProcess
+		err := proc.start(slow)
+		if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "timed out") {
+			t.Fatalf("expected timeout error distinct from capability mismatch, got %v", err)
+		}
+
+		missing := filepath.Join(dir, "old-helper")
+		if err := os.WriteFile(missing, []byte("#!/bin/sh\necho '{}'\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		err = proc.start(missing)
+		if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "lacks request admission/item isolation capability") {
+			t.Fatalf("expected real capability mismatch error, got %v", err)
+		}
+	})
 }

@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -18,9 +20,19 @@ import (
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
+
+const (
+	maxAttemptBodyBytes      = 64 << 10
+	maxTotalAttemptBodyBytes = 256 << 10
+	maxAttemptRequestRaw     = 32 << 10
+	maxAttemptHeaderRaw      = 32 << 10
+)
+
+var webCapabilityTimeout = 10 * time.Second
 
 func webProbeBinary() (string, bool) {
 	value := strings.TrimSpace(os.Getenv("WEB_PROBE_BINARY"))
@@ -110,7 +122,7 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 			entryBudget = &webEntryBudget{}
 			admissionLimit = &webAdmissionLimit{entry: entryBudget}
 		}
-		admissionURL, token, closeAdmission, err := startWebAdmissionLimited(ctx, input.ID, ip, parsed, input.AlternateScheme, admissionLimit)
+		admissionURL, token, closeAdmission, err := startWebProbeAdmission(ctx, input.ID, ip, parsed, input.AlternateScheme, admissionLimit)
 		if err != nil {
 			return webFailure(ep, err)
 		}
@@ -124,7 +136,7 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 		if err = json.Unmarshal(output, &result); err != nil {
 			return webFailure(ep, fmt.Errorf("decode web helper: %w", err))
 		}
-		if err = validateWebResult(input, result); err != nil {
+		if err = validateWebProbeResult(input, result); err != nil {
 			return webFailure(ep, err)
 		}
 		if entryBudget != nil {
@@ -188,18 +200,55 @@ func joinWebError(old, next string) string {
 func webFailure(ep Endpoint, err error) Observation {
 	return Observation{Kind: "http", WorkKey: ep.WorkKey, Target: endpointTarget(ep), IP: ep.IP, Port: ep.Port, URL: ep.URL, Engine: "web-probe-worker", Outcome: "error", Coverage: "incomplete", Error: err.Error()}
 }
+func compactInlineResponses(items []webevidence.Response, perLimit, totalLimit int) []webevidence.Response {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]webevidence.Response, len(items))
+	usedBody := 0
+	for i, item := range items {
+		item.RequestRaw, _ = truncateBytes([]byte(item.RequestRaw), maxAttemptRequestRaw)
+		item.HeaderRaw, _ = truncateBytes([]byte(item.HeaderRaw), maxAttemptHeaderRaw)
+		body := item.Body
+		switch {
+		case len(body) == 0:
+			item.Body = nil
+			if item.DecodedBytes > 0 || item.BodyStorage == "hash_only" {
+				item.BodyStorage = "hash_only"
+			} else {
+				item.BodyStorage = "inline"
+			}
+		case totalLimit-usedBody <= 0:
+			item.Body = nil
+			item.BodyStorage = "hash_only"
+		default:
+			limit := min(perLimit, totalLimit-usedBody)
+			kept, cut := truncateUTF8Bytes(body, limit)
+			if len(kept) == 0 {
+				item.Body = nil
+				item.BodyStorage = "hash_only"
+			} else {
+				item.Body = append([]byte(nil), kept...)
+				usedBody += len(kept)
+				if cut || item.Completeness == "partial" || (item.DecodedBytes > 0 && len(kept) < item.DecodedBytes) {
+					item.BodyStorage = "inline_truncated"
+				} else {
+					item.BodyStorage = "inline"
+				}
+			}
+		}
+		out[i] = item
+	}
+	return out
+}
+
 func compactProbe(result webevidence.ProbeResult) webevidence.ProbeResult {
-	result.Attempts = append([]webevidence.Response(nil), result.Attempts...)
+	result.Attempts = compactInlineResponses(result.Attempts, maxAttemptBodyBytes, maxTotalAttemptBodyBytes)
 	result.Icons = append([]webevidence.Response(nil), result.Icons...)
-	// Wire evidence storage remains bounded by the existing ingest contract. The
-	// full bounded body is handed directly to the matcher; persisted excerpts are
-	// explicitly incomplete if larger than the response storage budget.
+	// Primary response body is persisted in obs.ResponseRaw and obs.BodyExcerpt;
+	// keep per-attempt bodies bounded and UTF-8 safe for packet inspection.
 	result.Response.Body = nil
 	result.Response.BodyStorage = "hash_only"
-	for i := range result.Attempts {
-		result.Attempts[i].Body = nil
-		result.Attempts[i].BodyStorage = "hash_only"
-	}
 	for i := range result.Icons {
 		result.Icons[i].Body = nil
 		result.Icons[i].BodyStorage = "hash_only"
@@ -238,19 +287,43 @@ func webProbeObservation(ep Endpoint, result webevidence.ProbeResult, rules []ru
 	return obs
 }
 
-// The decoder body is not the compressed wire body. Store a replayable
-// normalized response and keep the actual wire headers in the evidence envelope.
+// Preserve the raw wire status line and headers verbatim whenever captured,
+// then append the decoded readable body so Content-Encoding/Transfer-Encoding/
+// Content-Length remain faithful to the observed server response.
 func normalizedWebResponse(response webevidence.Response) []byte {
-	headers := response.Headers.Clone()
-	headers.Del("Content-Encoding")
-	headers.Del("Transfer-Encoding")
-	headers.Del("Content-Length")
-	normalized := &http.Response{StatusCode: response.StatusCode, Status: fmt.Sprintf("%d %s", response.StatusCode, http.StatusText(response.StatusCode)), Proto: response.Proto, ProtoMajor: 1, ProtoMinor: 1, Header: headers, Body: io.NopCloser(bytes.NewReader(response.Body)), ContentLength: int64(len(response.Body))}
-	raw, err := httputil.DumpResponse(normalized, true)
-	if err != nil {
-		return []byte(response.HeaderRaw + string(response.Body))
+	if response.HeaderRaw != "" {
+		var out bytes.Buffer
+		out.Grow(len(response.HeaderRaw) + len(response.Body) + 4)
+		out.WriteString(response.HeaderRaw)
+		switch {
+		case strings.HasSuffix(response.HeaderRaw, "\r\n\r\n"), strings.HasSuffix(response.HeaderRaw, "\n\n"):
+		case strings.HasSuffix(response.HeaderRaw, "\r\n"):
+			out.WriteString("\r\n")
+		case strings.HasSuffix(response.HeaderRaw, "\n"):
+			out.WriteString("\n")
+		default:
+			out.WriteString("\r\n\r\n")
+		}
+		out.Write(response.Body)
+		return out.Bytes()
 	}
-	return raw
+	if response.StatusCode == 0 && len(response.Headers) == 0 && len(response.Body) == 0 {
+		return nil
+	}
+	headers := response.Headers.Clone()
+	if headers == nil {
+		headers = http.Header{}
+	}
+	proto := response.Proto
+	if proto == "" {
+		proto = "HTTP/1.1"
+	}
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "%s %d %s\r\n", proto, response.StatusCode, http.StatusText(response.StatusCode))
+	_ = headers.Write(&out)
+	out.WriteString("\r\n")
+	out.Write(response.Body)
+	return out.Bytes()
 }
 
 // The existing httpxSlots admission and this Agent-owned queue have the same
@@ -377,19 +450,61 @@ func (p *webProbeProcess) run(ctx context.Context, binary string, request webevi
 		return reply.data, nil
 	}
 }
+func runHelperCapabilities(parent context.Context, path string, args ...string) ([]byte, error) {
+	timeout := webCapabilityTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if parent.Err() != nil {
+			return nil, context.Cause(parent)
+		}
+		capCtx, capCancel := context.WithTimeout(parent, timeout)
+		cmd := exec.CommandContext(capCtx, path, args...)
+		setProcessGroup(cmd)
+		cmd.Env = []string{"NO_COLOR=1"}
+		stderr := &stderrTail{limit: 4096}
+		cmd.Stderr = stderr
+		var advertised cappedWebBuffer
+		cmd.Stdout = &advertised
+		err := cmd.Run()
+		timedOut := errors.Is(capCtx.Err(), context.DeadlineExceeded)
+		capCancel()
+		if err == nil {
+			if advertised.overflow {
+				return nil, fmt.Errorf("capability response exceeds limit")
+			}
+			return advertised.Bytes(), nil
+		}
+		if timedOut {
+			lastErr = fmt.Errorf("timed out after %s: %w", timeout, context.DeadlineExceeded)
+			if attempt == 0 && parent.Err() == nil {
+				continue
+			}
+			return nil, lastErr
+		}
+		detail := strings.TrimSpace(stderr.String())
+		if detail != "" {
+			return nil, fmt.Errorf("%w: %s", err, detail)
+		}
+		return nil, err
+	}
+	return nil, lastErr
+}
+
 func (p *webProbeProcess) start(binary string) (err error) {
 	path, err := exec.LookPath(binary)
 	if err != nil {
 		return err
 	}
-	capCtx, capCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	capability := exec.CommandContext(capCtx, path, "--capabilities")
-	capability.Env = []string{"NO_COLOR=1"}
-	capability.Stderr = &stderrTail{limit: 4096}
-	var advertised cappedWebBuffer
-	capability.Stdout = &advertised
-	err = capability.Run()
-	capCancel()
+	rawCap, err := runHelperCapabilities(context.Background(), path, "--capabilities")
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("web helper --capabilities timed out: %w", err)
+		}
+		return fmt.Errorf("web helper --capabilities failed: %w", err)
+	}
 	var contract struct {
 		Enrichment     string `json:"enrichment_profile"`
 		OptionsProfile string `json:"web_scan_options_profile"`
@@ -397,7 +512,7 @@ func (p *webProbeProcess) start(binary string) (err error) {
 		Admission      string `json:"request_admission"`
 		Stream         string `json:"stream_protocol"`
 	}
-	if err != nil || advertised.overflow || json.Unmarshal(advertised.Bytes(), &contract) != nil || contract.Admission != "loopback-v2" || contract.Stream != "jsonl-item-v1" {
+	if json.Unmarshal(rawCap, &contract) != nil || contract.Admission != "loopback-v2" || contract.Stream != "jsonl-item-v1" {
 		return fmt.Errorf("web helper lacks request admission/item isolation capability")
 	}
 	p.enrichment = contract.Enrichment
@@ -520,20 +635,18 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		p.optionsProfile = ""
 	}
 	if len(input.Templates) > 0 || input.WebScanOptions != nil && (p.optionsProfile != webevidence.WebScanOptionsProfile || p.optionsBinary != binary) {
-		capCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		command := exec.CommandContext(capCtx, binary, "--capabilities")
-		command.Env = []string{"NO_COLOR=1"}
-		setProcessGroup(command)
-		var buf cappedWebBuffer
-		command.Stdout = &buf
-		command.Stderr = &stderrTail{limit: 4096}
-		err := command.Run()
-		cancel()
+		rawCap, err := runHelperCapabilities(ctx, binary, "--capabilities")
+		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return webevidence.MatchResult{}, fmt.Errorf("fingerprint helper --capabilities timed out: %w", err)
+			}
+			return webevidence.MatchResult{}, fmt.Errorf("fingerprint helper cannot honor independent scan options: %w", err)
+		}
 		var cap struct {
 			OptionsProfile string `json:"web_scan_options_profile"`
 			NucleiProfile  string `json:"nuclei_fingerprint_profile"`
 		}
-		if err != nil || buf.overflow || json.Unmarshal(buf.Bytes(), &cap) != nil || cap.OptionsProfile != webevidence.WebScanOptionsProfile {
+		if json.Unmarshal(rawCap, &cap) != nil || cap.OptionsProfile != webevidence.WebScanOptionsProfile {
 			return webevidence.MatchResult{}, fmt.Errorf("fingerprint helper cannot honor independent scan options")
 		}
 		if len(input.Templates) > 0 && cap.NucleiProfile != rulelib.NucleiExecutionProfileFingerprint {
@@ -655,20 +768,8 @@ func discoverWebCapabilitiesFull() (string, string, string, string) {
 	if !present {
 		return "", "", "", ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
 	identity := func(binary, argument string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, binary, argument)
-		setProcessGroup(cmd)
-		cmd.Env = []string{"NO_COLOR=1"}
-		var output cappedWebBuffer
-		cmd.Stdout = &output
-		cmd.Stderr = &stderrTail{limit: 4096}
-		err := cmd.Run()
-		if output.overflow {
-			return nil, fmt.Errorf("tool capability response exceeds limit")
-		}
-		return output.Bytes(), err
+		return runHelperCapabilities(context.Background(), binary, argument)
 	}
 	raw, err := identity(binary, "--capabilities")
 	if err != nil {
@@ -721,22 +822,290 @@ func discoverFullExecutionProfile() string {
 		matcher = "fingerprint-worker"
 	}
 	for _, binary := range []string{probe, matcher} {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		cmd := exec.CommandContext(ctx, binary, "--capabilities")
-		cmd.Env = []string{"NO_COLOR=1"}
-		setProcessGroup(cmd)
-		var output cappedWebBuffer
-		cmd.Stdout = &output
-		cmd.Stderr = &stderrTail{limit: 4096}
-		err := cmd.Run()
-		cancel()
+		rawCap, err := runHelperCapabilities(context.Background(), binary, "--capabilities")
 		var cap struct {
 			ExecutionProfile string `json:"execution_profile"`
 			FullProfile      string `json:"full_profile"`
 		}
-		if err != nil || output.overflow || json.Unmarshal(output.Bytes(), &cap) != nil || (cap.ExecutionProfile != webevidence.FullProfile && cap.FullProfile != webevidence.FullProfile) {
+		if err != nil || json.Unmarshal(rawCap, &cap) != nil || (cap.ExecutionProfile != webevidence.FullProfile && cap.FullProfile != webevidence.FullProfile) {
 			return ""
 		}
 	}
 	return webevidence.FullProfile
+}
+
+// sameOriginOrHTTPSUpgrade permits same-origin navigation as well as controlled
+// same-host HTTP->HTTPS upgrades (80->443 or same-port upgrade) while keeping
+// all connections strictly pinned to ConnectIP.
+func sameOriginOrHTTPSUpgrade(base, target *url.URL) bool {
+	if base == nil || target == nil || !equalHost(target.Hostname(), base.Hostname()) {
+		return false
+	}
+	if target.Scheme == base.Scheme && urlPort(target) == urlPort(base) {
+		return true
+	}
+	return base.Scheme == "http" && target.Scheme == "https" && (urlPort(base) == urlPort(target) || (urlPort(base) == "80" && urlPort(target) == "443"))
+}
+
+func allowedWebEntryURL(base, target *url.URL, alternate bool) bool {
+	if base == nil || target == nil || target.User != nil || target.Fragment != "" || target.Opaque != "" || (target.Scheme != "http" && target.Scheme != "https") {
+		return false
+	}
+	if sameOriginOrHTTPSUpgrade(base, target) {
+		return true
+	}
+	return alternate && sameAuthority(target, base)
+}
+
+func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool, limit *webAdmissionLimit) (string, string, func(), error) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return "", "", nil, err
+	}
+	token, err := RandomID()
+	if err != nil {
+		listener.Close()
+		return "", "", nil, err
+	}
+	server := &http.Server{ReadHeaderTimeout: time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	localOperations := map[int]string{}
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started := time.Now()
+		if r.Method != http.MethodPost || r.URL.Path != "/admit" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		var item struct {
+			ID         string `json:"id"`
+			URL        string `json:"url"`
+			Wait       *bool  `json:"wait,omitempty"`
+			RequestSeq int    `json:"request_seq,omitempty"`
+		}
+		bodyLimit := int64(4097)
+		if limit != nil {
+			bodyLimit = 8193
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, bodyLimit)).Decode(&item) != nil || item.ID != inputID {
+			http.Error(w, "invalid item", 400)
+			return
+		}
+		target, err := url.Parse(item.URL)
+		if err != nil || !allowedWebEntryURL(base, target, alternate) {
+			http.Error(w, "outside entry", 400)
+			return
+		}
+		if limit != nil {
+			if !strings.EqualFold(target.Hostname(), base.Hostname()) {
+				http.Error(w, "outside exact entry host", 400)
+				return
+			}
+			limit.entry.mu.Lock()
+			defer limit.entry.mu.Unlock()
+			maximum := limit.entry.maximum
+			if maximum <= 0 {
+				maximum = 8
+			}
+			if item.RequestSeq < 1 || item.RequestSeq > maximum {
+				http.Error(w, "invalid logical request sequence", 400)
+				return
+			}
+			if limit.exactURL && (target.Scheme != base.Scheme || urlPort(target) != urlPort(base) || target.EscapedPath() != base.EscapedPath() || target.RawQuery != base.RawQuery || target.ForceQuery != base.ForceQuery) {
+				http.Error(w, "outside supplemental URL", 400)
+				return
+			}
+			if prior, exists := localOperations[item.RequestSeq]; exists && prior != item.URL {
+				http.Error(w, "logical request URL changed", 400)
+				return
+			}
+			key := item.ID + "/" + strconv.Itoa(item.RequestSeq)
+			if limit.entry.operations == nil {
+				limit.entry.operations = map[string]string{}
+			}
+			if prior, exists := limit.entry.operations[key]; exists {
+				if prior != item.URL {
+					http.Error(w, "logical request URL changed", 400)
+					return
+				}
+			} else {
+				if limit.entry.used >= maximum || limit.maxRequests > 0 && len(localOperations) >= limit.maxRequests {
+					http.Error(w, "entry request budget exhausted", 429)
+					return
+				}
+				limit.entry.used++
+				limit.entry.operations[key] = item.URL
+				localOperations[item.RequestSeq] = item.URL
+			}
+		}
+		permitPort := urlPort(target)
+		if sameOriginOrHTTPSUpgrade(base, target) && urlPort(base) != permitPort {
+			permitPort = urlPort(base)
+		}
+		wait := item.Wait == nil || *item.Wait
+		deadline, err := admitHTTPPermitMode(r.Context(), fixedIP, target.Hostname(), permitPort, wait)
+		if err != nil {
+			if errors.Is(err, httpadmission.ErrPending) {
+				http.Error(w, "pending", http.StatusTooManyRequests)
+				return
+			}
+			http.Error(w, "admission failed", 503)
+			return
+		}
+		now := time.Now()
+		json.NewEncoder(w).Encode(map[string]int64{
+			"valid_for_ms": max(int64(0), deadline.Sub(now).Milliseconds()),
+			"waited_ms":    now.Sub(started).Milliseconds(),
+		})
+	})
+	go server.Serve(listener)
+	return "http://" + listener.Addr().String() + "/admit", token, func() { server.Close() }, nil
+}
+
+func validateWebProbeResult(input webevidence.ProbeRequest, result webevidence.ProbeResult) error {
+	if err := validateWebResult(input, result); err == nil {
+		return nil
+	} else if input.EnrichmentProfile == "" || input.Step == "supplement" {
+		return err
+	}
+	if result.ID != input.ID || result.Protocol != webevidence.Protocol || result.CFFSHA256 != input.CFFSHA256 {
+		return fmt.Errorf("web helper contract/digest mismatch")
+	}
+	base, err := parseWebURL(input.URL)
+	if err != nil {
+		return err
+	}
+	observed, err := parseWebURL(result.Response.URL)
+	if err != nil {
+		return err
+	}
+	if input.EnrichmentProfile != webevidence.EnrichmentProfile || result.EnrichmentProfile != input.EnrichmentProfile || result.Profile != webevidence.Profile || result.InputURL != input.URL {
+		return fmt.Errorf("web helper enrichment identity mismatch")
+	}
+	limit := input.MaxRequests
+	if limit <= 0 {
+		limit = 8
+	}
+	if result.Requests < 1 || result.Requests > limit || len(result.Attempts) < 1 || len(result.Icons) > 2 || result.Requests != len(result.Attempts) {
+		return fmt.Errorf("invalid web request/attempt budget")
+	}
+	primaryCount := len(result.Attempts) - len(result.Icons)
+	if primaryCount < 1 {
+		return fmt.Errorf("invalid primary/icon attempt partition")
+	}
+	for index, icon := range result.Icons {
+		attempt := result.Attempts[primaryCount+index]
+		u, err := parseWebURL(icon.URL)
+		if err != nil || !webOrigin(u, observed) || icon.ConnectIP != input.ConnectIP || !sameWebURL(attempt.URL, icon.URL) || attempt.StatusCode != icon.StatusCode || attempt.BodySHA256 != icon.BodySHA256 {
+			return fmt.Errorf("icon escaped primary origin or attempt trace")
+		}
+	}
+	edges := make(map[int]webevidence.RedirectStep)
+	lastEdge := -1
+	followed := 0
+	finalIndex := primaryCount - 1
+	for _, edge := range result.Redirects {
+		if edge.AttemptIndex <= lastEdge || edge.AttemptIndex < 0 || edge.AttemptIndex >= primaryCount {
+			return fmt.Errorf("invalid redirect trace ordering")
+		}
+		lastEdge = edge.AttemptIndex
+		from := result.Attempts[edge.AttemptIndex]
+		if !sameWebURL(from.URL, edge.FromURL) || from.StatusCode != edge.StatusCode || !redirectStatus(from.StatusCode) {
+			return fmt.Errorf("redirect source does not match attempt")
+		}
+		u, _ := parseWebURL(from.URL)
+		ref, err := url.Parse(strings.TrimSpace(from.Headers.Get("Location")))
+		var target *url.URL
+		if err == nil {
+			target = u.ResolveReference(ref)
+			target.Fragment = ""
+			target.RawFragment = ""
+			target.Scheme = strings.ToLower(target.Scheme)
+		}
+		if edge.Outcome == "followed" {
+			followed++
+			if followed > 3 || target == nil || target.User != nil || !sameOriginOrHTTPSUpgrade(u, target) || !sameWebURL(target.String(), edge.ToURL) || edge.AttemptIndex+1 >= primaryCount || !sameWebURL(result.Attempts[edge.AttemptIndex+1].URL, edge.ToURL) {
+				return fmt.Errorf("unrelated or noncontiguous redirect")
+			}
+		} else {
+			switch edge.Outcome {
+			case "blocked_cross_origin", "invalid_location", "missing_location", "location_too_long", "loop", "hop_limit", "skipped_budget", "canceled", "fetch_failed":
+			default:
+				return fmt.Errorf("unknown stopped redirect outcome")
+			}
+			switch edge.Outcome {
+			case "blocked_cross_origin":
+				if target == nil || sameOriginOrHTTPSUpgrade(u, target) {
+					return fmt.Errorf("cross-origin stop has no cross-origin destination")
+				}
+			case "loop":
+				seen := false
+				for _, attempt := range result.Attempts[:edge.AttemptIndex+1] {
+					if target != nil && sameWebURL(target.String(), attempt.URL) {
+						seen = true
+					}
+				}
+				if !seen {
+					return fmt.Errorf("loop stop is not a loop")
+				}
+			case "hop_limit":
+				if followed != 3 {
+					return fmt.Errorf("redirect hop-limit stop before limit")
+				}
+			case "skipped_budget":
+				if result.Requests < limit {
+					return fmt.Errorf("redirect budget stop before limit")
+				}
+			case "missing_location":
+				if strings.TrimSpace(from.Headers.Get("Location")) != "" {
+					return fmt.Errorf("missing-location stop has a location")
+				}
+			}
+			if edge.ToURL != "" && (target == nil || target.String() != edge.ToURL) {
+				return fmt.Errorf("stopped destination mismatch")
+			}
+			failed := (edge.Outcome == "fetch_failed" || edge.Outcome == "canceled") && edge.AttemptIndex+2 == primaryCount
+			if failed {
+				attempt := result.Attempts[edge.AttemptIndex+1]
+				next, err := parseWebURL(attempt.URL)
+				if err != nil || !sameOriginOrHTTPSUpgrade(u, next) || !sameWebURL(attempt.URL, edge.ToURL) || attempt.StatusCode != 0 || attempt.Error == "" {
+					return fmt.Errorf("invalid failed redirect attempt")
+				}
+				finalIndex = edge.AttemptIndex
+			} else if edge.AttemptIndex != primaryCount-1 {
+				return fmt.Errorf("stopped redirect was fetched")
+			}
+		}
+		edges[edge.AttemptIndex] = edge
+	}
+	for index, response := range result.Attempts[:primaryCount] {
+		if redirectStatus(response.StatusCode) {
+			if _, ok := edges[index]; !ok {
+				return fmt.Errorf("redirect response omitted its terminal/followed trace")
+			}
+		}
+		u, err := parseWebURL(response.URL)
+		if err != nil || response.ConnectIP != input.ConnectIP || !allowedWebEntryURL(base, u, input.AlternateScheme) {
+			return fmt.Errorf("attempt escaped fixed endpoint")
+		}
+		if index == 0 {
+			if !sameWebURL(response.URL, input.URL) {
+				return fmt.Errorf("unrelated first attempt")
+			}
+		} else {
+			previous := result.Attempts[index-1]
+			edge, exists := edges[index-1]
+			fallback := index == 1 && previous.StatusCode == 0 && input.AlternateScheme && u.Scheme != base.Scheme && sameAuthority(u, base) && u.EscapedPath() == base.EscapedPath() && u.RawQuery == base.RawQuery
+			traced := exists && (edge.Outcome == "followed" || edge.Outcome == "fetch_failed" || edge.Outcome == "canceled") && sameWebURL(response.URL, edge.ToURL)
+			if !traced && !fallback {
+				return fmt.Errorf("untraced HTTP path/scheme change")
+			}
+		}
+	}
+	last := result.Attempts[finalIndex]
+	if !sameWebURL(last.URL, result.Response.URL) || last.StatusCode != result.Response.StatusCode || last.BodySHA256 != result.Response.BodySHA256 || result.Response.ConnectIP != input.ConnectIP {
+		return fmt.Errorf("final response does not match primary attempt")
+	}
+	if result.Response.Completeness == "full" && (len(result.Response.Body) > webevidence.MaxBody || result.Response.DecodedBytes != len(result.Response.Body) || webevidence.SHA256(result.Response.Body) != result.Response.BodySHA256) {
+		return fmt.Errorf("response body integrity mismatch")
+	}
+	return nil
 }
