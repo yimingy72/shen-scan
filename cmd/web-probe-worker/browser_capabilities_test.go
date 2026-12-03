@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"scanplatform/internal/webevidence"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRendererCapabilityMatrix(t *testing.T) {
@@ -65,5 +67,36 @@ func TestWebProbeCapabilitiesWithoutBrowser(t *testing.T) {
 	full, _ := capabilities["full_capabilities"].(string)
 	if !strings.Contains(full, "favicon") || capabilities["request_admission"] != "loopback-v2" {
 		t.Fatal("browser absence removed ordinary HTTP capability")
+	}
+}
+
+func TestObscuraCapabilityAllowsSlowPreflight(t *testing.T) {
+	wrapper := isolationCheckFixture(t, "sleep 2.2\necho '"+validIsolationProof+"'\n")
+	var profile string
+	started := time.Now()
+	// Exercise the real capability deadline, subprocess and proof validation.
+	// Only root ownership/chown are outside this unprivileged local fixture.
+	status := rendererCapabilityStatusWithLauncher(context.Background(), "obscura", func(ctx context.Context, dir, backend string) (string, error) {
+		profile = dir
+		_, err := browserIsolationCheck(ctx, wrapper, backend)
+		return wrapper, err
+	})
+	t.Logf("elapsed=%s ready=%v reason=%q", time.Since(started), status.Ready, status.UnavailableReason)
+	if !status.Ready || status.Version != obscuraVersion || status.UnavailableReason != "" {
+		t.Fatalf("slow installed check rejected: %+v", status)
+	}
+	if _, err := os.Stat(profile); !os.IsNotExist(err) {
+		t.Fatal("capability profile retained")
+	}
+}
+
+func TestObscuraCapabilityPreflightFailure(t *testing.T) {
+	wrapper := isolationCheckFixture(t, "echo '"+validIsolationProof+"'\nexit 23\n")
+	status := rendererCapabilityStatusWithLauncher(context.Background(), "obscura", func(ctx context.Context, _, backend string) (string, error) {
+		_, err := browserIsolationCheck(ctx, wrapper, backend)
+		return wrapper, err
+	})
+	if status.Ready || status.Version != "" || !strings.Contains(status.UnavailableReason, "exit status 23") {
+		t.Fatalf("failed check reported ready: %+v", status)
 	}
 }

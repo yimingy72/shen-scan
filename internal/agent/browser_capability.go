@@ -24,7 +24,11 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 		if !ok {
 			status.UnavailableReason = "web browser helper is not installed"
 		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			timeout := 3 * time.Second
+			if browserTaskEngine(true) == "obscura" {
+				timeout = webevidence.ObscuraHelperCapabilityTimeout
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, binary, "--capabilities")
 			setProcessGroup(cmd)

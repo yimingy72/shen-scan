@@ -1,0 +1,126 @@
+{
+  "source": "Read-only deployment worker artifacts, 2026-12-03; pre-fix production build",
+  "timings": [
+    {
+      "seconds": 0.802,
+      "exit": 0,
+      "proof": {
+        "isolation": "uid-firewall-v1",
+        "uid": 997,
+        "verified": true,
+        "cdp_port": 19222
+      }
+    },
+    {
+      "seconds": 0.838,
+      "exit": 0,
+      "proof": {
+        "isolation": "uid-firewall-v1",
+        "uid": 997,
+        "verified": true,
+        "cdp_port": 19222
+      }
+    },
+    {
+      "seconds": 0.825,
+      "exit": 0,
+      "proof": {
+        "isolation": "uid-firewall-v1",
+        "uid": 997,
+        "verified": true,
+        "cdp_port": 19222
+      }
+    }
+  ],
+  "initial_capabilities": {
+    "browser_ready": false,
+    "js_dom_runtime": {
+      "engine": "chrome",
+      "ready": true,
+      "version": "Google Chrome 158.0.8127.107"
+    },
+    "screenshot_runtime": {
+      "engine": "obscura",
+      "ready": false,
+      "unavailable_reason": "browser egress isolation verification failed: signal: killed"
+    }
+  },
+  "isolation": {
+    "status": "passed",
+    "proxy_used": false,
+    "uid": 997,
+    "runtime_version": "obscura 0.2.8-shen.2",
+    "runtime_sha256": "bf95dbbc3e102415b7441074cdbb888499c2861e3bed7d003e2f1847701034c5"
+  },
+  "initial_screenshots": [
+    {
+      "case": "obscura-normal",
+      "complete": false,
+      "error": "browser runtime unavailable: browser egress isolation verification failed: signal: killed",
+      "stop_reason": "browser-unavailable",
+      "engine": "obscura-v0.2.8-shen.2/screenshot/native-render",
+      "browser_version": null,
+      "screenshot": {
+        "state": "failed",
+        "error": "browser runtime unavailable: browser egress isolation verification failed: signal: killed",
+        "stop_reason": "browser-error"
+      },
+      "png_bytes": 0,
+      "requests": 0,
+      "permit_count": 0
+    },
+    {
+      "case": "obscura-redirect",
+      "complete": false,
+      "error": "browser runtime unavailable: browser egress isolation verification failed: signal: killed",
+      "stop_reason": "browser-unavailable",
+      "engine": "obscura-v0.2.8-shen.2/screenshot/native-render",
+      "browser_version": null,
+      "screenshot": {
+        "state": "failed",
+        "error": "browser runtime unavailable: browser egress isolation verification failed: signal: killed",
+        "stop_reason": "browser-error"
+      },
+      "png_bytes": 0,
+      "requests": 0,
+      "permit_count": 0
+    }
+  ],
+  "later_screenshots_same_build": [
+    {
+      "case": "obscura-normal",
+      "complete": true,
+      "error": null,
+      "stop_reason": "sample-window-complete",
+      "engine": "obscura-v0.2.8-shen.2/screenshot/native-render",
+      "browser_version": "Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)",
+      "screenshot": {
+        "state": "complete",
+        "width": 1280,
+        "height": 720,
+        "sha256": "77f0cdb08dbf0b19ecc015dca51ffa8d79415e90f3be849106a41c3f40e538b1"
+      },
+      "png_bytes": 9777,
+      "requests": 3,
+      "permit_count": 3
+    },
+    {
+      "case": "obscura-redirect",
+      "complete": false,
+      "error": null,
+      "stop_reason": "screenshot-partial",
+      "engine": "obscura-v0.2.8-shen.2/screenshot/native-render",
+      "browser_version": "Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)",
+      "screenshot": {
+        "state": "partial",
+        "error": "some page resources were blocked or incomplete",
+        "width": 1280,
+        "height": 720,
+        "sha256": "de49eed1bf7a5c9b5c14b216f902f56714940d8b9357e94225048503b1451d50"
+      },
+      "png_bytes": 9114,
+      "requests": 3,
+      "permit_count": 3
+    }
+  ]
+}

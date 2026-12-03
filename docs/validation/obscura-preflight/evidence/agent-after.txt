@@ -1,0 +1,19 @@
+=== RUN   TestRuntimeCapabilityUpdatesAreScoped
+--- PASS: TestRuntimeCapabilityUpdatesAreScoped (0.00s)
+=== RUN   TestRuntimeCapabilityRegisterAndHeartbeatAgree
+--- PASS: TestRuntimeCapabilityRegisterAndHeartbeatAgree (0.00s)
+=== RUN   TestBrowserSlotPreservesOrdinaryCapacity
+--- PASS: TestBrowserSlotPreservesOrdinaryCapacity (0.00s)
+=== RUN   TestBrowserEvidencePreservesIndependentPNG
+--- PASS: TestBrowserEvidencePreservesIndependentPNG (0.00s)
+=== RUN   TestScreenshotEngineReachesHelperAndCapabilityQuery
+--- PASS: TestScreenshotEngineReachesHelperAndCapabilityQuery (0.00s)
+=== RUN   TestObscuraCapabilityQueryAllowsCombinedChecks
+    web_screenshot_test.go:68: elapsed=3.302647885s ready=true reason=""
+--- PASS: TestObscuraCapabilityQueryAllowsCombinedChecks (3.30s)
+=== RUN   TestObscuraCapabilityQueryRemainsBounded
+    web_screenshot_test.go:89: elapsed=7.00114659s ready=false reason="JS/DOM (chrome): browser helper capability check failed; screenshot (obscura): browser helper capability check failed"
+--- PASS: TestObscuraCapabilityQueryRemainsBounded (7.00s)
+PASS
+ok  	scanplatform/internal/agent	10.321s
+?   	scanplatform/internal/webevidence	[no test files]
