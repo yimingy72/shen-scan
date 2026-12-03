@@ -57,12 +57,29 @@ func rendererCapabilityStatus(parent context.Context, backend string) webevidenc
 	return rendererCapabilityStatusWithLauncher(parent, backend, browserIsolatedLauncherFor)
 }
 
+const minimalCapabilitiesChromeTimeout = 2 * time.Second
+
+// HTTP helper contract probes run with a 3s outer timeout and a stripped
+// environment (NO_COLOR=1 only, no PATH, WEB_BROWSER_EXECUTABLE or
+// WEB_SCREENSHOT_ENGINE). Keep Chrome preflight bounded to 2s in that minimal
+// environment so ordinary HTTP helper startup never times out on slow preflight.
+func isMinimalHelperCapabilityEnv() bool {
+	return os.Getenv("PATH") == "" && os.Getenv("WEB_BROWSER_EXECUTABLE") == "" && os.Getenv("WEB_SCREENSHOT_ENGINE") == ""
+}
+
+func rendererCapabilityTimeout(backend string) time.Duration {
+	if backend == "obscura" {
+		return webevidence.ObscuraRendererCapabilityTimeout
+	}
+	if isMinimalHelperCapabilityEnv() {
+		return minimalCapabilitiesChromeTimeout
+	}
+	return webevidence.ChromeRendererCapabilityTimeout
+}
+
 func rendererCapabilityStatusWithLauncher(parent context.Context, backend string, isolatedLauncher func(context.Context, string, string) (string, error)) webevidence.RendererCapability {
 	status := webevidence.RendererCapability{Engine: backend}
-	timeout := 6 * time.Second
-	if backend == "obscura" {
-		timeout = webevidence.ObscuraRendererCapabilityTimeout
-	}
+	timeout := rendererCapabilityTimeout(backend)
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	profile, err := os.MkdirTemp("/tmp", "shen-browser-capability-*")

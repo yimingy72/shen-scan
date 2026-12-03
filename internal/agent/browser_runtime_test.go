@@ -149,6 +149,9 @@ func TestRuntimeCapabilityRegisterAndHeartbeatAgree(t *testing.T) {
 }
 
 func TestChromeCapabilityQueryAllowsSlowPreflight(t *testing.T) {
+	if minCombined := webevidence.ChromeRendererCapabilityTimeout + webevidence.ObscuraRendererCapabilityTimeout + time.Second; webevidence.ObscuraHelperCapabilityTimeout < minCombined {
+		t.Fatalf("ObscuraHelperCapabilityTimeout (%s) < combined inner timeouts + 1s (%s)", webevidence.ObscuraHelperCapabilityTimeout, minCombined)
+	}
 	t.Setenv("WEB_SCREENSHOT_ENGINE", "chrome")
 	helper := filepath.Join(t.TempDir(), "helper")
 	// Exceeds the old 3s Agent capability timeout; succeeds under the raised 8s bound.

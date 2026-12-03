@@ -55,21 +55,24 @@ has_zh_font() {
 }
 if ! command -v fc-cache >/dev/null 2>&1 || ! has_zh_font; then
   if [ "$apt_updated" != true ]; then
-    apt-get update -qq
-    apt_updated=true
+    if apt-get update -qq; then
+      apt_updated=true
+    else
+      printf '%s\n' 'Warning: apt-get update failed during optional CJK font setup; continuing.' >&2
+    fi
   fi
   if ! command -v fc-cache >/dev/null 2>&1; then
     apt-get install -y --no-install-recommends fontconfig || true
   fi
   if ! has_zh_font; then
     for font_pkg in fonts-noto-cjk fonts-wqy-zenhei fonts-wqy-microhei; do
-      if apt-get install -y --no-install-recommends fontconfig "$font_pkg"; then
+      if apt-get install -y --no-install-recommends fontconfig "$font_pkg" || apt-get install -y --no-install-recommends "$font_pkg"; then
         break
       fi
     done
   fi
   if command -v fc-cache >/dev/null 2>&1; then
-    fc-cache -f
+    fc-cache -f || printf '%s\n' 'Warning: fc-cache refresh failed during optional CJK font setup; continuing.' >&2
   fi
   if ! has_zh_font; then
     printf '%s\n' 'Warning: Chinese fonts unavailable; screenshots of CJK pages may show missing glyphs.' >&2

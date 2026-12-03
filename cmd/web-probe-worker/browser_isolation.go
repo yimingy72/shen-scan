@@ -87,7 +87,7 @@ func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (s
 
 // The caller checks wrapper ownership before executing this trusted preflight.
 func browserIsolationCheck(ctx context.Context, wrapper, backend string) (int, error) {
-	timeout := 5 * time.Second
+	timeout := webevidence.ChromeIsolationCheckTimeout
 	if backend == "obscura" {
 		timeout = webevidence.ObscuraIsolationCheckTimeout
 	}

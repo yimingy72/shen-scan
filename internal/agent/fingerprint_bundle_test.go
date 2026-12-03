@@ -266,3 +266,44 @@ func TestFingerprintBundleCacheFallbackWithoutHomeOrXDG(t *testing.T) {
 		t.Fatalf("fallback cache hit failed: path=%q hits=%d err=%v", secondPath, hits.Load(), err)
 	}
 }
+
+func TestFingerprintBundleCacheFallbackRejectsAbnormalTempPath(t *testing.T) {
+	t.Run("symlink", func(t *testing.T) {
+		tmp := t.TempDir()
+		targetDir := t.TempDir()
+		if err := os.Chmod(targetDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cachePath := filepath.Join(tmp, "shen-scan-fingerprint-cache")
+		if err := os.Symlink(targetDir, cachePath); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prepareFingerprintCacheDir(cachePath, true); err == nil {
+			t.Fatal("symlink temp cache path was accepted")
+		}
+		info, err := os.Stat(targetDir)
+		if err != nil || info.Mode().Perm() != 0o755 {
+			t.Fatalf("symlink target permissions modified: info=%v err=%v", info, err)
+		}
+	})
+	t.Run("regular-file", func(t *testing.T) {
+		tmp := t.TempDir()
+		cachePath := filepath.Join(tmp, "shen-scan-fingerprint-cache")
+		if err := os.WriteFile(cachePath, []byte("not-a-dir"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prepareFingerprintCacheDir(cachePath, true); err == nil {
+			t.Fatal("regular file temp cache path was accepted")
+		}
+	})
+	t.Run("wrong-owner", func(t *testing.T) {
+		dir := t.TempDir()
+		info, err := os.Lstat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := validateFingerprintCacheDirInfo(info, os.Geteuid()+1); err == nil {
+			t.Fatal("foreign-owned temp cache directory was accepted")
+		}
+	})
+}
