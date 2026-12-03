@@ -39,12 +39,13 @@ type Server struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 
-	providerMu sync.RWMutex
-	provider   string
-	configured func() bool
-	reconcile  PoolReconciler
-	cloudSetup func(context.Context) (map[string]any, error)
-	cloudAdmin http.HandlerFunc
+	providerMu   sync.RWMutex
+	provider     string
+	configured   func() bool
+	reconcile    PoolReconciler
+	cloudSetup   func(context.Context) (map[string]any, error)
+	cloudAdmin   http.HandlerFunc
+	runtimeHints RuntimeHints
 
 	sourceMu        sync.Mutex
 	sourceRunning   map[string]bool
@@ -154,13 +155,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/observations/{id}", s.admin(s.getObservation))
 	mux.HandleFunc("GET /api/cloud/aliyun", s.admin(s.handleCloudAdmin))
 	mux.HandleFunc("PUT /api/cloud/aliyun", s.admin(s.handleCloudAdmin))
+	mux.HandleFunc("DELETE /api/cloud/aliyun", s.admin(s.handleCloudAdmin))
 	mux.HandleFunc("POST /api/cloud/aliyun/verify", s.admin(s.handleCloudAdmin))
 	mux.HandleFunc("GET /api/cloud/aliyun/instances", s.admin(s.handleCloudAdmin))
 	mux.HandleFunc("GET /api/workers", s.admin(s.listWorkers))
 	mux.HandleFunc("POST /api/workers/{id}/maintenance", s.admin(s.setWorkerMaintenance))
 	mux.HandleFunc("GET /api/worker-pool", s.admin(s.getPool))
 	mux.HandleFunc("PATCH /api/worker-pool", s.admin(s.patchPool))
-	mux.HandleFunc("POST /api/worker-pool/setup-cloud", s.admin(s.setupCloud))
+	mux.HandleFunc("POST /api/worker-pool/setup-cloud", s.admin(s.withRequestOrigin(s.setupCloud)))
 	mux.HandleFunc("POST /api/workers/register", s.join(s.registerWorker))
 	mux.HandleFunc("POST /api/workers/heartbeat", s.worker(s.heartbeat))
 	mux.HandleFunc("POST /api/tasks/claim", s.worker(s.claimTask))
@@ -272,6 +274,58 @@ func (w *responseStats) Write(data []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(data)
 	w.bytes += n
 	return n, err
+}
+
+// RuntimeHints carries local HTTP/TLS runtime settings from main to the cloud controller.
+type RuntimeHints struct {
+	DownloadDir string
+	TLSCertFile string
+	ListenAddr  string
+}
+
+// RequestOrigin captures the incoming request scheme/host for auto-detecting the control plane URL.
+type RequestOrigin struct {
+	Host           string
+	TLS            bool
+	ForwardedProto string
+	ForwardedHost  string
+}
+
+type requestOriginKey struct{}
+
+func RequestOriginFromContext(ctx context.Context) (RequestOrigin, bool) {
+	v, ok := ctx.Value(requestOriginKey{}).(RequestOrigin)
+	return v, ok
+}
+
+func (s *Server) withRequestOrigin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		origin := RequestOrigin{
+			Host:           r.Host,
+			TLS:            r.TLS != nil,
+			ForwardedProto: r.Header.Get("X-Forwarded-Proto"),
+			ForwardedHost:  r.Header.Get("X-Forwarded-Host"),
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), requestOriginKey{}, origin)))
+	}
+}
+
+func (s *Server) SetRuntimeHints(hints RuntimeHints) {
+	s.providerMu.Lock()
+	s.runtimeHints = hints
+	s.providerMu.Unlock()
+}
+
+func (s *Server) RuntimeHints() RuntimeHints {
+	s.providerMu.RLock()
+	defer s.providerMu.RUnlock()
+	return s.runtimeHints
+}
+
+func (s *Server) SetProviderName(name string) {
+	s.providerMu.Lock()
+	s.provider = name
+	s.providerMu.Unlock()
 }
 
 func (s *Server) SetCloudAdmin(handler http.HandlerFunc) {

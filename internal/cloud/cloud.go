@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -71,29 +72,48 @@ CREATE INDEX IF NOT EXISTS cloud_operations_active_idx ON cloud_operations(provi
 `
 
 type controller struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	db        *pgxpool.Pool
-	server    *control.Server
-	cfg       config
-	configErr error
-	ecs       *ecs.Client
-	cms       *cms.Client
-	vpc       *vpc.Client
-	cfgMu     sync.RWMutex
-	reconcile sync.Mutex
-	wg        sync.WaitGroup
-	account   accountSettings
+	ctx        context.Context
+	cancel     context.CancelFunc
+	db         *pgxpool.Pool
+	server     *control.Server
+	cfg        config
+	configErr  error
+	ecs        *ecs.Client
+	cms        *cms.Client
+	vpc        *vpc.Client
+	cfgMu      sync.RWMutex
+	reconcile  sync.Mutex
+	wg         sync.WaitGroup
+	account    accountSettings
+	pkgScanner *packageScanner
+}
+
+func (c *controller) scanner() *packageScanner {
+	c.cfgMu.RLock()
+	s := c.pkgScanner
+	c.cfgMu.RUnlock()
+	if s != nil {
+		return s
+	}
+	c.cfgMu.Lock()
+	if c.pkgScanner == nil {
+		c.pkgScanner = newPackageScanner()
+	}
+	s = c.pkgScanner
+	c.cfgMu.Unlock()
+	return s
 }
 
 // Start installs the selected provider and starts periodic pool reconciliation.
-// SCAN_CLOUD_PROVIDER defaults to manual, which never calls a cloud API.
+// When SCAN_CLOUD_PROVIDER is unset or "auto", Start activates Alibaba Cloud
+// automatically if a saved account exists in the database, or falls back to
+// manual mode until an administrator configures Alibaba Cloud in the UI.
 func Start(ctx context.Context, databaseURL string, server *control.Server) (close func(), err error) {
 	if server == nil {
 		return nil, errors.New("control server is required")
 	}
 	cfg, cfgErr := configFromEnv()
-	if cfg.provider != "manual" && cfg.provider != "aliyun" {
+	if cfg.providerMode != "auto" && cfg.providerMode != "manual" && cfg.providerMode != "aliyun" {
 		return nil, cfgErr
 	}
 	db, err := pgxpool.New(ctx, databaseURL)
@@ -108,8 +128,16 @@ func Start(ctx context.Context, databaseURL string, server *control.Server) (clo
 		db.Close()
 		return nil, fmt.Errorf("migrate cloud database: %w", err)
 	}
+	hints := server.RuntimeHints()
+	if hints.DownloadDir != "" {
+		cfg.downloadDir = hints.DownloadDir
+	}
+	if hints.TLSCertFile != "" {
+		cfg.tlsCertFile = hints.TLSCertFile
+	}
+	scanner := newPackageScanner()
 	var account accountSettings
-	if cfg.provider == "aliyun" {
+	if !cfg.isManualLocked() {
 		var saved bool
 		account, saved, err = loadAccount(ctx, db, &cfg)
 		if err != nil {
@@ -117,15 +145,43 @@ func Start(ctx context.Context, databaseURL string, server *control.Server) (clo
 			return nil, fmt.Errorf("load cloud account: %w", err)
 		}
 		if saved {
-			cfgErr = cfg.validate()
+			cfg.provider = "aliyun"
 		}
-		if err := loadStoredSettings(ctx, db, &cfg); err != nil {
+		stored, hasStored, err := readStoredSettings(ctx, db)
+		if err != nil {
 			db.Close()
 			return nil, fmt.Errorf("load cloud settings: %w", err)
 		}
+		if hasStored {
+			applyStoredSettings(stored, &cfg)
+		}
+		cfg.resolveRuntime(ctx, scanner, control.RequestOrigin{}, true)
+		if cfg.envPoolID == "" && cfg.dbPoolID == "" && cfg.poolID != "" {
+			cfg.dbPoolID = cfg.poolID
+			nextSettings := stored
+			nextSettings.PoolID = cfg.poolID
+			if raw, mErr := json.Marshal(nextSettings); mErr == nil {
+				_, _ = db.Exec(ctx, `INSERT INTO cloud_provider_settings(provider,settings) VALUES('aliyun',$1)
+					ON CONFLICT(provider) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()`, raw)
+			}
+		}
+		if cfg.provider == "aliyun" {
+			cfgErr = cfg.validate()
+		} else {
+			cfgErr = cfg.envParseErr
+		}
 	}
 	cloudCtx, cancel := context.WithCancel(ctx)
-	c := &controller{ctx: cloudCtx, cancel: cancel, db: db, server: server, cfg: cfg, configErr: cfgErr, account: account}
+	c := &controller{
+		ctx:        cloudCtx,
+		cancel:     cancel,
+		db:         db,
+		server:     server,
+		cfg:        cfg,
+		configErr:  cfgErr,
+		account:    account,
+		pkgScanner: scanner,
+	}
 	if cfg.provider == "aliyun" && cfgErr == nil {
 		c.ecs, c.cms, c.vpc, c.configErr = newAliyunClients(cfg)
 	}
@@ -196,13 +252,33 @@ func (c *controller) Reconcile(ctx context.Context, pool control.Pool) error {
 		return err
 	}
 	pool = fresh
-	if c.configErr != nil {
-		return c.server.UpdatePoolRuntime(ctx, c.cfg.provider, false, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, c.configErr.Error())
+	c.cfgMu.RLock()
+	cfg := c.cfg
+	cfgErr := c.configErr
+	c.cfgMu.RUnlock()
+
+	if cfg.provider == "aliyun" && cfgErr != nil && cfg.providerMode != "" {
+		cfg.resolveRuntime(ctx, c.scanner(), control.RequestOrigin{}, false)
+		if newErr := cfg.validate(); newErr == nil {
+			if ec, cm, vp, cliErr := newAliyunClients(cfg); cliErr == nil {
+				c.cfgMu.Lock()
+				c.cfg = cfg
+				c.configErr = nil
+				c.ecs, c.cms, c.vpc = ec, cm, vp
+				c.cfgMu.Unlock()
+				cfgErr = nil
+			}
+		} else {
+			cfgErr = newErr
+		}
 	}
-	if c.cfg.provider == "manual" {
+	if cfgErr != nil {
+		return c.server.UpdatePoolRuntime(ctx, cfg.provider, false, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, safeAccountError(cfgErr, cfg).Error())
+	}
+	if cfg.provider == "manual" {
 		return c.reconcileManual(ctx, pool)
 	}
-	if err := c.cfg.readyError(); err != nil {
+	if err := cfg.readyError(); err != nil {
 		return c.server.UpdatePoolRuntime(ctx, "aliyun", false, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, err.Error())
 	}
 	return c.reconcileAliyun(ctx, pool)

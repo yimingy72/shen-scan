@@ -545,9 +545,15 @@ func (c *controller) runCreateOperation(ctx context.Context, op operation, detai
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	c.cfgMu.RLock()
+	cfg := c.cfg
+	c.cfgMu.RUnlock()
+	if cfg.providerMode != "" {
+		cfg.resolveRuntime(ctx, c.scanner(), control.RequestOrigin{}, false)
+	}
 	script, err := BootstrapScript(BootstrapConfig{
-		ControlURL: c.cfg.controlURL, ControlCAPEM: c.cfg.controlCAPEM, AgentPackageURL: c.cfg.agentPackageURL,
-		AgentPackageHash: c.cfg.agentPackageHash, JoinToken: c.cfg.joinToken, ValidationFixture: c.cfg.validationFixture,
+		ControlURL: cfg.controlURL, ControlCAPEM: cfg.controlCAPEM, AgentPackageURL: cfg.agentPackageURL,
+		AgentPackageHash: cfg.agentPackageHash, JoinToken: cfg.joinToken, ValidationFixture: cfg.validationFixture,
 	})
 	if err != nil {
 		return err
@@ -555,14 +561,14 @@ func (c *controller) runCreateOperation(ctx context.Context, op operation, detai
 	_, _ = c.db.Exec(ctx, `UPDATE cloud_operations SET state='calling',error='',updated_at=now() WHERE idempotency_key=$1`, op.Key)
 	request := ecs.CreateRunInstancesRequest()
 	request.ClientToken = op.Key
-	request.ImageId = c.cfg.imageID
+	request.ImageId = cfg.imageID
 	request.InstanceType = details.InstanceType
 	request.VSwitchId = details.VSwitchID
-	request.ZoneId = c.cfg.zone
-	request.SecurityGroupId = c.cfg.securityGroupID
+	request.ZoneId = cfg.zone
+	request.SecurityGroupId = cfg.securityGroupID
 	request.InstanceChargeType = "PostPaid"
 	request.InternetChargeType = "PayByTraffic"
-	request.InternetMaxBandwidthOut = requests.NewInteger(c.cfg.publicBandwidth)
+	request.InternetMaxBandwidthOut = requests.NewInteger(cfg.publicBandwidth)
 	request.IoOptimized = "optimized"
 	request.SpotStrategy = "SpotAsPriceGo"
 	request.SpotDuration = requests.NewInteger(0)
@@ -572,10 +578,10 @@ func (c *controller) runCreateOperation(ctx context.Context, op operation, detai
 	request.UniqueSuffix = requests.NewBoolean(true)
 	request.InstanceName = "scan-worker"
 	request.UserData = base64.StdEncoding.EncodeToString([]byte(script))
-	request.Tag = &[]ecs.RunInstancesTag{{Key: poolTag, Value: c.cfg.poolID}, {Key: operationTag, Value: op.Key}}
-	if c.cfg.priceLimit != nil {
+	request.Tag = &[]ecs.RunInstancesTag{{Key: poolTag, Value: cfg.poolID}, {Key: operationTag, Value: op.Key}}
+	if cfg.priceLimit != nil {
 		request.SpotStrategy = "SpotWithPriceLimit"
-		request.SpotPriceLimit = requests.NewFloat(*c.cfg.priceLimit)
+		request.SpotPriceLimit = requests.NewFloat(*cfg.priceLimit)
 	}
 	response, callErr := c.ecs.RunInstances(request)
 	if callErr != nil {

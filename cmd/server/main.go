@@ -29,6 +29,26 @@ func main() {
 		os.Exit(1)
 	}
 	defer server.Close()
+	downloadDirectory := strings.TrimSpace(os.Getenv("SCAN_DOWNLOAD_DIR"))
+	if downloadDirectory == "" {
+		if info, statErr := os.Stat("downloads"); statErr == nil && info.IsDir() {
+			downloadDirectory = "downloads"
+		}
+	}
+	address := os.Getenv("SCAN_LISTEN_ADDR")
+	if address == "" {
+		address = ":8080"
+	}
+	certFile, keyFile := strings.TrimSpace(os.Getenv("SCAN_TLS_CERT")), strings.TrimSpace(os.Getenv("SCAN_TLS_KEY"))
+	if (certFile == "") != (keyFile == "") {
+		slog.Error("SCAN_TLS_CERT and SCAN_TLS_KEY must be set together")
+		os.Exit(1)
+	}
+	server.SetRuntimeHints(control.RuntimeHints{
+		DownloadDir: downloadDirectory,
+		TLSCertFile: certFile,
+		ListenAddr:  address,
+	})
 	closeCloud, err := cloud.Start(ctx, databaseURL, server)
 	if err != nil {
 		slog.Error("initialize cloud controller", "error", err)
@@ -38,7 +58,6 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.Handler())
-	downloadDirectory := os.Getenv("SCAN_DOWNLOAD_DIR")
 	if downloadDirectory == "" {
 		mux.HandleFunc("/downloads/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	} else {
@@ -49,15 +68,6 @@ func main() {
 		staticDirectory = "web/dist"
 	}
 	mux.Handle("/", spaHandler(staticDirectory))
-	address := os.Getenv("SCAN_LISTEN_ADDR")
-	if address == "" {
-		address = ":8080"
-	}
-	certFile, keyFile := os.Getenv("SCAN_TLS_CERT"), os.Getenv("SCAN_TLS_KEY")
-	if (certFile == "") != (keyFile == "") {
-		slog.Error("SCAN_TLS_CERT and SCAN_TLS_KEY must be set together")
-		os.Exit(1)
-	}
 	httpServer := &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		slog.Info("control plane listening", "address", address, "tls", certFile != "")
