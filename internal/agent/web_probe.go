@@ -270,9 +270,9 @@ func webProbeObservation(ep Endpoint, result webevidence.ProbeResult, rules []ru
 	}
 	var truncated bool
 	obs.RequestRaw, obs.Truncated = truncateBytes([]byte(response.RequestRaw), maxRawRequest)
-	obs.ResponseRaw, truncated = truncateBytes(normalizedWebResponse(response), maxRawResponse)
+	obs.ResponseRaw, truncated = truncateBytes(normalizedWebResponse(response), maxWebRawResponse)
 	obs.Truncated = obs.Truncated || truncated || response.Completeness != "full"
-	obs.BodyExcerpt, _ = truncateBytes(response.Body, maxBodyExcerpt)
+	obs.BodyExcerpt, _ = truncateBytes(response.Body, maxWebBodyExcerpt)
 	obs.httpBody, obs.httpHeader = string(response.Body), response.HeaderRaw
 	if response.Completeness == "full" {
 		obs.Technologies = mergeTechnologies(httpxTechnologies(result.Technologies, rules), matchHTTPRules(nativeHTTPRules(rules), obs))

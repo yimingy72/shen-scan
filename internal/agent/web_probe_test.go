@@ -401,8 +401,8 @@ func TestControlBytes600KiBObservationStaysWithinBatchLimit(t *testing.T) {
 			// 2. Enriched & non-enriched storeWebEvidence + enforceObservationBatchLimit.
 			for _, bounded := range []bool{false, true} {
 				obsCopy := obs
-				obsCopy.ResponseRaw, _ = truncateBytes(normalizedWebResponse(resp), maxRawResponse)
-				obsCopy.BodyExcerpt, _ = truncateBytes(resp.Body, maxBodyExcerpt)
+				obsCopy.ResponseRaw, _ = truncateBytes(normalizedWebResponse(resp), maxWebRawResponse)
+				obsCopy.BodyExcerpt, _ = truncateBytes(resp.Body, maxWebBodyExcerpt)
 				env := webEvidenceEnvelope{Probe: compactProbe(probe), AssignedBundle: webevidence.FingerprintBundle}
 				storeWebEvidence(&obsCopy, &env, bounded)
 				enforceObservationBatchLimit(&obsCopy, &env)
@@ -431,5 +431,81 @@ func TestControlBytes600KiBObservationStaysWithinBatchLimit(t *testing.T) {
 				t.Fatal("fullWebObservation produced invalid UTF-8 or U+FFFD")
 			}
 		})
+	}
+}
+
+func TestWebProbeObservation400KiBChineseAndStage1TruncationFlag(t *testing.T) {
+	cnBody := []byte("<html><title>财务报表</title>" + strings.Repeat("应付职工薪酬测试", 16500) + "</html>")
+	resp := webevidence.Response{
+		URL:          "https://124.221.207.30/",
+		ConnectIP:    "124.221.207.30",
+		StatusCode:   200,
+		Proto:        "HTTP/1.1",
+		HeaderRaw:    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Encoding: gzip\r\n\r\n",
+		Headers:      http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
+		RequestRaw:   "GET / HTTP/1.1\r\nHost: 124.221.207.30\r\n\r\n",
+		Body:         cnBody,
+		DecodedBytes: len(cnBody),
+		BodySHA256:   webevidence.SHA256(cnBody),
+		Completeness: "full",
+	}
+	probe := webevidence.ProbeResult{
+		ID:               "cn-400k",
+		Protocol:         webevidence.Protocol,
+		Profile:          webevidence.FullProfile,
+		ExecutionProfile: webevidence.FullProfile,
+		Response:         resp,
+		Attempts:         []webevidence.Response{resp},
+		Requests:         1,
+	}
+	obs := webProbeObservation(Endpoint{URL: resp.URL}, probe, nil)
+	if obs.Truncated {
+		t.Fatal("400 KiB Chinese HTML should fit within 512 KiB maxWebRawResponse without truncation")
+	}
+	if len(obs.ResponseRaw) <= maxRawResponse || !strings.Contains(obs.ResponseRaw, string(cnBody)) {
+		t.Fatalf("webProbeObservation did not capture full 400 KiB Chinese response: len=%d", len(obs.ResponseRaw))
+	}
+	if len(obs.BodyExcerpt) <= maxBodyExcerpt || len(obs.BodyExcerpt) > maxWebBodyExcerpt {
+		t.Fatalf("webProbeObservation BodyExcerpt length = %d, want in (32KiB, 128KiB]", len(obs.BodyExcerpt))
+	}
+	if !utf8.ValidString(obs.ResponseRaw) || !utf8.ValidString(obs.BodyExcerpt) || strings.ContainsRune(obs.ResponseRaw, utf8.RuneError) || strings.ContainsRune(obs.BodyExcerpt, utf8.RuneError) {
+		t.Fatal("webProbeObservation produced invalid UTF-8 or U+FFFD")
+	}
+
+	// Stage 1 shedding of attempt bodies must mark obs.Truncated = true even if
+	// ResponseRaw itself does not need to be shrunk.
+	stage1Obs := Observation{
+		Kind:        "http",
+		StatusCode:  200,
+		RequestRaw:  "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n",
+		ResponseRaw: "HTTP/1.1 200 OK\r\n\r\n" + strings.Repeat("A", 300<<10),
+		BodyExcerpt: "short excerpt",
+		Truncated:   false,
+	}
+	largeAttempts := make([]webevidence.Response, 24)
+	for i := range largeAttempts {
+		largeAttempts[i] = webevidence.Response{
+			URL:          fmt.Sprintf("https://example.com/%d", i),
+			StatusCode:   200,
+			Body:         bytes.Repeat([]byte("Z"), 96<<10),
+			DecodedBytes: 96 << 10,
+			BodyStorage:  "inline",
+		}
+	}
+	env := webEvidenceEnvelope{Probe: webevidence.ProbeResult{Attempts: largeAttempts}}
+	storeWebEvidence(&stage1Obs, &env, false)
+	enforceObservationBatchLimit(&stage1Obs, &env)
+	raw, err := json.Marshal(stage1Obs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw)+2 > maxBatchBytes-4096 {
+		t.Fatalf("stage 1 shedding exceeded batch limit: %d", len(raw)+2)
+	}
+	if !stage1Obs.Truncated {
+		t.Fatal("expected Stage 1 shedding of attempt bodies to set obs.Truncated=true")
+	}
+	if stage1Obs.RequestRaw == "" || stage1Obs.BodyExcerpt != "short excerpt" {
+		t.Fatal("Stage 1 shedding unexpectedly modified RequestRaw or BodyExcerpt")
 	}
 }

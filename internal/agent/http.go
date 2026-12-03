@@ -24,10 +24,12 @@ import (
 )
 
 const (
-	maxHTTPBody    = 1 << 20
-	maxRawRequest  = 64 << 10
-	maxRawResponse = 512 << 10
-	maxBodyExcerpt = 128 << 10
+	maxHTTPBody       = 1 << 20
+	maxRawRequest     = 64 << 10
+	maxRawResponse    = 192 << 10
+	maxBodyExcerpt    = 32 << 10
+	maxWebRawResponse = 512 << 10
+	maxWebBodyExcerpt = 128 << 10
 )
 
 var titlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
@@ -323,7 +325,7 @@ func (a *Agent) fetchHTTPOnce(ctx context.Context, ep Endpoint, timeout time.Dur
 		obs.Error = readErr.Error()
 	}
 	respRaw := rawHTTPResponse(resp, body)
-	obs.ResponseRaw, reqTruncated = truncateBytes(respRaw, maxRawResponse)
+	obs.ResponseRaw, reqTruncated = truncateBytes(respRaw, maxWebRawResponse)
 	obs.Truncated = obs.Truncated || reqTruncated
 	obs.StatusCode = resp.StatusCode
 	obs.Headers = resp.Header.Clone()
@@ -331,7 +333,7 @@ func (a *Agent) fetchHTTPOnce(ctx context.Context, ep Endpoint, timeout time.Dur
 	_ = resp.Header.Write(&header)
 	obs.httpBody, obs.httpHeader = string(body), header.String()
 	obs.Server = resp.Header.Get("Server")
-	obs.BodyExcerpt, _ = truncateBytes(body, maxBodyExcerpt)
+	obs.BodyExcerpt, _ = truncateBytes(body, maxWebBodyExcerpt)
 	obs.Title = htmlTitle(body)
 	obs.Technologies = detectTechnologies(resp.Header, body)
 	enforceObservationBatchLimit(&obs, nil)
@@ -564,9 +566,10 @@ func observationEncodedBytes(obs *Observation) int {
 // enforceObservationBatchLimit guarantees len(json.Marshal(obs))+2 stays
 // strictly within maxBatchBytes-4096 even under worst-case JSON escaping (e.g.
 // 6x expansion on control bytes). Non-primary evidence bodies/headers are shed
-// first, followed by UTF-8-safe truncation of BodyExcerpt, ResponseRaw,
-// RequestRaw, and redundant header/evidence fields while preserving primary
-// identity and fingerprint fields.
+// first (setting Truncated=true), followed by UTF-8-safe truncation of
+// ResponseRaw before BodyExcerpt and RequestRaw so oversized ResponseRaw does
+// not wipe normal RequestRaw/BodyExcerpt tabs, and finally redundant header or
+// secondary evidence fields while preserving primary identity and fingerprints.
 func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelope) {
 	const limit = observationBatchLimit
 	if observationEncodedBytes(obs) <= limit {
@@ -602,14 +605,18 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 					changed = true
 				}
 			}
-			if changed && reencodeEvidence() {
-				return
+			if changed {
+				obs.Truncated = true
+				if reencodeEvidence() {
+					return
+				}
 			}
 		}
 		for i := len(evidence.Probe.Attempts) - 1; i >= 0; i-- {
 			if len(evidence.Probe.Attempts[i].Body) > 0 {
 				evidence.Probe.Attempts[i].Body = nil
 				evidence.Probe.Attempts[i].BodyStorage = "hash_only"
+				obs.Truncated = true
 				if reencodeEvidence() {
 					return
 				}
@@ -626,8 +633,11 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 				changed = true
 			}
 		}
-		if changed && reencodeEvidence() {
-			return
+		if changed {
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
 		}
 		changed = false
 		for i := range evidence.Probe.Attempts {
@@ -642,17 +652,24 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 				}
 			}
 		}
-		if changed && reencodeEvidence() {
-			return
-		}
-		if len(evidence.Probe.SDKResult) > 0 {
-			evidence.Probe.SDKResult = nil
+		if changed {
+			obs.Truncated = true
 			if reencodeEvidence() {
 				return
 			}
 		}
-		if stripResponseHeaders(&evidence.Probe.Response) && reencodeEvidence() {
-			return
+		if len(evidence.Probe.SDKResult) > 0 {
+			evidence.Probe.SDKResult = nil
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
+		}
+		if stripResponseHeaders(&evidence.Probe.Response) {
+			obs.Truncated = true
+			if reencodeEvidence() {
+				return
+			}
 		}
 	} else if obs.Evidence != "" {
 		var probe webevidence.ProbeResult
@@ -666,6 +683,7 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 				}
 			}
 			if changed {
+				obs.Truncated = true
 				if encoded, err := json.Marshal(probe); err == nil {
 					obs.Evidence = string(encoded)
 					if observationEncodedBytes(obs) <= limit {
@@ -692,6 +710,7 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 				changed = true
 			}
 			if changed {
+				obs.Truncated = true
 				if encoded, err := json.Marshal(probe); err == nil {
 					obs.Evidence = string(encoded)
 					if observationEncodedBytes(obs) <= limit {
@@ -702,7 +721,8 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 		}
 	}
 
-	// Stage 2: shrink BodyExcerpt, ResponseRaw, and RequestRaw at UTF-8 boundaries.
+	// Stage 2: shrink oversized ResponseRaw first so normal RequestRaw and
+	// BodyExcerpt tabs remain intact; only trim BodyExcerpt/RequestRaw if needed.
 	shrinkField := func(field *string) bool {
 		if *field == "" {
 			return false
@@ -725,10 +745,10 @@ func enforceObservationBatchLimit(obs *Observation, evidence *webEvidenceEnvelop
 		return observationEncodedBytes(obs) <= limit
 	}
 
-	if shrinkField(&obs.BodyExcerpt) {
+	if shrinkField(&obs.ResponseRaw) {
 		return
 	}
-	if shrinkField(&obs.ResponseRaw) {
+	if shrinkField(&obs.BodyExcerpt) {
 		return
 	}
 	if shrinkField(&obs.RequestRaw) {

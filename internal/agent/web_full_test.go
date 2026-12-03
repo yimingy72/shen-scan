@@ -288,8 +288,8 @@ func TestStoreFullWebEvidenceStaysBelowBatchLimit(t *testing.T) {
 	obs := Observation{
 		Kind:        "http",
 		StatusCode:  200,
-		ResponseRaw: strings.Repeat("<", maxRawResponse), // expands ~6x in JSON escaping
-		BodyExcerpt: strings.Repeat("<", maxBodyExcerpt),
+		ResponseRaw: strings.Repeat("<", maxWebRawResponse), // expands ~6x in JSON escaping
+		BodyExcerpt: strings.Repeat("<", maxWebBodyExcerpt),
 	}
 	attempts := make([]webevidence.Response, 6)
 	for i := range attempts {
