@@ -90,6 +90,44 @@ func acceptPortPositives(ctx context.Context, tx pgx.Tx, taskID, runID string, a
 	return err
 }
 
+// All terminal paths (completion, failed release and exhausted recovery) call
+// finalizeRun under the run lock. Drain accepted positives only once every
+// discovery slice for their target has settled. Failed discovery still proves
+// its accepted open ports, never full range coverage. Cancelled runs stay stopped.
+func dispatchSettledPortServices(ctx context.Context, tx pgx.Tx, runID string) error {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON(p.target_key) t.id,t.attempt_no,t.payload
+ FROM run_target_policies p JOIN runs r ON r.id=p.run_id
+ JOIN port_positive_receipts receipt ON receipt.run_id=p.run_id AND receipt.target_key=p.target_key
+ JOIN tasks t ON t.id=receipt.source_task_id
+ WHERE p.run_id=$1 AND r.status IN('pending','running','paused')
+ AND p.fingerprint_count<LEAST(p.open_port_count,p.fingerprint_limit)
+ AND NOT EXISTS(SELECT 1 FROM tasks pending JOIN task_targets tt ON tt.task_id=pending.id
+ WHERE pending.run_id=p.run_id AND tt.target_key=p.target_key AND pending.type='port' AND pending.state IN('queued','leased'))
+ ORDER BY p.target_key,t.id`, runID)
+	if err != nil {
+		return err
+	}
+	var sources []Task
+	for rows.Next() {
+		var source Task
+		if err = rows.Scan(&source.ID, &source.AttemptNo, &source.Payload); err != nil {
+			rows.Close()
+			return err
+		}
+		sources = append(sources, source)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, source := range sources {
+		if err = derivePortTasks(ctx, tx, source.ID, runID, source.AttemptNo, source.Payload); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Logical endpoint work never changes. A batch that has never been claimed can
 // accept additional independently proven endpoints until its current size cap.
 func insertPortServiceBatch(ctx context.Context, tx pgx.Tx, runID, parentID, target, profile string, attempt int, ports []int, httpEnabled bool, maximum int) error {

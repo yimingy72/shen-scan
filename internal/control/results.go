@@ -141,8 +141,19 @@ const portResultPageQuery = portResultBase + `, page AS (SELECT * FROM ports WHE
 	 ORDER BY (a.observation->>'port')::int,a.observation->>'url',a.observed_at DESC,a.id DESC),
 	 http_by_port AS (SELECT port,jsonb_agg(item ORDER BY url) http FROM (
 	  SELECT *,row_number() OVER(PARTITION BY port ORDER BY url) item_no FROM http_latest) ranked WHERE item_no<=8 GROUP BY port),
-	 items AS (SELECT to_jsonb(p)||jsonb_build_object('http',COALESCE(h.http,'[]'::jsonb)) item,p.port
-	 FROM page p LEFT JOIN http_by_port h ON h.port=p.port)
+	 items AS (SELECT to_jsonb(p)||jsonb_build_object('http',COALESCE(h.http,'[]'::jsonb),
+ 'service_state',CASE WHEN p.service_observation_id IS NOT NULL THEN 'completed' WHEN work.state IS NOT NULL THEN work.state
+ WHEN r.status IN('cancelled','cancelling') THEN 'cancelled'
+ WHEN policy.fingerprint_count>=policy.fingerprint_limit THEN 'skipped_by_policy' ELSE 'deferred' END,
+ 'service_reason',CASE WHEN p.service_observation_id IS NOT NULL THEN COALESCE(p.error,'')
+ WHEN work.state IS NOT NULL THEN CASE work.state WHEN 'queued' THEN '等待服务识别配额' WHEN 'leased' THEN '服务识别执行中' ELSE COALESCE(NULLIF(work.error,''),'服务识别未完成') END
+ WHEN r.status IN('cancelled','cancelling') THEN '扫描已取消，未执行服务识别'
+ WHEN policy.fingerprint_count>=policy.fingerprint_limit THEN '目标指纹预算已用尽，保留开放端口证据，未执行服务识别'
+ ELSE '等待目标端口发现分片结束后选择服务识别端口' END) item,p.port
+	 FROM page p LEFT JOIN http_by_port h ON h.port=p.port
+ JOIN runs r ON r.id=$1 LEFT JOIN run_target_policies policy ON policy.run_id=r.id AND policy.target_key=$2
+ LEFT JOIN LATERAL (SELECT t.state,t.error FROM port_service_work sw JOIN tasks t ON t.id=sw.task_id
+ WHERE sw.run_id=$1 AND sw.target_key=$2 AND sw.port=p.port ORDER BY t.created_at DESC,t.id LIMIT 1) work ON true)
  SELECT count(*) FILTER(WHERE is_open),COALESCE((SELECT jsonb_agg(item ORDER BY port) FROM items),'[]'::jsonb) FROM ports`
 
 const httpResultPageQuery = httpResultBase + `, page AS (SELECT * FROM filtered ORDER BY target_key,observation->>'url',id LIMIT $5 OFFSET $6)

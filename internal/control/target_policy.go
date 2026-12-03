@@ -72,7 +72,7 @@ func targetOpenFlood(ctx context.Context, tx pgx.Tx, runID, target string) (bool
 
 // Port evidence is never capped. Dense targets get a bounded, explicit
 // fingerprint policy so one wildcard SYN responder cannot fill every queue.
-func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, ports []int) ([]int, error) {
+func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, ports []int, discovering ...bool) ([]int, error) {
 	// All intake paths share one unique positive-port set and downstream budget.
 	// Already scheduled endpoints were removed by the stable service-work binding.
 	var priorPorts, alreadySelected, limit int
@@ -97,6 +97,23 @@ func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, port
         RETURNING fingerprint_limit,fingerprint_count`, runID, target, flood, priorPorts, openFloodFingerprintLimit(), defaultFingerprintLimit).Scan(&limit, &alreadySelected)
 	if err != nil {
 		return nil, err
+	}
+	if len(discovering) > 0 && discovering[0] {
+		// A stream below the flood threshold is not proof of a sparse host.
+		// Reserve the early budget for a fixed priority set, so arbitrary ports
+		// cannot consume it before late Web ports or other discovery slices arrive.
+		limit = min(limit, openFloodFingerprintLimit())
+		priority := fingerprintPriorityPorts[:min(limit, len(fingerprintPriorityPorts))]
+		early := make([]int, 0, len(priority))
+		for _, port := range ports {
+			for _, preferred := range priority {
+				if port == preferred {
+					early = append(early, port)
+					break
+				}
+			}
+		}
+		ports = early
 	}
 	remaining := max(0, limit-alreadySelected)
 	selected := []int{}

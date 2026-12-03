@@ -19,7 +19,8 @@ func TestSchedulerStatusServiceBatchMatchesDispatch(t *testing.T) {
 		wantSize   int
 		wantReason string
 	}{
-		{"slow batch downshifts", serviceBatchMaximum, 45, 9, "degraded"},
+		// 16 ports/45s = four waves; two whole waves fit the 30s target.
+		{"slow batch downshifts", serviceBatchMaximum, 45, 8, "degraded"},
 		{"normal batch keeps cold size", serviceBatchColdSize, 30, serviceBatchColdSize, "observed"},
 	}
 	for _, tc := range cases {

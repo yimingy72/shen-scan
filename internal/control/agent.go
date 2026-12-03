@@ -1243,20 +1243,22 @@ func derivePortTasks(ctx context.Context, tx pgx.Tx, taskID, runID string, attem
 	if len(batches) > 0 {
 		batch = &batches[0]
 	}
-	rows, err := tx.Query(ctx, `SELECT observation FROM assets WHERE task_id=$1 AND attempt_no=$2
-		AND ($3::int IS NULL OR batch_seq=$3) AND observation->>'kind'='port' AND COALESCE(observation->>'error','')='' AND COALESCE((observation->>'port')::int,0) BETWEEN 1 AND 65535 ORDER BY batch_seq,item_index`, taskID, attempt, batch)
+	rows, err := tx.Query(ctx, `SELECT a.observation,t.payload FROM assets a JOIN tasks t ON t.id=a.task_id WHERE a.task_id=$1 AND a.attempt_no=$2
+		AND ($3::int IS NULL OR a.batch_seq=$3) AND a.observation->>'kind'='port' AND COALESCE(a.observation->>'error','')='' AND COALESCE((a.observation->>'port')::int,0) BETWEEN 1 AND 65535
+ UNION ALL SELECT a.observation,t.payload FROM port_positive_receipts p JOIN assets a ON a.id=p.observation_id JOIN tasks t ON t.id=p.source_task_id
+ WHERE $3::int IS NULL AND p.run_id=$4 AND p.target_key=ANY($5::text[])`, taskID, attempt, batch, runID, taskTargetKeys(payload))
 	if err != nil {
 		return fmt.Errorf("load discovered ports: %w", err)
 	}
 	defer rows.Close()
 	portsByIP := make(map[string]map[int]struct{})
 	for rows.Next() {
-		var raw []byte
+		var raw, sourcePayload []byte
 		var observation Observation
-		if err := rows.Scan(&raw); err != nil || json.Unmarshal(raw, &observation) != nil {
+		if err := rows.Scan(&raw, &sourcePayload); err != nil || json.Unmarshal(raw, &observation) != nil {
 			return errors.New("invalid persisted port observation")
 		}
-		ip, err := observationTarget("port", payload, payloadTarget(payload), &observation)
+		ip, err := observationTarget("port", sourcePayload, payloadTarget(sourcePayload), &observation)
 		if err != nil {
 			return fmt.Errorf("invalid persisted port observation: %w", err)
 		}
@@ -1310,7 +1312,12 @@ func derivePortTasks(ctx context.Context, tx pgx.Tx, taskID, runID string, attem
 			}
 		}
 		ports = pending
-		ports, err = fingerprintPorts(ctx, tx, runID, ip, ports)
+		var discovering bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tasks t JOIN task_targets tt ON tt.task_id=t.id
+ WHERE t.run_id=$1 AND tt.target_key=$2 AND t.type='port' AND t.state IN('queued','leased'))`, runID, ip).Scan(&discovering); err != nil {
+			return err
+		}
+		ports, err = fingerprintPorts(ctx, tx, runID, ip, ports, discovering)
 		if err != nil {
 			return err
 		}
@@ -1845,6 +1852,9 @@ func (s *Server) releaseTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func finalizeRun(ctx context.Context, tx pgx.Tx, runID string) error {
+	if err := dispatchSettledPortServices(ctx, tx, runID); err != nil {
+		return err
+	}
 	var pending bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE run_id=$1 AND state IN ('queued','leased'))`, runID).Scan(&pending); err != nil {
 		return err
