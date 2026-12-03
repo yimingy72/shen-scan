@@ -194,50 +194,83 @@ export class ApiError extends Error {
 }
 
 export class ApiClient {
+  private readonly lifetime = new AbortController()
+
   constructor(
     private readonly base: string,
     private readonly token: string,
+    private readonly onUnauthorized?: () => void,
   ) {}
 
-  async blob(path: string, signal?: AbortSignal): Promise<Blob> {
-    const response = await fetch(`${this.base}${path}`, {
-      signal: signal ?? AbortSignal.timeout(120000),
-      headers: { Authorization: `Bearer ${this.token}` },
-    })
-    if (!response.ok) {
-      const data = await response.json().catch(() => undefined)
-      throw new ApiError(data?.error || `下载失败（HTTP ${response.status}）`, response.status)
+  get signal() { return this.lifetime.signal }
+
+  dispose() { this.lifetime.abort() }
+
+  private async fetch(path: string, options: RequestInit, timeout: number) {
+    const signal = AbortSignal.any([this.signal, options.signal ?? AbortSignal.timeout(timeout)])
+    signal.throwIfAborted()
+    const response = await fetch(`${this.base}${path}`, { ...options, signal })
+    // A response belongs only to the client/session that sent it, even if the
+    // transport finishes after cancellation or a later login uses the same token.
+    signal.throwIfAborted()
+    if (response.status === 401) {
+      this.dispose()
+      this.onUnauthorized?.()
+      throw new ApiError('访问令牌不正确', 401)
     }
-    return response.blob()
+    return { response, signal }
   }
 
-  request<T>(path: string, options: RequestInit = {}): Promise<T> {
-    return fetch(`${this.base}${path}`, {
+  async verify() {
+    const pool = await this.request<Pool>('/worker-pool')
+    // A wrong API base can return the SPA's HTML with HTTP 200.
+    if (!pool || typeof pool.enabled !== 'boolean' || typeof pool.desired_workers !== 'number') {
+      throw new Error('API 地址返回了无效响应，请检查连接设置')
+    }
+  }
+
+  async blob(path: string, signal?: AbortSignal): Promise<Blob> {
+    const result = await this.fetch(path, {
+      signal,
+      headers: { Authorization: `Bearer ${this.token}` },
+    }, 120000)
+    const response = result.response
+    if (!response.ok) {
+      const data = await response.json().catch(() => undefined)
+      result.signal.throwIfAborted()
+      throw new ApiError(data?.error || `下载失败（HTTP ${response.status}）`, response.status)
+    }
+    const blob = await response.blob()
+    result.signal.throwIfAborted()
+    return blob
+  }
+
+  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const { response, signal } = await this.fetch(path, {
       ...options,
-      signal: options.signal ?? AbortSignal.timeout(90000),
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${this.token}`,
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
       },
-    }).then(async (response) => {
-      const text = await response.text()
-      let data: unknown
-      try {
-        data = text ? JSON.parse(text) : undefined
-      } catch {
-        data = undefined
-      }
-      if (!response.ok) {
-        const message =
-          typeof data === 'object' && data && 'error' in data
-            ? String((data as { error: unknown }).error)
-            : `请求失败（HTTP ${response.status}）`
-        throw new ApiError(message, response.status)
-      }
-      return data as T
-    })
+    }, 90000)
+    const text = await response.text()
+    signal.throwIfAborted()
+    let data: unknown
+    try {
+      data = text ? JSON.parse(text) : undefined
+    } catch {
+      data = undefined
+    }
+    if (!response.ok) {
+      const message =
+        typeof data === 'object' && data && 'error' in data
+          ? String((data as { error: unknown }).error)
+          : `请求失败（HTTP ${response.status}）`
+      throw new ApiError(message, response.status)
+    }
+    return data as T
   }
 }
 

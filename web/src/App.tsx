@@ -38,16 +38,12 @@ function PageSlot({ active, children }: { active: boolean; children: ReactNode }
   return <div className="page-slot" hidden={!active}>{children}</div>
 }
 
-function Login({ onConnected }: { onConnected: (connection: Connection) => void }) {
-  const [checking, setChecking] = useState(false)
-  const [error, setError] = useState('')
-  const connect = async (values: Connection) => {
-    const connection = { base: (values.base || '/api').trim().replace(/\/$/, ''), token: values.token.trim() }
-    setChecking(true); setError('')
-    try { await new ApiClient(connection.base, connection.token).request('/worker-pool'); sessionStorage.setItem(AUTH_KEY, JSON.stringify(connection)); onConnected(connection) }
-    catch (reason) { setError(reason instanceof Error ? reason.message : '登录失败') } finally { setChecking(false) }
+function Login({ connect, checking, error, base, retry }: { connect: (connection: Connection) => void; checking: boolean; error: string; base?: string; retry?: () => void }) {
+  const submit = (values: Connection) => {
+    const connection = { base: (values.base?.trim() || '/api').replace(/\/$/, ''), token: values.token.trim() }
+    connect(connection)
   }
-  return <main className="login-shell"><section className="login-identity"><Brand /><div><h1>发现端口。<br />看清服务。</h1><p>TCP 全端口 / 服务指纹 / HTTP 指纹</p><div className="login-grid" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => <span key={i} />)}</div></div><span className="login-caption">ASSET DISCOVERY</span></section><section className="login-main"><div className="login-form"><div className="mobile-brand"><Brand /></div><h2>登录工作台</h2><p className="muted">扫描平台</p><LoadError error={error === 'invalid administrator token' ? '访问令牌不正确' : error} /><Form layout="vertical" initialValues={{ base: '/api' }} onFinish={connect} requiredMark={false}><Form.Item label="访问令牌" name="token" rules={[{ required: true, whitespace: true, message: '请输入管理员令牌' }]}><Input.Password autoComplete="current-password" placeholder="输入管理员令牌" size="large" /></Form.Item><Button type="primary" block size="large" htmlType="submit" loading={checking}>登录 <ArrowRightOutlined /></Button><details className="connection-settings"><summary>连接设置</summary><Form.Item label="API 地址" name="base"><Input placeholder="/api" /></Form.Item></details></Form><span className="login-session"><SafetyOutlined /> 当前浏览器会话</span></div></section></main>
+  return <main className="login-shell"><section className="login-identity"><Brand /><div><h1>发现端口。<br />看清服务。</h1><p>TCP 全端口 / 服务指纹 / HTTP 指纹</p><div className="login-grid" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => <span key={i} />)}</div></div><span className="login-caption">ASSET DISCOVERY</span></section><section className="login-main"><div className="login-form"><div className="mobile-brand"><Brand /></div><h2>登录工作台</h2><p className="muted">{checking ? '正在验证访问令牌…' : '扫描平台'}</p><LoadError error={error} retry={retry} /><Form layout="vertical" initialValues={{ base: base || '/api' }} onFinish={submit} disabled={checking} requiredMark={false}><Form.Item label="访问令牌" name="token" rules={[{ required: true, whitespace: true, message: '请输入管理员令牌' }]}><Input.Password autoComplete="current-password" placeholder="输入管理员令牌" size="large" /></Form.Item><Button type="primary" block size="large" htmlType="submit" loading={checking}>登录 <ArrowRightOutlined /></Button><details className="connection-settings"><summary>连接设置</summary><Form.Item label="API 地址" name="base"><Input placeholder="/api" /></Form.Item></details></Form><span className="login-session"><SafetyOutlined /> 当前浏览器会话</span></div></section></main>
 }
 
 export function parseTargets(text: string) {
@@ -118,9 +114,8 @@ function RunsPage({ api, runs, loading, reload, openCreate, copyRun, deletedRun 
   return <><div className="page-bar"><h1>扫描任务</h1><span className="count-badge">{number(runs.length)}</span><span className="bar-spacer" /><Refresh onClick={reload} loading={loading} /><Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建任务</Button></div><section className="table-panel"><div className="filter-bar"><Segmented value={filter} onChange={setFilter} options={[{ label: '全部', value: 'all' }, { label: `未结束 ${runs.filter(r => ['pending', 'running', 'paused'].includes(r.status)).length}`, value: 'active' }, { label: '已结束', value: 'ended' }]} /><Input prefix={<SearchOutlined />} aria-label="搜索任务" placeholder="搜索任务名称" allowClear value={query} onChange={e => setQuery(e.target.value)} className="search-input" /></div><Table size="small" rowKey="id" columns={columns} dataSource={visible} loading={loading && !runs.length} pagination={{ defaultPageSize: 50, showSizeChanger: true, pageSizeOptions: [20, 50, 100], showTotal: total => `${total} 个任务` }} scroll={{ x: 1060 }} locale={{ emptyText: <NoData text="还没有扫描任务" /> }} /></section></>
 }
 
-function Workspace({ connection, logout }: { connection: Connection; logout: () => void }) {
+function Workspace({ api, logout }: { api: ApiClient; logout: () => void }) {
   const { message } = AntApp.useApp()
-  const api = useMemo(() => new ApiClient(connection.base, connection.token), [connection])
   const [route, setRoute] = useState<Route>(readRoute)
   const [mounted, setMounted] = useState<Set<Route['page']>>(() => new Set([route.page]))
   const currentPage = useRef(route.page)
@@ -226,5 +221,37 @@ function Workspace({ connection, logout }: { connection: Connection; logout: () 
 
 export default function App() {
   const [connection, setConnection] = useState<Connection | null>(readConnection)
-  return <AntApp>{connection ? <Workspace connection={connection} logout={() => { clearLoadCache(); sessionStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(LAST_RUN_KEY); setConnection(null) }} /> : <Login onConnected={setConnection} />}</AntApp>
+  const [api, setApi] = useState<ApiClient | null>(null)
+  const current = useRef<ApiClient | null>(null)
+  const [checking, setChecking] = useState(!!connection)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const disconnect = useCallback((reason = '') => {
+    current.current?.dispose()
+    current.current = null
+    clearLoadCache()
+    try { sessionStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(LAST_RUN_KEY) } catch { /* storage may be unavailable */ }
+    setApi(null); setConnection(null); setChecking(false); setError(reason)
+  }, [])
+  useEffect(() => {
+    if (!connection) return
+    const client = new ApiClient(connection.base, connection.token, () => {
+      if (current.current === client) disconnect('访问令牌不正确，请重新登录')
+    })
+    current.current = client
+    setChecking(true); setError(''); clearLoadCache()
+    void client.verify().then(() => {
+      if (current.current !== client || client.signal.aborted) return
+      try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(connection)) } catch { /* allow this login without persistence */ }
+      setApi(client)
+    }).catch(reason => {
+      if (current.current === client && !client.signal.aborted) setError(reason instanceof Error ? reason.message : '登录失败')
+    }).finally(() => {
+      if (current.current === client) setChecking(false)
+    })
+    return () => { client.dispose() }
+  }, [connection, retry, disconnect])
+  // Context-owned confirmations, messages and notifications belong to this session.
+  return api ? <AntApp><Workspace api={api} logout={() => disconnect()} /></AntApp>
+    : <Login connect={setConnection} checking={checking} error={error} base={connection?.base} retry={connection && !checking ? () => setRetry(value => value + 1) : undefined} />
 }
