@@ -1,0 +1,158 @@
+{
+  "boundary": "Offline verification of actual fake SDK ClientToken against exact e9 operationKey algorithm; callback inputs 10/9 came from the test, authoritative pool 7/10; no new PG execution",
+  "verified_mutation_calls": [
+    {
+      "mode": "missing_after_accepted_delete",
+      "action": "delete",
+      "IDs": [
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "missing_after_accepted_delete",
+      "action": "delete",
+      "IDs": [
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "missing_after_accepted_delete",
+      "action": "create",
+      "IDs": [
+        "i-new-001",
+        "i-new-002",
+        "i-new-003"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "accepted_but_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "accepted_but_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06",
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "accepted_but_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-01",
+        "i-worker-02",
+        "i-worker-03",
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06",
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "accepted_but_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-00",
+        "i-worker-01",
+        "i-worker-02",
+        "i-worker-03",
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06",
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "unknown_delete_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "unknown_delete_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06",
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "unknown_delete_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-01",
+        "i-worker-02",
+        "i-worker-03",
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06",
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    },
+    {
+      "mode": "unknown_delete_still_visible",
+      "action": "delete",
+      "IDs": [
+        "i-worker-00",
+        "i-worker-01",
+        "i-worker-02",
+        "i-worker-03",
+        "i-worker-04",
+        "i-worker-05",
+        "i-worker-06",
+        "i-worker-07",
+        "i-worker-08",
+        "i-worker-09"
+      ],
+      "matches_generation10": true,
+      "matches_stale_generation9": false
+    }
+  ]
+}

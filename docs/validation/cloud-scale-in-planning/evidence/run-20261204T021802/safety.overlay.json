@@ -1,0 +1,6 @@
+{
+  "Replace": {
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/internal/agent/review47_incident_test.go": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/docs/validation/cloud-scale-in-planning/evidence/prior-investigation/review47_agent_test.go.txt",
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/internal/cloud/review47_incident_test.go": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/docs/validation/cloud-scale-in-planning/evidence/prior-investigation/review47_cloud_test.go.txt"
+  }
+}

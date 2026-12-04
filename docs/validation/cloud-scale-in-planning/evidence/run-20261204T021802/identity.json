@@ -1,0 +1,27 @@
+{
+  "started_utc": "2026-12-04T02:18:02.121939+00:00",
+  "port": 39625,
+  "data": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/cloud-scale-in-run-20261204T021802/pgdata",
+  "socket": "/tmp/shen-scale-in-run-20261204T021802",
+  "head": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "input_sha256": {
+    "internal/cloud/aliyun.go": "f3c569daf611f5331a0dc8c3ac4938e097d548490d24083bcc041c81e2177e12",
+    "internal/cloud/scale_in_boundaries_integration_test.go": "c2f3b6cbd0afe3ec94b75f51e6eb3b12015f2bfe97d663a4d6e32aa692960cf4",
+    "internal/cloud/scale_in_planning_integration_test.go": "7143b3f985d59ab487104a0fe141085b39db73e4b3bb55a63322d2715d10730c",
+    "internal/cloud/quota_recovery_integration_test.go": "288f16f7706eaee5b3c0d21965bdacc2fb1766bfd34e3f80bf8e6f3043bbd79f"
+  },
+  "available_before": 1599815680,
+  "bounded_env": {
+    "GOMAXPROCS": "2",
+    "GOFLAGS": "-p=1",
+    "GOMEMLIMIT": "1500MiB",
+    "GOTOOLCHAIN": "local",
+    "GOPROXY": "off",
+    "GOSUMDB": "off",
+    "GOTMPDIR": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/cloud-scale-in-run-20261204T021802/build",
+    "TMPDIR": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/cloud-scale-in-run-20261204T021802"
+  },
+  "postmaster_pid": 816144,
+  "postmaster_inherited_heavy_lock": false
+}

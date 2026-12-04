@@ -1,0 +1,25 @@
+{
+  "name": "race",
+  "command": [
+    "/var/lib/orca/.local/go/bin/go",
+    "test",
+    "-race",
+    "-overlay",
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/docs/validation/cloud-scale-in-planning/evidence/run-20261204T021802/safety.overlay.json",
+    "./internal/agent",
+    "./internal/cloud",
+    "./internal/control",
+    "-run",
+    "^Test(Pool|Review47|AgentHeartbeatControlContract$|AgentHeartbeatKeepsCloudWorkerHealthy$|RegistrationTimeoutReconcile$|CreateRetryWarningsDoNotExposeSDKResponses$|P0CorePipelineAndQuotaRecovery$|WorkerMaintenanceAndConfirmedStopCompatibility$|UnknownQuotaSurvivesRunDeletion$)",
+    "-count=1",
+    "-v",
+    "-timeout=180s"
+  ],
+  "started_utc": "2026-12-04T02:18:44.573567+00:00",
+  "expected_exit": 0,
+  "available_before": 1467920384,
+  "pid": 816759,
+  "exit": 0,
+  "finished_utc": "2026-12-04T02:19:35.019514+00:00",
+  "available_after": 1398120448
+}

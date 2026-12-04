@@ -1,0 +1,123 @@
+//go:build linux
+
+package agent
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+// Real helper reclamation and the real sample fence run alongside the real
+// heartbeat loop. No sampler publication is allowed until after three beats.
+func TestReview47HeartbeatDuringFreshSampleWait(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	binary, _ := memoryIPCHelper(t)
+	a := newHTTPXTestAgent(t, "unused")
+	a.browserCapabilityOnce.Do(func() {})
+	warmMemoryWeb(t, a, ctx, binary)
+	memoryFixtureSample(a, 700)
+	beats := make(chan struct{}, 32)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/workers/heartbeat" {
+			t.Error("unexpected request during sample wait", r.URL.Path)
+			fmt.Fprint(w, `{"task":null}`)
+			return
+		}
+		fmt.Fprint(w, `{"action":"continue"}`)
+		beats <- struct{}{}
+	}))
+	defer srv.Close()
+	a.client.baseURL = srv.URL
+	done := memoryClaimAsync(a, ctx)
+	waitMemorySampleWaiter(t, ctx, a.resources)
+	if len(memoryFixtureProcesses(a)) != 0 {
+		t.Fatal("real helper was not reaped before sample wait")
+	}
+	a.heartbeatEvery = 20 * time.Millisecond // Test cadence only, product remains 10s.
+	hbDone := make(chan struct{})
+	go func() { a.heartbeatLoop(ctx, func() { t.Error("unexpected stop") }); close(hbDone) }()
+	for i := 0; i < 3; i++ {
+		select {
+		case <-beats:
+		case <-ctx.Done():
+			t.Fatal("heartbeat blocked by claim sample fence")
+		}
+	}
+	assertMemoryClaimBlocked(t, done)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("sample wait ignored cancellation")
+	}
+	select {
+	case <-hbDone:
+	case <-time.After(time.Second):
+		t.Fatal("heartbeat loop did not exit")
+	}
+	t.Log("real helper reaped, no fresh memory publication, claim remains fenced, three actual heartbeat requests proceed independently")
+}
+
+// This demonstrates a boundary, not evidence of a production /proc stall:
+// injected slow tool reads delay collection BEFORE the HTTP deadline exists.
+func TestReview47HeartbeatCollectionTimeoutBoundary(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	a.browserCapabilityOnce.Do(func() {})
+	reads := make(chan struct{}, 1)
+	gate := make(chan struct{})
+	a.resources.tools.read = func(int) toolProcessSample {
+		return toolProcessSample{alive: true, identityKnown: true, identity: 47, rssKnown: true}
+	}
+	untrack := a.resources.trackTool(toolWebProbe, 47)
+	defer untrack()
+	a.resources.tools.read = func(int) toolProcessSample {
+		select {
+		case reads <- struct{}{}:
+		default:
+		}
+		<-gate
+		return toolProcessSample{alive: true, identityKnown: true, identity: 47, rssKnown: true}
+	}
+	beats := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"action":"continue"}`)
+		beats <- struct{}{}
+	}))
+	defer srv.Close()
+	a.client.baseURL = srv.URL
+	a.heartbeatEvery = 20 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { a.sendHeartbeat(ctx, func() { t.Error("unexpected stop") }); close(done) }()
+	<-reads
+	select {
+	case <-done:
+		close(gate)
+		t.Fatal("gated metrics unexpectedly returned")
+	case <-time.After(60 * time.Millisecond):
+	}
+	select {
+	case <-beats:
+		close(gate)
+		t.Fatal("HTTP sent before metrics collection returned")
+	default:
+	}
+	close(gate)
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("heartbeat did not resume after collection gate")
+	}
+	select {
+	case <-beats:
+	default:
+		t.Fatal("heartbeat did not reach actual loopback handler")
+	}
+	t.Log("a controlled 60ms metrics read outlives the 20ms heartbeat HTTP timeout; deadline starts only after collection; this does not establish a real co /proc or mutex stall")
+}

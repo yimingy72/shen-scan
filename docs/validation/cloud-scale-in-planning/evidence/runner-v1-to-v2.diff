@@ -1,0 +1,11 @@
+--- runner-v1-wrong-build-path.py
++++ validate.py
+@@ -133,7 +133,7 @@
+         race_pattern = safety.replace("^Test(", "^Test(Pool|")
+         run("race", [GO, "test", "-race", "-overlay", safety_overlay, "./internal/agent", "./internal/cloud", "./internal/control",
+                      "-run", race_pattern, "-count=1", "-v", "-timeout=180s"], timeout=360)
+-        run("build", [GO, "build", "./cmd/control", "./cmd/agent"])
++        run("build", [GO, "build", "./cmd/server", "./cmd/agent"])
+         for name in ["new-regression", "safety", "race"]:
+             content = (evidence / (name + ".txt")).read_text()
+             assert "--- SKIP:" not in content and "WARNING: DATA RACE" not in content and "build failed" not in content, name

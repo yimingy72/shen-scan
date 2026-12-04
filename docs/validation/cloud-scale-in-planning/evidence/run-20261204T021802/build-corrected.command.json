@@ -1,0 +1,23 @@
+{
+  "command": [
+    "/var/lib/orca/.local/go/bin/go",
+    "build",
+    "./cmd/server",
+    "./cmd/agent"
+  ],
+  "started_utc": "2026-12-04T02:20:33.505587+00:00",
+  "available_before": 1550475264,
+  "env": {
+    "GOMAXPROCS": "2",
+    "GOFLAGS": "-p=1",
+    "GOMEMLIMIT": "1500MiB",
+    "GOTOOLCHAIN": "local",
+    "GOPROXY": "off",
+    "GOSUMDB": "off",
+    "GOTMPDIR": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/scale-in-build-corrected-t83bcuwj"
+  },
+  "exit": 0,
+  "finished_utc": "2026-12-04T02:20:37.845174+00:00",
+  "own_temp_removed": true,
+  "available_after": 1546772480
+}

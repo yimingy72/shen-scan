@@ -1,0 +1,22 @@
+import datetime, fcntl, json, os, shutil, subprocess, tempfile
+from pathlib import Path
+
+root = Path.cwd()
+out = root / "docs/validation/cloud-scale-in-planning/evidence/run-20261204T021802"
+with open("/tmp/shen-scan-heavy-build.lock", "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    assert shutil.disk_usage(root).free > 400 * 1024**2
+    tmp = Path(tempfile.mkdtemp(prefix="scale-in-build-corrected-", dir=root / ".cache"))
+    cmd = ["/var/lib/orca/.local/go/bin/go", "build", "./cmd/server", "./cmd/agent"]
+    env = dict(os.environ, GOMAXPROCS="2", GOFLAGS="-p=1", GOMEMLIMIT="1500MiB", GOTOOLCHAIN="local", GOPROXY="off", GOSUMDB="off", GOTMPDIR=str(tmp))
+    record = {"command": cmd, "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "available_before": shutil.disk_usage(root).free, "env": {k:env[k] for k in ["GOMAXPROCS","GOFLAGS","GOMEMLIMIT","GOTOOLCHAIN","GOPROXY","GOSUMDB","GOTMPDIR"]}}
+    try:
+        with (out / "build-corrected.txt").open("w") as log:
+            r = subprocess.run(cmd, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180, close_fds=True)
+        record["exit"] = r.returncode
+    finally:
+        shutil.rmtree(tmp)
+        record.update(finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(), own_temp_removed=not tmp.exists(), available_after=shutil.disk_usage(root).free)
+        (out / "build-corrected.command.json").write_text(json.dumps(record, indent=2) + "\n")
+    print("corrected build exit", record["exit"], "available", record["available_after"])
+    raise SystemExit(record["exit"])

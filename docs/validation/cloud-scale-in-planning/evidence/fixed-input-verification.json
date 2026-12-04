@@ -1,0 +1,21 @@
+{
+  "utc": "2026-12-04T02:32:58.894410+00:00",
+  "base": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "product_commit": "d6b457682ef3c648ef15439b3352cd7191bf82ec",
+  "product_tree": "4efd9d5c848e9e3eac00d22db2f425ac7ab634e9",
+  "validated_product_and_tests_changed": [],
+  "source_text_is_exact_e9": true,
+  "original_branch_preserved": true,
+  "available_bytes": 1490497536,
+  "product_file_sha256": {
+    "internal/cloud/aliyun.go": "f3c569daf611f5331a0dc8c3ac4938e097d548490d24083bcc041c81e2177e12",
+    "internal/cloud/quota_recovery_integration_test.go": "288f16f7706eaee5b3c0d21965bdacc2fb1766bfd34e3f80bf8e6f3043bbd79f",
+    "internal/cloud/scale_in_planning_integration_test.go": "7143b3f985d59ab487104a0fe141085b39db73e4b3bb55a63322d2715d10730c",
+    "internal/cloud/scale_in_boundaries_integration_test.go": "c2f3b6cbd0afe3ec94b75f51e6eb3b12015f2bfe97d663a4d6e32aa692960cf4"
+  },
+  "prior_test_copies_match_source": {
+    "review47_cloud_test.go": true,
+    "review47_pool_target7_test.go": true,
+    "review47_agent_test.go": true
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "new-regression",
+  "command": [
+    "/var/lib/orca/.local/go/bin/go",
+    "test",
+    "./internal/cloud",
+    "-run",
+    "^TestPool",
+    "-count=1",
+    "-v",
+    "-timeout=120s"
+  ],
+  "started_utc": "2026-12-04T02:18:12.624368+00:00",
+  "expected_exit": 0,
+  "available_before": 1552494592,
+  "pid": 816294,
+  "exit": 0,
+  "finished_utc": "2026-12-04T02:18:26.450044+00:00",
+  "available_after": 1503744000
+}
