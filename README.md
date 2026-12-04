@@ -77,7 +77,7 @@ Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行�
 
 [`http_permit`](internal/control/http_budget.go)同时检查任务租约、配额、session、连接 IP、Host 和端口，持久化单调请求序号与 `grant_count` 回执。Agent 通过带短期身份的本地回调让采集、主动规则、图标、浏览器与受支持 PoC 请求共同受控；helper 不获得控制面凭据。许可以实际连接 IP 协作计费，增加 Worker 不会增加同 IP 的速率。
 
-[`open_flood`](internal/control/target_policy.go)保留全部端口证据，仅收紧下游指纹派生范围。[目标地址守卫](internal/control/admin.go)在创建运行与 HTTP permit 拨号前检查地址，结合 [Agent 目标策略](internal/agent/target.go)防止回环、私网、链路本地、metadata 及保留/文档地址越界；域名延迟解析，最终连接 IP 仍受许可校验。普通部署默认不允许私网/回环，受控内网可显式开启私有目标，但不能豁免 metadata 与文档网段限制。
+[`open_flood`](internal/control/target_policy.go)保留全部端口证据，仅收紧下游指纹派生范围。[目标地址守卫](internal/control/admin.go)在创建运行与 HTTP permit 拨号前检查地址，结合 [Agent 目标策略](internal/agent/target.go)明确阻断文档网段前缀及回环、私网、链路本地、组播、未指定和云 metadata 地址；域名延迟解析，最终连接 IP 仍受许可校验。普通部署默认不允许私网/回环，受控内网可显式开启私有目标，但不能豁免 metadata 与文档网段限制；这些检查不覆盖全部通用保留地址。
 
 [完整 HTTP 采集](cmd/web-probe-worker/full.go)使用单调 `httpsLocked` 状态：显式 HTTPS 或真实跳转进入 HTTPS 后，禁止自动降级到 HTTP。合法 HTTPS 升级后的主动识别保留 HTTPS，隐式入口不凭空更换原分配端口。固定 IP、Host/SNI、预算与来源证据也由 Control 接纳链复核，安全失败保留为不完整结果。
 
@@ -159,8 +159,8 @@ IPv4 / CIDR 的端口模式
 
 | 机制 | `9bd3d193` 默认值 / 规则 |
 |---|---|
-| 端口预算 | 每任务默认 **5,000 PPS**，同目标共享默认 **5,000 PPS**；增加节点不自动提高同目标额度 |
-| 自适应端口批次 `port_batch` | `SCAN_PORT_SHARD_MAX` 默认 **4 IP**，可选 **1–16**；接收尾等待默认 **5s**，目标批次 **135s**、硬边界 **180s**；按相同扫描器摘要/速率/参数的有效成本样本调整 |
+| 端口预算 | 源码默认 **10,000 PPS**；`SCAN_TARGET_DISCOVERY_PPS` 未单独覆盖时，同目标共享 PPS 跟随配置的扫描速率（默认亦为 **10,000**）；增加节点不自动提高同目标额度；`.env.example` 示例将两者覆盖为 **5,000 / 5,000** |
+| 自适应端口批次 `port_batch` | `SCAN_PORT_SHARD_MAX` 未配置时上限 **12 IP**，可选 **1–16**；默认经安全公式 `min(12, floor((180 - 5 - 30) × 10000 / (2 × 65535)))` 裁剪后有效批宽为 **11 IP**，再按有效成本样本自适应调整；`.env.example` 示例上限为 **4 IP**；接收尾等待默认 **5s**，目标批次 **135s**、硬边界 **180s** |
 | 自适应服务批次 `service_batch` | 按目标冷启 **4 端口**，最多 **16 端口**，目标 **30s**；至少有充分完整样本才增长，异常/慢样本收紧；Nmap 任务共享 **60s** host timeout，不能按每端口重新获得 60s |
 | 历史服务大批次 | 只拆从未领取、无执行/接纳证据的旧任务，不改正在租赁或已尝试任务的范围 |
 | 服务优先 `service_pressure` | 对最旧服务队列做最多 **1,024** 候选的有界观察；等待 ≥ **30s** 且（端点 ≥ **8** 或估算工作 ≥ **90s**）时优先服务；保持偏好的回落条件为等待 ≥ **10s** 且（端点 ≥ **4** 或估算工作 ≥ **45s**）；缓存 **5s**，Agent 偏好有效期 **20s** |
@@ -259,7 +259,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 
 ### 常用配置与默认值
 
-下表写的是**源码默认值**。旧 [.env.example](.env.example)显式设置了 `aliyun`、其它地域/带宽以及 **12m** 注册超时，不能当作当前 `auto / 30m` 源码默认；若选择复制该文件做开发配置，需逐项核对覆盖值。普通本地开发可设 `manual`，自行配置数据库和两个随机令牌，以 `go run ./cmd/server` 启动，默认 HTTP **`:8080`**；`npm run dev --prefix web` 的 Vite 会代理 `/api`。
+下表区分**源码默认值**与示例覆盖值：未配置时扫描速率为 **10,000 PPS**，目标 PPS 跟随配置速率，片宽上限 **12 IP** 经默认安全公式裁剪为有效 **11 IP**；[.env.example](.env.example)则显式覆盖为 **5000 / 5000 / 4**，还设置了 `aliyun`、其它地域/带宽以及 **12m** 注册超时，不能当作当前 `auto / 30m` 等源码默认。若选择复制该文件做开发配置，需逐项核对覆盖值。普通本地开发可设 `manual`，自行配置数据库和两个随机令牌，以 `go run ./cmd/server` 启动，默认 HTTP **`:8080`**；`npm run dev --prefix web` 的 Vite 会代理 `/api`。
 
 | 位置 | 配置 | 默认 / 语义 |
 |---|---|---|
@@ -273,9 +273,9 @@ AGENT_CA_FILE=certs/control-ca.crt
 | Control | `SCAN_ALI_REGION`、`SCAN_ALI_ZONE_ID` | 未覆盖时尝试 metadata，再回退 `cn-beijing / cn-beijing-h` |
 | Control | `SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT` | 源码默认 `2`、`10`；推荐扫描节点设 4 GiB，带宽单位 Mbps |
 | Control | `SCAN_ALI_REGISTRATION_TIMEOUT` | 默认 `30m`，可选 `5m–60m`，兼容 UI 的 `registration_timeout` |
-| Control | `SCAN_PORT_RATE_PPS`、`SCAN_TARGET_DISCOVERY_PPS`、`SCAN_PORT_SHARD_MAX` | 默认 `5000 / 5000 / 4`；创建新任务时固化 |
+| Control | `SCAN_PORT_RATE_PPS`、`SCAN_TARGET_DISCOVERY_PPS`、`SCAN_PORT_SHARD_MAX` | 源码速率默认 `10000`，目标 PPS 未覆盖时跟随配置速率；片宽配置上限默认 `12`、经默认安全公式裁剪有效 `11`；`.env.example` 示例覆盖为 `5000 / 5000 / 4`；创建新任务时固化 |
 | Control | `SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT`、`SCAN_TARGET_WEB_JOBS` | 默认 `64 / 4`，分别是洪泛目标指纹端口预算与同目标 Web 任务额度 |
-| Control / Agent | `SCAN_ALLOW_PRIVATE_TARGETS` | 默认 false；内网验证需两端明确配置，保留地址与 metadata 守卫仍有效 |
+| Control / Agent | `SCAN_ALLOW_PRIVATE_TARGETS` | 默认 false；受控私网/回环验证需两端明确配置，文档网段前缀、链路本地、组播、未指定及云 metadata 地址限制仍有效，不代表过滤全部通用保留地址 |
 | Agent | `AGENT_MAX_TASKS`、`AGENT_ENDPOINT_CONCURRENCY`、`AGENT_MAX_SERVICE_TASKS` | 默认 `17 / 16 / 3`，不能代替资源准入 |
 | Agent | `HTTPX_MAX_PROCESSES`、`HTTPX_THREADS` | 默认 `2 / 8`，上限 `4 / 16` |
 | Agent | `WEB_PROBE_BINARY`、`FINGERPRINT_WORKER_BINARY`、`NMAP_BINARY`、`NUCLEI_BINARY` | 默认查找对应的 `web-probe-worker / fingerprint-worker / nmap / nuclei` |
@@ -317,7 +317,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 |---|---|---|
 | `49d1d877`，10 云 + 主控 | **4,816s** 后完成 **3,000/3,071**，尾部高端口 service 卡滞后手动取消 | 未自然完成；不能把 4,816s 当作完整耗时 |
 | `c0a2ee6`（PR #22），5 云冷启故障基线 | 2 GiB 节点 FP 双重编译与首任务/其它阶段叠加，最低可用约 **46 MiB**，FP RSS 约 **801 MiB**；memory full PSI avg10 **33.22**、I/O full **63.35**，心跳年龄达 **43.49s** | 内存/I/O 压力与心跳失联故障，未完成验收；原生日志存在缺项，不能直接称为已证实 OOM |
-| **`9bd3d193`（PR #23 + #24）**，5 云：**3 × 2C/2GiB + 2 × 2C/4GiB**，主控 `maintenance` 不参扫 | **2,828.94s（47 分 09 秒）**，**2,894/2,894** 完成，失败 **0**、取消 **0**；**3,128** 配额全部 released | 自然终态 **`partial`**，不是全部采集 complete；**0 OOM、0 Agent 重启**，最大自然心跳年龄 **10.55s** |
+| **`9bd3d193`（PR #23 + #24）**，5 云：**3 × 2C/2GiB + 2 × 2C/4GiB**，主控 `maintenance` 不参扫 | **2,828.94s（47 分 09 秒）**，**2,894/2,894** 完成，失败 **0**、取消 **0**；**3,128** 配额全部 released | 自然终态 **`partial`**，不是全部采集 complete；主控 **190 个样本**的 `master_oom_kills = 0`，5 台云节点 **0 Agent 重启**，最大自然心跳年龄 **10.55s**；节点侧未单独采集全窗口内核 OOM 计数 |
 
 最新一轮开启 `port + http`，被动/主动/JS-DOM/截图全部开启，**PoC 关闭**，冻结 **7,732** 条 HTTP 规则。任务与配额自然收敛，无人工停止、追加或重放扫描；本轮没有发生云生命周期操作。稳定性结论不应外推到本次未启用的漏洞负载。
 
@@ -381,7 +381,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 
 RSS 是同类匹配进程的 VmRSS 采样和的**独立峰值**，Chrome 包括多进程，共享页可能重复计数；**不同列峰值发生时刻不同，不可相加推算同时刻总占用**。心跳列是 PG 轮询观察的 heartbeat age，不是精确相邻心跳发送间隔。helper 回收是同一 Agent session 原生累计值，随自然心跳缓存，不是单纯用 5 秒样本数计算的本轮事件数。
 
-有限采样可能漏掉更短峰值；本轮 0 OOM/0 Agent 重启和心跳稳定，**不能保证未来 RSS 硬界**。2 GiB 节点仍存在明显内存与 I/O 压力，4 GiB 节点更有余量。
+有限采样可能漏掉更短峰值；主控采样窗口的 `master_oom_kills = 0`（**190 个样本**），5 台云节点的 `known_nrestarts` 均为 **`[0]`**（Agent 重启计数为 0），但**节点侧未单独采集全窗口内核 OOM 计数**，不能据 Agent 零重启推断所有 helper / Chrome 子进程全程零 OOM，也**不能保证未来 RSS 硬界**。2 GiB 节点仍存在明显内存与 I/O 压力，4 GiB 节点更有余量。
 
 ### Chrome 与 Obscura：有限本机对比
 
