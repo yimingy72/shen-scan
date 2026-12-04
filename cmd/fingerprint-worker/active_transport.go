@@ -166,12 +166,45 @@ func completeActiveGET(e webevidence.Response) bool {
 	if e.RequestRaw == "" {
 		return false // Without a packet the request header identity is unknown.
 	}
-	r, err := http.ReadRequest(bufio.NewReader(strings.NewReader(e.RequestRaw)))
+	reader := bufio.NewReader(strings.NewReader(e.RequestRaw))
+	r, err := http.ReadRequest(reader)
 	if err != nil {
 		return false
 	}
 	defer r.Body.Close()
-	return r.Method == http.MethodGet && r.ContentLength == 0 && len(r.TransferEncoding) == 0 && r.Header.Get("Cookie") == "" && r.Header.Get("Authorization") == ""
+	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+		return false
+	}
+	// Even an unframed body (or a second pipelined request) changes identity.
+	// Reject all trailing bytes, including whitespace, rather than guessing.
+	_, err = reader.Peek(1)
+	return err == io.EOF
+}
+
+// Request.Write uses outgoing ContentLength/TransferEncoding semantics without
+// DumpRequestOut's synthetic gzip header. Give the writer its own body reader
+// and restore the original request for the real transport, including when no
+// GetBody callback exists (unknown-length/chunked bodies).
+func captureActiveRequest(request *http.Request) ([]byte, error) {
+	copy := request.Clone(request.Context())
+	if request.Body != nil && request.Body != http.NoBody {
+		body, err := io.ReadAll(io.LimitReader(request.Body, webevidence.MaxBody+1))
+		closeErr := request.Body.Close()
+		request.Body = io.NopCloser(bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		if len(body) > webevidence.MaxBody {
+			return nil, fmt.Errorf("active request evidence exceeds profile")
+		}
+		copy.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	var raw bytes.Buffer
+	err := copy.Write(&raw)
+	return raw.Bytes(), err
 }
 
 func (t *activeTransport) stopError() error { t.mu.Lock(); defer t.mu.Unlock(); return t.stopErr }
@@ -262,10 +295,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 			t.mu.Unlock()
 		}()
 	}
-	// DumpRequestOut's synthetic transport adds Accept-Encoding: gzip even
-	// though this transport disables automatic compression; Write preserves
-	// the actual effective headers used for subsequent evidence replay.
-	requestRaw, e := httputil.DumpRequest(request, true)
+	requestRaw, e := captureActiveRequest(request)
 	if e != nil {
 		return nil, e
 	}

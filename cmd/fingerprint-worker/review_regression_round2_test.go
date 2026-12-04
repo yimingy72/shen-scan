@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -22,6 +23,160 @@ import (
 	"gopkg.in/yaml.v3"
 	"scanplatform/internal/webevidence"
 )
+
+func TestActiveBodyfulGETCannotSeedBodylessGET(t *testing.T) {
+	for _, framing := range []string{"content-length", "unknown-length", "chunked"} {
+		t.Run(framing, func(t *testing.T) {
+			var hits atomic.Int64
+			input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				if r.Header.Get("Accept-Encoding") != "" {
+					t.Error("capture added gzip negotiation")
+				}
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				if len(body) > 0 {
+					if string(body) != "request-state" {
+						t.Errorf("body was not restored: %q", body)
+					}
+					fmt.Fprint(w, "body-present")
+				} else {
+					fmt.Fprint(w, "anonymous")
+				}
+			})
+			target, _ := url.Parse(input.Active.EntryURL)
+			transport, err := newActiveTransport(context.Background(), input, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer transport.close()
+			unit := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+			request, _ := http.NewRequest(http.MethodGet, input.Active.EntryURL+"/variant", strings.NewReader("request-state"))
+			if framing != "content-length" {
+				request.ContentLength = 0
+				request.GetBody = nil
+				if framing == "chunked" {
+					request.ContentLength = -1
+					request.TransferEncoding = []string{"chunked"}
+				}
+			}
+			response, err := unit.RoundTrip(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(response.Body)
+			response.Body.Close()
+			if err != nil || string(body) != "body-present" {
+				t.Fatalf("bodyful response=%q err=%v", body, err)
+			}
+			_, evidence := transport.snapshot()
+			if len(evidence) != 1 {
+				t.Fatalf("evidence count=%d", len(evidence))
+			}
+			packet, err := http.ReadRequest(bufio.NewReader(strings.NewReader(evidence[0].RequestRaw)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if framing == "content-length" && packet.ContentLength != int64(len("request-state")) {
+				t.Errorf("missing Content-Length: %q", evidence[0].RequestRaw)
+			}
+			if framing != "content-length" && len(packet.TransferEncoding) == 0 {
+				t.Errorf("missing chunked framing: %q", evidence[0].RequestRaw)
+			}
+			captured, err := io.ReadAll(packet.Body)
+			packet.Body.Close()
+			if err != nil || string(captured) != "request-state" || completeActiveGET(evidence[0]) {
+				t.Fatalf("bodyful evidence misclassified: %q, body=%q err=%v", evidence[0].RequestRaw, captured, err)
+			}
+			input.Active.Responses = evidence
+			next, err := newActiveTransport(context.Background(), input, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer next.close()
+			request, _ = http.NewRequest(http.MethodGet, input.Active.EntryURL+"/variant", nil)
+			response, err = (&activeUnitTransport{activeTransport: next, cacheEnabled: true}).RoundTrip(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err = io.ReadAll(response.Body)
+			response.Body.Close()
+			if err != nil || string(body) != "anonymous" || hits.Load() != 2 {
+				t.Fatalf("bodyful GET seeded a plain GET: body=%q hits=%d err=%v", body, hits.Load(), err)
+			}
+		})
+	}
+}
+
+func TestActiveTemplateBodyEvidenceCannotSeedPlainGET(t *testing.T) {
+	for _, framing := range []string{"content-length", "chunked"} {
+		t.Run(framing, func(t *testing.T) {
+			var hits atomic.Int64
+			input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				if len(body) > 0 {
+					if string(body) != "request-state" {
+						t.Errorf("wrong template body: %q", body)
+					}
+					fmt.Fprint(w, "body-present")
+				} else {
+					fmt.Fprint(w, "anonymous")
+				}
+			})
+			block := map[string]any{"method": "GET", "path": []string{"{{BaseURL}}/variant"}, "body": "request-state"}
+			if framing == "content-length" {
+				block = map[string]any{"raw": []string{"GET /variant HTTP/1.1\r\nHost: {{Hostname}}\r\nContent-Length: 13\r\n\r\nrequest-state"}}
+			}
+			block["matchers"] = []any{map[string]any{"type": "word", "words": []string{"body-present"}}}
+			records, err := json.Marshal([]any{map[string]any{"id": "body-get", "http": []any{block}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			bodyEngine := fixtureEngine(t, `[]`, string(records), `{"fingerprint":[]}`)
+			matches, out, err := executeActive(bodyEngine, input)
+			if err != nil || !out.Complete || len(out.Responses) != 1 || len(matches) != 1 {
+				t.Fatalf("body template: matches=%v out=%+v err=%v", matches, out, err)
+			}
+			if completeActiveGET(out.Responses[0]) {
+				t.Fatalf("body template was bodyless: %q", out.Responses[0].RequestRaw)
+			}
+			packet, err := http.ReadRequest(bufio.NewReader(strings.NewReader(out.Responses[0].RequestRaw)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if framing == "content-length" && packet.ContentLength != 13 {
+				t.Errorf("missing template Content-Length: %q", out.Responses[0].RequestRaw)
+			}
+			if framing == "chunked" && len(packet.TransferEncoding) == 0 {
+				t.Errorf("missing template chunk framing: %q", out.Responses[0].RequestRaw)
+			}
+			packet.Body.Close()
+			input.Active.Responses = out.Responses
+			plainEngine := fixtureEngine(t, `[]`, `[{"id":"plain-get","http":[{"method":"GET","path":["{{BaseURL}}/variant"],"matchers":[{"type":"word","words":["anonymous"]}]}]}]`, `{"fingerprint":[]}`)
+			matches, next, err := executeActive(plainEngine, input)
+			if err != nil || !next.Complete || len(matches) != 1 || next.Requests != 1 || hits.Load() != 2 {
+				t.Fatalf("body evidence replayed for a plain template: matches=%v out=%+v hits=%d err=%v", matches, next, hits.Load(), err)
+			}
+		})
+	}
+}
+
+func TestActiveCompleteGETRejectsUnframedTrailingBytes(t *testing.T) {
+	for _, length := range []string{"", "Content-Length: 0\r\n"} {
+		for _, trailing := range []string{"", "request-state", " ", "\r\n", strings.Repeat("x", 8192), "GET /next HTTP/1.1\r\nHost: fixture.invalid\r\n\r\n"} {
+			evidence := webevidence.Response{StatusCode: 200, Completeness: "full", RequestRaw: "GET /variant HTTP/1.1\r\nHost: fixture.invalid\r\n" + length + "\r\n" + trailing}
+			if got := completeActiveGET(evidence); got != (trailing == "") {
+				t.Errorf("Content-Length=%q trailing=%q complete=%v", length, trailing, got)
+			}
+		}
+	}
+}
 
 // Permanent regressions from the independent Workstream A review.
 func TestActiveBatchNonRootEntry(t *testing.T) {
