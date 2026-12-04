@@ -152,7 +152,13 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 			if len(budget.slots) == 0 {
 				return nil, 0, fmt.Errorf("HTTP permit expired before request start")
 			}
-			return nil, 0, nil
+			// Own the first usable slot before another endpoint can replace the cache.
+			slot := budget.slots[0]
+			if !wait && receivedAt.Before(slot.notBefore) {
+				return nil, 0, httpadmission.ErrPending
+			}
+			budget.slots = budget.slots[1:]
+			return &slot, 0, nil
 		}()
 		<-budget.lock
 		if err != nil {
