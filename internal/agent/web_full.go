@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"time"
@@ -50,8 +51,14 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	if err != nil {
 		return emit(failure(err))
 	}
-	raw := targets[0].url.String()
 	parsed := targets[0].url
+	// A protocol-free assignment still fixes its port. Keep explicit default
+	// ports here; the shared PoC/HTTPX canonicalizer may otherwise erase them.
+	assigned, _ := endpointURL(ep)
+	if original, err := url.Parse(assigned); err == nil && original.Port() != "" {
+		parsed.Host = net.JoinHostPort(parsed.Hostname(), original.Port())
+	}
+	raw := parsed.String()
 	ip, err := a.httpDialHost(ctx, parsed.Hostname(), urlPort(parsed), ep.IP, parsed.Hostname())
 	if err != nil {
 		return emit(failure(err))
@@ -100,6 +107,10 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	progress.RequestsUsed = budget.count()
 	if probeErr != nil {
 		return emit(failure(probeErr))
+	}
+	activeEntry, err := parseWebURL(probe.Response.URL)
+	if err != nil {
+		return emit(failure(err))
 	}
 	rulesForPassive := payload.Rules
 	if payload.WebScanOptions != nil && !payload.WebScanOptions.Passive {
@@ -162,7 +173,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		if segmentDeadline.After(progress.Deadline) {
 			segmentDeadline = progress.Deadline
 		}
-		admission, token, closeAdmission, err = startWebProbeAdmission(segmentCtx, matchID, ip, parsed, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining)})
+		admission, token, closeAdmission, err = startWebProbeAdmission(segmentCtx, matchID, ip, activeEntry, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed)})
 		if err != nil {
 			return err
 		}
@@ -178,7 +189,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		for _, m := range progress.Matches {
 			products = append(products, m.Name)
 		}
-		request := webevidence.MatchRequest{Templates: httpFingerprintTemplates(payload.Rules), WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons, Active: &webevidence.ActiveRequest{EntryURL: raw, ConnectIP: ip, Host: parsed.Host, SNI: parsed.Hostname(), Responses: responses, CompletedRuleIDs: progress.CompletedRuleIDs, RemainingRuleIDs: progress.RemainingRuleIDs, CandidateProducts: products, RequestsUsed: budget.count(), MaxRequests: progress.MaxRequests, SegmentMaxRequests: min(1024, remaining), Deadline: progress.Deadline, SegmentDeadline: segmentDeadline, AdmissionURL: admission, AdmissionToken: token, TimeoutMillis: input.TimeoutMillis}}
+		request := webevidence.MatchRequest{Templates: httpFingerprintTemplates(payload.Rules), WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons, Active: &webevidence.ActiveRequest{EntryURL: activeEntry.String(), ConnectIP: ip, Host: activeEntry.Host, SNI: activeEntry.Hostname(), Responses: responses, CompletedRuleIDs: progress.CompletedRuleIDs, RemainingRuleIDs: progress.RemainingRuleIDs, CandidateProducts: products, RequestsUsed: budget.count(), MaxRequests: progress.MaxRequests, SegmentMaxRequests: min(1024, remaining), Deadline: progress.Deadline, SegmentDeadline: segmentDeadline, AdmissionURL: admission, AdmissionToken: token, TimeoutMillis: input.TimeoutMillis}}
 		resolve := func(ctx context.Context) (string, error) {
 			return a.fingerprints.cache.get(ctx, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 		}
@@ -187,6 +198,12 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		closeAdmission()
 		progress.SegmentRequestsUsed += budget.count() - progress.RequestsUsed
 		progress.RequestsUsed = budget.count()
+		if match.Active != nil {
+			if err := validateFullActiveResponses(activeEntry, ip, match.Active.Responses); err != nil {
+				progress.StopReason = "invalid_active_response"
+				return emit(failure(err))
+			}
+		}
 		progress.Matches = mergeFullMatches(progress.Matches, match.Matches)
 		if err != nil {
 			progress.StopReason = "matcher_failed"
@@ -227,6 +244,16 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		budget.maximum = budget.count() + progress.SegmentRequestLimit
 	}
 	return emit(fullWebObservation(obs, probe, match, payload, progress))
+}
+
+func validateFullActiveResponses(entry *url.URL, fixedIP string, responses []webevidence.Response) error {
+	for _, response := range responses {
+		u, err := parseWebURL(response.URL)
+		if err != nil || response.ConnectIP != fixedIP || u.Scheme != entry.Scheme || !sameAuthority(entry, u) {
+			return fmt.Errorf("full active response escaped verified navigation origin")
+		}
+	}
+	return nil
 }
 
 func fullWebFailure(ep Endpoint, p webevidence.EntryProgress, err error) Observation {

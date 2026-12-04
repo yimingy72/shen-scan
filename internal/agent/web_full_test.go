@@ -204,8 +204,9 @@ func TestFullWebControlledHTTPSUpgradeValidationAndAdmission(t *testing.T) {
 	}
 	defer closeAdmission()
 
+	admitID := "upgrade-id"
 	post := func(seq int, rawURL string) int {
-		body := []byte(fmt.Sprintf(`{"id":"upgrade-id","url":%q,"request_seq":%d}`, rawURL, seq))
+		body := []byte(fmt.Sprintf(`{"id":%q,"url":%q,"request_seq":%d}`, admitID, rawURL, seq))
 		req, _ := http.NewRequest("POST", endpoint, bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
 		resp, err := http.DefaultClient.Do(req)
@@ -230,9 +231,25 @@ func TestFullWebControlledHTTPSUpgradeValidationAndAdmission(t *testing.T) {
 	if code := post(3, "https://outside.invalid/"); code != 400 {
 		t.Fatalf("cross-host redirect got %d, want 400", code)
 	}
+	// Active execution starts a new admission at the verified HTTPS origin,
+	// while its central budget still belongs to the original port 80 entry.
+	activeBase, _ := url.Parse("https://60.205.145.231/login")
+	admitID = "active-id"
+	activeAdmission, activeToken, closeActive, err := startWebProbeAdmission(ctx, admitID, "60.205.145.231", activeBase, false, &webAdmissionLimit{entry: budget, maxRequests: 8, permitPort: "80"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeActive()
+	endpoint, token = activeAdmission, activeToken
+	if code := post(1, "http://60.205.145.231/active"); code != 400 {
+		t.Fatalf("new active admission lost HTTPS floor: %d", code)
+	}
+	if code := post(1, "https://60.205.145.231/active"); code != 200 {
+		t.Fatalf("verified HTTPS active origin rejected: %d", code)
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(permitPorts) != 2 || permitPorts[0] != 80 || permitPorts[1] != 80 {
+	if len(permitPorts) != 3 || permitPorts[0] != 80 || permitPorts[1] != 80 || permitPorts[2] != 80 {
 		t.Fatalf("unexpected central permit ports: %v", permitPorts)
 	}
 
@@ -281,6 +298,25 @@ func TestFullWebControlledHTTPSUpgradeValidationAndAdmission(t *testing.T) {
 	}
 	if err := validateFullWebResult(input, validStopped); err != nil {
 		t.Fatalf("valid stopped downgrade chain rejected: %v", err)
+	}
+}
+
+func TestFullActiveResponsesStayAtVerifiedOrigin(t *testing.T) {
+	entry, _ := parseWebURL("https://fixture.test/secure")
+	response := webevidence.Response{URL: "https://fixture.test/active", ConnectIP: "127.0.0.1"}
+	if err := validateFullActiveResponses(entry, response.ConnectIP, []webevidence.Response{response}); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"http://fixture.test/active", "https://fixture.test:80/active", "https://outside.invalid/active", "://invalid"} {
+		bad := response
+		bad.URL = raw
+		if validateFullActiveResponses(entry, response.ConnectIP, []webevidence.Response{bad}) == nil {
+			t.Fatal("accepted active response outside verified origin", raw)
+		}
+	}
+	response.ConnectIP = "127.0.0.2"
+	if validateFullActiveResponses(entry, "127.0.0.1", []webevidence.Response{response}) == nil {
+		t.Fatal("accepted changed fixed IP")
 	}
 }
 

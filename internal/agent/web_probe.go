@@ -963,6 +963,9 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 		if sameOriginOrHTTPSUpgrade(base, target) && urlPort(base) != permitPort {
 			permitPort = urlPort(base)
 		}
+		if limit != nil && limit.permitPort != "" {
+			permitPort = limit.permitPort
+		}
 		wait := item.Wait == nil || *item.Wait
 		deadline, err := admitHTTPPermitMode(r.Context(), fixedIP, target.Hostname(), permitPort, wait)
 		if err != nil {
