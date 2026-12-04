@@ -11,15 +11,17 @@ import (
 	"github.com/chainreactors/fingers/common"
 	"github.com/chainreactors/neutron/operators"
 	"github.com/chainreactors/neutron/protocols"
+	"github.com/chainreactors/utils/httputils"
 	"gopkg.in/yaml.v3"
 )
 
 type passiveTemplate struct {
-	id         string
-	sourceHash string
-	name       string
-	metadata   map[string]interface{}
-	requests   []*passiveRequest
+	sourceIndex int
+	id          string
+	sourceHash  string
+	name        string
+	metadata    map[string]interface{}
+	requests    []*passiveRequest
 }
 
 type passiveRequest struct {
@@ -99,7 +101,7 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 	return pt, nil
 }
 
-func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.InternalEvent, bool) {
+func parseRawHTTPEvent(content []byte, caseInsensitive bool, activeProfile ...bool) (protocols.InternalEvent, bool) {
 	idx := bytes.Index(content, []byte("\r\n\r\n"))
 	if idx < 0 {
 		idx = bytes.Index(content, []byte("\n\n"))
@@ -130,6 +132,7 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 
 	// Parse headers
 	headers := make(map[string][]string)
+	var contentType, contentEncoding, contentLength string
 	for _, line := range lines[1:] {
 		lineStr := string(bytes.TrimRight(line, "\r"))
 		if lineStr == "" {
@@ -141,6 +144,14 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 		}
 		key := strings.TrimSpace(lineStr[:colonIdx])
 		value := strings.TrimSpace(lineStr[colonIdx+1:])
+		switch strings.ToLower(key) {
+		case "content-type":
+			contentType = value
+		case "content-encoding":
+			contentEncoding = value
+		case "content-length":
+			contentLength = value
+		}
 		if caseInsensitive {
 			key = strings.ToLower(key)
 			value = strings.ToLower(value)
@@ -152,6 +163,10 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 		headerBlock = strings.ReplaceAll(headerBlock, "\r\n", "\n")
 	}
 
+	active := len(activeProfile) > 0 && activeProfile[0]
+	if active {
+		body = httputils.DecodeCharset(body, contentType)
+	}
 	bodyStr := string(body)
 	if caseInsensitive {
 		bodyStr = strings.ToLower(bodyStr)
@@ -165,6 +180,21 @@ func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.Internal
 	event["response"] = string(content)
 	event["all_headers"] = headerBlock
 	event["header"] = headerBlock
+	if active {
+		// Neutron's event uses decoded charset bytes and canonical headers for
+		// raw/response parts, while retaining the original header fields.
+		event["raw"] = firstLine + "\r\n" + headerBlock + "\r\n" + bodyStr
+		event["response"] = event["raw"]
+		for k, v := range headers {
+			event[strings.ToLower(strings.ReplaceAll(k, "-", "_"))] = strings.Join(v, " ")
+		}
+		event["content_length"] = len(body)
+		if contentEncoding == "" {
+			if n, err := strconv.Atoi(contentLength); err == nil && n >= 0 {
+				event["content_length"] = n
+			}
+		}
+	}
 
 	return event, true
 }
@@ -215,7 +245,7 @@ func matchPassiveRequestDetail(req *passiveRequest, event protocols.InternalEven
 }
 
 func (r *passiveRequest) matchesURL(entry, response string) bool {
-	if !r.independent || (r.Method != "" && r.Method != "GET") {
+	if !r.independent || (r.Method != "" && !strings.EqualFold(r.Method, "GET")) {
 		return false
 	}
 	if entry == "" || response == "" {

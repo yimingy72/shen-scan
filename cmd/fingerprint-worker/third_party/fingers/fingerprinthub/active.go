@@ -7,17 +7,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httputil"
+	"strings"
 
 	"github.com/chainreactors/fingers/common"
 	"github.com/chainreactors/neutron/protocols"
+	neutronhttp "github.com/chainreactors/neutron/protocols/http"
 	"github.com/chainreactors/neutron/templates"
+	"github.com/chainreactors/utils/encode"
 	"gopkg.in/yaml.v3"
 )
 
 type activeState struct {
-	webTemplates     []*templates.Template
-	webHashes        []string
+	webTemplates     []*activeHTTPTemplate
+	byID             map[string]*activeHTTPTemplate
 	serviceTemplates []*templates.Template
 	executerOptions  *protocols.ExecuterOptions
 }
@@ -30,31 +35,52 @@ func init() {
 			},
 		}
 
-		for _, raw := range webRaw {
+		engine.active.byID = make(map[string]*activeHTTPTemplate, len(webRaw))
+		passiveIndices := make(map[int]int, len(engine.webTemplates))
+		for i, pt := range engine.webTemplates {
+			passiveIndices[pt.sourceIndex] = i
+		}
+		for i, raw := range webRaw {
 			sanitizeTemplateForTinyGo(raw)
-			yamlBytes, err := yaml.Marshal(raw)
-			if err != nil {
-				return fmt.Errorf("FingerprintHub template %v: %w", raw["id"], err)
+			pi, hasPassive := passiveIndices[i]
+			var pt *passiveTemplate
+			if hasPassive {
+				pt = engine.webTemplates[pi]
 			}
-			tmpl := &templates.Template{}
-			if err := yaml.Unmarshal(yamlBytes, tmpl); err != nil {
-				return fmt.Errorf("FingerprintHub template %v: %w", raw["id"], err)
-			}
-			if engine.CaseInsensitive {
-				for _, req := range tmpl.GetRequests() {
-					for _, matcher := range req.Matchers {
-						if matcher.Type == "word" {
-							matcher.CaseInsensitive = true
+			entry := &activeHTTPTemplate{passiveIndex: -1}
+			if pt != nil && simpleRootTemplate(raw, pt) {
+				entry.passiveIndex = pi
+				entry.originalID = pt.id
+				entry.HTTPTemplate = HTTPTemplate{Name: pt.name, ContentHash: pt.sourceHash, Requests: 1}
+			} else {
+				yamlBytes, err := yaml.Marshal(raw)
+				if err != nil {
+					return fmt.Errorf("FingerprintHub template %v: %w", raw["id"], err)
+				}
+				tmpl := &templates.Template{}
+				if err := yaml.Unmarshal(yamlBytes, tmpl); err != nil {
+					return fmt.Errorf("FingerprintHub template %v: %w", raw["id"], err)
+				}
+				if engine.CaseInsensitive {
+					for _, req := range tmpl.GetRequests() {
+						for _, matcher := range req.Matchers {
+							if matcher.Type == "word" {
+								matcher.CaseInsensitive = true
+							}
 						}
 					}
 				}
+				if err := tmpl.Compile(engine.active.executerOptions); err != nil {
+					return fmt.Errorf("FingerprintHub template %v: %w", raw["id"], err)
+				}
+				entry.compiled = tmpl
+				entry.originalID = tmpl.Id
+				canonical, _ := json.Marshal(raw)
+				entry.HTTPTemplate = HTTPTemplate{Name: tmpl.Info.Name, ContentHash: common.SourceRecordHash(canonical), Requests: tmpl.TotalRequests}
 			}
-			if err := tmpl.Compile(engine.active.executerOptions); err != nil {
-				return fmt.Errorf("FingerprintHub template %v: %w", raw["id"], err)
-			}
-			engine.active.webTemplates = append(engine.active.webTemplates, tmpl)
-			canonical, _ := json.Marshal(raw)
-			engine.active.webHashes = append(engine.active.webHashes, common.SourceRecordHash(canonical))
+			entry.ID = common.SourceUnitID("fingerprinthub", fmt.Sprintf("resources/fingerprinthub_web.json.gz#/%d", i), entry.originalID, entry.ContentHash)
+			engine.active.webTemplates = append(engine.active.webTemplates, entry)
+			engine.active.byID[entry.ID] = entry
 		}
 
 		for _, raw := range serviceRaw {
@@ -96,24 +122,8 @@ func (engine *FingerPrintHubEngine) HTTPActiveMatch(baseURL string, level int, t
 	allVulns := make(common.Vulns)
 
 	for _, tmpl := range engine.active.webTemplates {
-		if len(tmpl.RequestsHTTP) == 0 {
-			continue
-		}
-		result, err := tmpl.ExecuteWithTransport(baseURL, nil, transport)
-		if err == nil && result != nil && result.Matched {
-			name := tmpl.Info.Name
-			if name == "" {
-				name = tmpl.Id
-			}
-			frame := common.NewFramework(name, common.FrameFromFingerprintHub)
-			if tmpl.Info.Metadata != nil {
-				if vendor, ok := tmpl.Info.Metadata["vendor"].(string); ok {
-					frame.Attributes.Vendor = vendor
-				}
-				if product, ok := tmpl.Info.Metadata["product"].(string); ok {
-					frame.Attributes.Product = product
-				}
-			}
+		frame, err := engine.HTTPTemplateMatch(context.Background(), tmpl.ID, baseURL, transport)
+		if err == nil && frame != nil {
 			allFrameworks.Add(frame)
 			if callback != nil {
 				callback(frame, nil)
@@ -181,8 +191,8 @@ func (engine *FingerPrintHubEngine) HTTPTemplates() []HTTPTemplate {
 	if engine.active == nil {
 		return out
 	}
-	for i, t := range engine.active.webTemplates {
-		out = append(out, HTTPTemplate{ID: common.SourceUnitID("fingerprinthub", fmt.Sprintf("resources/fingerprinthub_web.json.gz#/%d", i), t.Id, engine.active.webHashes[i]), Name: t.Info.Name, ContentHash: engine.active.webHashes[i], Requests: t.TotalRequests})
+	for _, t := range engine.active.webTemplates {
+		out = append(out, t.HTTPTemplate)
 	}
 	return out
 }
@@ -190,32 +200,166 @@ func (engine *FingerPrintHubEngine) HTTPTemplateMatch(ctx context.Context, id, b
 	if engine.active == nil {
 		return nil, fmt.Errorf("active HTTP templates unavailable")
 	}
-	for i, t := range engine.active.webTemplates {
-		if id != common.SourceUnitID("fingerprinthub", fmt.Sprintf("resources/fingerprinthub_web.json.gz#/%d", i), t.Id, engine.active.webHashes[i]) {
-			continue
-		}
-		result, err := t.ExecuteWithContextAndTransport(ctx, baseURL, nil, transport)
+
+	entry := engine.active.byID[id]
+	if entry == nil {
+		return nil, fmt.Errorf("unknown HTTP template %s", id)
+	}
+	if entry.passiveIndex >= 0 {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/", nil)
 		if err != nil {
 			return nil, err
 		}
-		if result == nil || !result.Matched {
-			return nil, nil
+		response, err := transport.RoundTrip(request)
+		if err != nil {
+			return nil, err
 		}
-		name := t.Info.Name
-		if name == "" {
-			name = t.Id
+		defer response.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
+		if err != nil {
+			return nil, err
 		}
-		frame := common.NewFramework(name, common.FrameFromFingerprintHub)
-		frame.MatchDetail = &common.MatchDetail{MatcherType: "template", MatcherValue: t.Id}
-		if t.Info.Metadata != nil {
-			if v, ok := t.Info.Metadata["vendor"].(string); ok {
-				frame.Attributes.Vendor = v
-			}
-			if v, ok := t.Info.Metadata["product"].(string); ok {
-				frame.Attributes.Product = v
-			}
+		body, err = neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), 2<<20)
+		if err != nil {
+			return nil, err
 		}
-		return frame, nil
+		raw, err := httputil.DumpResponse(response, false)
+		if err != nil {
+			return nil, err
+		}
+		raw = append(raw, body...)
+		hashes := []string{""}
+		if icons, ok := transport.(interface{ FaviconHashEvidence() string }); ok {
+			hashes = append(hashes, icons.FaviconHashEvidence())
+		}
+		matched, err := engine.matchSimpleRootTemplates(raw, hashes, baseURL, request.URL.String(), map[string]bool{id: true})
+		return matched[id], err
 	}
-	return nil, fmt.Errorf("unknown HTTP template %s", id)
+	t := entry.compiled
+	result, err := t.ExecuteWithContextAndTransport(ctx, baseURL, nil, transport)
+	if err != nil {
+		return nil, err
+	}
+	if result == nil || !result.Matched {
+		return nil, nil
+	}
+	name := t.Info.Name
+	if name == "" {
+		name = t.Id
+	}
+	frame := common.NewFramework(name, common.FrameFromFingerprintHub)
+	frame.MatchDetail = &common.MatchDetail{MatcherType: "template", MatcherValue: t.Id}
+	if t.Info.Metadata != nil {
+		if v, ok := t.Info.Metadata["vendor"].(string); ok {
+			frame.Attributes.Vendor = v
+		}
+		if v, ok := t.Info.Metadata["product"].(string); ok {
+			frame.Attributes.Product = v
+		}
+	}
+	return frame, nil
+}
+
+type activeHTTPTemplate struct {
+	HTTPTemplate
+	originalID   string
+	passiveIndex int
+	compiled     *templates.Template
+}
+
+func simpleRootTemplate(raw map[string]interface{}, pt *passiveTemplate) bool {
+	// Template variables, alternate protocols and flow also change execution.
+	for key := range raw {
+		switch key {
+		case "id", "info", "http", "requests", "_source_file":
+		default:
+			return false
+		}
+	}
+	if raw["http"] != nil && raw["requests"] != nil {
+		return false
+	}
+	if len(pt.requests) != 1 {
+		return false
+	}
+	r := pt.requests[0]
+	return r.independent && (r.Method == "" || strings.EqualFold(r.Method, "GET")) && len(r.Path) == 1 && (r.Path[0] == "{{BaseURL}}" || r.Path[0] == "{{BaseURL}}/")
+}
+
+func (engine *FingerPrintHubEngine) IsSimpleRootTemplate(id string) bool {
+	return engine.active != nil && engine.active.byID[id] != nil && engine.active.byID[id].passiveIndex >= 0
+}
+
+func (engine *FingerPrintHubEngine) IsIndependentHTTPTemplate(id string) bool {
+	if engine.active == nil {
+		return false
+	}
+	entry := engine.active.byID[id]
+	if entry == nil {
+		return false
+	}
+	if entry.passiveIndex >= 0 {
+		return true
+	}
+	t := entry.compiled
+	if t.TotalRequests != 1 || len(t.GetRequests()) != 1 {
+		return false
+	}
+	r := t.GetRequests()[0]
+	return !r.Redirects && !r.HostRedirects && !r.ReqCondition
+}
+
+// MatchSimpleRootTemplates evaluates the indexed candidates against one parsed
+// page event and its associated icons. Returned details preserve HTTPTemplateMatch.
+func (engine *FingerPrintHubEngine) MatchSimpleRootTemplates(content []byte, icons [][]byte, entryURL, responseURL string, wantedIDs map[string]bool) (map[string]*common.Framework, error) {
+	hashes := []string{""}
+	for _, icon := range icons {
+		hashes = append(hashes, encode.Mmh3Hash32(icon)+" "+encode.Md5Hash(icon))
+	}
+	return engine.matchSimpleRootTemplates(content, hashes, entryURL, responseURL, wantedIDs)
+}
+
+func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, hashes []string, entryURL, responseURL string, wantedIDs map[string]bool) (map[string]*common.Framework, error) {
+	matched := make(map[string]*common.Framework)
+	if engine.active == nil {
+		return nil, fmt.Errorf("active HTTP templates unavailable")
+	}
+	event, ok := parseRawHTTPEvent(content, engine.CaseInsensitive, true)
+	if !ok {
+		return nil, fmt.Errorf("invalid HTTP event")
+	}
+	event["host"], event["matched"], event["type"] = entryURL, responseURL, "http"
+	mr := engine.webTemplateIndex.Match(strings.ToLower(event["all_headers"].(string)), strings.ToLower(event["body"].(string)))
+	for id := range wantedIDs {
+		if !wantedIDs[id] {
+			continue
+		}
+		entry := engine.active.byID[id]
+		if entry == nil || entry.passiveIndex < 0 {
+			return nil, fmt.Errorf("not a simple root template: %s", id)
+		}
+		pi := entry.passiveIndex
+		if !mr.Matched[pi] && !mr.NeedsCheck[pi] {
+			continue
+		}
+		tmpl := engine.webTemplates[pi]
+		req := tmpl.requests[0]
+		if !req.matchesURL(entryURL, responseURL) {
+			return nil, fmt.Errorf("response URL does not match root request")
+		}
+		for _, hash := range hashes {
+			delete(event, "favicon_hash")
+			if hash != "" {
+				event["favicon_hash"] = hash
+			}
+			result, _ := req.compiledOperators.Execute(event, protocols.HTTPMatch, protocols.HTTPExtract)
+			if result != nil && result.Matched {
+				frame := engine.newFramework(tmpl)
+				frame.MatchDetail = &common.MatchDetail{MatcherType: "template", MatcherValue: tmpl.id}
+				matched[id] = frame
+				break
+			}
+		}
+	}
+	return matched, nil
 }

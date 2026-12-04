@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,9 +41,17 @@ func serveBrowser(input io.Reader, output io.Writer) error {
 		if err := encoder.Encode(result); err != nil {
 			return err
 		}
-		controlledBrowser.scheduleIdle(time.Minute)
+		controlledBrowser.scheduleIdle(browserIdleDelay())
 	}
 	return scanner.Err()
+}
+
+func browserIdleDelay() time.Duration {
+	seconds, err := strconv.Atoi(os.Getenv("BROWSER_IDLE_SECONDS"))
+	if err != nil {
+		seconds = 15
+	}
+	return time.Duration(max(5, min(300, seconds))) * time.Second
 }
 
 func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result webevidence.BrowserResult, err error) {

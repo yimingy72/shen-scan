@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 
@@ -116,7 +118,11 @@ func main() {
 	legacyEmbedded := len(os.Args) == 2 && os.Args[1] == "--legacy-embedded"
 	var snapshot *fb.Package
 	if len(os.Args) == 3 && (os.Args[1] == "--bundle-file" || os.Args[1] == "--check-bundle") {
-		p, data, err := readBundle(os.Args[2])
+		read := readRuntimeBundle
+		if os.Args[1] == "--check-bundle" {
+			read = readBundle
+		}
+		p, data, err := read(os.Args[2])
 		if err != nil {
 			bundleFatal(err)
 		}
@@ -130,6 +136,17 @@ func main() {
 		}
 	} else if len(os.Args) != 1 {
 		bundleFatal(fmt.Errorf("unsupported helper arguments"))
+	}
+	// Project immutable manifest identities before engine loading so catalog
+	// decoding buffers do not compete with compiled matchers under GOMEMLIMIT.
+	manifests := map[string]bool{webevidence.EmbeddedManifestHash: true}
+	manifests[webevidence.IndexedEmbeddedManifestHash] = true
+	if snapshot != nil && !snapshot.Legacy() && os.Args[1] != "--check-bundle" {
+		manifest, indexed, err := snapshotManifestHashes(*snapshot)
+		if err != nil {
+			bundleFatal(err)
+		}
+		manifests = map[string]bool{manifest: true, indexed: true}
 	}
 	var engine *fingers.Engine
 	var err error
@@ -159,6 +176,12 @@ func main() {
 		os.Exit(1)
 	}
 	engine.EnableMatchDetail()
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetGCPercent(50)
+		debug.SetMemoryLimit(256 << 20)
+	}
+	runtime.GC()
+	debug.FreeOSMemory()
 	if legacyEmbedded {
 		engine.EHole().LegacyTitleBody = true
 		engine.FingerPrintHub().EnableLegacyPassive()
@@ -181,19 +204,7 @@ func main() {
 		}
 		return
 	}
-	manifests := map[string]bool{webevidence.EmbeddedManifestHash: true}
-	manifests[webevidence.IndexedEmbeddedManifestHash] = true
-	if snapshot != nil && !snapshot.Legacy() {
-		manifest, err := snapshot.ManifestHash()
-		if err != nil {
-			bundleFatal(err)
-		}
-		indexed, err := snapshot.IndexedManifestHash()
-		if err != nil {
-			bundleFatal(err)
-		}
-		manifests = map[string]bool{manifest: true, indexed: true}
-	}
+
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)

@@ -330,7 +330,10 @@ func filterAliases(data []byte) ([]byte, fb.Stats, error) {
 	return effective, s, err
 }
 
-func readBundle(path string) (fb.Package, []byte, error) {
+// readRuntimeBundle checks canonical schema, bounds and every raw, decompressed
+// and effective digest via Decode/Validate. Semantic regeneration is an import
+// and --check-bundle operation; runtime compiles only in loadSnapshotEngine.
+func readRuntimeBundle(path string) (fb.Package, []byte, error) {
 	var empty fb.Package
 	f, err := os.Open(path)
 	if err != nil {
@@ -342,6 +345,14 @@ func readBundle(path string) (fb.Package, []byte, error) {
 		return empty, nil, err
 	}
 	p, err := fb.Decode(data)
+	if err != nil {
+		return p, nil, err
+	}
+	return p, data, nil
+}
+
+func readBundle(path string) (fb.Package, []byte, error) {
+	p, data, err := readRuntimeBundle(path)
 	if err != nil {
 		return p, nil, err
 	}
@@ -378,6 +389,34 @@ func readBundle(path string) (fb.Package, []byte, error) {
 		return p, nil, fmt.Errorf("effective resources or validation differ from current semantic validation; cancel the old run, re-import the retained original package, and create a new run with the new digest; frozen progress cannot be rewritten")
 	}
 	return p, data, nil
+}
+
+// Project both accepted frozen manifests from one catalog decode. Do this
+// before compiling engines: catalog records are temporary startup metadata.
+func snapshotManifestHashes(p fb.Package) (manifest, indexed string, err error) {
+	catalog, err := p.Catalog()
+	if err != nil {
+		return "", "", err
+	}
+	project := func() (string, error) {
+		raw, err := json.Marshal(struct {
+			Source  fb.Source          `json:"source"`
+			Records []fb.CatalogRecord `json:"records"`
+		}{p.Source, catalog})
+		return fb.Digest(raw), err
+	}
+	indexed, err = project()
+	if err != nil {
+		return "", "", err
+	}
+	for i := range catalog {
+		catalog[i].StableID = ""
+		catalog[i].DuplicateOf = ""
+		catalog[i].SimilarityHash = ""
+		catalog[i].SimilarTo = ""
+	}
+	manifest, err = project()
+	return manifest, indexed, err
 }
 
 func installResources(p fb.Package) {
