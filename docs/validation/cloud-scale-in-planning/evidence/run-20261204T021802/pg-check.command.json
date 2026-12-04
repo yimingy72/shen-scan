@@ -1,0 +1,23 @@
+{
+  "name": "pg-check",
+  "command": [
+    "/tmp/pglib/pgserver/pginstall/bin/psql",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    "39625",
+    "-U",
+    "orca",
+    "-d",
+    "postgres",
+    "-Atc",
+    "SELECT nspname FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema','public','pg_toast') AND nspname NOT LIKE 'pg_temp%' AND nspname NOT LIKE 'pg_toast_temp%';"
+  ],
+  "started_utc": "2026-12-04T02:19:35.085963+00:00",
+  "expected_exit": 0,
+  "available_before": 1398022144,
+  "pid": 817057,
+  "exit": 0,
+  "finished_utc": "2026-12-04T02:19:35.104146+00:00",
+  "available_after": 1397968896
+}

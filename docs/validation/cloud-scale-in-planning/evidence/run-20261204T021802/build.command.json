@@ -1,0 +1,16 @@
+{
+  "name": "build",
+  "command": [
+    "/var/lib/orca/.local/go/bin/go",
+    "build",
+    "./cmd/control",
+    "./cmd/agent"
+  ],
+  "started_utc": "2026-12-04T02:19:35.020301+00:00",
+  "expected_exit": 0,
+  "available_before": 1398095872,
+  "pid": 817053,
+  "exit": 1,
+  "finished_utc": "2026-12-04T02:19:35.085151+00:00",
+  "available_after": 1398071296
+}

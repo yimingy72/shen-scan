@@ -1,0 +1,37 @@
+{
+  "command": [
+    "flock",
+    "/tmp/shen-scan-heavy-build.lock",
+    "/var/lib/orca/.local/go/bin/go",
+    "test",
+    "-overlay",
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-review/review-evidence/incident-47-ctx623649/target7-tests.overlay.json",
+    "./internal/cloud",
+    "-run",
+    "^TestReview47PoolTarget7ConvergesWithoutExtraDrain$",
+    "-count=1",
+    "-v",
+    "-timeout=120s"
+  ],
+  "exit": 1,
+  "expected_e9_exit": 1,
+  "expected_exit_reason": "controls pass; exact-e9 convergence test must detect excess scale-in, not a build/fixture failure",
+  "started_utc": "2026-12-04T01:51:56.639872+00:00",
+  "finished_utc": "2026-12-04T01:52:00.276522+00:00",
+  "disk_free_before": 2343636992,
+  "disk_free_after": 2325094400,
+  "tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "local_pg": {
+    "data": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-review/.cache/review-incident47-ctx623649/pgdata",
+    "socket": "/tmp/shen-review-incident47-ctx623649",
+    "port": 48449
+  },
+  "env": {
+    "GOMAXPROCS": "2",
+    "GOFLAGS": "-p=1",
+    "GOMEMLIMIT": "1500MiB",
+    "GOTOOLCHAIN": "local",
+    "GOPROXY": "off",
+    "GOSUMDB": "off"
+  }
+}

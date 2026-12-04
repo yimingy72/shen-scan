@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/internal/cloud/aliyun.go": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/docs/validation/cloud-scale-in-planning/evidence/e9-aliyun.go.txt"
+  }
+}

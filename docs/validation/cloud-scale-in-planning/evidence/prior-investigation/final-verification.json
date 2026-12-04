@@ -1,0 +1,82 @@
+{
+  "utc": "2026-12-04T02:00:19.567568+00:00",
+  "head": "4d81e320bfc5b0339d330992c96af0527bee5a4d",
+  "tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "refs": {
+    "refs/review/incident47-ctx623649-original-head": "4d81e320bfc5b0339d330992c96af0527bee5a4d",
+    "refs/review/incident47-ctx623649-e9": "e9b08f2abd503bbb41724206e497540ba6e86e2a"
+  },
+  "product_tracked_diff_empty": true,
+  "original_files_unchanged": 312,
+  "prior_own_revisions_preserved": 16,
+  "original_local_scene_inputs_unchanged": 81,
+  "test_results": [
+    {
+      "name": "contracts",
+      "exit": 0,
+      "pass_top": 6,
+      "fail_top": 0,
+      "pass_sub": 25,
+      "fail_sub": 0,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false
+    },
+    {
+      "name": "race",
+      "exit": 0,
+      "pass_top": 6,
+      "fail_top": 0,
+      "pass_sub": 25,
+      "fail_sub": 0,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false
+    },
+    {
+      "name": "target7-controls",
+      "exit": 0,
+      "pass_top": 1,
+      "fail_top": 0,
+      "pass_sub": 0,
+      "fail_sub": 0,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false
+    },
+    {
+      "name": "target7-regression",
+      "exit": 1,
+      "pass_top": 0,
+      "fail_top": 1,
+      "pass_sub": 0,
+      "fail_sub": 3,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false
+    },
+    {
+      "name": "target7-race",
+      "exit": 1,
+      "pass_top": 1,
+      "fail_top": 1,
+      "pass_sub": 0,
+      "fail_sub": 3,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false
+    }
+  ],
+  "cleanup": {
+    "utc": "2026-12-04T01:53:36.913389+00:00",
+    "port": 48449,
+    "listener_present": false,
+    "live_owned_process_matches": [],
+    "own_data_removed": true,
+    "own_socket_removed": true,
+    "heavy_lock_probe_exit": 0,
+    "available_bytes": 2279165952
+  },
+  "available_bytes_at_delivery": 2210373632,
+  "remaining_product_work": "author fix for normal scale-in planning; co heartbeat root cause remains unproven"
+}

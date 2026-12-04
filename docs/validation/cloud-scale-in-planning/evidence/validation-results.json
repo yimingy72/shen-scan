@@ -1,0 +1,714 @@
+{
+  "utc": "2026-12-04T02:24:00.177148+00:00",
+  "product_commit": "d6b457682ef3c648ef15439b3352cd7191bf82ec",
+  "product_tree": "4efd9d5c848e9e3eac00d22db2f425ac7ab634e9",
+  "phases": {
+    "old-regression": {
+      "command_record": "evidence/run-20261204T021802/old-regression.command.json",
+      "exit": 1,
+      "pass_top": 0,
+      "pass_sub": 0,
+      "fail_top": 1,
+      "fail_sub": 3,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false,
+      "passed_tests": [],
+      "failed_tests": [
+        "TestPoolTarget7ConvergesWithoutExtraDrain",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/missing_after_accepted_delete",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/accepted_but_still_visible",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/unknown_delete_still_visible"
+      ]
+    },
+    "new-regression": {
+      "command_record": "evidence/run-20261204T021802/new-regression.command.json",
+      "exit": 0,
+      "pass_top": 10,
+      "pass_sub": 16,
+      "fail_top": 0,
+      "fail_sub": 0,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false,
+      "passed_tests": [
+        "TestPoolCancelThreeAndQuotaEvidence",
+        "TestPoolCancelThreeAndQuotaEvidence/unknown=false",
+        "TestPoolCancelThreeAndQuotaEvidence/unknown=true",
+        "TestPoolCompletionAndSlowWorker",
+        "TestPoolCompletionAndSlowWorker/normal_completion",
+        "TestPoolCompletionAndSlowWorker/cancel_confirmed",
+        "TestPoolCompletionAndSlowWorker/cancel_unconfirmed_release",
+        "TestPoolCompletionAndSlowWorker/expired_quota_live_lease",
+        "TestPoolCompletionAndSlowWorker/expired_quota_expired_lease",
+        "TestPoolScaleInTargetChanges",
+        "TestPoolScaleInTargetChanges/unknown=false",
+        "TestPoolScaleInTargetChanges/unknown=true",
+        "TestPoolScaleInPartialAbsenceKeepsRetryIdentity",
+        "TestPoolScaleInNewFaultUsesSeparateIntent",
+        "TestPoolScaleInPendingCreateWaitsForVisibleSurplus",
+        "TestPoolScaleInPendingCreateWaitsForVisibleSurplus/unknown=false",
+        "TestPoolScaleInPendingCreateWaitsForVisibleSurplus/unknown=true",
+        "TestPoolScaleInDisableKeepsPriorIntent",
+        "TestPoolScaleInDisableKeepsPriorIntent/unknown=false",
+        "TestPoolScaleInDisableKeepsPriorIntent/unknown=true",
+        "TestPoolScaleInRetryVerifiesAllOriginalTags",
+        "TestPoolTarget7ConvergesWithoutExtraDrain",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/missing_after_accepted_delete",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/accepted_but_still_visible",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/unknown_delete_still_visible",
+        "TestPoolDeletionSafetyAndRetryControl"
+      ],
+      "failed_tests": []
+    },
+    "safety": {
+      "command_record": "evidence/run-20261204T021802/safety.command.json",
+      "exit": 0,
+      "pass_top": 11,
+      "pass_sub": 35,
+      "fail_top": 0,
+      "fail_sub": 0,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false,
+      "passed_tests": [
+        "TestAgentHeartbeatControlContract",
+        "TestAgentHeartbeatControlContract/unknown",
+        "TestAgentHeartbeatControlContract/counter_negative",
+        "TestAgentHeartbeatControlContract/counter_fraction",
+        "TestAgentHeartbeatControlContract/counter_overflow",
+        "TestAgentHeartbeatControlContract/gauge_negative",
+        "TestAgentHeartbeatControlContract/gauge_fraction",
+        "TestAgentHeartbeatControlContract/gauge_overflow",
+        "TestAgentHeartbeatControlContract/wrong_string",
+        "TestAgentHeartbeatControlContract/wrong_bool",
+        "TestAgentHeartbeatControlContract/wrong_null",
+        "TestAgentHeartbeatControlContract/wrong_array",
+        "TestAgentHeartbeatControlContract/wrong_object",
+        "TestAgentHeartbeatControlContract/nonfinite_overflow",
+        "TestAgentHeartbeatControlContract/existing_metric_range",
+        "TestAgentHeartbeatControlContract/metrics_size",
+        "TestAgentHeartbeatControlContract/missing_token",
+        "TestAgentHeartbeatControlContract/join_not_worker_token",
+        "TestAgentHeartbeatControlContract/wrong_session",
+        "TestAgentHeartbeatControlContract/nonfinite_syntax",
+        "TestAgentHeartbeatControlContract/body_limit",
+        "TestReview47HeartbeatDuringFreshSampleWait",
+        "TestReview47HeartbeatCollectionTimeoutBoundary",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/client_prefix",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/client_suffix",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/server_message_cookie",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/multiple_SDK_and_local_errors",
+        "TestAgentHeartbeatKeepsCloudWorkerHealthy",
+        "TestRegistrationTimeoutReconcile",
+        "TestRegistrationTimeoutReconcile/default_before_deadline",
+        "TestRegistrationTimeoutReconcile/default_expired",
+        "TestRegistrationTimeoutReconcile/extended_keeps_slow_boot",
+        "TestRegistrationTimeoutReconcile/extended_expired",
+        "TestRegistrationTimeoutReconcile/disabled_before_deadline",
+        "TestRegistrationTimeoutReconcile/scaled_in_before_deadline",
+        "TestReview47CancelThreeAndQuotaEvidence",
+        "TestReview47CompletionAndSlowWorker",
+        "TestReview47CompletionAndSlowWorker/normal_completion",
+        "TestReview47CompletionAndSlowWorker/cancel_confirmed",
+        "TestReview47CompletionAndSlowWorker/cancel_unconfirmed_release",
+        "TestReview47CompletionAndSlowWorker/expired_quota_live_lease",
+        "TestReview47CompletionAndSlowWorker/expired_quota_expired_lease",
+        "TestWorkerMaintenanceAndConfirmedStopCompatibility",
+        "TestUnknownQuotaSurvivesRunDeletion",
+        "TestP0CorePipelineAndQuotaRecovery"
+      ],
+      "failed_tests": []
+    },
+    "race": {
+      "command_record": "evidence/run-20261204T021802/race.command.json",
+      "exit": 0,
+      "pass_top": 21,
+      "pass_sub": 51,
+      "fail_top": 0,
+      "fail_sub": 0,
+      "skips": 0,
+      "data_race": false,
+      "build_error": false,
+      "passed_tests": [
+        "TestAgentHeartbeatControlContract",
+        "TestAgentHeartbeatControlContract/unknown",
+        "TestAgentHeartbeatControlContract/counter_negative",
+        "TestAgentHeartbeatControlContract/counter_fraction",
+        "TestAgentHeartbeatControlContract/counter_overflow",
+        "TestAgentHeartbeatControlContract/gauge_negative",
+        "TestAgentHeartbeatControlContract/gauge_fraction",
+        "TestAgentHeartbeatControlContract/gauge_overflow",
+        "TestAgentHeartbeatControlContract/wrong_string",
+        "TestAgentHeartbeatControlContract/wrong_bool",
+        "TestAgentHeartbeatControlContract/wrong_null",
+        "TestAgentHeartbeatControlContract/wrong_array",
+        "TestAgentHeartbeatControlContract/wrong_object",
+        "TestAgentHeartbeatControlContract/nonfinite_overflow",
+        "TestAgentHeartbeatControlContract/existing_metric_range",
+        "TestAgentHeartbeatControlContract/metrics_size",
+        "TestAgentHeartbeatControlContract/missing_token",
+        "TestAgentHeartbeatControlContract/join_not_worker_token",
+        "TestAgentHeartbeatControlContract/wrong_session",
+        "TestAgentHeartbeatControlContract/nonfinite_syntax",
+        "TestAgentHeartbeatControlContract/body_limit",
+        "TestReview47HeartbeatDuringFreshSampleWait",
+        "TestReview47HeartbeatCollectionTimeoutBoundary",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/client_prefix",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/client_suffix",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/server_message_cookie",
+        "TestCreateRetryWarningsDoNotExposeSDKResponses/multiple_SDK_and_local_errors",
+        "TestAgentHeartbeatKeepsCloudWorkerHealthy",
+        "TestPoolCancelThreeAndQuotaEvidence",
+        "TestPoolCancelThreeAndQuotaEvidence/unknown=false",
+        "TestPoolCancelThreeAndQuotaEvidence/unknown=true",
+        "TestPoolCompletionAndSlowWorker",
+        "TestPoolCompletionAndSlowWorker/normal_completion",
+        "TestPoolCompletionAndSlowWorker/cancel_confirmed",
+        "TestPoolCompletionAndSlowWorker/cancel_unconfirmed_release",
+        "TestPoolCompletionAndSlowWorker/expired_quota_live_lease",
+        "TestPoolCompletionAndSlowWorker/expired_quota_expired_lease",
+        "TestRegistrationTimeoutReconcile",
+        "TestRegistrationTimeoutReconcile/default_before_deadline",
+        "TestRegistrationTimeoutReconcile/default_expired",
+        "TestRegistrationTimeoutReconcile/extended_keeps_slow_boot",
+        "TestRegistrationTimeoutReconcile/extended_expired",
+        "TestRegistrationTimeoutReconcile/disabled_before_deadline",
+        "TestRegistrationTimeoutReconcile/scaled_in_before_deadline",
+        "TestReview47CancelThreeAndQuotaEvidence",
+        "TestReview47CompletionAndSlowWorker",
+        "TestReview47CompletionAndSlowWorker/normal_completion",
+        "TestReview47CompletionAndSlowWorker/cancel_confirmed",
+        "TestReview47CompletionAndSlowWorker/cancel_unconfirmed_release",
+        "TestReview47CompletionAndSlowWorker/expired_quota_live_lease",
+        "TestReview47CompletionAndSlowWorker/expired_quota_expired_lease",
+        "TestPoolScaleInTargetChanges",
+        "TestPoolScaleInTargetChanges/unknown=false",
+        "TestPoolScaleInTargetChanges/unknown=true",
+        "TestPoolScaleInPartialAbsenceKeepsRetryIdentity",
+        "TestPoolScaleInNewFaultUsesSeparateIntent",
+        "TestPoolScaleInPendingCreateWaitsForVisibleSurplus",
+        "TestPoolScaleInPendingCreateWaitsForVisibleSurplus/unknown=false",
+        "TestPoolScaleInPendingCreateWaitsForVisibleSurplus/unknown=true",
+        "TestPoolScaleInDisableKeepsPriorIntent",
+        "TestPoolScaleInDisableKeepsPriorIntent/unknown=false",
+        "TestPoolScaleInDisableKeepsPriorIntent/unknown=true",
+        "TestPoolScaleInRetryVerifiesAllOriginalTags",
+        "TestPoolTarget7ConvergesWithoutExtraDrain",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/missing_after_accepted_delete",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/accepted_but_still_visible",
+        "TestPoolTarget7ConvergesWithoutExtraDrain/unknown_delete_still_visible",
+        "TestPoolDeletionSafetyAndRetryControl",
+        "TestWorkerMaintenanceAndConfirmedStopCompatibility",
+        "TestUnknownQuotaSurvivesRunDeletion",
+        "TestP0CorePipelineAndQuotaRecovery"
+      ],
+      "failed_tests": []
+    }
+  },
+  "regression_modes": {
+    "old-regression": {
+      "missing_after_accepted_delete": {
+        "final_trace": {
+          "actual_fake_SDK_calls": [
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-c2d4e64b17aad4b35d39b342dc6fd2a5a7b558f5"
+            },
+            {
+              "Action": "create",
+              "IDs": [
+                "i-new-001",
+                "i-new-002",
+                "i-new-003"
+              ],
+              "Amount": 3,
+              "ClientToken": "sp-9ace22201f78cb4a7c8efd787993e1f6dec817cf"
+            }
+          ],
+          "desired": 7,
+          "generation": 10,
+          "label": "same-target stale callback round 4",
+          "one_absence": 0,
+          "release_confirmed": 6,
+          "reserved_after_tick": 0,
+          "unconfirmed_draining": 0,
+          "visible": 7
+        },
+        "delete_batch_sizes": [
+          3,
+          3
+        ],
+        "distinct_delete_ids": 6,
+        "delete_id_occurrences": 6,
+        "created_amount": 3,
+        "generation_identity": [
+          {
+            "ids": [
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06"
+            ],
+            "client_token": "sp-c2d4e64b17aad4b35d39b342dc6fd2a5a7b558f5",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          }
+        ]
+      },
+      "accepted_but_still_visible": {
+        "final_trace": {
+          "actual_fake_SDK_calls": [
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06",
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-4248f80d7efc0a43cc8ef504f70ece7c0a9e6f04"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-01",
+                "i-worker-02",
+                "i-worker-03",
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06",
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-57f500f9c873d8935100f90ca87d81bd692a5b3b"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-00",
+                "i-worker-01",
+                "i-worker-02",
+                "i-worker-03",
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06",
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-f1515fe8b7a6f22bf441c44311e9a664eb932c6c"
+            }
+          ],
+          "desired": 7,
+          "generation": 10,
+          "label": "same-target stale callback round 4",
+          "one_absence": 0,
+          "release_confirmed": 0,
+          "reserved_after_tick": 0,
+          "unconfirmed_draining": 10,
+          "visible": 10
+        },
+        "delete_batch_sizes": [
+          3,
+          6,
+          9,
+          10
+        ],
+        "distinct_delete_ids": 10,
+        "delete_id_occurrences": 28,
+        "created_amount": 0,
+        "generation_identity": [
+          {
+            "ids": [
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06",
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-4248f80d7efc0a43cc8ef504f70ece7c0a9e6f04",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-01",
+              "i-worker-02",
+              "i-worker-03",
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06",
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-57f500f9c873d8935100f90ca87d81bd692a5b3b",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-00",
+              "i-worker-01",
+              "i-worker-02",
+              "i-worker-03",
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06",
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-f1515fe8b7a6f22bf441c44311e9a664eb932c6c",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          }
+        ]
+      },
+      "unknown_delete_still_visible": {
+        "final_trace": {
+          "actual_fake_SDK_calls": [
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06",
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-4248f80d7efc0a43cc8ef504f70ece7c0a9e6f04"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-01",
+                "i-worker-02",
+                "i-worker-03",
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06",
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-57f500f9c873d8935100f90ca87d81bd692a5b3b"
+            },
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-00",
+                "i-worker-01",
+                "i-worker-02",
+                "i-worker-03",
+                "i-worker-04",
+                "i-worker-05",
+                "i-worker-06",
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-f1515fe8b7a6f22bf441c44311e9a664eb932c6c"
+            }
+          ],
+          "desired": 7,
+          "generation": 10,
+          "label": "same-target stale callback round 4",
+          "one_absence": 0,
+          "release_confirmed": 0,
+          "reserved_after_tick": 0,
+          "unconfirmed_draining": 10,
+          "visible": 10
+        },
+        "delete_batch_sizes": [
+          3,
+          6,
+          9,
+          10
+        ],
+        "distinct_delete_ids": 10,
+        "delete_id_occurrences": 28,
+        "created_amount": 0,
+        "generation_identity": [
+          {
+            "ids": [
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06",
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-4248f80d7efc0a43cc8ef504f70ece7c0a9e6f04",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-01",
+              "i-worker-02",
+              "i-worker-03",
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06",
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-57f500f9c873d8935100f90ca87d81bd692a5b3b",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          },
+          {
+            "ids": [
+              "i-worker-00",
+              "i-worker-01",
+              "i-worker-02",
+              "i-worker-03",
+              "i-worker-04",
+              "i-worker-05",
+              "i-worker-06",
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-f1515fe8b7a6f22bf441c44311e9a664eb932c6c",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          }
+        ]
+      }
+    },
+    "new-regression": {
+      "missing_after_accepted_delete": {
+        "final_trace": {
+          "actual_fake_SDK_calls": [
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475"
+            }
+          ],
+          "desired": 7,
+          "generation": 10,
+          "label": "same-target stale callback round 4",
+          "one_absence": 0,
+          "release_confirmed": 3,
+          "reserved_after_tick": 0,
+          "unconfirmed_draining": 0,
+          "visible": 7
+        },
+        "delete_batch_sizes": [
+          3
+        ],
+        "distinct_delete_ids": 3,
+        "delete_id_occurrences": 3,
+        "created_amount": 0,
+        "generation_identity": [
+          {
+            "ids": [
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          }
+        ]
+      },
+      "accepted_but_still_visible": {
+        "final_trace": {
+          "actual_fake_SDK_calls": [
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475"
+            }
+          ],
+          "desired": 7,
+          "generation": 10,
+          "label": "same-target stale callback round 4",
+          "one_absence": 0,
+          "release_confirmed": 0,
+          "reserved_after_tick": 0,
+          "unconfirmed_draining": 3,
+          "visible": 10
+        },
+        "delete_batch_sizes": [
+          3
+        ],
+        "distinct_delete_ids": 3,
+        "delete_id_occurrences": 3,
+        "created_amount": 0,
+        "generation_identity": [
+          {
+            "ids": [
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          }
+        ]
+      },
+      "unknown_delete_still_visible": {
+        "final_trace": {
+          "actual_fake_SDK_calls": [
+            {
+              "Action": "delete",
+              "IDs": [
+                "i-worker-07",
+                "i-worker-08",
+                "i-worker-09"
+              ],
+              "Amount": 0,
+              "ClientToken": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475"
+            }
+          ],
+          "desired": 7,
+          "generation": 10,
+          "label": "same-target stale callback round 4",
+          "one_absence": 0,
+          "release_confirmed": 0,
+          "reserved_after_tick": 0,
+          "unconfirmed_draining": 3,
+          "visible": 10
+        },
+        "delete_batch_sizes": [
+          3
+        ],
+        "distinct_delete_ids": 3,
+        "delete_id_occurrences": 3,
+        "created_amount": 0,
+        "generation_identity": [
+          {
+            "ids": [
+              "i-worker-07",
+              "i-worker-08",
+              "i-worker-09"
+            ],
+            "client_token": "sp-3ec8a48c7e3822702db14935aa6f4d453d117475",
+            "matches_generation10": true,
+            "matches_stale_generation9": false
+          }
+        ]
+      }
+    }
+  },
+  "harness_correction": "First build used missing cmd/control (exit1); corrected cmd/server+cmd/agent build exit0, original record preserved.",
+  "corrected_build": {
+    "command": [
+      "/var/lib/orca/.local/go/bin/go",
+      "build",
+      "./cmd/server",
+      "./cmd/agent"
+    ],
+    "started_utc": "2026-12-04T02:20:33.505587+00:00",
+    "available_before": 1550475264,
+    "env": {
+      "GOMAXPROCS": "2",
+      "GOFLAGS": "-p=1",
+      "GOMEMLIMIT": "1500MiB",
+      "GOTOOLCHAIN": "local",
+      "GOPROXY": "off",
+      "GOSUMDB": "off",
+      "GOTMPDIR": "/var/lib/orca/orca/workspaces/shen-scan/helper-idle-memory-fix/.cache/scale-in-build-corrected-t83bcuwj"
+    },
+    "exit": 0,
+    "finished_utc": "2026-12-04T02:20:37.845174+00:00",
+    "own_temp_removed": true,
+    "available_after": 1546772480
+  }
+}
