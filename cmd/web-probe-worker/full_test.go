@@ -72,6 +72,59 @@ func TestFullRunnerImplicitTLSConfirmation(t *testing.T) {
 	}
 }
 
+func TestFullTransportTLSOnAssignedHTTPPort(t *testing.T) {
+	var hits atomic.Int32
+	target, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, "full-marker")
+	})
+	entry, _ := url.Parse("http://fixture.test:80/")
+	capture := &fullCapture{ctx: context.Background(), target: entry, host: entry.Host, timeout: time.Second,
+		input: webevidence.ProbeRequest{URL: entry.String(), ConnectIP: "127.0.0.1", AlternateScheme: true}}
+	// This unit check maps port 80 to an ephemeral TLS server. The PG contract
+	// fixture additionally exercises actual port 80 in a loopback-only namespace.
+	transport := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if address != "fixture.test:80" {
+				t.Error("changed assigned port", address)
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, strings.TrimPrefix(target.URL, "https://"))
+		}}
+	client := &http.Client{Transport: capture.wrap(transport)}
+	response, err := client.Get("https://fixture.test:80/")
+	if err != nil {
+		t.Fatal("TLS on port 80 incorrectly treated as downgrade", err)
+	}
+	response.Body.Close()
+	if response.TLS == nil || hits.Load() != 1 || len(capture.attempts) != 1 {
+		t.Fatal("missing real TLS transaction")
+	}
+	if _, err := client.Get(entry.String()); err == nil || hits.Load() != 1 || len(capture.attempts) != 1 {
+		t.Fatal("plaintext request escaped HTTPS lock", err)
+	}
+}
+
+func TestFullTransportCrossPortRequiresObservedRedirect(t *testing.T) {
+	entry, _ := url.Parse("http://fixture.test:80/")
+	var dials atomic.Int32
+	capture := &fullCapture{ctx: context.Background(), target: entry, host: entry.Host, timeout: time.Second,
+		input: webevidence.ProbeRequest{URL: entry.String(), ConnectIP: "127.0.0.1", AlternateScheme: true}}
+	transport := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		dials.Add(1)
+		return nil, errors.New("fixture connection failure")
+	}}
+	client := &http.Client{Transport: capture.wrap(transport)}
+	if _, err := client.Get("https://fixture.test/"); err == nil || dials.Load() != 0 || len(capture.attempts) != 0 {
+		t.Fatal("cross-port TLS first probe reached dial", err)
+	}
+	if _, err := client.Get(entry.String()); err == nil || dials.Load() != 1 {
+		t.Fatal("fixture did not record HTTP connection failure", err)
+	}
+	if _, err := client.Get("https://fixture.test/"); err == nil || dials.Load() != 1 || len(capture.attempts) != 1 {
+		t.Fatal("failed HTTP attempt enabled unbound cross-port retry", err)
+	}
+}
+
 func TestFullRunnerTLSFaviconAdmission(t *testing.T) {
 	icon := []byte{0, 0, 1, 0, 1, 0, 0xff, 0xfe, 0, 0x80, 0x13, 0x37}
 	var requests, permits atomic.Int32

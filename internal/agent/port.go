@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -253,13 +254,17 @@ func captureLossError(stderr string) error {
 	return nil
 }
 
+// stderrTail is shared with exec.Cmd's stderr copier and must not be copied after use.
 type stderrTail struct {
+	mu        sync.Mutex
 	data      []byte
 	limit     int
 	truncated bool
 }
 
 func (tail *stderrTail) Write(p []byte) (int, error) {
+	tail.mu.Lock()
+	defer tail.mu.Unlock()
 	n := len(p)
 	if len(tail.data)+n > tail.limit {
 		tail.truncated = true
@@ -276,6 +281,8 @@ func (tail *stderrTail) Write(p []byte) (int, error) {
 }
 
 func (tail *stderrTail) String() string {
+	tail.mu.Lock()
+	defer tail.mu.Unlock()
 	text := strings.TrimSpace(string(tail.data))
 	if tail.truncated {
 		text += " [truncated]"

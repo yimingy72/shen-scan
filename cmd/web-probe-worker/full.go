@@ -87,10 +87,17 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		return result, errors.New("invalid fixed Host/SNI identity")
 	}
 	capture := &fullCapture{ctx: ctx, input: input, target: target, timeout: timeout, host: host, httpsLocked: target.Scheme == "https" && !input.AlternateScheme}
+	sdkTarget := input.URL
+	if input.AlternateScheme && target.Scheme == "http" && portOf(target) == "80" && (target.Path == "" || target.Path == "/") && target.RawQuery == "" {
+		// The SDK's port ordering recognizes an authority, not an HTTP URL.
+		// Probe the assigned HTTP port first so ordinary HTTP remains usable;
+		// a plaintext 400 can then confirm TLS on that same explicit port.
+		sdkTarget = target.Host
+	}
 	var native *runner.Result
 	options := &runner.Options{
 		Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
-		InputTargetHost: []string{input.URL}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
+		InputTargetHost: []string{sdkTarget}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
 		NoFallbackScheme: !input.AlternateScheme, DisableStdin: true, DisableStdout: true,
 		// Probe keeps failed results in OnResult; it only changes SDK output,
 		// not the request, protocol, retry or admission budgets.
@@ -170,7 +177,7 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		if icon, ok := capture.observedResponse(native.FaviconResponse); ok {
 			result.Icons = append(result.Icons, icon)
 		} else if native.FaviconPath == "data:" {
-			result.Icons = append(result.Icons, webevidence.Response{URL: input.URL, Host: host, ConnectIP: input.ConnectIP, BodyStorage: "inline-favicon-data-url", Body: append([]byte(nil), native.FaviconData...), DecodedBytes: len(native.FaviconData), BodySHA256: webevidence.SHA256(native.FaviconData), Completeness: "full"})
+			result.Icons = append(result.Icons, webevidence.Response{URL: result.Response.URL, Host: result.Response.Host, ConnectIP: result.Response.ConnectIP, ObservedAt: result.Response.ObservedAt, BodyStorage: "inline-favicon-data-url", Body: append([]byte(nil), native.FaviconData...), DecodedBytes: len(native.FaviconData), BodySHA256: webevidence.SHA256(native.FaviconData), Completeness: "full"})
 		} else {
 			evidenceErr = errors.New("SDK favicon lacks observed transport evidence")
 		}
@@ -343,14 +350,8 @@ func (capture *fullCapture) wrap(base http.RoundTripper) http.RoundTripper {
 			if err != nil || !strings.EqualFold(strings.TrimSuffix(host, "."), strings.TrimSuffix(capture.target.Hostname(), ".")) || !allowedFullDialPort(capture.target, port) {
 				return nil, errors.New("dial outside fixed HTTP entry")
 			}
-			capture.mu.Lock()
-			locked := capture.httpsLocked
-			if locked && capture.target.Scheme == "http" && portOf(capture.target) == "80" && port == "80" {
-				capture.blockedErr = errBlockedDowngrade
-				capture.mu.Unlock()
-				return nil, errBlockedDowngrade
-			}
-			capture.mu.Unlock()
+			// Scheme monotonicity is enforced in roundTrip before admission.
+			// A TLS connection to port 80 is not a plaintext downgrade.
 			ctx, err = httpadmission.BeforeDial(ctx, capture.input.ConnectIP, host, port)
 			if err != nil {
 				return nil, err
@@ -394,6 +395,23 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 		capture.blockedErr = errBlockedDowngrade
 		capture.mu.Unlock()
 		return nil, errBlockedDowngrade
+	}
+	if portOf(request.URL) != portOf(capture.target) {
+		// The SDK may switch default ports on a protocol retry. Only an
+		// observed redirect may establish a different port for this entry.
+		allowed := false
+		if n := len(capture.attempts); n > 0 {
+			previous := capture.attempts[n-1]
+			from, _ := url.Parse(previous.URL)
+			next, outcome := redirectDestination(from, previous.Headers.Get("Location"))
+			allowed = from != nil && from.Scheme == "https" && portOf(from) == portOf(request.URL) ||
+				redirectStatus(previous.StatusCode) && outcome == "" && next != nil && redirectIdentity(next) == redirectIdentity(request.URL)
+		}
+		if !allowed {
+			capture.blockedErr = errBlockedOrigin
+			capture.mu.Unlock()
+			return nil, errBlockedOrigin
+		}
 	}
 	if request.URL.Scheme == "https" && capture.target.Scheme == "http" {
 		capture.httpsLocked = true

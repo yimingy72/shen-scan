@@ -5,8 +5,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -54,6 +57,62 @@ func (l *navigationListener) Accept() (net.Conn, error) {
 		return tls.Server(buffered, l.tls), nil
 	}
 	return buffered, nil
+}
+
+func TestFullWebInlinePNGUsesVerifiedNavigationSource(t *testing.T) {
+	binary := helperForEnrichment(t)
+	var icon bytes.Buffer
+	if err := png.Encode(&icon, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := png.Decode(bytes.NewReader(icon.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	certificate := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	config := certificate.TLS.Clone()
+	certificate.Close()
+	var hits atomic.Int32
+	target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path == "/start" {
+			w.Header().Set("Location", "https://"+r.Host+"/secure")
+			w.WriteHeader(302)
+			return
+		}
+		if r.URL.Path != "/secure" || r.TLS == nil {
+			t.Error("unexpected transaction", r.URL)
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, `<html><link rel="icon" href="data:image/png;base64,%s"></html>`, base64.StdEncoding.EncodeToString(icon.Bytes()))
+	}))
+	target.Listener = &navigationListener{Listener: target.Listener, tls: config}
+	target.Start()
+	defer target.Close()
+	input := webevidence.ProbeRequest{ID: "inline-png", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile,
+		URL: target.URL + "/start", ConnectIP: "127.0.0.1", MaxRequests: 2, TimeoutMillis: 1000, EntryTimeoutMillis: 5000,
+		CFFSHA256: webevidence.SHA256(nil), WebScanOptions: &webevidence.WebScanOptions{}}
+	process := webProbeProcess{slot: make(chan struct{}, 1)}
+	defer process.stop()
+	raw, err := process.run(context.Background(), binary, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result webevidence.ProbeResult
+	if err := json.Unmarshal(raw, &result); err != nil || result.Error != "" {
+		t.Fatal("helper failed", err, string(raw))
+	}
+	if err := validateFullWebResult(input, result); err != nil {
+		t.Fatal("Agent rejected valid inline PNG after HTTPS upgrade", err)
+	}
+	if hits.Load() != 2 || result.Requests != 2 || len(result.Icons) != 1 {
+		t.Fatal("inline icon invented a target transaction", hits.Load(), result.Requests, len(result.Icons))
+	}
+	got := result.Icons[0]
+	if got.URL != result.Response.URL || got.Host != result.Response.Host || got.ConnectIP != result.Response.ConnectIP ||
+		!got.ObservedAt.Equal(result.Response.ObservedAt) || got.BodyStorage != "inline-favicon-data-url" || got.StatusCode != 0 ||
+		!bytes.Equal(got.Body, icon.Bytes()) || got.BodySHA256 != webevidence.SHA256(icon.Bytes()) {
+		t.Fatal("inline PNG lost verified source or bytes", got)
+	}
 }
 
 func TestFullWebRealNavigationEvidence(t *testing.T) {

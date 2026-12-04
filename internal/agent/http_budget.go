@@ -140,6 +140,7 @@ type webAdmissionLimit struct {
 	entry       *webEntryBudget
 	exactURL    bool
 	maxRequests int
+	permitPort  string // Original assignment port when execution follows a verified upgrade.
 }
 
 func startWebAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool) (string, string, func(), error) {

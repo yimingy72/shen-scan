@@ -1,0 +1,191 @@
+package control
+
+import (
+ "bufio"
+ "bytes"
+ "compress/gzip"
+ "context"
+ "crypto/tls"
+ "encoding/json"
+ "encoding/base64"
+ "image"
+ "image/png"
+ "fmt"
+ "io"
+ "net"
+ "net/http"
+ "net/http/httptest"
+ "net/http/httputil"
+ "net/netip"
+ "os"
+ "path/filepath"
+ "strconv"
+ "strings"
+ "sync"
+ "testing"
+ "time"
+
+ scanagent "scanplatform/internal/agent"
+ "scanplatform/internal/rulelib"
+ "scanplatform/internal/webevidence"
+)
+
+// Only fixture servers enable the existing private-target opt-in. Implicit
+// assignments use the documented queued-endpoint seam below; no claimed
+// identity, progress, permit, credential, dialer or validator is substituted.
+type activeReviewListener struct { net.Listener; config *tls.Config }
+type activeReviewConn struct { net.Conn; reader *bufio.Reader }
+func(c *activeReviewConn) Read(p []byte)(int,error){return c.reader.Read(p)}
+func(l *activeReviewListener) Accept()(net.Conn,error){
+ c,e:=l.Listener.Accept(); if e!=nil{return nil,e}
+ c.SetReadDeadline(time.Now().Add(3*time.Second)); r:=bufio.NewReader(c); b,e:=r.Peek(1)
+ if e!=nil{c.Close();return nil,e};c.SetReadDeadline(time.Time{})
+ bc:=&activeReviewConn{c,r};if b[0]==0x16{return tls.Server(bc,l.config),nil};return bc,nil
+}
+type activeReviewTraffic struct {Seq int; Method,URL string; Status int; Headers http.Header; BodySHA256,Request string; TLSVersion uint16; SNI string}
+type activeReviewAPI struct {Path string; Request json.RawMessage; Status int; Response string; GrantsBefore int; LatestSeqBefore int64}
+func activeReviewSave(t *testing.T, path string, value any){t.Helper();b,e:=json.MarshalIndent(value,"","  ");if e!=nil{t.Fatal(e)};if e=os.WriteFile(path,b,0644);e!=nil{t.Fatal(e)}}
+
+func TestReviewActiveHTTPSContractPG(t *testing.T){
+ root:=os.Getenv("ACTIVE_REVIEW_DIR");if root==""{t.Fatal("ACTIVE_REVIEW_DIR required")}
+ t.Setenv("WEB_PROBE_BINARY",filepath.Join(root,"web-tap"))
+ t.Setenv("FINGERPRINT_WORKER_BINARY",filepath.Join(root,"fingerprint-tap"))
+ t.Setenv("FINGERPRINT_CHECKER_BINARY",filepath.Join(root,"fingerprint-worker"))
+ t.Setenv("FINGERPRINT_CACHE_DIR",filepath.Join(root,"fingerprint-cache"))
+ variants:=[]string{"http_plain","upgrade_active_direct","upgrade_active_redirect","https_direct","https_navigation_downgrade"}
+ if selected:=os.Getenv("ACTIVE_REVIEW_CASES");selected!=""{variants=strings.Split(selected,",")}
+ for _,variant:=range variants{
+ t.Run(variant,func(t *testing.T){
+  outdir:=filepath.Join(root,variant);if e:=os.MkdirAll(outdir,0755);e!=nil{t.Fatal(e)}
+  s,h:=newPolicyTestServer(t,"active_review");ctx:=context.Background()
+  // Check production-default rejection before using the documented local opt-in.
+  if allowedAddress(netip.MustParseAddr("127.0.0.1"),false){t.Fatal("default guard widened")}
+  callAPI(t,h,"POST","/api/runs","admin-policy",map[string]any{"name":"default-guard","targets":[]string{"http://127.0.0.1:12345/"},"modes":[]string{"http"}},400,nil)
+  s.allowLocal=true
+  for _,blocked:=range []string{"169.254.169.254","192.0.2.1","0.0.0.0"}{if allowedAddress(netip.MustParseAddr(blocked),true){t.Fatal("protected address allowed",blocked)}}
+  if _,e:=s.db.Exec(ctx,`UPDATE rule_library SET rule=jsonb_set(rule,'{enabled}','false'); UPDATE worker_pool SET enabled=true`);e!=nil{t.Fatal(e)}
+  cff:=rulelib.Rule{ID:"review-cff",Name:"review-cff",Kind:"http",Engine:"httpx-cff",Severity:"info",Enabled:true,Fingerprint:json.RawMessage(`{"html":["local main"]}`),Definition:rulelib.Definition{Service:"http",Product:"review-cff"}}
+  callAPI(t,h,"POST","/api/library","admin-policy",cff,201,nil)
+  pkg,e:=os.ReadFile(filepath.Join(root,"bundle.json"));if e!=nil{t.Fatal(e)}
+  req:=httptest.NewRequest("POST","/api/library/fingerprint-bundles/import",bytes.NewReader(pkg));req.Header.Set("Authorization","Bearer admin-policy");req.Header.Set("Content-Type","application/json")
+  rec:=httptest.NewRecorder();h.ServeHTTP(rec,req);if rec.Code!=200{t.Fatalf("bundle import %d %s",rec.Code,rec.Body.String())}
+  var mu sync.Mutex
+  var traffic []activeReviewTraffic
+  activeCount:=0
+  var pngBytes bytes.Buffer; if e:=png.Encode(&pngBytes,image.NewRGBA(image.Rect(0,0,2,2)));e!=nil{t.Fatal(e)}
+  if _,e:=png.Decode(bytes.NewReader(pngBytes.Bytes()));e!=nil{t.Fatal(e)}
+  certificate:=httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter,*http.Request){}));config:=certificate.TLS.Clone();certificate.Close()
+  target:=httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   mu.Lock();defer mu.Unlock()
+   scheme:="http";if r.TLS!=nil{scheme="https"}
+   raw,_:=httputil.DumpRequest(r,true)
+   n:=len(traffic)+1;status:=200
+   body:=[]byte(`<html><title>local main</title><link rel="icon" href="/favicon.ico"></html>`)
+   if strings.HasSuffix(variant,"inline_png") {body=[]byte(`<html><title>local main</title><link rel="icon" href="data:image/png;base64,`+base64.StdEncoding.EncodeToString(pngBytes.Bytes())+`"></html>`)}
+   w.Header().Set("Content-Type","text/html");w.Header().Set("X-Contract-Transaction",fmt.Sprint(n))
+   switch r.URL.Path {
+   case "/start":
+    if strings.HasPrefix(variant,"upgrade_")&&scheme=="http"{status=302;w.Header().Set("Location","https://"+r.Host+"/secure");body=[]byte("main upgrade")}
+    if strings.HasPrefix(variant,"upgrade_default_")&&scheme=="http"{w.Header().Set("Location","https://127.0.0.1/secure")}
+    if variant=="https_navigation_downgrade"{status=302;w.Header().Set("Location","http://"+r.Host+"/forbidden");body=[]byte("blocked main downgrade")}
+   case "/secure":
+    if variant=="upgrade_default_main_downgrade"{status=302;w.Header().Set("Location","http://127.0.0.1/forbidden");body=[]byte("blocked upgraded main downgrade")}
+   case "/active":
+    activeCount++
+    body=[]byte("active-marker");w.Header().Set("Content-Type","text/plain")
+    if variant=="upgrade_active_redirect"||variant=="upgrade_default_active_redirect"{status=302;w.Header().Set("Location","https://"+r.Host+"/active-secure");body=[]byte("active upgrade")}
+    if variant=="https_active_downgrade"&&activeCount==1{status=302;w.Header().Set("Location","http://"+r.Host+"/forbidden");body=[]byte("must not follow downgrade")}
+   case "/active-secure": body=[]byte("active-marker-secure")
+   case "/favicon.ico":body=[]byte{0,0,1,0,255,128,32,10};w.Header().Set("Content-Type","image/x-icon")
+   case "/forbidden":body=[]byte("must not be reached")
+   }
+   if variant=="implicit_tls80"&&scheme=="http"{status=400;body=[]byte("Client sent an HTTP request to an HTTPS server.")}
+   var tlsVersion uint16; var sni string; if r.TLS!=nil{tlsVersion=r.TLS.Version;sni=r.TLS.ServerName}
+   traffic=append(traffic,activeReviewTraffic{n,r.Method,scheme+"://"+r.Host+r.URL.RequestURI(),status,w.Header().Clone(),webevidence.SHA256(body),string(raw),tlsVersion,sni})
+   w.WriteHeader(status);w.Write(body)
+  }))
+  defaults:=variant=="implicit_port80"||variant=="implicit_tls80"||variant=="implicit_http80_only"||strings.HasPrefix(variant,"upgrade_default_")||variant=="explicit_port80"
+  if defaults{
+   target.Listener.Close();target.Listener,e=net.Listen("tcp4","127.0.0.1:80");if e!=nil{t.Fatal(e)}
+   secure:=httptest.NewUnstartedServer(target.Config.Handler);secure.Listener.Close();secure.Listener,e=net.Listen("tcp4","127.0.0.1:443");if e!=nil{t.Fatal(e)};secure.TLS=config;secure.StartTLS();defer secure.Close()
+  }
+  if variant!="implicit_http80_only"{target.Listener=&activeReviewListener{target.Listener,config}};target.Start();defer target.Close()
+  entry:=target.URL+"/start";if strings.HasPrefix(variant,"https_"){entry=strings.Replace(entry,"http:","https:",1)}
+  implicit:=strings.HasPrefix(variant,"implicit_")
+  if implicit{entry=target.URL+"/"}
+  options:=webevidence.WebScanOptions{Passive:true,Active:!implicit}
+  var run Run
+  callAPI(t,h,"POST","/api/runs","admin-policy",map[string]any{"name":variant,"targets":[]string{entry},"modes":[]string{"http"},"web_scan_options":options},201,&run)
+  var taskID string
+  if e=s.db.QueryRow(ctx,`SELECT id FROM tasks WHERE run_id=$1 AND type='http'`,run.ID).Scan(&taskID);e!=nil{t.Fatal(e)}
+  if implicit{
+   _,p,_:=net.SplitHostPort(target.Listener.Addr().String());port,_:=strconv.Atoi(p)
+   endpoint,_:=json.Marshal([]taskEndpoint{{IP:"127.0.0.1",Port:port,WorkKey:"implicit-entry"}})
+   // This queued-task-only seam models a port-derived endpoint. No claimed
+   // identity, progress, grant or result is rewritten.
+   if _,e=s.db.Exec(ctx,`UPDATE tasks SET payload=jsonb_set(payload,'{endpoints}',$2) WHERE id=$1 AND state='queued'`,taskID,endpoint);e!=nil{t.Fatal(e)}
+  }
+  var events []activeReviewAPI
+  central:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   watched:=strings.HasSuffix(r.URL.Path,"/http-permit")||strings.HasSuffix(r.URL.Path,"/batches")||strings.HasSuffix(r.URL.Path,"/release")||strings.HasSuffix(r.URL.Path,"/complete")||strings.HasSuffix(r.URL.Path,"/claim")
+   if !watched{h.ServeHTTP(w,r);return}
+   raw,e:=io.ReadAll(r.Body);if e!=nil{http.Error(w,e.Error(),500);return};r.Body=io.NopCloser(bytes.NewReader(raw))
+   event:=activeReviewAPI{Path:r.URL.Path,Request:raw}
+   if strings.HasSuffix(r.URL.Path,"/batches"){
+    e=s.db.QueryRow(r.Context(),`SELECT COALESCE((payload->'http_progress'->>'requests_used')::int,0),COALESCE((SELECT request_seq FROM http_permit_receipts WHERE task_id=tasks.id),0) FROM tasks WHERE id=$1`,taskID).Scan(&event.GrantsBefore,&event.LatestSeqBefore)
+    if e!=nil{http.Error(w,e.Error(),500);return}
+   }
+   rec:=httptest.NewRecorder();h.ServeHTTP(rec,r);event.Status=rec.Code
+   body:=rec.Body.Bytes();decoded:=body
+   if rec.Header().Get("Content-Encoding")=="gzip"{z,e:=gzip.NewReader(bytes.NewReader(body));if e==nil{decoded,_=io.ReadAll(z);z.Close()}}
+   event.Response=string(decoded)
+   mu.Lock();events=append(events,event);mu.Unlock()
+   for k,v:=range rec.Header(){w.Header()[k]=v};w.WriteHeader(rec.Code);w.Write(body)
+  }));defer central.Close()
+  a,e:=scanagent.New(scanagent.Config{ControlURL:central.URL,JoinToken:"join-policy",InstanceID:"active-"+variant,Hostname:"local",SessionID:"active-review",PortExecutor:"connect",AllowPrivateTargets:true,MaxTasks:1,EndpointConcurrency:1,MetadataURL:"off"});if e!=nil{t.Fatal(e)}
+  workCtx,cancel:=context.WithCancel(ctx);done:=make(chan error,1);go func(){done<-a.Run(workCtx)}()
+  stopped:=false;defer func(){if !stopped{cancel();select{case <-done:case <-time.After(10*time.Second):t.Error("agent cleanup timeout")}}}()
+  var state,reason string
+  deadline:=time.Now().Add(35*time.Second)
+  for time.Now().Before(deadline){
+   if e=s.db.QueryRow(ctx,`SELECT state,COALESCE(error,'') FROM tasks WHERE id=$1`,taskID).Scan(&state,&reason);e!=nil{t.Fatal(e)}
+   if state=="completed"||state=="failed"{break};time.Sleep(50*time.Millisecond)
+  }
+  cancel();select{case e=<-done:if e!=nil{t.Errorf("agent stop %v",e)};stopped=true;case <-time.After(10*time.Second):t.Fatal("agent did not stop")}
+  var assets,batches,grants,attempt int;var noLease bool
+  if e=s.db.QueryRow(ctx,`SELECT (SELECT count(*) FROM assets WHERE task_id=$1),(SELECT count(*) FROM task_batches WHERE task_id=$1),COALESCE((payload->'http_progress'->>'requests_used')::int,0),attempt_no,(lease_until IS NULL AND rate_until IS NULL) FROM tasks WHERE id=$1`,taskID).Scan(&assets,&batches,&grants,&attempt,&noLease);e!=nil{t.Fatal(e)}
+  mu.Lock();capturedTraffic:=append([]activeReviewTraffic(nil),traffic...);capturedEvents:=append([]activeReviewAPI(nil),events...);mu.Unlock()
+  activeReviewSave(t,filepath.Join(outdir,"traffic.json"),capturedTraffic)
+  activeReviewSave(t,filepath.Join(outdir,"api-events.json"),capturedEvents)
+  summary:=map[string]any{"source":os.Getenv("HTTPS_CANDIDATE_SOURCE"),"entry":entry,"control":central.URL,"run_id":run.ID,"task_id":taskID,"state":state,"error":reason,"assets":assets,"accepted_batches":batches,"db_grants":grants,"hits":len(capturedTraffic),"attempt":attempt,"lease_released":noLease}
+  activeReviewSave(t,filepath.Join(outdir,"summary.json"),summary)
+  t.Logf("%s",mustReviewJSON(summary))
+  reject:=false;wantState:="completed";wantAssets:=1;if reject{wantState="failed";wantAssets=0}
+  if state!=wantState||assets!=wantAssets||attempt!=1||!noLease{t.Errorf("unexpected terminal %+v",summary)}
+  wantReason:="full HTTP active response downgraded HTTPS";if variant=="implicit_port80"{wantReason="HTTPS upgrade omitted original HTTP attempt"}
+  if reject&&!strings.Contains(reason,wantReason){t.Error("different rejection",reason)}
+  submitted,grantReplies:=0,0
+  for _,event:=range capturedEvents{
+   if strings.HasSuffix(event.Path,"/http-permit") {var p httpPermitResponse;if json.Unmarshal([]byte(event.Response),&p)==nil&&p.Granted{grantReplies++}}
+   if strings.HasSuffix(event.Path,"/batches"){
+    submitted++;want:=200;if reject{want=422};if event.Status!=want||event.GrantsBefore<1{t.Errorf("batch status=%d want=%d grants=%d response=%s",event.Status,want,event.GrantsBefore,event.Response)}
+    if variant!="https_active_downgrade"&&event.GrantsBefore!=grants{t.Errorf("prebatch grants changed: %d != %d",event.GrantsBefore,grants)}
+    if variant=="https_active_downgrade"&&event.GrantsBefore!=submitted+2{t.Errorf("retry prebatch grants=%d submitted=%d",event.GrantsBefore,submitted)}
+    if variant=="https_active_downgrade"{
+     var batch struct{Items []Observation `json:"items"`};if e:=json.Unmarshal(event.Request,&batch);e!=nil||len(batch.Items)!=1{t.Fatal("invalid captured batch",e)}
+     var envelope struct{Fingerprint webevidence.MatchResult `json:"fingerprint"`};if e:=json.Unmarshal([]byte(batch.Items[0].Evidence),&envelope);e!=nil{t.Fatal(e)}
+     active:=envelope.Fingerprint.Active
+     if active==nil||len(active.Responses)!=1||len(active.Rules)!=1||active.Requests!=1{t.Fatalf("missing exact active attempt: %+v",active)}
+     if !strings.HasPrefix(active.Responses[0].URL,"https:"){t.Error("active downgraded",active.Responses[0].URL)}
+     if submitted==1&&(active.Complete||active.Rules[0].Status!="failed"||active.Responses[0].StatusCode!=302||len(active.Errors)==0){t.Error("blocked downgrade lost error",mustReviewJSON(active))}
+     if submitted==2&&(!active.Complete||active.Responses[0].StatusCode!=200){t.Error("whole-rule retry failed",mustReviewJSON(active))}
+    }
+   }
+  }
+  wantSubmitted:=1;if variant=="https_active_downgrade"{wantSubmitted=2}
+  if submitted!=wantSubmitted||grantReplies!=grants||grants!=len(capturedTraffic){t.Errorf("counts submitted=%d grant_replies=%d grants=%d traffic=%d",submitted,grantReplies,grants,len(capturedTraffic))}
+  for _,r:=range capturedTraffic{if strings.Contains(r.URL,"/forbidden"){t.Error("forbidden follow actually sent",r.URL)}}
+ })
+ }
+}
+func mustReviewJSON(v any)string{b,_:=json.Marshal(v);return string(b)}
