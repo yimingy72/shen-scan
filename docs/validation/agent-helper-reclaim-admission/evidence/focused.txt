@@ -1,0 +1,81 @@
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/single_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/multi_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_fanout
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_singleton
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference
+--- PASS: TestHTTPConnectionReservationsFollowExecutionPath (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/single_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/multi_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_fanout (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_singleton (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference (0.00s)
+=== RUN   TestHelperMemoryPressureThresholdsAndHeartbeat
+2026/12/04 08:10:09 INFO reclaimed idle helpers under memory pressure processes=2 mem_available_mib=700 browser_min_available_mib=768
+    helper_lifecycle_test.go:322: unknown/768/1400 retained PIDs; 700 reclaimed=2 browser_memory_paused=1; 170 admission_paused=1; no fabricated RAM
+--- PASS: TestHelperMemoryPressureThresholdsAndHeartbeat (0.34s)
+=== RUN   TestHelperFreshSampleFenceNotifications
+=== RUN   TestHelperFreshSampleFenceNotifications/before/700
+2026/12/04 08:10:10 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=before old in-flight 1100 blocked; fresh=700 ordinary=1 browser=0; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/before/170
+2026/12/04 08:10:10 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=before old in-flight 1100 blocked; fresh=170 ordinary=0 browser=0; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/before/1100
+2026/12/04 08:10:10 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=before old in-flight 1100 blocked; fresh=1100 ordinary=0 browser=1; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/during/700
+2026/12/04 08:10:10 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=during old in-flight 1100 blocked; fresh=700 ordinary=1 browser=0; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/during/170
+2026/12/04 08:10:10 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=during old in-flight 1100 blocked; fresh=170 ordinary=0 browser=0; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/during/1100
+2026/12/04 08:10:10 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=during old in-flight 1100 blocked; fresh=1100 ordinary=0 browser=1; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/after/700
+2026/12/04 08:10:11 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=after old in-flight 1100 blocked; fresh=700 ordinary=1 browser=0; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/after/170
+2026/12/04 08:10:11 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=after old in-flight 1100 blocked; fresh=170 ordinary=0 browser=0; repeated wakeups=100 pool=2/2
+=== RUN   TestHelperFreshSampleFenceNotifications/after/1100
+2026/12/04 08:10:11 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:215: notification=after old in-flight 1100 blocked; fresh=1100 ordinary=0 browser=1; repeated wakeups=100 pool=2/2
+--- PASS: TestHelperFreshSampleFenceNotifications (1.77s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/before/700 (0.19s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/before/170 (0.20s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/before/1100 (0.19s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/during/700 (0.19s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/during/170 (0.21s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/during/1100 (0.19s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/after/700 (0.21s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/after/170 (0.19s)
+    --- PASS: TestHelperFreshSampleFenceNotifications/after/1100 (0.19s)
+=== RUN   TestHelperFreshSampleFailureUnknownAndCancellation
+=== RUN   TestHelperFreshSampleFailureUnknownAndCancellation/missing-file
+2026/12/04 08:10:11 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:263: completed unknown sample released fence without inventing memory; existing unknown policy retained
+=== RUN   TestHelperFreshSampleFailureUnknownAndCancellation/malformed
+2026/12/04 08:10:11 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+    helper_memory_sample_test.go:263: completed unknown sample released fence without inventing memory; existing unknown policy retained
+=== RUN   TestHelperFreshSampleFailureUnknownAndCancellation/cancel
+2026/12/04 08:10:12 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=700 browser_min_available_mib=768
+--- PASS: TestHelperFreshSampleFailureUnknownAndCancellation (0.50s)
+    --- PASS: TestHelperFreshSampleFailureUnknownAndCancellation/missing-file (0.17s)
+    --- PASS: TestHelperFreshSampleFailureUnknownAndCancellation/malformed (0.16s)
+    --- PASS: TestHelperFreshSampleFailureUnknownAndCancellation/cancel (0.16s)
+=== RUN   TestMemorySamplerRealReadAndOutOfOrderPublication
+    helper_memory_sample_test.go:301: real /proc read released waiter; late pre-existing read could not overwrite newer 1100 sample
+--- PASS: TestMemorySamplerRealReadAndOutOfOrderPublication (0.00s)
+=== RUN   TestHelperReclaimRetainsActiveHTTP
+2026/12/04 08:10:12 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=700 browser_min_available_mib=768
+    helper_reclaim_active_test.go:121: active HTTP retained/reused warm PIDs; low memory denied claims while heartbeat arrived; cancellation retained ownership until exit; exit reclaimed all three helpers despite unrelated port task
+--- PASS: TestHelperReclaimRetainsActiveHTTP (0.43s)
+=== RUN   TestLinuxLiveToolRSSAndZeroMemoryAdmission
+    resource_linux_test.go:53: Linux direct child PID=863884 nmap_rss_mib=0.004 tools_processes=1 page_size=4096
+--- PASS: TestLinuxLiveToolRSSAndZeroMemoryAdmission (0.00s)
+PASS
+ok  	scanplatform/internal/agent	3.048s

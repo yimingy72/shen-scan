@@ -6,6 +6,11 @@ package agent
 // requests. The existing claim loop retries after completion / at most one second;
 // admission still uses the sampler's next actual MemAvailable, never RSS arithmetic.
 func (a *Agent) reclaimIdleHelpers() bool {
+	// An active HTTP task can borrow either helper again between IPC calls.
+	// Retain them so their freed RAM cannot admit work during a cold restart.
+	if a.activeStageCount("http") > 0 {
+		return false
+	}
 	metrics := a.resources.metrics()
 	available, known := metrics["mem_available_mib"].(float64)
 	if !known || available >= browserMinAvailableMiB {
