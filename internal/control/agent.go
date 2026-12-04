@@ -520,7 +520,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, response)
 		return
 	}
-	var runID, lastTargetKey string
+	var runID, lastTargetKey, lastServiceTargetKey string
 	var requiresHTTPXCFF bool
 	// Startup-selected workers wait briefly for their reserved run lock rather
 	// than losing the reserved slot to SKIP LOCKED and a polling delay.
@@ -532,9 +532,9 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reservedRunID != "" {
-		err = tx.QueryRow(r.Context(), `SELECT id,last_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running') FOR UPDATE`, reservedRunID).Scan(&runID, &lastTargetKey, &requiresHTTPXCFF)
+		err = tx.QueryRow(r.Context(), `SELECT id,last_claim_target_key,last_service_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running') FOR UPDATE`, reservedRunID).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	} else {
-		err = tx.QueryRow(r.Context(), `SELECT r.id,r.last_claim_target_key,r.requires_httpx_cff FROM runs r
+		err = tx.QueryRow(r.Context(), `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff FROM runs r
 		WHERE r.status IN ('pending','running') AND EXISTS (
 			SELECT 1 FROM tasks t WHERE t.run_id=r.id AND t.type=ANY($1)
 			AND (t.state='queued' OR (t.state='leased' AND t.lease_until <= now()))
@@ -564,7 +564,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
 				AND active_target.state='leased' AND active_target.lease_until > now()))))
 		ORDER BY r.last_claim_at,r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`,
-			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions).Scan(&runID, &lastTargetKey, &requiresHTTPXCFF)
+			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := tx.Commit(r.Context()); err != nil {
@@ -580,15 +580,29 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	}
 	var taskID, typeName, targetKey string
 	var payload json.RawMessage
-	candidates := []struct {
-		retry, afterCursor bool
-	}{{retry: true}, {afterCursor: true}, {}}
-	for _, candidate := range candidates {
-		err = tx.QueryRow(r.Context(), `SELECT t.id,t.run_id,t.type,t.payload,t.target_key FROM tasks t
+	// Retry work precedes fresh work across all requested types. Fresh mixed
+	// requests compare the next service and non-service tasks by creation time;
+	// each stream wraps its own cursor before that comparison. A HTTP/browser
+	// claim therefore cannot put a wrapped service target behind a fresh cursor.
+	const candidateLimit = 8
+	excludedIDs, blockedServiceTargets := []string{}, []string{}
+	retry := true
+	blocked, claimed := false, false
+	serverTime := utcNow()
+	leaseUntil, rateUntil := serverTime.Add(leaseDuration), serverTime.Add(rateDuration)
+	for tried := 0; tried < candidateLimit; {
+		err = tx.QueryRow(r.Context(), `SELECT next.id,next.run_id,next.type,next.payload,next.target_key
+            FROM (VALUES(true),(false)) AS lane(service)
+            CROSS JOIN LATERAL (
+            SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.created_at,
+                (t.worker_id=$3 AND t.session_id=$4 AND t.reserved_until>now()) AS reserved
+            FROM tasks t
 			WHERE t.run_id=$1 AND t.type=ANY($2)
 			AND (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
 				OR (NOT $5 AND t.state='queued' AND t.attempt_no=0))
-			AND (NOT $6 OR t.target_key>$7)
+			AND NOT(t.id=ANY($6::text[]))
+            AND NOT(t.type='service' AND t.target_key=ANY($23::text[]))
+            AND ($5 OR (t.type='service')=lane.service)
             AND t.attempt_no<6 AND (t.first_started_at IS NULL OR t.first_started_at>now()-interval '30 minutes')
             AND (t.type<>'port' OR $11 OR t.payload->>'ports'='1-65535')
             AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$3 AND t.session_id=$4))
@@ -614,48 +628,92 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
                 AND (t.type<>'http' OR active_target.type<>'http' OR
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
 				AND active_target.state='leased' AND active_target.lease_until > now())))
-			ORDER BY (t.worker_id=$3 AND t.session_id=$4 AND t.reserved_until>now()) DESC NULLS LAST,t.target_key,t.created_at,t.id FOR UPDATE OF t SKIP LOCKED LIMIT 1`,
-			runID, types, request.WorkerID, request.SessionID, candidate.retry, candidate.afterCursor, lastTargetKey,
-			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions).Scan(
+            ORDER BY reserved DESC NULLS LAST,
+                CASE WHEN NOT $5 AND t.target_key<=CASE WHEN t.type='service' THEN $22 ELSE $7 END THEN 1 ELSE 0 END,
+                t.target_key,t.created_at,t.id FOR UPDATE OF t SKIP LOCKED LIMIT 1
+            ) AS next
+            WHERE NOT $5 OR lane.service
+            ORDER BY next.reserved DESC NULLS LAST,next.created_at,next.id LIMIT 1`,
+			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
+			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets).Scan(
 			&taskID, &runID, &typeName, &payload, &targetKey)
-		if !errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
+			if retry {
+				retry = false
+				continue
+			}
 			break
 		}
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		if err := tx.Commit(r.Context()); err != nil {
-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		if err != nil {
+			writeError(w, 500, "claim task failed")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"task": nil})
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "claim task failed")
-		return
-	}
-	serverTime := utcNow()
-	leaseUntil, rateUntil := serverTime.Add(leaseDuration), serverTime.Add(rateDuration)
-	var previousAttemptNo int
-	if err = tx.QueryRow(r.Context(), `SELECT attempt_no FROM tasks WHERE id=$1`, taskID).Scan(&previousAttemptNo); err != nil {
-		writeError(w, 500, "load execution identity failed")
-		return
-	}
-	allowed, quotaErr := acquireTaskQuota(r.Context(), tx, taskID, previousAttemptNo+1, request.WorkerID, request.SessionID, typeName, payload, rateUntil)
-	if quotaErr != nil {
-		writeError(w, 500, "reserve target quota failed")
-		return
-	}
-	if !allowed {
-		if _, err = tx.Exec(r.Context(), `UPDATE runs SET last_claim_at=now(),last_claim_target_key=$2 WHERE id=$1`, runID, targetKey); err != nil {
-			writeError(w, 503, "record blocked claim failed")
+		tried++
+		var previousAttemptNo int
+		if err = tx.QueryRow(r.Context(), `SELECT attempt_no FROM tasks WHERE id=$1`, taskID).Scan(&previousAttemptNo); err != nil {
+			writeError(w, 500, "load execution identity failed")
 			return
 		}
-		if err = tx.Commit(r.Context()); err != nil {
-			writeError(w, 503, "record blocked claim failed")
+		if typeName == "service" && previousAttemptNo == 0 {
+			payload, err = resizeUnclaimedServiceBatch(r.Context(), tx, taskID, runID, targetKey, payload)
+			if err != nil {
+				writeError(w, 500, "resize unclaimed service batch failed")
+				return
+			}
+		}
+		// Roll back a rejected allocation to release its advisory locks before
+		// trying another target. Across runs, retaining several rejected target
+		// locks in cursor order could otherwise deadlock concurrent claimers.
+		quotaTx, quotaErr := tx.Begin(r.Context())
+		if quotaErr != nil {
+			writeError(w, 500, "reserve target quota failed")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"task": nil, "blocked_reason": "target_quota_unavailable"})
+		allowed, quotaErr := acquireTaskQuota(r.Context(), quotaTx, taskID, previousAttemptNo+1, request.WorkerID, request.SessionID, typeName, payload, rateUntil)
+		if quotaErr == nil && allowed {
+			quotaErr = quotaTx.Commit(r.Context())
+		} else {
+			rollbackErr := quotaTx.Rollback(r.Context())
+			if quotaErr == nil {
+				quotaErr = rollbackErr
+			}
+		}
+		if quotaErr != nil {
+			writeError(w, 500, "reserve target quota failed")
+			return
+		}
+		if typeName == "service" {
+			lastServiceTargetKey = targetKey
+		} else {
+			lastTargetKey = targetKey
+		}
+		if allowed {
+			claimed = true
+			break
+		}
+		blocked = true
+		// Skip a blocked service target as a whole, rather than spending the
+		// finite budget on its other batches. Other dimensions remain eligible.
+		if typeName == "service" {
+			blockedServiceTargets = append(blockedServiceTargets, targetKey)
+		}
+		excludedIDs = append(excludedIDs, taskID)
+	}
+	if !claimed {
+		if blocked {
+			_, err = tx.Exec(r.Context(), `UPDATE runs SET last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3 WHERE id=$1`, runID, lastTargetKey, lastServiceTargetKey)
+		} else {
+			err = nil
+		}
+		if err != nil || tx.Commit(r.Context()) != nil {
+			writeError(w, 503, "record empty claim failed")
+			return
+		}
+		response := map[string]any{"task": nil}
+		if blocked {
+			response["blocked_reason"] = "target_quota_unavailable"
+		}
+		writeJSON(w, 200, response)
 		return
 	}
 	var attempt int
@@ -668,7 +726,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		request.WorkerID, request.SessionID, leaseUntil, rateUntil, taskID, workerPortCostProfile).Scan(&attempt, &payload)
 	if err == nil {
 		_, err = tx.Exec(r.Context(), `UPDATE runs SET status='running',last_claim_at=now(),
-			last_claim_target_key=$2,updated_at=CASE WHEN status='pending' THEN now() ELSE updated_at END WHERE id=$1`, runID, targetKey)
+			last_claim_target_key=$2,last_service_claim_target_key=$3,updated_at=CASE WHEN status='pending' THEN now() ELSE updated_at END WHERE id=$1`, runID, lastTargetKey, lastServiceTargetKey)
 	}
 	if err == nil {
 		payload, err = attachClaimRules(r.Context(), tx, runID, typeName, payload, request.UseRuleSets)
@@ -1289,15 +1347,15 @@ func derivePortTasks(ctx context.Context, tx pgx.Tx, taskID, runID string, attem
 		ips = append(ips, ip)
 	}
 	sort.Strings(ips)
-	tuning, err := loadAdaptiveBatch(ctx, tx, "service", serviceBatchMaximum, serviceBatchTargetSeconds)
-	if err != nil {
-		return err
-	}
 	var serviceProfile string
 	if err = tx.QueryRow(ctx, `SELECT COALESCE(rules_snapshot->>'service_profile','') FROM runs WHERE id=$1`, runID).Scan(&serviceProfile); err != nil {
 		return err
 	}
 	for _, ip := range ips {
+		tuning, err := loadAdaptiveBatch(ctx, tx, "service", serviceBatchMaximum, serviceBatchTargetSeconds, ip)
+		if err != nil {
+			return err
+		}
 		ports := make([]int, 0, len(portsByIP[ip]))
 		for port := range portsByIP[ip] {
 			ports = append(ports, port)

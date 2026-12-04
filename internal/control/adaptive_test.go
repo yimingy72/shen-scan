@@ -66,8 +66,7 @@ func TestAdaptiveServiceBatchBounds(t *testing.T) {
 			t.Fatalf("target %v escaped the service clamp: %+v", target, tuning)
 		}
 	}
-	// Cold starts at 12: the first one or two healthy samples stay predictable
-	// instead of shrinking an optimistic 16.
+	// Cold starts with one four-port wave. Sparse healthy samples cannot enlarge it.
 	one := tuneServiceBatch([]batchCostSample{{serviceBatchColdSize, 30, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
 	if one.Reason != "observed" || one.Size != serviceBatchColdSize {
 		t.Fatalf("first healthy sample jumped off the cold size: %+v", one)
