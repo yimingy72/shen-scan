@@ -21,6 +21,8 @@ func (s *resourceSampler) waitForMemorySample(ctx context.Context, _ time.Time) 
 	return context.Cause(ctx)
 }
 
+func (s *resourceSampler) memorySampleAfter(time.Time) bool { return true }
+
 // Counts follow direct child Start/Wait lifetimes. No unavailable RSS is invented.
 func readToolProcess(int) toolProcessSample { return toolProcessSample{alive: true} }
 

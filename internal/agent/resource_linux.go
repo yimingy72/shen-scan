@@ -124,6 +124,13 @@ func (s *resourceSampler) waitForMemorySample(ctx context.Context, after time.Ti
 		}
 	}
 }
+
+func (s *resourceSampler) memorySampleAfter(after time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.memoryReadStarted.After(after)
+}
+
 func readRSSMiB(path string) (float64, bool) {
 	contents, err := os.ReadFile(path)
 	if err != nil {

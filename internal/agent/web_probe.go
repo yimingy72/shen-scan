@@ -370,6 +370,7 @@ func runWebHelper(ctx context.Context, binary string, input []byte) ([]byte, err
 
 type webProbeProcess struct {
 	resources      *resourceSampler
+	markReady      func()
 	slot           chan struct{}
 	cmd            *exec.Cmd
 	stdin          io.WriteCloser
@@ -449,6 +450,7 @@ func (p *webProbeProcess) run(ctx context.Context, binary string, request webevi
 			p.stop()
 			return nil, fmt.Errorf("%w: %s", reply.err, strings.TrimSpace(detail))
 		}
+		p.markReady()
 		return reply.data, nil
 	}
 }
@@ -560,6 +562,7 @@ func (p *webProbeProcess) start(ctx context.Context, binary string) (err error) 
 	p.scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	p.done = make(chan error, 1)
 	releaseProcess := p.resources.trackTool(toolWebProbe, cmd.Process.Pid)
+	p.markReady = p.resources.helperReadiness(cmd.Process.Pid)
 	go func(done chan error) { err := cmd.Wait(); releaseProcess(); done <- err }(p.done)
 	return nil
 }
@@ -596,6 +599,7 @@ var sharedFingerprints = fingerprintProcess{slot: make(chan struct{}, 1)}
 
 type fingerprintProcess struct {
 	resources      *resourceSampler
+	markReady      func()
 	slot           chan struct{}
 	cmd            *exec.Cmd
 	stdin          io.WriteCloser
@@ -708,6 +712,7 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		}
 		p.done = make(chan error, 1)
 		releaseProcess := p.resources.trackTool(toolFingerprint, p.cmd.Process.Pid)
+		p.markReady = p.resources.helperReadiness(p.cmd.Process.Pid)
 		go func(cmd *exec.Cmd, done chan error) { err := cmd.Wait(); releaseProcess(); done <- err }(p.cmd, p.done)
 	}
 	type reply struct {
@@ -750,6 +755,7 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 			p.stop()
 			return reply.result, fmt.Errorf("%w: %s", reply.err, strings.TrimSpace(detail))
 		}
+		p.markReady()
 		return reply.result, nil
 	}
 }
