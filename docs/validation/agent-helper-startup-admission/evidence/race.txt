@@ -1,0 +1,27 @@
+=== RUN   TestHelperReclaimRetainsActiveHTTP
+2026/12/04 09:13:48 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=700 browser_min_available_mib=768
+    helper_reclaim_active_test.go:121: active HTTP retained/reused warm PIDs; low memory denied claims while heartbeat arrived; cancellation retained ownership until exit; exit reclaimed all three helpers despite unrelated port task
+--- PASS: TestHelperReclaimRetainsActiveHTTP (0.81s)
+=== RUN   TestHelperStartupAdmission
+    helper_startup_admission_test.go:159: spawn gap, missing matcher, first IPC and second probe gated; post-reply sample required; low memory denied; heartbeat arrived; warm busy matcher allowed concurrent ordinary claim
+--- PASS: TestHelperStartupAdmission (0.69s)
+=== RUN   TestHelperStartupCancelAndExit
+=== RUN   TestHelperStartupCancelAndExit/cancel
+=== RUN   TestHelperStartupCancelAndExit/exit
+--- PASS: TestHelperStartupCancelAndExit (0.19s)
+    --- PASS: TestHelperStartupCancelAndExit/cancel (0.09s)
+    --- PASS: TestHelperStartupCancelAndExit/exit (0.10s)
+=== RUN   TestHelperStartupCollectionOnlyOptions
+=== RUN   TestHelperStartupCollectionOnlyOptions/{"endpoints":[{}]}
+2026/12/04 09:13:49 INFO task started task_id=options type=http attempt=0
+2026/12/04 09:13:49 WARN task released task_id=options reason="task authorization timestamps are missing" retryable=true
+=== RUN   TestHelperStartupCollectionOnlyOptions/{"endpoints":[{}],"web_scan_options":{"active":false,"passive":false}}
+2026/12/04 09:13:49 INFO task started task_id=options type=http attempt=0
+2026/12/04 09:13:49 WARN task released task_id=options reason="task authorization timestamps are missing" retryable=true
+--- PASS: TestHelperStartupCollectionOnlyOptions (0.35s)
+    --- PASS: TestHelperStartupCollectionOnlyOptions/{"endpoints":[{}]} (0.17s)
+    --- PASS: TestHelperStartupCollectionOnlyOptions/{"endpoints":[{}],"web_scan_options":{"active":false,"passive":false}} (0.18s)
+=== RUN   TestHelperStartupReadinessRegistration
+--- PASS: TestHelperStartupReadinessRegistration (0.00s)
+PASS
+ok  	scanplatform/internal/agent	3.137s

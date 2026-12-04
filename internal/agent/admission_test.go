@@ -56,8 +56,10 @@ func TestHTTPConnectionReservationsFollowExecutionPath(t *testing.T) {
 	if used, next := a.connectionEstimate(); used != 9 || next != 1 {
 		t.Fatalf("helper slots used=%d next=%d", used, next)
 	}
-	if got := fmt.Sprint(a.claimOptions()); got != "[[port] [http]]" {
-		t.Fatalf("second helper was unnecessarily blocked: %s", got)
+	// These task reservations have no initialized helpers. Warm concurrency is
+	// exercised through real IPC in TestHelperStartupAdmission.
+	if got := fmt.Sprint(a.claimOptions()); got != "[]" {
+		t.Fatalf("cold helper reservations admitted more work: %s", got)
 	}
 	a.active["http2"] = activeTask{typeName: "http", connectionSlots: 2, webHelper: true}
 	if a.estimatedConnections() != 10 {

@@ -45,11 +45,12 @@ type queuedObservation struct {
 }
 
 type activeTask struct {
-	browser         bool
-	connectionSlots int
-	webHelper       bool
-	typeName        string
-	cancel          context.CancelCauseFunc
+	browser             bool
+	connectionSlots     int
+	webHelper           bool
+	fingerprintDisabled bool
+	typeName            string
+	cancel              context.CancelCauseFunc
 }
 
 type Config struct {
@@ -450,9 +451,16 @@ func (a *Agent) startTask(parent context.Context, task Task) {
 	}
 	ctx, cancel := context.WithCancelCause(parent)
 	slots, helper := 0, false
+	fingerprintDisabled := false
 	isBrowser := browserTask(task.Payload)
 	if task.Type == "http" && !isBrowser {
 		slots, helper = a.httpReservation(task.Payload)
+		var options struct {
+			WebScanOptions *webevidence.WebScanOptions `json:"web_scan_options"`
+		}
+		if json.Unmarshal(task.Payload, &options) == nil && options.WebScanOptions != nil {
+			fingerprintDisabled = !options.WebScanOptions.Active && !options.WebScanOptions.Passive
+		}
 	}
 	a.mu.Lock()
 	if _, exists := a.active[task.ID]; exists {
@@ -460,7 +468,7 @@ func (a *Agent) startTask(parent context.Context, task Task) {
 		cancel(fmt.Errorf("duplicate task claim"))
 		return
 	}
-	a.active[task.ID] = activeTask{typeName: task.Type, cancel: cancel, connectionSlots: slots, webHelper: helper, browser: isBrowser}
+	a.active[task.ID] = activeTask{typeName: task.Type, cancel: cancel, connectionSlots: slots, webHelper: helper, browser: isBrowser, fingerprintDisabled: fingerprintDisabled}
 	a.lastTaskType = task.Type
 	a.mu.Unlock()
 	a.wg.Add(1)
@@ -999,7 +1007,7 @@ func (a *Agent) activeStageCount(stage string) int {
 }
 
 func (a *Agent) canAdmitWork() bool {
-	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 {
+	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 || a.helperStartupPending() {
 		return false
 	}
 	metrics := a.resources.metrics()

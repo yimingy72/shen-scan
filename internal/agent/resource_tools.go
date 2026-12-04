@@ -33,6 +33,7 @@ type trackedToolProcess struct {
 	identityKnown bool
 	lastCPUTicks  uint64
 	lastCPUTime   time.Time
+	readyAt       time.Time
 }
 type toolTracker struct {
 	mu                     sync.Mutex
@@ -144,4 +145,45 @@ func (s *resourceSampler) trackTool(kind toolKind, pid int) func() {
 		return func() {}
 	}
 	return s.tools.track(kind, pid)
+}
+
+// Bind readiness to this registration, like its Wait cleanup. A delayed reply
+// must not mark a newer registration of the same PID ready.
+func (s *resourceSampler) helperReadiness(pid int) func() {
+	if s == nil {
+		return func() {}
+	}
+	s.tools.mu.Lock()
+	p := s.tools.processes[pid]
+	s.tools.mu.Unlock()
+	return func() {
+		s.tools.mu.Lock()
+		defer s.tools.mu.Unlock()
+		if p != nil && s.tools.processes[pid] == p && p.readyAt.IsZero() {
+			p.readyAt = time.Now()
+		}
+	}
+}
+
+func (s *resourceSampler) helpersReady(webSlots int, matcher bool) bool {
+	s.tools.mu.Lock()
+	web, fingerprint := 0, 0
+	var after time.Time
+	ready := true
+	for _, p := range s.tools.processes {
+		if p.kind != toolWebProbe && p.kind != toolFingerprint {
+			continue
+		}
+		ready = ready && !p.readyAt.IsZero()
+		if p.kind == toolWebProbe {
+			web++
+		} else {
+			fingerprint++
+		}
+		if p.readyAt.After(after) {
+			after = p.readyAt
+		}
+	}
+	s.tools.mu.Unlock()
+	return ready && web >= webSlots && (!matcher || fingerprint > 0) && s.memorySampleAfter(after)
 }

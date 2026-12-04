@@ -1,5 +1,21 @@
 package agent
 
+// Task reservations exist before the execution goroutine starts any process.
+// A PID alone is not readiness: hold new admission through the first successful
+// IPC and a memory read started after it. Warm busy helpers remain concurrent.
+func (a *Agent) helperStartupPending() bool {
+	slots, matcher := 0, false
+	a.mu.Lock()
+	for _, task := range a.active {
+		if task.typeName == "http" && task.webHelper && !task.browser {
+			slots += max(1, task.connectionSlots)
+			matcher = matcher || !task.fingerprintDisabled
+		}
+	}
+	a.mu.Unlock()
+	return slots > 0 && !a.resources.helpersReady(min(slots, a.cfg.HTTPXMaxProcesses), matcher)
+}
+
 // Successful IPC leaves SDK caches resident. On small nodes those idle caches
 // can stall admission below the memory floor even with no active tasks.
 // Reclaim only processes exclusively borrowed here, without waiting for busy

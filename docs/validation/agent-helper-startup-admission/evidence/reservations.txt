@@ -1,0 +1,16 @@
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/single_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/multi_helper
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_fanout
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/native_singleton
+=== RUN   TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference
+--- PASS: TestHTTPConnectionReservationsFollowExecutionPath (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/single_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/multi_helper (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/CLI_conservative_threads (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_fanout (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/native_singleton (0.00s)
+    --- PASS: TestHTTPConnectionReservationsFollowExecutionPath/unknown_rule_reference (0.00s)
+PASS
+ok  	scanplatform/internal/agent	0.010s
