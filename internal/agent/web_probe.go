@@ -916,53 +916,58 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 			http.Error(w, "outside entry", 400)
 			return
 		}
+		var batchLimit httpPermitBatchLimit
 		if limit != nil {
-			if !strings.EqualFold(target.Hostname(), base.Hostname()) {
-				http.Error(w, "outside exact entry host", 400)
-				return
-			}
-			limit.entry.mu.Lock()
-			defer limit.entry.mu.Unlock()
-			if httpsLocked && target.Scheme == "http" {
-				http.Error(w, "https downgrade blocked", 400)
-				return
-			}
-			if base.Scheme == "http" && target.Scheme == "https" {
-				httpsLocked = true
-			}
-			maximum := limit.entry.maximum
-			if maximum <= 0 {
-				maximum = 8
-			}
-			if item.RequestSeq < 1 || item.RequestSeq > maximum {
-				http.Error(w, "invalid logical request sequence", 400)
-				return
-			}
-			if limit.exactURL && (target.Scheme != base.Scheme || urlPort(target) != urlPort(base) || target.EscapedPath() != base.EscapedPath() || target.RawQuery != base.RawQuery || target.ForceQuery != base.ForceQuery) {
-				http.Error(w, "outside supplemental URL", 400)
-				return
-			}
-			if prior, exists := localOperations[item.RequestSeq]; exists && prior != item.URL {
-				http.Error(w, "logical request URL changed", 400)
-				return
-			}
-			key := item.ID + "/" + strconv.Itoa(item.RequestSeq)
-			if limit.entry.operations == nil {
-				limit.entry.operations = map[string]string{}
-			}
-			if prior, exists := limit.entry.operations[key]; exists {
-				if prior != item.URL {
-					http.Error(w, "logical request URL changed", 400)
-					return
+			status, message := func() (int, string) {
+				if !strings.EqualFold(target.Hostname(), base.Hostname()) {
+					return 400, "outside exact entry host"
 				}
-			} else {
-				if limit.entry.used >= maximum || limit.maxRequests > 0 && len(localOperations) >= limit.maxRequests {
-					http.Error(w, "entry request budget exhausted", 429)
-					return
+				limit.entry.mu.Lock()
+				defer limit.entry.mu.Unlock()
+				if httpsLocked && target.Scheme == "http" {
+					return 400, "https downgrade blocked"
 				}
-				limit.entry.used++
-				limit.entry.operations[key] = item.URL
-				localOperations[item.RequestSeq] = item.URL
+				if base.Scheme == "http" && target.Scheme == "https" {
+					httpsLocked = true
+				}
+				maximum := limit.entry.maximum
+				if maximum <= 0 {
+					maximum = 8
+				}
+				if item.RequestSeq < 1 || item.RequestSeq > maximum {
+					return 400, "invalid logical request sequence"
+				}
+				if limit.exactURL && (target.Scheme != base.Scheme || urlPort(target) != urlPort(base) || target.EscapedPath() != base.EscapedPath() || target.RawQuery != base.RawQuery || target.ForceQuery != base.ForceQuery) {
+					return 400, "outside supplemental URL"
+				}
+				if prior, exists := localOperations[item.RequestSeq]; exists && prior != item.URL {
+					return 400, "logical request URL changed"
+				}
+				key := item.ID + "/" + strconv.Itoa(item.RequestSeq)
+				if limit.entry.operations == nil {
+					limit.entry.operations = map[string]string{}
+				}
+				if prior, exists := limit.entry.operations[key]; exists {
+					if prior != item.URL {
+						return 400, "logical request URL changed"
+					}
+				} else {
+					if limit.entry.used >= maximum || limit.maxRequests > 0 && len(localOperations) >= limit.maxRequests {
+						return 429, "entry request budget exhausted"
+					}
+					limit.entry.used++
+					limit.entry.operations[key] = item.URL
+					localOperations[item.RequestSeq] = item.URL
+				}
+				batchLimit = httpPermitBatchLimit{remaining: maximum - limit.entry.used + 1, multi: len(limit.entry.operations) >= 3}
+				if limit.maxRequests > 0 {
+					batchLimit.remaining = min(batchLimit.remaining, limit.maxRequests-len(localOperations)+1)
+				}
+				return 0, ""
+			}()
+			if status != 0 {
+				http.Error(w, message, status)
+				return
 			}
 		}
 		permitPort := urlPort(target)
@@ -973,7 +978,11 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 			permitPort = limit.permitPort
 		}
 		wait := item.Wait == nil || *item.Wait
-		deadline, err := admitHTTPPermitMode(r.Context(), fixedIP, target.Hostname(), permitPort, wait)
+		permitCtx := r.Context()
+		if limit != nil {
+			permitCtx = context.WithValue(permitCtx, httpPermitBatchLimitKey{}, batchLimit)
+		}
+		deadline, err := admitHTTPPermitMode(permitCtx, fixedIP, target.Hostname(), permitPort, wait)
 		if err != nil {
 			if errors.Is(err, httpadmission.ErrPending) {
 				http.Error(w, "pending", http.StatusTooManyRequests)

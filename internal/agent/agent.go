@@ -64,6 +64,7 @@ type Config struct {
 	AZ                  string
 	Spec                json.RawMessage
 	MaxTasks            int
+	MaxServiceTasks     int
 	EndpointConcurrency int
 	AllowPrivateTargets bool
 	PortExecutor        string
@@ -127,6 +128,12 @@ func New(cfg Config) (*Agent, error) {
 	if cfg.MaxTasks <= 0 {
 		cfg.MaxTasks = 17
 	}
+	if cfg.MaxServiceTasks <= 0 {
+		cfg.MaxServiceTasks = 3
+	}
+	if cfg.MaxServiceTasks > 6 {
+		return nil, fmt.Errorf("service task concurrency must not exceed 6")
+	}
 	if cfg.EndpointConcurrency <= 0 {
 		cfg.EndpointConcurrency = 16
 	}
@@ -151,8 +158,8 @@ func New(cfg Config) (*Agent, error) {
 	if cfg.HTTPXMaxProcesses <= 0 {
 		cfg.HTTPXMaxProcesses = 2
 	}
-	if cfg.HTTPXMaxProcesses > 2 {
-		return nil, fmt.Errorf("httpx max processes must not exceed 2")
+	if cfg.HTTPXMaxProcesses > 4 {
+		return nil, fmt.Errorf("httpx max processes must not exceed 4")
 	}
 	if cfg.HTTPXThreads <= 0 {
 		cfg.HTTPXThreads = 8
@@ -274,7 +281,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	spec["browser_ready"], spec["browser_version"], spec["browser_unavailable_reason"] = availability.Ready, availability.Version, availability.UnavailableReason
 	spec["js_dom_runtime"], spec["screenshot_runtime"] = availability.JSDOM, availability.Screenshot
 	spec["port_cost_profile"] = a.portCostProfile()
-	spec["stage_capacity"] = map[string]int{"port": 1, "service": 1, "http": a.cfg.HTTPXMaxProcesses, "browser": 1, "poc": 1}
+	spec["stage_capacity"] = map[string]int{"port": 1, "service": a.cfg.MaxServiceTasks, "http": a.cfg.HTTPXMaxProcesses, "browser": 1, "poc": 1}
 	specJSON, _ := json.Marshal(spec)
 	req := RegisterRequest{InstanceID: a.cfg.InstanceID, Hostname: a.cfg.Hostname, AgentVersion: a.cfg.AgentVersion, SessionID: a.cfg.SessionID, AZ: a.cfg.AZ, Spec: specJSON}
 	for {
@@ -387,7 +394,7 @@ func (a *Agent) claimOptions() (options [][]string) {
 	if fingerprints < a.fingerprintTaskLimit() {
 		used, nextHTTP := a.connectionEstimate()
 		var types []string
-		if a.activeStageCount("service") == 0 && used+4 <= a.cfg.EndpointConcurrency {
+		if a.activeStageCount("service") < a.cfg.MaxServiceTasks && used+2 <= a.cfg.EndpointConcurrency {
 			types = append(types, "service")
 		}
 		if a.activeStageCount("http") < a.cfg.HTTPXMaxProcesses && used+nextHTTP <= a.cfg.EndpointConcurrency {
@@ -1007,7 +1014,7 @@ func (a *Agent) activeStageCount(stage string) int {
 }
 
 func (a *Agent) canAdmitWork() bool {
-	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 || a.helperStartupPending() {
+	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 || a.helperStartupPending() || a.resources.memoryUnderPressure() {
 		return false
 	}
 	metrics := a.resources.metrics()

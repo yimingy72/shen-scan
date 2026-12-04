@@ -14,10 +14,15 @@ import (
 
 const toolRSSSupported = true
 
+const memoryPressurePauseAvg10 = 2.0
+
 type resourceSampler struct {
 	mu                                               sync.Mutex
 	tools                                            toolTracker
 	readMeminfo                                      func() ([]byte, error) // nil reads /proc/meminfo; tests may gate the read.
+	readMemoryPressure                               func() ([]byte, error)
+	memoryFullAvg10                                  float64
+	memoryPressureKnown                              bool
 	memoryReadStarted                                time.Time
 	memoryUpdated                                    chan struct{}
 	memorySampled                                    bool
@@ -49,6 +54,11 @@ func (s *resourceSampler) sample() {
 	}
 	memoryStarted := time.Now()
 	mem, memErr := read()
+	readPressure := s.readMemoryPressure
+	if readPressure == nil {
+		readPressure = func() ([]byte, error) { return os.ReadFile("/proc/pressure/memory") }
+	}
+	pressure, pressureErr := readPressure()
 	agentRSS, agentKnown := readRSSMiB("/proc/self/status")
 	s.mu.Lock()
 	s.cpuKnown = false
@@ -63,6 +73,12 @@ func (s *resourceSampler) sample() {
 				}
 			}
 			s.lastTotal, s.lastIdle = total, idle
+		}
+	}
+	if !memoryStarted.Before(s.memoryReadStarted) {
+		s.memoryPressureKnown = false
+		if pressureErr == nil {
+			s.memoryFullAvg10, s.memoryPressureKnown = parseMemoryFullAvg10(string(pressure))
 		}
 	}
 	s.updateMemorySampleLocked(memoryStarted, mem, memErr)
@@ -129,6 +145,30 @@ func (s *resourceSampler) memorySampleAfter(after time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.memoryReadStarted.After(after)
+}
+
+func (s *resourceSampler) memoryUnderPressure() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Ignore the slow decay tail after a short burst, but pause new work during
+	// sustained full-memory stalls. Execution and heartbeats continue.
+	return s.memoryPressureKnown && s.memoryFullAvg10 >= memoryPressurePauseAvg10
+}
+
+func parseMemoryFullAvg10(raw string) (float64, bool) {
+	for _, line := range strings.Split(raw, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "full" {
+			continue
+		}
+		for _, field := range fields[1:] {
+			if value, ok := strings.CutPrefix(field, "avg10="); ok {
+				full, err := strconv.ParseFloat(value, 64)
+				return full, err == nil && full >= 0 && full <= 100
+			}
+		}
+	}
+	return 0, false
 }
 
 func readRSSMiB(path string) (float64, bool) {

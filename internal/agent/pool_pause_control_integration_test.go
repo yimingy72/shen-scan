@@ -120,6 +120,7 @@ func TestAgentPoolPauseControlResume(t *testing.T) {
 	}))
 	defer server.Close()
 	a := poolPauseTestAgent(t, server.URL)
+	setAdmissionResourceFixture(a)
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- a.Run(runCtx) }()

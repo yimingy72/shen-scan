@@ -10,6 +10,7 @@ import (
 )
 
 func TestPortBatchFixedWaitAndConfidence(t *testing.T) {
+	t.Setenv("SCAN_PORT_WAIT_SECONDS", "15")
 	for _, tc := range []struct {
 		name    string
 		samples []batchCostSample
@@ -53,6 +54,7 @@ func TestPortBatchFixedWaitAndConfidence(t *testing.T) {
 }
 
 func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
+	t.Setenv("SCAN_PORT_WAIT_SECONDS", "15")
 	t.Setenv("SCAN_PORT_RATE_PPS", "5000")
 	t.Setenv("SCAN_PORT_SHARD_MAX", "4")
 	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "5000")

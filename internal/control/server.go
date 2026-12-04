@@ -65,7 +65,7 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		db.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
-	if _, err = db.Exec(ctx, schema+httpBudgetSchema+servicePressureSchema+webScreenshotSchema); err != nil {
+	if _, err = db.Exec(ctx, schema+httpBudgetSchema+httpPermitReceiptUpgrade+servicePressureSchema+webScreenshotSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}

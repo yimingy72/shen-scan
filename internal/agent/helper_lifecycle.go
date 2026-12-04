@@ -1,5 +1,19 @@
 package agent
 
+const helperMinAvailableMiB = 512
+
+func (a *Agent) activeBrowserCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	count := 0
+	for _, task := range a.active {
+		if task.browser {
+			count++
+		}
+	}
+	return count
+}
+
 // Task reservations exist before the execution goroutine starts any process.
 // A PID alone is not readiness: hold new admission through the first successful
 // IPC and a memory read started after it. Warm busy helpers remain concurrent.
@@ -22,48 +36,57 @@ func (a *Agent) helperStartupPending() bool {
 // requests. The existing claim loop retries after completion / at most one second;
 // admission still uses the sampler's next actual MemAvailable, never RSS arithmetic.
 func (a *Agent) reclaimIdleHelpers() bool {
-	// An active HTTP task can borrow either helper again between IPC calls.
-	// Retain them so their freed RAM cannot admit work during a cold restart.
-	if a.activeStageCount("http") > 0 {
-		return false
-	}
 	metrics := a.resources.metrics()
 	available, known := metrics["mem_available_mib"].(float64)
 	if !known || available >= browserMinAvailableMiB {
 		return false
 	}
-	// Hold all borrowed tokens until the pass finishes: recycling a token inside
-	// this loop could select the same empty slot repeatedly and miss a warm one.
-	idle := make([]*webProbeProcess, 0, cap(a.webProbes))
-collect:
-	for i := 0; i < cap(a.webProbes); i++ {
-		select {
-		case p := <-a.webProbes:
-			idle = append(idle, p)
-		default:
-			break collect
-		}
-	}
 	reclaimed := 0
-	for _, p := range idle {
-		if p.cmd != nil {
-			p.stop() // Kill own process group, Wait, remove its private temp dir.
+	// Chrome's idle runtime is larger than the ordinary warm helpers. Never
+	// wait behind an in-flight browser IPC, including direct fixture callers.
+	if a.activeBrowserCount() == 0 && a.browser.mu.TryLock() {
+		if a.browser.cmd != nil {
+			a.browser.stopLocked()
 			reclaimed++
 		}
+		a.browser.mu.Unlock()
 	}
-	for _, p := range idle {
-		a.webProbes <- p // Preserve capacity; the next request lazily starts it.
-	}
-	// The matcher uses this same token for the entire request, including bundle
-	// resolution and initialization. Do not touch its disk cache or busy process.
-	select {
-	case a.fingerprints.slot <- struct{}{}:
-		if a.fingerprints.cmd != nil {
-			a.fingerprints.stop()
-			reclaimed++
+	// Yield after Chrome exits so the existing fresh-sample fence can account
+	// for its reclaimed RAM before deciding whether warm helpers must exit too.
+	// Active HTTP tasks retain ownership between IPC calls.
+	if reclaimed == 0 && available < helperMinAvailableMiB && a.activeStageCount("http") == 0 {
+		// Hold all borrowed tokens until the pass finishes: recycling a token inside
+		// this loop could select the same empty slot repeatedly and miss a warm one.
+		idle := make([]*webProbeProcess, 0, cap(a.webProbes))
+	collect:
+		for i := 0; i < cap(a.webProbes); i++ {
+			select {
+			case p := <-a.webProbes:
+				idle = append(idle, p)
+			default:
+				break collect
+			}
 		}
-		<-a.fingerprints.slot
-	default:
+		for _, p := range idle {
+			if p.cmd != nil {
+				p.stop() // Kill own process group, Wait, remove its private temp dir.
+				reclaimed++
+			}
+		}
+		for _, p := range idle {
+			a.webProbes <- p // Preserve capacity; the next request lazily starts it.
+		}
+		// The matcher uses this same token for the entire request, including bundle
+		// resolution and initialization. Do not touch its disk cache or busy process.
+		select {
+		case a.fingerprints.slot <- struct{}{}:
+			if a.fingerprints.cmd != nil {
+				a.fingerprints.stop()
+				reclaimed++
+			}
+			<-a.fingerprints.slot
+		default:
+		}
 	}
 	if reclaimed > 0 {
 		a.idleHelpersReclaimed.Add(int64(reclaimed))

@@ -234,30 +234,38 @@ func shardPortSeeds(seeds []taskSeed, workers int) []taskSeed {
 	})
 	rate, cap := portScanSettings()
 	rate = min(rate, portTargetQuota())
-	cap = min(cap, max(1, 135*rate/(2*65535)))
+	wait := portWaitSeconds()
+	cap = min(cap, max(1, (180-wait-30)*rate/(2*65535)))
 	workers = max(workers, 1)
 	shards := max(min(workers, len(addresses)), (len(addresses)+cap-1)/cap)
 	for index := 0; index < shards; index++ {
 		start, end := index*len(addresses)/shards, (index+1)*len(addresses)/shards
 		targets := addresses[start:end]
 		rest = append(rest, taskSeed{typeName: "port", key: fmt.Sprintf("ports:%d", index), payload: map[string]any{
-			"targets": targets, "ports": "1-65535", "rate_pps": rate, "wait_seconds": 15, "timeout_seconds": 180, "execution_timeout_seconds": 180, "http_enabled": httpEnabled}})
+			"targets": targets, "ports": "1-65535", "rate_pps": rate, "wait_seconds": wait, "timeout_seconds": 180, "execution_timeout_seconds": 180, "http_enabled": httpEnabled}})
 	}
 	return rest
 }
 
 func portScanSettings() (rate, shardMax int) {
-	rate, shardMax = 5000, 4
+	rate, shardMax = 10000, 12
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SCAN_PORT_RATE_PPS"))); err == nil && n >= 1000 && n <= 20000 {
 		rate = n
 	}
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SCAN_PORT_SHARD_MAX"))); err == nil && n >= 1 && n <= 16 {
 		shardMax = n
 	}
-	// Reserve 15 seconds for Masscan's wait and 30 seconds to drain results.
+	// Reserve the receive wait and 30 seconds to drain results.
 	// Two packets per probe covers the worst case where every port responds.
-	safeMax := (180 - 15 - 30) * rate / (2 * 65535)
+	safeMax := (180 - portWaitSeconds() - 30) * rate / (2 * 65535)
 	return rate, min(shardMax, max(1, safeMax))
+}
+
+func portWaitSeconds() int {
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SCAN_PORT_WAIT_SECONDS"))); err == nil && n >= 2 && n <= 30 {
+		return n
+	}
+	return portBatchWaitSeconds
 }
 
 func normalizeModes(input []string) ([]string, error) {
@@ -353,11 +361,12 @@ func buildTaskSeeds(targets, modes []string, allowPrivate bool) ([]taskSeed, err
 func seedsForAddress(address netip.Addr, hasPort, hasHTTP bool, key string) []taskSeed {
 	text := address.String()
 	if hasPort {
+		rate, _ := portScanSettings()
 		return []taskSeed{{
 			typeName: "port",
 			key:      key + ":port",
-			payload: map[string]any{"targets": []string{text}, "ports": "1-65535", "rate_pps": 5000,
-				"wait_seconds": 15, "timeout_seconds": 180, "http_enabled": hasHTTP},
+			payload: map[string]any{"targets": []string{text}, "ports": "1-65535", "rate_pps": rate,
+				"wait_seconds": portWaitSeconds(), "timeout_seconds": 180, "http_enabled": hasHTTP},
 		}}
 	}
 	if hasHTTP {

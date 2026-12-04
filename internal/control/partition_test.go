@@ -7,6 +7,8 @@ import (
 )
 
 func TestAdaptiveShardsPreserveTargets(t *testing.T) {
+	t.Setenv("SCAN_PORT_WAIT_SECONDS", "")
+	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "")
 	t.Setenv("SCAN_PORT_RATE_PPS", "")
 	t.Setenv("SCAN_PORT_SHARD_MAX", "")
 	var targets []string
@@ -19,14 +21,14 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	shards := shardPortSeeds(seeds, 5)
-	if len(shards) != 250 {
+	if len(shards) != 91 {
 		t.Fatalf("got %d shards", len(shards))
 	}
 	seen := map[string]bool{}
 	for _, seed := range shards {
 		raw, _ := json.Marshal(seed.payload)
 		keys := taskTargetKeys(raw)
-		if len(keys) != 4 {
+		if len(keys) < 10 || len(keys) > 11 {
 			t.Fatalf("unexpected shard size %d", len(keys))
 		}
 		for _, key := range keys {
@@ -46,7 +48,7 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 		if payload.Ports != "1-65535" {
 			t.Fatal("full port range changed")
 		}
-		if payload.RatePPS != 5000 || payload.WaitSeconds != 15 || payload.TimeoutSeconds != 180 || payload.ExecutionTimeoutSeconds != 180 {
+		if payload.RatePPS != 10000 || payload.WaitSeconds != 5 || payload.TimeoutSeconds != 180 || payload.ExecutionTimeoutSeconds != 180 {
 			t.Fatalf("default port budget changed: %#v", payload)
 		}
 		if _, err = observationTarget("port", raw, keys[0], &Observation{Kind: "port", IP: keys[3], Port: 65535}); err != nil {
@@ -62,16 +64,17 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 }
 
 func TestPortScanSettingsBoundShardToExecutionBudget(t *testing.T) {
+	t.Setenv("SCAN_PORT_WAIT_SECONDS", "")
 	tests := []struct {
 		name, rate, shard string
 		wantRate, wantMax int
 	}{
-		{name: "defaults", wantRate: 5000, wantMax: 4},
+		{name: "defaults", wantRate: 10000, wantMax: 11},
 		{name: "configured test candidate", rate: "20000", shard: "8", wantRate: 20000, wantMax: 8},
 		{name: "maximum", rate: "20000", shard: "16", wantRate: 20000, wantMax: 16},
 		{name: "rate limits safe shard", rate: "5000", shard: "16", wantRate: 5000, wantMax: 5},
 		{name: "minimum rate", rate: "1000", shard: "16", wantRate: 1000, wantMax: 1},
-		{name: "invalid values use defaults", rate: "999", shard: "17", wantRate: 5000, wantMax: 4},
+		{name: "invalid values use defaults", rate: "999", shard: "17", wantRate: 10000, wantMax: 11},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

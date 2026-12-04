@@ -119,7 +119,7 @@ func nmapArgs(endpoints []Endpoint, timeout time.Duration) []string {
 		values[i] = strconv.Itoa(port)
 	}
 	seconds := max(1, int(timeout/time.Second))
-	return []string{"-sT", "-sV", "--version-light", "-Pn", "-n", "--max-retries", "1", "--max-parallelism", "4", "--host-timeout", strconv.Itoa(seconds) + "s", "-p", strings.Join(values, ","), "-oX", "-", endpoints[0].IP}
+	return []string{"-sT", "-sV", "--version-light", "-Pn", "-n", "--max-retries", "1", "--max-parallelism", "8", "--host-timeout", strconv.Itoa(seconds) + "s", "-p", strings.Join(values, ","), "-oX", "-", endpoints[0].IP}
 }
 
 func (a *Agent) runNmapBatch(ctx context.Context, path string, endpoints []Endpoint, timeout time.Duration, emit func(Observation) error) error {

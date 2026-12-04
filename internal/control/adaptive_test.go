@@ -150,6 +150,7 @@ func TestAdaptiveWeightedPortCosts(t *testing.T) {
 }
 
 func TestAdaptiveHeterogeneousStartupManifest(t *testing.T) {
+	t.Setenv("SCAN_PORT_WAIT_SECONDS", "15")
 	t.Setenv("SCAN_PORT_RATE_PPS", "5000")
 	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "10000")
 	t.Setenv("SCAN_CALIBRATED_PORT_PROFILE", "")

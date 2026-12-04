@@ -172,7 +172,7 @@ exit 1
 		t.Fatalf("missing endpoint counted success or sibling lost: %+v", got)
 	}
 	args := strings.Join(nmapArgs([]Endpoint{{IP: "127.0.0.2", Port: 18082}, {IP: "127.0.0.2", Port: 18081}}, time.Minute), " ")
-	if !strings.Contains(args, "-p 18081,18082") || strings.Contains(args, "-A") || strings.Contains(args, "--script") {
+	if !strings.Contains(args, "-p 18081,18082") || !strings.Contains(args, "--max-parallelism 8") || strings.Contains(args, "-A") || strings.Contains(args, "--script") {
 		t.Fatal(args)
 	}
 }

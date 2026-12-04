@@ -58,6 +58,8 @@ func assertMemoryClaimBlocked(t *testing.T, done <-chan memoryClaimReply) {
 
 func memoryClaimControl(t *testing.T, a *Agent) (*atomic.Int32, *atomic.Int32) {
 	t.Helper()
+	// These fixtures control MemAvailable, independently of host PSI/load.
+	a.resources.readMemoryPressure = func() ([]byte, error) { return []byte("full avg10=0.00\n"), nil }
 	ordinary, browser := &atomic.Int32{}, &atomic.Int32{}
 	a.client.webCapabilityOnce.Do(func() {})
 	a.client.serviceCapabilityOnce.Do(func() {})
@@ -123,7 +125,7 @@ func TestHelperFreshSampleFenceNotifications(t *testing.T) {
 				for _, p := range members {
 					a.webProbes <- p
 				}
-				memoryFixtureSample(a, 700)
+				memoryFixtureSample(a, 400)
 				if notification == "before" {
 					a.taskFinished <- struct{}{}
 				}
@@ -227,7 +229,7 @@ func TestHelperFreshSampleFailureUnknownAndCancellation(t *testing.T) {
 			a := newHTTPXTestAgent(t, "unused")
 			ordinary, browser := memoryClaimControl(t, a)
 			warmMemoryWeb(t, a, ctx, binary)
-			memoryFixtureSample(a, 700)
+			memoryFixtureSample(a, 400)
 			done := memoryClaimAsync(a, ctx)
 			waitMemorySampleWaiter(t, ctx, a.resources)
 			if kind == "cancel" {

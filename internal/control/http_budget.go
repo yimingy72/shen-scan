@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS http_permit_receipts (
  host text NOT NULL,
  port integer NOT NULL,
  granted_at timestamptz NOT NULL,
- valid_until timestamptz NOT NULL
+ valid_until timestamptz NOT NULL,
+ grant_count integer NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS http_cluster_budget (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS http_endpoint_bindings (
 );` + pocReceiptSchema
 
 type httpPermitRequest struct {
+	Count     int    `json:"count,omitempty"`
 	Segment   int    `json:"segment,omitempty"`
 	WorkerID  string `json:"worker_id"`
 	SessionID string `json:"session_id"`
@@ -68,6 +70,8 @@ type httpPermitRequest struct {
 }
 
 type httpPermitResponse struct {
+	GrantCount   int       `json:"grant_count,omitempty"`
+	IntervalMS   int64     `json:"interval_ms,omitempty"`
 	Granted      bool      `json:"granted"`
 	ServerTime   time.Time `json:"server_time"`
 	ValidUntil   time.Time `json:"valid_until,omitempty"`
@@ -77,10 +81,21 @@ type httpPermitResponse struct {
 	Burst        int       `json:"burst"`
 }
 
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
 func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 	var req httpPermitRequest
 	if err := decodeJSONLimit(w, r, &req, 4096); err != nil {
 		writeError(w, 400, err.Error())
+		return
+	}
+	if req.Count < 0 || req.Count > 10 {
+		writeError(w, 400, "count must be between 0 and 10")
 		return
 	}
 	seq, err := strconv.ParseInt(req.RequestID, 10, 64)
@@ -165,6 +180,11 @@ func httpPermitEndpoint(payload []byte, req httpPermitRequest, ip netip.Addr) bo
 
 func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitRequest, seq int64) (httpPermitResponse, int, error) {
 	out := httpPermitResponse{RateRPS: httpBudgetRPS, ClusterRPS: httpClusterRPS, Burst: 1}
+	if req.Count < 0 || req.Count > 10 {
+		return out, 400, errors.New("count must be between 0 and 10")
+	}
+	grantCount := max(1, req.Count)
+	ipInterval := time.Second / httpBudgetRPS
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return out, 503, errors.New("HTTP admission unavailable")
@@ -247,7 +267,7 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	var old httpPermitRequest
 	var oldSeq int64
 	var grantedAt, validUntil time.Time
-	err = tx.QueryRow(ctx, `SELECT attempt_no,worker_id,session_id,request_seq,host(connect_ip),host,port,granted_at,valid_until FROM http_permit_receipts WHERE task_id=$1`, taskID).Scan(&old.AttemptNo, &old.WorkerID, &old.SessionID, &oldSeq, &old.ConnectIP, &old.Host, &old.Port, &grantedAt, &validUntil)
+	err = tx.QueryRow(ctx, `SELECT attempt_no,worker_id,session_id,request_seq,host(connect_ip),host,port,granted_at,valid_until,grant_count FROM http_permit_receipts WHERE task_id=$1`, taskID).Scan(&old.AttemptNo, &old.WorkerID, &old.SessionID, &oldSeq, &old.ConnectIP, &old.Host, &old.Port, &grantedAt, &validUntil, &old.Count)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, 503, errors.New("read HTTP receipt failed")
 	}
@@ -263,6 +283,7 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		}
 		out.Granted = true
 		out.ValidUntil = validUntil
+		out.GrantCount, out.IntervalMS = old.Count, ipInterval.Milliseconds()
 		return out, 200, tx.Commit(ctx)
 	}
 	var full fullHTTPPayload
@@ -278,6 +299,9 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	if browser.Phase == "browser" && (browser.BrowserRequestsUsed >= browserMaxRequests || browser.BrowserDeadline.IsZero() || !browser.BrowserDeadline.After(out.ServerTime)) {
 		return out, 409, errors.New("browser cumulative budget or deadline exhausted")
 	}
+	if browser.Phase == "browser" {
+		grantCount = min(grantCount, browserMaxRequests-browser.BrowserRequestsUsed)
+	}
 	if full.Profile == webevidence.FullProfile {
 		if full.Progress != nil && req.Segment > full.Progress.ReservedSegment {
 			reserveHTTPFullSegment(full.Progress, req.Segment)
@@ -285,6 +309,7 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		if full.Progress == nil || full.Progress.RequestsUsed >= full.Progress.MaxRequests || full.Progress.SegmentRequestLimit <= 0 || full.Progress.SegmentRequestsUsed >= full.Progress.SegmentRequestLimit || !full.Progress.Deadline.After(out.ServerTime) || req.Segment < 1 || req.Segment > full.Progress.MaxSegments || req.Segment < full.Progress.Segment {
 			return out, 409, errors.New("full HTTP cumulative budget, deadline or segment exhausted")
 		}
+		grantCount = min(grantCount, full.Progress.MaxRequests-full.Progress.RequestsUsed, full.Progress.SegmentRequestLimit-full.Progress.SegmentRequestsUsed)
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO http_ip_budgets(connect_ip,next_at) VALUES($1,'epoch') ON CONFLICT DO NOTHING`, req.ConnectIP); err != nil {
 		return out, 503, err
@@ -311,9 +336,22 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	if !lease.After(out.ServerTime) || !rate.After(out.ServerTime) {
 		return out, 409, errors.New("HTTP execution expired while awaiting admission")
 	}
+	limit := minTime(lease, rate)
+	if browser.Phase == "browser" {
+		limit = minTime(limit, browser.BrowserDeadline)
+	}
 	if full.Profile == webevidence.FullProfile {
-		full.Progress.RequestsUsed++
-		full.Progress.SegmentRequestsUsed++
+		limit = minTime(limit, full.Progress.Deadline)
+	}
+	if !limit.After(out.ServerTime) {
+		return out, 409, errors.New("HTTP execution deadline exhausted")
+	}
+	for grantCount > 1 && out.ServerTime.Add(time.Duration(grantCount-1)*ipInterval+httpPermitLifetime).After(limit) {
+		grantCount--
+	}
+	if full.Profile == webevidence.FullProfile {
+		full.Progress.RequestsUsed += grantCount
+		full.Progress.SegmentRequestsUsed += grantCount
 		full.Progress.Segment = max(full.Progress.Segment, req.Segment)
 		progress, _ := json.Marshal(full.Progress)
 		if _, err = tx.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{http_progress}',$2::jsonb) WHERE id=$1`, taskID, progress); err != nil {
@@ -321,27 +359,22 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		}
 	}
 	if browser.Phase == "browser" {
-		browser.BrowserRequestsUsed++
+		browser.BrowserRequestsUsed += grantCount
 		if _, err = tx.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{browser_requests_used}',to_jsonb($2::int)) WHERE id=$1`, taskID, browser.BrowserRequestsUsed); err != nil {
 			return out, 503, err
 		}
 	}
 	out.Granted = true
-	out.ValidUntil = out.ServerTime.Add(httpPermitLifetime)
-	if lease.Before(out.ValidUntil) {
-		out.ValidUntil = lease
-	}
-	if rate.Before(out.ValidUntil) {
-		out.ValidUntil = rate
-	}
-	if _, err = tx.Exec(ctx, `UPDATE http_ip_budgets SET next_at=$2 WHERE connect_ip=$1`, req.ConnectIP, out.ServerTime.Add(time.Second/httpBudgetRPS)); err != nil {
+	out.GrantCount, out.IntervalMS = grantCount, ipInterval.Milliseconds()
+	out.ValidUntil = minTime(limit, out.ServerTime.Add(time.Duration(grantCount-1)*ipInterval+httpPermitLifetime))
+	if _, err = tx.Exec(ctx, `UPDATE http_ip_budgets SET next_at=$2 WHERE connect_ip=$1`, req.ConnectIP, out.ServerTime.Add(time.Duration(grantCount)*ipInterval)); err != nil {
 		return out, 503, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE http_cluster_budget SET next_at=$1 WHERE singleton`, out.ServerTime.Add(time.Second/httpClusterRPS)); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE http_cluster_budget SET next_at=$1 WHERE singleton`, out.ServerTime.Add(time.Duration(grantCount)*(time.Second/httpClusterRPS))); err != nil {
 		return out, 503, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO http_permit_receipts(task_id,attempt_no,worker_id,session_id,request_seq,connect_ip,host,port,granted_at,valid_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
- ON CONFLICT(task_id) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,request_seq=EXCLUDED.request_seq,connect_ip=EXCLUDED.connect_ip,host=EXCLUDED.host,port=EXCLUDED.port,granted_at=EXCLUDED.granted_at,valid_until=EXCLUDED.valid_until`, taskID, req.AttemptNo, req.WorkerID, req.SessionID, seq, req.ConnectIP, req.Host, req.Port, out.ServerTime, out.ValidUntil)
+	_, err = tx.Exec(ctx, `INSERT INTO http_permit_receipts(task_id,attempt_no,worker_id,session_id,request_seq,connect_ip,host,port,granted_at,valid_until,grant_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+ ON CONFLICT(task_id) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,request_seq=EXCLUDED.request_seq,connect_ip=EXCLUDED.connect_ip,host=EXCLUDED.host,port=EXCLUDED.port,granted_at=EXCLUDED.granted_at,valid_until=EXCLUDED.valid_until,grant_count=EXCLUDED.grant_count`, taskID, req.AttemptNo, req.WorkerID, req.SessionID, seq, req.ConnectIP, req.Host, req.Port, out.ServerTime, out.ValidUntil, grantCount)
 	if err != nil {
 		return out, 503, err
 	}

@@ -1,5 +1,7 @@
 package control
 
+const httpPermitReceiptUpgrade = `ALTER TABLE http_permit_receipts ADD COLUMN IF NOT EXISTS grant_count integer NOT NULL DEFAULT 1;`
+
 const schema = `
 CREATE TABLE IF NOT EXISTS runs (
   id text PRIMARY KEY,
