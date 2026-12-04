@@ -21,12 +21,18 @@ function useResultLoad<T>(api: ApiClient, path: string | null, polling: boolean,
   const previous = useRef<{ path: string | null; polling: boolean } | undefined>(undefined)
   const hasData = result.data !== undefined
   useEffect(() => {
-    const before = previous.current
-    previous.current = { path, polling }
-    // A run summary can finish before the last result poll. Reload also fences
-    // an in-flight live response through useLoad's existing sequence/abort path.
-    // Revisiting a terminal result must not reuse a fresh but pre-terminal cache.
-    if (path && !polling && ((before?.path === path && before.polling) || (before?.path !== path && hasData))) void result.reload()
+    let cancelled = false
+    // StrictMode may clean up and replay this setup. Commit the marker with
+    // the reload so a cancelled setup cannot suppress the surviving read.
+    queueMicrotask(() => {
+      if (cancelled) return
+      const before = previous.current
+      previous.current = { path, polling }
+      // Fence an in-flight live response or a fresh pre-terminal cache through
+      // useLoad's existing sequence/abort path, without terminal polling.
+      if (path && !polling && ((before?.path === path && before.polling) || (before?.path !== path && hasData))) void result.reload()
+    })
+    return () => { cancelled = true }
   }, [path, polling, hasData, result.reload])
   return result
 }
