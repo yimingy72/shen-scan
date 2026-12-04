@@ -1,0 +1,91 @@
+{
+  "cases": [
+    {
+      "name": "partial-browser-stays-partial",
+      "start_utc": "2026-12-03T23:31:04.707Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:15.649Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "filter-and-page-fences",
+      "start_utc": "2026-12-03T23:31:15.845Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:18.671Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 7
+    },
+    {
+      "name": "terminal-cache-revisit",
+      "start_utc": "2026-12-03T23:31:18.887Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:20.609Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "terminal-read-retry",
+      "start_utc": "2026-12-03T23:31:20.829Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:42.758Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "name": "nested-http-final-refresh",
+      "start_utc": "2026-12-03T23:31:42.971Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:53.889Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "name": "nested-ports-final-refresh",
+      "start_utc": "2026-12-03T23:31:54.085Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:32:04.984Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 0
+    },
+    {
+      "name": "401-relogin-fence",
+      "start_utc": "2026-12-03T23:32:05.211Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:32:07.685Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    }
+  ],
+  "passed": 7,
+  "failed": 0,
+  "browser_closed": true
+}

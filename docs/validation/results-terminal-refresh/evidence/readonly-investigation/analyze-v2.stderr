@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/parent-browser-coverage/analyze-v2.py", line 51, in <module>
+    assert len(post['assets']) == 1 and post['assets'][0]['phase'] == 'browser'
+AssertionError

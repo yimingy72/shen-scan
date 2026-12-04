@@ -1,0 +1,15 @@
+{
+  "node": "v22.23.5",
+  "chromium": "158.0.8127.107",
+  "chromium_sandbox": true,
+  "sources": {
+    "web/src/Results.tsx": "0f113b28b39af0252e23a9fbc29bcb7668a2aa9a3471a47107d8fd8e12f0f679",
+    "web/src/ui.tsx": "8b890ef6b7711bba4fffb7a577c17489ad5a2c0f4f183a800608ae418f92919e",
+    "web/src/App.tsx": "fdaccc2d39f39a4eedf85eda6a3f9acbebacaff855ba373523478ae1b94684cf",
+    "web/src/api.ts": "ebeb94ed7c1cd0ef300b1dc94cf19904600266c8c054b912a4e7a84620feddf9",
+    "docs/validation/results-terminal-refresh/fixture.mjs": "50cb56bd75310d7eb12a79ac7b1e4bd593da039b9a10490fb91c26f625f76539",
+    "docs/validation/results-terminal-refresh/browser-regressions.mjs": "805419cba836dd2bded6c79c6ab56de009de82ac9c24257c68359adbc34723a8"
+  },
+  "dist": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/web/dist",
+  "fixture_boundary": "Real built frontend, real ApiClient/React in sandboxed Chrome; API and 1x1 PNG replaced by loopback fixture; no Control/PG/Agent/scanning."
+}

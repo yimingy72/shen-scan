@@ -1,0 +1,166 @@
+[
+  {
+    "serial": 1,
+    "utc": "2026-12-03T23:36:11.249Z",
+    "method": "GET",
+    "path": "/api/worker-pool",
+    "fixture_status": "running",
+    "fixture_result": "parent",
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:11.249Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 2,
+    "utc": "2026-12-03T23:36:11.325Z",
+    "method": "GET",
+    "path": "/api/runs?summary=true",
+    "fixture_status": "running",
+    "fixture_result": "parent",
+    "returned_ids": [
+      "fixture-a",
+      "fixture-b"
+    ],
+    "returned_statuses": [
+      "running",
+      "completed"
+    ],
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:11.325Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 3,
+    "utc": "2026-12-03T23:36:11.680Z",
+    "method": "GET",
+    "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+    "fixture_status": "running",
+    "fixture_result": "parent",
+    "returned_ids": [
+      "fixture.invalid"
+    ],
+    "returned_statuses": [],
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:11.680Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 4,
+    "utc": "2026-12-03T23:36:11.848Z",
+    "method": "GET",
+    "path": "/api/runs/fixture-a/http?target=&q=&status=responded&limit=50&offset=0",
+    "fixture_status": "running",
+    "fixture_result": "parent",
+    "returned_ids": [
+      "fixture-a-parent-0"
+    ],
+    "returned_statuses": [],
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:11.850Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 5,
+    "utc": "2026-12-03T23:36:12.007Z",
+    "method": "GET",
+    "path": "/api/observations/fixture-a-parent-0",
+    "fixture_status": "running",
+    "fixture_result": "parent",
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:12.007Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 6,
+    "utc": "2026-12-03T23:36:21.303Z",
+    "method": "GET",
+    "path": "/api/runs?summary=true",
+    "fixture_status": "completed",
+    "fixture_result": "child",
+    "returned_ids": [
+      "fixture-a",
+      "fixture-b"
+    ],
+    "returned_statuses": [
+      "completed",
+      "completed"
+    ],
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:21.303Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 7,
+    "utc": "2026-12-03T23:36:21.365Z",
+    "method": "GET",
+    "path": "/api/runs/fixture-a/http?target=&q=&status=responded&limit=50&offset=0",
+    "fixture_status": "completed",
+    "fixture_result": "child",
+    "returned_ids": [
+      "fixture-a-child-0"
+    ],
+    "returned_statuses": [],
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:21.366Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 8,
+    "utc": "2026-12-03T23:36:21.367Z",
+    "method": "GET",
+    "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+    "fixture_status": "completed",
+    "fixture_result": "child",
+    "returned_ids": [
+      "fixture.invalid"
+    ],
+    "returned_statuses": [],
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:21.367Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 9,
+    "utc": "2026-12-03T23:36:21.418Z",
+    "method": "GET",
+    "path": "/api/observations/fixture-a-child-0/screenshot?thumbnail=true",
+    "fixture_status": "completed",
+    "fixture_result": "child",
+    "code": 200,
+    "screenshot_observation_id": "fixture-a-child-0",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 10,
+    "utc": "2026-12-03T23:36:33.511Z",
+    "method": "GET",
+    "path": "/api/observations/fixture-a-child-0",
+    "fixture_status": "completed",
+    "fixture_result": "child",
+    "code": 200,
+    "sent_utc": "2026-12-03T23:36:33.511Z",
+    "closed": true,
+    "aborted": false
+  },
+  {
+    "serial": 11,
+    "utc": "2026-12-03T23:36:33.573Z",
+    "method": "GET",
+    "path": "/api/observations/fixture-a-child-0/screenshot?thumbnail=true",
+    "fixture_status": "completed",
+    "fixture_result": "child",
+    "code": 200,
+    "screenshot_observation_id": "fixture-a-child-0",
+    "closed": true,
+    "aborted": false
+  }
+]

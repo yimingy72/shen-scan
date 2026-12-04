@@ -1,0 +1,54 @@
+FAIL filter-and-page-fences locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('.ant-pagination-item-3')[22m
+
+    at check.status (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:146:50)
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:126:3 {
+  name: 'TimeoutError'
+}
+FAIL terminal-cache-revisit locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: '刷新', exact: true })[22m
+
+    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:158:65
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:152:3 {
+  name: 'TimeoutError'
+}
+FAIL terminal-read-retry locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: '重试', exact: true })[22m
+
+    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:171:65
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:163:3 {
+  name: 'TimeoutError'
+}
+FAIL nested-http-final-refresh locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'fixture.invalid', exact: true })[22m
+
+    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:181:78
+    at check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:11)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:180:3 {
+  name: 'TimeoutError'
+}
+FAIL nested-ports-final-refresh locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'fixture.invalid', exact: true })[22m
+
+    at check.ports (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:188:78)
+    at check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:11)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:187:3 {
+  name: 'TimeoutError'
+}
+FAIL 401-relogin-fence locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: '刷新', exact: true })[22m
+
+    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:204:67
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:194:45 {
+  name: 'TimeoutError'
+}

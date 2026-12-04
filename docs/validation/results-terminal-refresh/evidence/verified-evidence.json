@@ -1,0 +1,324 @@
+{
+  "utc": "2026-12-03T23:38:44.131672+00:00",
+  "baseline": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "baseline_tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "product_commit": "a12234bde5d753cf0bc9495f1b9ab651768079df",
+  "product_tree": "35010b050bd4e36c1c50474acf5c8268e313bf8d",
+  "product_parent": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "product_file_sha256": "0f113b28b39af0252e23a9fbc29bcb7668a2aa9a3471a47107d8fd8e12f0f679",
+  "preserved": [
+    {
+      "path": ".cache/parent-browser-coverage/REPORT.md",
+      "sha256": "d9afd911d44eda0f3d508c10eec05c18a47ae1488e48714593bfaa641b51b192",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/INPUTS.json",
+      "sha256": "499e51ca37242941a049cdf41c8e76d8c3e6b57b210f9f0efefa6c78e7c8c031",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/ui-hook-provenance.json",
+      "sha256": "50fbf9ae10b30c9e7ae3e3fea6cb29cd7ea72a258ce4203cb12fe94c082ba17c",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/ui-poll-repro.cjs",
+      "sha256": "3a305326e367750f09b5622348307d5e44adea53f89fca3ef4d40fadd9781a89",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/ui-poll-timeline.json",
+      "sha256": "f8844012455ed27b2e7aba38e981aafc2919dd582c72fed6a1ed9072f14f2ec1",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/analyze-v1.stderr",
+      "sha256": "4ea3d5a19171069521e608255ab0ad313642c608f70d116676ffaab6b0fae3e6",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/analyze-v2.stderr",
+      "sha256": "34e71d672fd160d9b8bf98b5d82c94ecfbecc0b47037bcb214bb567802c271d3",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/analyze-v3.py",
+      "sha256": "641548ddff506cdc477fbcd88a467b947c418c1e68332a523f43fbc206e74438",
+      "unchanged": true
+    },
+    {
+      "path": ".cache/parent-browser-coverage/snapshot-analysis.json",
+      "sha256": "877b615a7d3d4b69fbbcb9aaafcf25e5fde6da25149c61b32c692b9145bbfd2f",
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/REPORT.md",
+      "sha256": "8ec12271055a58764fb12b0f6a6165f559cab23ba398479bdd0a3d8889fe6310",
+      "size": 27251,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/final-evidence/parent-child-audit.json",
+      "sha256": "16eaf1bb6ea8510c56ae863903dfc3d76d9283fe0223dba58a52d536b4347a85",
+      "size": 93218,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/parent-child-final.csv",
+      "sha256": "906619962e7fb0b85a48ef05e554351ac716d6915363ca929b161c5b0a0dcc08",
+      "size": 4431,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/final-evidence/gate-summary.json",
+      "sha256": "14fd13b05754890561b7291ae6800e9806990e9aaa24f83e63f83aa200d765ee",
+      "size": 248962,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/tasks-24.csv",
+      "sha256": "1f78ea6a713a23dd29f6c846aeebb43c6953099fc4511d37b0ed8cd37362e975",
+      "size": 8773,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/.orca/bots/bot-4/.cache/tail-prod-evidence-20261203/deployment-heartbeat-contract-e9b08f2/final-evidence/chain-audit-v3.json",
+      "sha256": "77501b7d9b731661aecb4398cb44bce75ac96bb5c59dff5269a0aa616eb70ee9",
+      "size": 52285,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/REPORT.md",
+      "sha256": "278637d7f4d51e95a5598d76f2b50a8c664979dab64c9ff83730a844f4fa86c1",
+      "size": 19793,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/round2/REPORT.md",
+      "sha256": "1e9f83aaf238377d1304ed454752da7026913f68e481d15e192bfe8b3214b198",
+      "size": 12927,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/service-tail/round3/REPORT.md",
+      "sha256": "dca5a7f85413918c5b18295824089e205c956be6e8316f72f4d95c264a88ff51",
+      "size": 12249,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/service-tail-round3/FINAL_REPORT.md",
+      "sha256": "9f2cc92e0ed721bba9fdd7e3c0bccfd9b05c699bd4b50ef49b7be729f4bc025d",
+      "size": 15595,
+      "unchanged": true
+    },
+    {
+      "path": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/pr-publication/REPORT.md",
+      "sha256": "8e16062dd0d1594826fc294bcd09f3c0c8de88b9e098d4fe9c6464c7839b38f9",
+      "size": 7446,
+      "unchanged": true
+    }
+  ],
+  "unchanged_paths": {
+    "web/src/ui.tsx": "8b890ef6b7711bba4fffb7a577c17489ad5a2c0f4f183a800608ae418f92919e",
+    "web/src/App.tsx": "fdaccc2d39f39a4eedf85eda6a3f9acbebacaff855ba373523478ae1b94684cf",
+    "web/src/api.ts": "ebeb94ed7c1cd0ef300b1dc94cf19904600266c8c054b912a4e7a84620feddf9",
+    "web/src/HTTPScreenshot.tsx": "ad8b03babf4417a21c015974fea5dc99bf85880af152a2810de8bd04defd8be6",
+    "web/src/WebCollectionEvidence.tsx": "a104fc86470e817f9184cf557bcbdf1e0ce281f66a8ff17756d1b0b3767cd3f4",
+    "web/package.json": "bc3529dc5819894ff2b911a5879ad5887c1cd8e23016b8b9b295daed518c0f87",
+    "web/package-lock.json": "c8d12975c6f940bb66c585919acc1d510916ae3ee717a9ad193b7bfd803c21b5",
+    "web/tests/api.test.mjs": "691411939fd4c3a476074e0750c44ad0a61422b1f38a93d10aeca8f3fdad7ce9"
+  },
+  "backend_diff_empty": true,
+  "dist_unchanged": true,
+  "passed_browser_cases": [
+    {
+      "source": "regressions-v2",
+      "name": "partial-keeps-EOF",
+      "start_utc": "2026-12-03T23:25:32.999Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:25:44.526Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "source": "regressions-v2",
+      "name": "failed-final-empty",
+      "start_utc": "2026-12-03T23:25:44.715Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:25:55.838Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "source": "regressions-v2",
+      "name": "cancelled-final-partial",
+      "start_utc": "2026-12-03T23:25:56.045Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:26:06.844Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "source": "regressions-v2",
+      "name": "terminal-inflight-fenced",
+      "start_utc": "2026-12-03T23:26:07.033Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:26:18.325Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "source": "regressions-v2",
+      "name": "run-switch-fences-old",
+      "start_utc": "2026-12-03T23:26:18.767Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:26:22.955Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "source": "regressions-v2",
+      "name": "initial-terminal-normal-http",
+      "start_utc": "2026-12-03T23:28:20.962Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:28:22.575Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 1
+    },
+    {
+      "source": "regressions-v2",
+      "name": "logout-relogin-fence",
+      "start_utc": "2026-12-03T23:29:25.396Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:29:27.642Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "source": "regressions-v3",
+      "name": "partial-browser-stays-partial",
+      "start_utc": "2026-12-03T23:31:04.707Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:15.649Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "source": "regressions-v3",
+      "name": "filter-and-page-fences",
+      "start_utc": "2026-12-03T23:31:15.845Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:18.671Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 7
+    },
+    {
+      "source": "regressions-v3",
+      "name": "terminal-cache-revisit",
+      "start_utc": "2026-12-03T23:31:18.887Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:20.609Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "source": "regressions-v3",
+      "name": "terminal-read-retry",
+      "start_utc": "2026-12-03T23:31:20.829Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:42.758Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    },
+    {
+      "source": "regressions-v3",
+      "name": "nested-http-final-refresh",
+      "start_utc": "2026-12-03T23:31:42.971Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:31:53.889Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 2
+    },
+    {
+      "source": "regressions-v3",
+      "name": "nested-ports-final-refresh",
+      "start_utc": "2026-12-03T23:31:54.085Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:32:04.984Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 0
+    },
+    {
+      "source": "regressions-v3",
+      "name": "401-relogin-fence",
+      "start_utc": "2026-12-03T23:32:05.211Z",
+      "passed": true,
+      "end_utc": "2026-12-03T23:32:07.685Z",
+      "cleanup": {
+        "context_closed": true,
+        "fixture_closed": true
+      },
+      "page_errors": [],
+      "http_reads": 3
+    }
+  ],
+  "png_crc_chunks": [
+    "IHDR",
+    "IDAT",
+    "IEND"
+  ],
+  "boundary": "Offline integrity audit of already executed browser/build/client evidence; no new browser, PG, production or scan execution."
+}

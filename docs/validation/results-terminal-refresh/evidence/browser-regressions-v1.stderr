@@ -1,0 +1,23 @@
+FAIL cancelled-final-partial locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByText('JS/DOM 未完成', { exact: true }) to be visible[22m
+
+    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:94:57
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:91:3 {
+  name: 'TimeoutError'
+}
+FAIL terminal-inflight-fenced page.waitForResponse: Target page, context or browser has been closed
+    at terminal (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:40:23)
+    at /var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:105:11
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:48:5)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:99:3
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+browser.newContext: Target page, context or browser has been closed
+    at async check (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:27:19)
+    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-regressions.mjs:112:3
+
+Node.js v22.23.5

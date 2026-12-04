@@ -1,0 +1,130 @@
+{
+  "name": "cancelled-final-partial",
+  "start_utc": "2026-12-03T23:25:56.045Z",
+  "passed": true,
+  "end_utc": "2026-12-03T23:26:06.844Z",
+  "cleanup": {
+    "context_closed": true,
+    "fixture_closed": true
+  },
+  "page_errors": [],
+  "http_reads": 2,
+  "requests": [
+    {
+      "serial": 1,
+      "utc": "2026-12-03T23:25:56.611Z",
+      "method": "GET",
+      "path": "/api/worker-pool",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "code": 200,
+      "sent_utc": "2026-12-03T23:25:56.611Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 2,
+      "utc": "2026-12-03T23:25:56.679Z",
+      "method": "GET",
+      "path": "/api/runs?summary=true",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a",
+        "fixture-b"
+      ],
+      "returned_statuses": [
+        "running",
+        "completed"
+      ],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:25:56.679Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 3,
+      "utc": "2026-12-03T23:25:57.030Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture.invalid"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:25:57.030Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 4,
+      "utc": "2026-12-03T23:25:57.197Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/http?target=&q=&status=responded&limit=50&offset=0",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a-parent-0"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:25:57.198Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 5,
+      "utc": "2026-12-03T23:26:06.665Z",
+      "method": "GET",
+      "path": "/api/runs?summary=true",
+      "fixture_status": "cancelled",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a",
+        "fixture-b"
+      ],
+      "returned_statuses": [
+        "cancelled",
+        "completed"
+      ],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:26:06.665Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 6,
+      "utc": "2026-12-03T23:26:06.704Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/http?target=&q=&status=responded&limit=50&offset=0",
+      "fixture_status": "cancelled",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a-parent-0"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:26:06.704Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 7,
+      "utc": "2026-12-03T23:26:06.705Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+      "fixture_status": "cancelled",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture.invalid"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:26:06.705Z",
+      "closed": true,
+      "aborted": false
+    }
+  ]
+}

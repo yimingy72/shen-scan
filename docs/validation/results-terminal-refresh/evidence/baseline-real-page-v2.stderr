@@ -1,0 +1,9 @@
+AssertionError [ERR_ASSERTION]: terminal run must automatically read the final child result
+    at file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-check.mjs:66:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}

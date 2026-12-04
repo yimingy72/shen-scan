@@ -1,0 +1,7 @@
+{
+  "results": [],
+  "errors": [
+    "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: '主导航' }) to be visible\u001b[22m\n\n    at openPage (/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-check.mjs:40:55)\n    at async file:///var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/docs/validation/results-terminal-refresh/browser-check.mjs:49:3"
+  ],
+  "exit_code": 1
+}

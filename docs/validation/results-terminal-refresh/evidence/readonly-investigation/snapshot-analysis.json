@@ -1,0 +1,204 @@
+{
+  "scope": "offline delivered snapshots, 24 single-endpoint tasks / 8 runs only; not a generic task-subtraction coverage algorithm",
+  "original_tasks": 24,
+  "original_task_complete": 16,
+  "original_task_partial": 8,
+  "verified_superseded_parent_tasks": 7,
+  "effective_entry_executions": 17,
+  "effective_complete": 16,
+  "effective_partial_real_EOF": 1,
+  "three_round_gate": {
+    "raw_tasks": 18,
+    "raw_complete": 12,
+    "raw_partial": 6,
+    "effective_entry_executions": 12,
+    "effective_complete": 12
+  },
+  "raw_groups": [
+    {
+      "scope": "post-rollout",
+      "phase": "browser",
+      "state": "completed",
+      "outcome": "processed",
+      "coverage": "complete",
+      "count": 1
+    },
+    {
+      "scope": "post-rollout",
+      "phase": "http-base",
+      "state": "completed",
+      "outcome": "incomplete",
+      "coverage": "partial",
+      "count": 1
+    },
+    {
+      "scope": "supplement",
+      "phase": "http-base",
+      "state": "completed",
+      "outcome": "incomplete",
+      "coverage": "partial",
+      "count": 1
+    },
+    {
+      "scope": "supplement",
+      "phase": "http-base",
+      "state": "completed",
+      "outcome": "processed",
+      "coverage": "complete",
+      "count": 3
+    },
+    {
+      "scope": "three-round-gate",
+      "phase": "browser",
+      "state": "completed",
+      "outcome": "processed",
+      "coverage": "complete",
+      "count": 6
+    },
+    {
+      "scope": "three-round-gate",
+      "phase": "http-base",
+      "state": "completed",
+      "outcome": "incomplete",
+      "coverage": "partial",
+      "count": 6
+    },
+    {
+      "scope": "three-round-gate",
+      "phase": "http-base",
+      "state": "completed",
+      "outcome": "processed",
+      "coverage": "complete",
+      "count": 6
+    }
+  ],
+  "pairs": [
+    {
+      "run_id": "0820e53a-f8a1-48d7-bb60-a2d74dc4febd",
+      "parent_task": "02465d59-f706-475f-8bda-9d91adf86ede",
+      "parent_observation": "7b4d627e-c6ad-4f82-bd1d-4606b21afd92",
+      "child_task": "ac2a9938-883b-448a-8bc2-d67b4d7da057",
+      "child_observation": "03ada1f6-f26d-438f-a6ef-578ad4dc65a8",
+      "effective_coverage": "complete",
+      "screenshot_state": "complete",
+      "parent_sha_matches": true
+    },
+    {
+      "run_id": "0820e53a-f8a1-48d7-bb60-a2d74dc4febd",
+      "parent_task": "aa060c22-c02e-4540-93e0-cbd69cc68caf",
+      "parent_observation": "656465a6-c94c-47f7-a56e-687ed377d14a",
+      "child_task": "39489ad3-f6f4-4b1d-b028-bdc40a70f250",
+      "child_observation": "5ddddd1f-2256-47e0-b6fd-0641fe6c6f3a",
+      "effective_coverage": "complete",
+      "screenshot_state": "complete",
+      "parent_sha_matches": true
+    },
+    {
+      "run_id": "ce08916e-83bd-4a81-8f58-3d358a94943a",
+      "parent_task": "ed5dc8f2-0f24-43d8-b08c-93547c45d092",
+      "parent_observation": "45954c7b-2bbb-4956-acc5-0ec8e49250c1",
+      "child_task": "cebb3dc8-5a2f-4fc2-89c4-c324693030b5",
+      "child_observation": "598b99f6-5772-4ea0-bc8b-b06016504459",
+      "effective_coverage": "complete",
+      "screenshot_state": "complete",
+      "parent_sha_matches": true
+    },
+    {
+      "run_id": "ce08916e-83bd-4a81-8f58-3d358a94943a",
+      "parent_task": "9e4e000b-ab35-4635-97f6-4d82e5320d56",
+      "parent_observation": "627df33c-0dbf-4426-9b55-78f24fb23a20",
+      "child_task": "552bafca-2a0b-4446-b2b9-92fd1214dc56",
+      "child_observation": "16f8df6f-043a-45a5-b454-e455202e34a3",
+      "effective_coverage": "complete",
+      "screenshot_state": "complete",
+      "parent_sha_matches": true
+    },
+    {
+      "run_id": "3ddd5984-3423-4e02-958f-3ec998b1e5f1",
+      "parent_task": "8feabe62-4bd8-4c44-856b-b95e3ad2acb2",
+      "parent_observation": "13f9830f-7979-4d6b-b8ab-489e1a9b489a",
+      "child_task": "0ce3ac76-3187-4916-9ebe-7315dd59f2fa",
+      "child_observation": "1a352dd6-5ae4-4da5-8fdd-bff1bdec15bb",
+      "effective_coverage": "complete",
+      "screenshot_state": "complete",
+      "parent_sha_matches": true
+    },
+    {
+      "run_id": "3ddd5984-3423-4e02-958f-3ec998b1e5f1",
+      "parent_task": "928352c5-6a35-435a-baf7-a187ca81724d",
+      "parent_observation": "1bdbe41a-befd-4403-ab50-667ce5c4cf93",
+      "child_task": "fce47752-83ce-4011-8705-7cc44e26e073",
+      "child_observation": "3431533a-0755-434d-8831-00a2e460361c",
+      "effective_coverage": "complete",
+      "screenshot_state": "complete",
+      "parent_sha_matches": true
+    }
+  ],
+  "post_rollout": {
+    "parent_task": "edb29846-924f-426c-9bb9-008e6b5bbe29",
+    "child_task": "1388cf6e-77b7-4507-9a30-8c6203abc87c",
+    "child_observation": "5c432c53-4a16-4b01-b4ef-6543d491818e",
+    "coverage": "complete"
+  },
+  "EOF": {
+    "task_id": "5a75ed2a-8474-4f74-a796-5c8756e1f778",
+    "error": "web helper: httpx runner: GET https://60.205.145.231:8443/failure/drop giving up after 1 attempts: Get \"https://60.205.145.231:8443/failure/drop\": EOF: ",
+    "probe_present": false
+  },
+  "source_gate_runs": [
+    {
+      "label": "round-1-browser",
+      "id": "0820e53a-f8a1-48d7-bb60-a2d74dc4febd",
+      "status": "completed",
+      "task_total": 4,
+      "task_done": 4,
+      "asset_count": 2,
+      "http_count": 2
+    },
+    {
+      "label": "round-1-http-after",
+      "id": "3cf84df8-60ec-4f21-96b9-99446eeff7e7",
+      "status": "completed",
+      "task_total": 2,
+      "task_done": 2,
+      "asset_count": 2,
+      "http_count": 2
+    },
+    {
+      "label": "round-2-browser",
+      "id": "ce08916e-83bd-4a81-8f58-3d358a94943a",
+      "status": "completed",
+      "task_total": 4,
+      "task_done": 4,
+      "asset_count": 2,
+      "http_count": 2
+    },
+    {
+      "label": "round-2-http-after",
+      "id": "1603058c-7a55-45ee-bfd8-f3d85cad5a4e",
+      "status": "completed",
+      "task_total": 2,
+      "task_done": 2,
+      "asset_count": 2,
+      "http_count": 2
+    },
+    {
+      "label": "round-3-browser",
+      "id": "3ddd5984-3423-4e02-958f-3ec998b1e5f1",
+      "status": "completed",
+      "task_total": 4,
+      "task_done": 4,
+      "asset_count": 2,
+      "http_count": 2
+    },
+    {
+      "label": "round-3-http-after",
+      "id": "7d031cb2-b380-4aaf-a2c9-e7dfd906aa3e",
+      "status": "completed",
+      "task_total": 2,
+      "task_done": 2,
+      "asset_count": 2,
+      "http_count": 2
+    }
+  ]
+}

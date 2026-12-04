@@ -1,0 +1,59 @@
+SHEN
+扫描任务
+扫描结果
+Workers
+指纹库
+控制面在线
+扫描器源码 · AGPLv3
+AD
+管理员
+扫描结果
+Fixture A
+已完成
+复制任务
+导出
+任务信息
+刷新
+目标 1
+已完成 1
+开放端口 0
+HTTP 端点 1
+HTTP 指纹
+按目标查看
+HTTP 端点
+有响应
+无响应
+全部探测
+来源目标	URL / 连接地址	HTTP	首页	页面标题 / Server	CMS / 框架	异常 / 详情
+
+来源目标
+	
+URL / 连接地址
+	
+HTTP
+	
+首页
+	
+页面标题 / Server
+	
+CMS / 框架
+	
+异常 / 详情
+
+fixture.invalid	
+https://fixture.invalid/page
+192.0.2.10:443 · HTTPS
+	
+200
+JS/DOM 完成
+	
+	
+Captured HTTP page-NEW-SESSION
+—
+	—	
+查看报文
+120 条结果
+1
+2
+3
+50 条/页

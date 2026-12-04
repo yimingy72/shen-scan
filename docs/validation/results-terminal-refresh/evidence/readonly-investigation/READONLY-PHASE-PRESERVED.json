@@ -1,0 +1,38 @@
+[
+  {
+    "path": ".cache/parent-browser-coverage/REPORT.md",
+    "sha256": "d9afd911d44eda0f3d508c10eec05c18a47ae1488e48714593bfaa641b51b192"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/INPUTS.json",
+    "sha256": "499e51ca37242941a049cdf41c8e76d8c3e6b57b210f9f0efefa6c78e7c8c031"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/ui-hook-provenance.json",
+    "sha256": "50fbf9ae10b30c9e7ae3e3fea6cb29cd7ea72a258ce4203cb12fe94c082ba17c"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/ui-poll-repro.cjs",
+    "sha256": "3a305326e367750f09b5622348307d5e44adea53f89fca3ef4d40fadd9781a89"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/ui-poll-timeline.json",
+    "sha256": "f8844012455ed27b2e7aba38e981aafc2919dd582c72fed6a1ed9072f14f2ec1"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/analyze-v1.stderr",
+    "sha256": "4ea3d5a19171069521e608255ab0ad313642c608f70d116676ffaab6b0fae3e6"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/analyze-v2.stderr",
+    "sha256": "34e71d672fd160d9b8bf98b5d82c94ecfbecc0b47037bcb214bb567802c271d3"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/analyze-v3.py",
+    "sha256": "641548ddff506cdc477fbcd88a467b947c418c1e68332a523f43fbc206e74438"
+  },
+  {
+    "path": ".cache/parent-browser-coverage/snapshot-analysis.json",
+    "sha256": "877b615a7d3d4b69fbbcb9aaafcf25e5fde6da25149c61b32c692b9145bbfd2f"
+  }
+]

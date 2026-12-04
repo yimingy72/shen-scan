@@ -1,0 +1,30 @@
+{
+  "head": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "node": "v22.23.5",
+  "chromium": "158.0.8127.107",
+  "chromium_sandbox": true,
+  "playwright": "1.56.1",
+  "dist": "/var/lib/orca/orca/workspaces/shen-scan/scan-strategy-tail-fix/.cache/results-terminal-refresh/before-dist",
+  "sources": {
+    "web/src/Results.tsx": "cb7e88d93a7eac06153d1729987358b3d724ce82517bd4d1a43275c330c08996",
+    "web/src/ui.tsx": "8b890ef6b7711bba4fffb7a577c17489ad5a2c0f4f183a800608ae418f92919e",
+    "web/src/App.tsx": "fdaccc2d39f39a4eedf85eda6a3f9acbebacaff855ba373523478ae1b94684cf",
+    "web/src/api.ts": "ebeb94ed7c1cd0ef300b1dc94cf19904600266c8c054b912a4e7a84620feddf9",
+    "docs/validation/results-terminal-refresh/browser-check.mjs": "1398fc2627cae844a3a99951be7d96aa002a7aa6671685e84928465cae3abbdc",
+    "docs/validation/results-terminal-refresh/fixture.mjs": "e7ac7e76a87625727f9f06d0a9aebfb430ce9248e5fb85f038355e87a869e1e2"
+  },
+  "assets": {
+    "Library-C0kuAI-A.js": "efdca180073e843451d2368233447c77cc489a66af3fcd5109d127a8d7a51ac0",
+    "Results-Bs1b4_L0.js": "d1527ea94bffb469db1e532773315af9329b19752b1524a74df85193961625e3",
+    "Workers-0_hFXhtR.js": "9c090e462f6907ed330f1867c75fc2fc817d773e69ab1f0484828351f7255242",
+    "descriptions-BLDxRlaa.js": "c6940440ea7bcd3ca15afb8f019bab49bcb0868b71d950efb852d3edf65fdf63",
+    "index-CplSaXyz.css": "22f5bc5f4745a458e124e087faffd9449ea084f08d0df7a8417bdb2bc26c5dc8",
+    "index-DrlkNk3X.js": "1c563eb4ce13b03850ed5744074065ef6a53339a42f9a728922b12d6e206d5be",
+    "react-vendor-DcLrkILy.js": "28e7724121823fda01b88917bbdd4c6c1167580e5c17ea52e5756eeccfbd0a45",
+    "rolldown-runtime-XKyaHtl9.js": "548d1dbf321e7d2ae804fcc158b588706a7c52f8ca175de1490c6ccb4dbe55b7",
+    "typography-40SxXraQ.js": "3893450d7c439a840d29bc18ff9045fa9b0a1db4dde82d3879aaef2dae2f1393",
+    "ui-vz8LEp83.js": "cae23d1721c1bbb9b41b775eb274a161597500d46b968821f8ab7065fff4bd61"
+  },
+  "fixture_boundary": "Real built App/ResultsPage/useLoad/ApiClient in sandboxed Chrome; loopback HTTP server replaces Control API/PNG; no PG, Agent, scan helper or public network."
+}

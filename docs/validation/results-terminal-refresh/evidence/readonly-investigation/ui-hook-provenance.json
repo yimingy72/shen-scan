@@ -1,0 +1,14 @@
+{
+  "source": "web/src/ui.tsx",
+  "source_sha256": "8b890ef6b7711bba4fffb7a577c17489ad5a2c0f4f183a800608ae418f92919e",
+  "extracted_ranges": [
+    "type LoadCacheEntry through PageActiveContext declaration",
+    "type LoadState through the end of useLoad"
+  ],
+  "modifications": [
+    "replace the import section with the same React hook imports; omit unrelated UI rendering components and ApiClient type-only import"
+  ],
+  "cache_sha256": "1ec28f61045810fa86858ab64c5c85a54d584403e6cda7e3cc473bc78a43540b",
+  "hook_sha256": "1601d3bb712d469a94bad86f0ff5ccc02db53b5f7c0724c6584eaf359e567932",
+  "extracted_sha256": "d8b68932a2655cdf6df5648bea366bb5a30409f441504b28384e1b13ba4d93a5"
+}

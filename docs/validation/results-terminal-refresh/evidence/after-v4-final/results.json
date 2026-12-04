@@ -1,0 +1,20 @@
+{
+  "results": [
+    {
+      "case": "terminal-completed",
+      "final_reads": 1,
+      "initial_reads": 1,
+      "list_complete_tags": 1,
+      "screenshot_reads": 1,
+      "old_detail_notice": 1
+    },
+    {
+      "case": "reopened-current-detail",
+      "observation_id": "fixture-a-child-0",
+      "screenshot_decoded": true,
+      "historical_parent_rewritten": false
+    }
+  ],
+  "errors": [],
+  "exit_code": 0
+}

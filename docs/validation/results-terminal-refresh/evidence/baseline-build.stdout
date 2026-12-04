@@ -1,0 +1,18 @@
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 3106 modules transformed.
+rendering chunks...
+computing gzip size...
+../.cache/results-terminal-refresh/before-dist/index.html                             0.75 kB │ gzip:   0.39 kB
+../.cache/results-terminal-refresh/before-dist/assets/index-CplSaXyz.css             23.79 kB │ gzip:   5.61 kB
+../.cache/results-terminal-refresh/before-dist/assets/rolldown-runtime-XKyaHtl9.js    0.72 kB │ gzip:   0.42 kB
+../.cache/results-terminal-refresh/before-dist/assets/descriptions-BLDxRlaa.js        7.88 kB │ gzip:   2.79 kB
+../.cache/results-terminal-refresh/before-dist/assets/typography-40SxXraQ.js         19.70 kB │ gzip:   7.85 kB
+../.cache/results-terminal-refresh/before-dist/assets/Results-Bs1b4_L0.js            49.45 kB │ gzip:  15.67 kB
+../.cache/results-terminal-refresh/before-dist/assets/Workers-0_hFXhtR.js            63.21 kB │ gzip:  21.10 kB
+../.cache/results-terminal-refresh/before-dist/assets/index-DrlkNk3X.js              85.28 kB │ gzip:  30.24 kB
+../.cache/results-terminal-refresh/before-dist/assets/Library-C0kuAI-A.js            91.56 kB │ gzip:  28.12 kB
+../.cache/results-terminal-refresh/before-dist/assets/react-vendor-DcLrkILy.js      218.76 kB │ gzip:  68.26 kB
+../.cache/results-terminal-refresh/before-dist/assets/ui-vz8LEp83.js                743.09 kB │ gzip: 240.63 kB
+
+✓ built in 2.34s

@@ -1,0 +1,172 @@
+{
+  "name": "partial-keeps-EOF",
+  "start_utc": "2026-12-03T23:22:11.713Z",
+  "passed": true,
+  "end_utc": "2026-12-03T23:22:23.025Z",
+  "cleanup": {
+    "context_closed": true,
+    "fixture_closed": true
+  },
+  "page_errors": [],
+  "http_reads": 3,
+  "requests": [
+    {
+      "serial": 1,
+      "utc": "2026-12-03T23:22:12.493Z",
+      "method": "GET",
+      "path": "/api/worker-pool",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:12.494Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 2,
+      "utc": "2026-12-03T23:22:12.566Z",
+      "method": "GET",
+      "path": "/api/runs?summary=true",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a",
+        "fixture-b"
+      ],
+      "returned_statuses": [
+        "running",
+        "completed"
+      ],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:12.566Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 3,
+      "utc": "2026-12-03T23:22:12.921Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture.invalid"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:12.921Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 4,
+      "utc": "2026-12-03T23:22:13.103Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/http?target=&q=&status=responded&limit=50&offset=0",
+      "fixture_status": "running",
+      "fixture_result": "parent",
+      "returned_ids": [
+        "fixture-a-parent-0"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:13.104Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 5,
+      "utc": "2026-12-03T23:22:13.260Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/http?target=&q=&status=all&limit=50&offset=0",
+      "fixture_status": "partial",
+      "fixture_result": "child",
+      "returned_ids": [
+        "fixture-a-child-0",
+        "fixture-a-eof-0"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:13.260Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 6,
+      "utc": "2026-12-03T23:22:13.327Z",
+      "method": "GET",
+      "path": "/api/observations/fixture-a-child-0/screenshot?thumbnail=true",
+      "fixture_status": "partial",
+      "fixture_result": "child",
+      "code": 200,
+      "screenshot_observation_id": "fixture-a-child-0",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 7,
+      "utc": "2026-12-03T23:22:22.552Z",
+      "method": "GET",
+      "path": "/api/runs?summary=true",
+      "fixture_status": "partial",
+      "fixture_result": "child",
+      "returned_ids": [
+        "fixture-a",
+        "fixture-b"
+      ],
+      "returned_statuses": [
+        "partial",
+        "completed"
+      ],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:22.552Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 8,
+      "utc": "2026-12-03T23:22:22.624Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/http?target=&q=&status=all&limit=50&offset=0",
+      "fixture_status": "partial",
+      "fixture_result": "child",
+      "returned_ids": [
+        "fixture-a-child-0",
+        "fixture-a-eof-0"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:22.626Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 9,
+      "utc": "2026-12-03T23:22:22.635Z",
+      "method": "GET",
+      "path": "/api/runs/fixture-a/results?q=&filter=&limit=50&offset=0",
+      "fixture_status": "partial",
+      "fixture_result": "child",
+      "returned_ids": [
+        "fixture.invalid"
+      ],
+      "returned_statuses": [],
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:22.635Z",
+      "closed": true,
+      "aborted": false
+    },
+    {
+      "serial": 10,
+      "utc": "2026-12-03T23:22:22.799Z",
+      "method": "GET",
+      "path": "/api/observations/fixture-a-eof-0",
+      "fixture_status": "partial",
+      "fixture_result": "child",
+      "code": 200,
+      "sent_utc": "2026-12-03T23:22:22.800Z",
+      "closed": true,
+      "aborted": false
+    }
+  ]
+}

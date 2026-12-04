@@ -1,0 +1,14 @@
+{
+  "results": [
+    {
+      "case": "terminal-completed",
+      "final_reads": 1,
+      "initial_reads": 1,
+      "list_complete_tags": 1,
+      "screenshot_reads": 1,
+      "old_detail_notice": 1
+    }
+  ],
+  "errors": [],
+  "exit_code": 0
+}
