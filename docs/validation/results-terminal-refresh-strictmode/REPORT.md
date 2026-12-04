@@ -44,6 +44,8 @@ HTTPS独立候选保持 `f87dfc0543dd8f9b4c4564e21d586c486f7f38bb` / tree `c8f5b
 
 旧生产对照复用已保全的精确961产物，先逐项核对原22个路径SHA，见 `baseline-dist-identity.json`；旧dist随后仅移入自有 `original-dist/`，未覆盖或清理。新产物由本工作区4116a8d源码实际构建，所有src、构建输入和22个产物摘要保存在 `candidate-build-identity.json`；没有把旧dist当新候选测试。原 `platform-auth-api/api.js` 编译产物另存备份，测试后SHA保持相同。
 
+首次封存审计exit1：脚本错误地对所有cleanup字段断言true，把生产模式正确的 `vite_closed=false`（未创建Vite）当成未清理。旧脚本和失败说明保留于 `final-audit-v1.py`、`final-audit-v1-failure.txt`；仅修正元数据断言为检查实际创建的context/browser/fixture，并核对Vite标记与开发模式一致，没有重跑或改写页面结果。
+
 Results.tsx新SHA256为 `58959564e7af0dcb37acb610703be01776be4f9479ba0179fdda30657b6ce500`，旧961为 `0f113b28b39af0252e23a9fbc29bcb7668a2aa9a3471a47107d8fd8e12f0f679`；main.tsx和ui.tsx摘要保持不变。第一个候选开发运行完成后只给持久探针补了自快照/版本元数据和注释，交互与产品源码未变；最后的开发重复、初进与生产对照均运行固定4116a8d探针，记录 `probe_sha256`。
 
 原构建chunk大小提示仍在stdout/stderr中，没有改阈值或称构建无告警。截图已查看，本机CJK字体缺失仍可见方框；中文语义以真实DOM/locator证明，不声称验收中文字体视觉或真实生产截图内容。fixture的1×1 PNG只验证图像解码/ID合同。
