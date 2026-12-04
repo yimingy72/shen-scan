@@ -1,0 +1,40 @@
+=== RUN   TestAgentPoolPauseControlResume
+    pool_pause_control_integration_test.go:155: /api/workers/heartbeat status=ready action=drain reason="worker pool disabled" blocked= task=false
+    pool_pause_control_integration_test.go:157: /api/tasks/claim status= action= reason="" blocked= task=false
+    pool_pause_control_integration_test.go:157: /api/workers/heartbeat status=draining action=drain reason="worker pool disabled" blocked= task=false
+    pool_pause_control_integration_test.go:160: /api/workers/heartbeat status=draining action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:161: /api/tasks/claim status= action= reason="" blocked=worker_maintenance task=false
+    pool_pause_control_integration_test.go:161: /api/tasks/claim status= action= reason="" blocked=worker_maintenance task=false
+    pool_pause_control_integration_test.go:161: /api/tasks/claim status= action= reason="" blocked=worker_maintenance task=false
+    pool_pause_control_integration_test.go:161: /api/workers/heartbeat status=ready action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:165: /api/tasks/claim status= action= reason="" blocked=worker_maintenance task=false
+    pool_pause_control_integration_test.go:176: /api/tasks/claim status= action= reason="" blocked= task=true
+    pool_pause_control_integration_test.go:187: claim did not persist the same session's real lease and quota
+--- FAIL: TestAgentPoolPauseControlResume (3.30s)
+=== RUN   TestAgentPoolPauseResume
+--- PASS: TestAgentPoolPauseResume (0.00s)
+=== RUN   TestAgentPoolPausePermanentDrain
+=== RUN   TestAgentPoolPausePermanentDrain/metadata
+=== RUN   TestAgentPoolPausePermanentDrain/forced
+=== RUN   TestAgentPoolPausePermanentDrain/quota_isolation
+=== RUN   TestAgentPoolPausePermanentDrain/#00
+=== RUN   TestAgentPoolPausePermanentDrain/worker_pool_disabled_
+=== RUN   TestAgentPoolPausePermanentDrain/deadline
+=== RUN   TestAgentPoolPausePermanentDrain/continue_deadline
+=== RUN   TestAgentPoolPausePermanentDrain/stop
+--- PASS: TestAgentPoolPausePermanentDrain (0.02s)
+    --- PASS: TestAgentPoolPausePermanentDrain/metadata (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/forced (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/quota_isolation (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/#00 (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/worker_pool_disabled_ (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/deadline (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/continue_deadline (0.00s)
+    --- PASS: TestAgentPoolPausePermanentDrain/stop (0.00s)
+=== RUN   TestAgentPoolPauseDrainRace
+--- PASS: TestAgentPoolPauseDrainRace (0.08s)
+=== RUN   TestAgentPoolPauseRunCancellation
+--- PASS: TestAgentPoolPauseRunCancellation (0.03s)
+FAIL
+FAIL	scanplatform/internal/agent	3.444s
+FAIL

@@ -32,6 +32,12 @@ const (
 	authorizationSafetyMargin = time.Second
 )
 
+const (
+	drainNone uint32 = iota
+	drainPoolPaused
+	drainPermanent
+)
+
 type queuedObservation struct {
 	committed    chan struct{}
 	observation  Observation
@@ -93,7 +99,7 @@ type Agent struct {
 	ruleSetFlights        singleflight.Group
 	workerID              string
 	heartbeatEvery        time.Duration
-	draining              atomic.Bool
+	drainState            atomic.Uint32
 	uploadQueuedBytes     atomic.Int64
 	idleHelpersReclaimed  atomic.Int64
 	portStartReserved     atomic.Bool
@@ -217,7 +223,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			return context.Cause(ctx)
 		}
-		if a.draining.Load() {
+		if a.drainState.Load() != drainNone {
 			select {
 			case <-ctx.Done():
 			case <-a.taskFinished:
@@ -822,8 +828,23 @@ func (a *Agent) sendHeartbeat(ctx context.Context, stop context.CancelFunc) {
 	}
 	switch out.Action {
 	case "drain":
-		a.setDraining(out.StopDeadline)
+		if out.Reason == "worker pool disabled" && out.StopDeadline == nil {
+			// Only a pool pause is reversible; never downgrade a permanent drain.
+			a.drainState.CompareAndSwap(drainNone, drainPoolPaused)
+		} else {
+			a.setDraining(out.StopDeadline)
+		}
+	case "continue":
+		if out.StopDeadline != nil {
+			a.setDraining(out.StopDeadline)
+		} else if a.drainState.CompareAndSwap(drainPoolPaused, drainNone) {
+			select {
+			case a.taskFinished <- struct{}{}:
+			default:
+			}
+		}
 	case "stop":
+		a.setDraining(out.StopDeadline)
 		a.cancelAll(fmt.Errorf("control requested stop: %s", out.Reason))
 		stop()
 	}
@@ -832,7 +853,7 @@ func (a *Agent) sendHeartbeat(ctx context.Context, stop context.CancelFunc) {
 func (a *Agent) snapshot() (status, current string, termination *time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.draining.Load() {
+	if a.drainState.Load() != drainNone {
 		status = "draining"
 	} else if len(a.active) > 0 {
 		status = "running"
@@ -851,7 +872,7 @@ func (a *Agent) snapshot() (status, current string, termination *time.Time) {
 }
 
 func (a *Agent) setDraining(deadline *time.Time) {
-	a.draining.Store(true)
+	a.drainState.Store(drainPermanent)
 	if deadline != nil {
 		a.mu.Lock()
 		copied := *deadline
@@ -978,7 +999,7 @@ func (a *Agent) activeStageCount(stage string) int {
 }
 
 func (a *Agent) canAdmitWork() bool {
-	if a.draining.Load() || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 {
+	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 {
 		return false
 	}
 	metrics := a.resources.metrics()

@@ -1,0 +1,8 @@
+{
+  "lock": "available",
+  "temporary_directories_removed": true,
+  "closed_ports": {
+    "43563": true,
+    "40327": true
+  }
+}

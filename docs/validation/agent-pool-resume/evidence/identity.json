@@ -1,0 +1,10 @@
+{
+  "source": "/var/lib/orca/.codex/sessions/2026/12/04/rollout-2026-12-04T04-18-52-01a23f46-c67d-7fe3-8c4f-47787e3ee5e6.jsonl",
+  "turn_context": {
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/agent-pool-resume-fix",
+    "model": "gpt-6.1-sol",
+    "effort": "max"
+  },
+  "base_head": "bfc23c5688d3e61ff04a927b8d9010c13e9cbf5b",
+  "base_tree": "2745c0503a1f094abd95326dba5c326a86dba3b2"
+}
