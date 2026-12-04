@@ -99,6 +99,7 @@ func TestHelperReclaimRetainsActiveHTTP(t *testing.T) {
 	if !errors.Is(context.Cause(taskCtx), stop) {
 		t.Fatal("task stop was not delivered")
 	}
+	memoryFixtureSample(a, 400)
 	if a.reclaimIdleHelpers() {
 		t.Fatal("cancellation alone does not establish task exit")
 	}

@@ -64,7 +64,9 @@ func (a *Agent) connectionEstimate() (used, nextHTTP int) {
 			continue
 		}
 		switch task.typeName {
-		case "service", "poc":
+		case "service":
+			used += 2
+		case "poc":
 			used += 4
 		case "http":
 			slots, helper := task.connectionSlots, task.webHelper

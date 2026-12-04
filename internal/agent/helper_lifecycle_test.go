@@ -298,7 +298,7 @@ func TestHelperMemoryPressureThresholdsAndHeartbeat(t *testing.T) {
 			t.Fatal("normal/unknown memory restarted helpers")
 		}
 	}
-	memoryFixtureSample(a, 700) // ordinary tasks allowed; browser still blocked.
+	memoryFixtureSample(a, 400) // ordinary tasks allowed; browser still blocked.
 	if _, err := a.claimAvailable(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestHelperMemoryPressureThresholdsAndHeartbeat(t *testing.T) {
 		t.Fatal("wrong browser-only pressure behavior")
 	}
 	a.sendHeartbeat(ctx, func() { t.Error("unexpected stop") })
-	if heartbeat.Metrics["browser_memory_paused"] != float64(1) || heartbeat.Metrics["idle_helpers_reclaimed_total"] != float64(2) || heartbeat.Metrics["mem_available_mib"] != float64(700) {
+	if heartbeat.Metrics["browser_memory_paused"] != float64(1) || heartbeat.Metrics["idle_helpers_reclaimed_total"] != float64(2) || heartbeat.Metrics["mem_available_mib"] != float64(400) {
 		t.Fatalf("missing reason / invented memory: %+v", heartbeat.Metrics)
 	}
 	memoryFixtureSample(a, 170)
@@ -319,5 +319,5 @@ func TestHelperMemoryPressureThresholdsAndHeartbeat(t *testing.T) {
 	if heartbeat.Metrics["admission_paused"] != float64(1) || heartbeat.Metrics["browser_memory_paused"] != float64(1) || a.canAdmitWork() {
 		t.Fatal("insufficient memory must remain refused", heartbeat.Metrics)
 	}
-	t.Logf("unknown/768/1400 retained PIDs; 700 reclaimed=2 browser_memory_paused=1; 170 admission_paused=1; no fabricated RAM")
+	t.Logf("unknown/768/1400 retained PIDs; 400 reclaimed=2 browser_memory_paused=1; 170 admission_paused=1; no fabricated RAM")
 }

@@ -21,12 +21,26 @@ import (
 
 type httpBudgetKey struct{}
 type httpFullSegmentKey struct{}
+type httpPermitBatchLimitKey struct{}
+type httpPermitBatchLimit struct {
+	remaining int
+	multi     bool
+}
+type httpPermitKey struct {
+	ip, host, port string
+	segment        int
+}
+type httpPermitSlot struct{ notBefore, validUntil time.Time }
 type httpTaskBudget struct {
 	agent  *Agent
 	task   Task
 	lock   chan struct{}
 	seq    int64
 	grants atomic.Int64
+	// Single grants retain the old wire format until Control advertises batching.
+	batchSupported bool
+	key            httpPermitKey
+	slots          []httpPermitSlot
 }
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
@@ -44,70 +58,140 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 	budget, ok := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
 	if !ok {
 		return time.Now().Add(500 * time.Millisecond), nil
-	} // Internal standalone collectors used by local fixtures.
-	// The server retains a single monotonic receipt/task. Serialize admissions so
-	// concurrent entries cannot reorder IDs or mistake a newer receipt for a replay.
-	select {
-	case budget.lock <- struct{}{}:
-		defer func() { <-budget.lock }()
-	case <-ctx.Done():
-		return time.Time{}, context.Cause(ctx)
 	}
-	if err := ctx.Err(); err != nil {
-		return time.Time{}, context.Cause(ctx)
-	}
-	budget.seq++
 	number, err := strconv.Atoi(port)
-	if err != nil || net.ParseIP(ip) == nil {
+	if err != nil || net.ParseIP(ip) == nil || number < 1 || number > 65535 {
 		return time.Time{}, fmt.Errorf("invalid HTTP admission target")
 	}
-	request := map[string]any{
-		"worker_id": budget.agent.workerID, "session_id": budget.agent.cfg.SessionID,
-		"attempt_no": budget.task.AttemptNo, "request_id": strconv.FormatInt(budget.seq, 10),
-		"connect_ip": ip, "host": host, "port": number,
-	}
-	if segment, ok := ctx.Value(httpFullSegmentKey{}).(int); ok {
-		request["segment"] = segment
-	}
+	segment, _ := ctx.Value(httpFullSegmentKey{}).(int)
+	key := httpPermitKey{ip, host, port, segment}
 	for {
-		var response struct {
-			Granted      bool      `json:"granted"`
-			ServerTime   time.Time `json:"server_time"`
-			ValidUntil   time.Time `json:"valid_until"`
-			RetryAfterMS int64     `json:"retry_after_ms"`
+		select {
+		case budget.lock <- struct{}{}:
+		case <-ctx.Done():
+			return time.Time{}, context.Cause(ctx)
 		}
-		sentAt, err := budget.agent.client.do(ctx, budget.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(budget.task.ID)+"/http-permit", budget.agent.client.workerToken, request, &response)
+		slot, retry, err := func() (*httpPermitSlot, time.Duration, error) {
+			if ctx.Err() != nil {
+				return nil, 0, context.Cause(ctx)
+			}
+			if budget.key != key {
+				budget.key, budget.slots = key, nil
+			}
+			now := time.Now()
+			for len(budget.slots) > 0 && !now.Before(budget.slots[0].validUntil) {
+				budget.slots = budget.slots[1:]
+			}
+			if len(budget.slots) > 0 {
+				slot := budget.slots[0]
+				if !wait && now.Before(slot.notBefore) {
+					return nil, 0, httpadmission.ErrPending
+				}
+				budget.slots = budget.slots[1:]
+				return &slot, 0, nil
+			}
+			count := 1
+			limit, limited := ctx.Value(httpPermitBatchLimitKey{}).(httpPermitBatchLimit)
+			if budget.batchSupported && segment > 0 && budget.grants.Load() >= 2 && (!limited || limit.multi) {
+				count = 8
+			}
+			if limited {
+				count = min(count, max(1, limit.remaining))
+			}
+			budget.seq++
+			request := map[string]any{"worker_id": budget.agent.workerID, "session_id": budget.agent.cfg.SessionID, "attempt_no": budget.task.AttemptNo, "request_id": strconv.FormatInt(budget.seq, 10), "connect_ip": ip, "host": host, "port": number}
+			if count > 1 {
+				request["count"] = count
+			}
+			if segment > 0 {
+				request["segment"] = segment
+			}
+			var response struct {
+				Granted      bool      `json:"granted"`
+				GrantCount   int       `json:"grant_count"`
+				IntervalMS   int64     `json:"interval_ms"`
+				ServerTime   time.Time `json:"server_time"`
+				ValidUntil   time.Time `json:"valid_until"`
+				RetryAfterMS int64     `json:"retry_after_ms"`
+			}
+			sentAt, err := budget.agent.client.do(ctx, budget.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(budget.task.ID)+"/http-permit", budget.agent.client.workerToken, request, &response)
+			if err != nil {
+				return nil, 0, fmt.Errorf("HTTP permit: %w", err)
+			}
+			if !response.Granted {
+				if response.RetryAfterMS < 1 || response.RetryAfterMS > 5000 {
+					return nil, 0, fmt.Errorf("invalid HTTP permit retry interval")
+				}
+				return nil, time.Duration(response.RetryAfterMS) * time.Millisecond, nil
+			}
+			granted := response.GrantCount
+			if granted == 0 {
+				granted = 1
+			} // Old Control returns a single grant without these fields.
+			if granted < 1 || granted > count || granted > 1 && response.IntervalMS != 100 {
+				return nil, 0, fmt.Errorf("invalid HTTP permit batch")
+			}
+			budget.batchSupported = response.GrantCount > 0 && response.IntervalMS == 100
+			budget.grants.Add(int64(granted)) // Expired/cancelled/unused slots remain charged.
+			if response.ServerTime.IsZero() || response.ValidUntil.IsZero() {
+				return nil, 0, fmt.Errorf("invalid HTTP permit deadline")
+			}
+			interval := time.Duration(response.IntervalMS) * time.Millisecond
+			remaining := response.ValidUntil.Sub(response.ServerTime)
+			receivedAt := time.Now()
+			for i := 0; i < granted; i++ {
+				tail := time.Duration(granted-1-i) * interval
+				deadline := sentAt.Add(remaining - tail - 25*time.Millisecond)
+				if !receivedAt.Before(deadline) {
+					continue
+				}
+				// Receive time bounds not-before conservatively; send time bounds expiry.
+				delay := max(time.Duration(0), remaining-tail-500*time.Millisecond)
+				budget.slots = append(budget.slots, httpPermitSlot{receivedAt.Add(delay), deadline})
+			}
+			if len(budget.slots) == 0 {
+				return nil, 0, fmt.Errorf("HTTP permit expired before request start")
+			}
+			return nil, 0, nil
+		}()
+		<-budget.lock
 		if err != nil {
-			return time.Time{}, fmt.Errorf("HTTP permit: %w", err)
+			return time.Time{}, err
 		}
-		if response.Granted {
-			// A grant consumes the central budget even if it arrives too late
-			// to start a request. Renewals are not additional logical requests.
-			budget.grants.Add(1)
-			// Use send time and a small safety margin, never Worker/server wall-clock
-			// subtraction. A slow response consumes the permission instead of extending it.
-			deadline := sentAt.Add(response.ValidUntil.Sub(response.ServerTime) - 25*time.Millisecond)
-			if response.ServerTime.IsZero() || response.ValidUntil.IsZero() || !time.Now().Before(deadline) {
+		if slot != nil {
+			if err := waitHTTPPermit(ctx, time.Until(slot.notBefore)); err != nil {
+				return time.Time{}, err
+			}
+			if !time.Now().Before(slot.validUntil) {
 				return time.Time{}, fmt.Errorf("HTTP permit expired before request start")
 			}
-			if err := ctx.Err(); err != nil {
-				return time.Time{}, context.Cause(ctx)
+			return slot.validUntil, nil
+		}
+		if retry > 0 {
+			if !wait {
+				return time.Time{}, httpadmission.ErrPending
 			}
-			return deadline, nil
+			if err := waitHTTPPermit(ctx, retry); err != nil {
+				return time.Time{}, err
+			}
 		}
-		if response.RetryAfterMS < 1 || response.RetryAfterMS > 5000 {
-			return time.Time{}, fmt.Errorf("invalid HTTP permit retry interval")
-		}
-		if !wait {
-			return time.Time{}, httpadmission.ErrPending
-		}
-		timer := time.NewTimer(time.Duration(response.RetryAfterMS) * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return time.Time{}, context.Cause(ctx)
-		case <-timer.C:
-		}
+	}
+}
+
+func waitHTTPPermit(ctx context.Context, delay time.Duration) error {
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if delay <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-timer.C:
+		return nil
 	}
 }
 
@@ -183,50 +267,60 @@ func startWebAdmissionLimited(ctx context.Context, inputID, fixedIP string, base
 			http.Error(w, "outside entry", 400)
 			return
 		}
+		var batchLimit httpPermitBatchLimit
 		if limit != nil {
-			if !strings.EqualFold(target.Hostname(), base.Hostname()) {
-				http.Error(w, "outside exact entry host", 400)
-				return
-			}
-			limit.entry.mu.Lock()
-			defer limit.entry.mu.Unlock()
-			maximum := limit.entry.maximum
-			if maximum <= 0 {
-				maximum = 8
-			}
-			if item.RequestSeq < 1 || item.RequestSeq > maximum {
-				http.Error(w, "invalid logical request sequence", 400)
-				return
-			}
-			if limit.exactURL && (target.Scheme != base.Scheme || target.EscapedPath() != base.EscapedPath() || target.RawQuery != base.RawQuery || target.ForceQuery != base.ForceQuery) {
-				http.Error(w, "outside supplemental URL", 400)
-				return
-			}
-			if prior, exists := localOperations[item.RequestSeq]; exists && prior != item.URL {
-				http.Error(w, "logical request URL changed", 400)
-				return
-			}
-			key := item.ID + "/" + strconv.Itoa(item.RequestSeq)
-			if limit.entry.operations == nil {
-				limit.entry.operations = map[string]string{}
-			}
-			if prior, exists := limit.entry.operations[key]; exists {
-				if prior != item.URL {
-					http.Error(w, "logical request URL changed", 400)
-					return
+			status, message := func() (int, string) {
+				if !strings.EqualFold(target.Hostname(), base.Hostname()) {
+					return 400, "outside exact entry host"
 				}
-			} else {
-				if limit.entry.used >= maximum || limit.maxRequests > 0 && len(localOperations) >= limit.maxRequests {
-					http.Error(w, "entry request budget exhausted", 429)
-					return
+				limit.entry.mu.Lock()
+				defer limit.entry.mu.Unlock()
+				maximum := limit.entry.maximum
+				if maximum <= 0 {
+					maximum = 8
 				}
-				limit.entry.used++
-				limit.entry.operations[key] = item.URL
-				localOperations[item.RequestSeq] = item.URL
+				if item.RequestSeq < 1 || item.RequestSeq > maximum {
+					return 400, "invalid logical request sequence"
+				}
+				if limit.exactURL && (target.Scheme != base.Scheme || target.EscapedPath() != base.EscapedPath() || target.RawQuery != base.RawQuery || target.ForceQuery != base.ForceQuery) {
+					return 400, "outside supplemental URL"
+				}
+				if prior, exists := localOperations[item.RequestSeq]; exists && prior != item.URL {
+					return 400, "logical request URL changed"
+				}
+				key := item.ID + "/" + strconv.Itoa(item.RequestSeq)
+				if limit.entry.operations == nil {
+					limit.entry.operations = map[string]string{}
+				}
+				if prior, exists := limit.entry.operations[key]; exists {
+					if prior != item.URL {
+						return 400, "logical request URL changed"
+					}
+				} else {
+					if limit.entry.used >= maximum || limit.maxRequests > 0 && len(localOperations) >= limit.maxRequests {
+						return 429, "entry request budget exhausted"
+					}
+					limit.entry.used++
+					limit.entry.operations[key] = item.URL
+					localOperations[item.RequestSeq] = item.URL
+				}
+				batchLimit = httpPermitBatchLimit{remaining: maximum - limit.entry.used + 1, multi: len(limit.entry.operations) >= 3}
+				if limit.maxRequests > 0 {
+					batchLimit.remaining = min(batchLimit.remaining, limit.maxRequests-len(localOperations)+1)
+				}
+				return 0, ""
+			}()
+			if status != 0 {
+				http.Error(w, message, status)
+				return
 			}
 		}
 		wait := item.Wait == nil || *item.Wait
-		deadline, err := admitHTTPPermitMode(r.Context(), fixedIP, target.Hostname(), urlPort(target), wait)
+		permitCtx := r.Context()
+		if limit != nil {
+			permitCtx = context.WithValue(permitCtx, httpPermitBatchLimitKey{}, batchLimit)
+		}
+		deadline, err := admitHTTPPermitMode(permitCtx, fixedIP, target.Hostname(), urlPort(target), wait)
 		if err != nil {
 			if errors.Is(err, httpadmission.ErrPending) {
 				http.Error(w, "pending", http.StatusTooManyRequests)

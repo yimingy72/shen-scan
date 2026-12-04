@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -14,6 +15,10 @@ import (
 )
 
 func main() {
+	if _, configured := os.LookupEnv("GOMEMLIMIT"); !configured {
+		debug.SetGCPercent(50)
+		debug.SetMemoryLimit(128 << 20)
+	}
 	hostname, _ := os.Hostname()
 	sessionID, err := agent.RandomID()
 	if err != nil {
@@ -27,6 +32,7 @@ func main() {
 		InstanceID: instanceID, Hostname: env("AGENT_HOSTNAME", hostname), AgentVersion: env("AGENT_VERSION", "dev"),
 		SessionID: sessionID, AZ: os.Getenv("AGENT_AZ"), Spec: json.RawMessage(env("AGENT_SPEC", "{}")),
 		MaxTasks: envInt("AGENT_MAX_TASKS", 17), EndpointConcurrency: envInt("AGENT_ENDPOINT_CONCURRENCY", 16),
+		MaxServiceTasks:     envInt("AGENT_MAX_SERVICE_TASKS", 3),
 		AllowPrivateTargets: envBool("SCAN_ALLOW_PRIVATE_TARGETS"), PortExecutor: env("SCAN_PORT_EXECUTOR", "masscan"),
 		MasscanRateLimitPPS: envInt("SCAN_MASSCAN_MAX_RATE_PPS", 20000),
 		MasscanInterface:    os.Getenv("SCAN_MASSCAN_INTERFACE"), MasscanRouterMAC: os.Getenv("SCAN_MASSCAN_ROUTER_MAC"),

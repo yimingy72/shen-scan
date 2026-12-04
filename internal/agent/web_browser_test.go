@@ -47,6 +47,13 @@ for line in sys.stdin:
 	}{{"initial", 0, false}, {"retry", 5, false}, {"cancel_pending_renewal", 0, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			prior := tc.prior
+			ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			var cancelPending context.CancelCauseFunc
+			if tc.cancel {
+				ctx, cancelPending = context.WithCancelCause(ctx)
+				defer cancelPending(nil)
+			}
 			var grants atomic.Int32
 			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var request map[string]any
@@ -55,6 +62,7 @@ for line in sys.stdin:
 					return
 				}
 				if grants.Add(1) > 1 && tc.cancel {
+					cancelPending(context.DeadlineExceeded)
 					select {
 					case <-r.Context().Done():
 					case <-time.After(2 * time.Second):
@@ -74,12 +82,6 @@ for line in sys.stdin:
 			p := httpPayload{BrowserAssignment: webevidence.BrowserAssignment{Phase: "browser", WebBrowserProfile: webevidence.BrowserProfile, WebScanOptions: &webevidence.WebScanOptions{Screenshot: true}, BrowserCFFSHA256: webevidence.SHA256(nil), BrowserURL: "http://127.0.0.2:18080/", BrowserConnectIP: "127.0.0.2", BrowserHost: "127.0.0.2:18080", BrowserSNI: "127.0.0.2", BrowserDeadline: time.Now().Add(time.Minute), BrowserRequestsUsed: prior}, Endpoints: []Endpoint{{IP: "127.0.0.2", URL: "http://127.0.0.2:18080/", Port: 18080}}}
 			payload, _ := json.Marshal(p)
 			var observations []Observation
-			ctx := context.Background()
-			if tc.cancel {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, 400*time.Millisecond)
-				defer cancel()
-			}
 			err = a.runBrowserTask(ctx, Task{ID: "browser", AttemptNo: 1 + prior, Payload: payload}, func(o Observation) error { observations = append(observations, o); return nil })
 			if tc.cancel {
 				if err != context.DeadlineExceeded || len(observations) != 0 || grants.Load() != 2 {

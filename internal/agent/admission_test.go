@@ -53,7 +53,7 @@ func TestHTTPConnectionReservationsFollowExecutionPath(t *testing.T) {
 	}
 	t.Setenv("WEB_PROBE_BINARY", binary)
 	a.active = map[string]activeTask{"service": {typeName: "service"}, "poc": {typeName: "poc"}, "http": {typeName: "http", connectionSlots: 1, webHelper: true}}
-	if used, next := a.connectionEstimate(); used != 9 || next != 1 {
+	if used, next := a.connectionEstimate(); used != 7 || next != 1 {
 		t.Fatalf("helper slots used=%d next=%d", used, next)
 	}
 	// These task reservations have no initialized helpers. Warm concurrency is
@@ -62,16 +62,16 @@ func TestHTTPConnectionReservationsFollowExecutionPath(t *testing.T) {
 		t.Fatalf("cold helper reservations admitted more work: %s", got)
 	}
 	a.active["http2"] = activeTask{typeName: "http", connectionSlots: 2, webHelper: true}
-	if a.estimatedConnections() != 10 {
+	if a.estimatedConnections() != 8 {
 		t.Fatal("shared helper pool ceiling was not honored")
 	}
 	t.Setenv("WEB_PROBE_BINARY", "disabled")
 	a.active = map[string]activeTask{"service": {typeName: "service"}, "poc": {typeName: "poc"}, "http": {typeName: "http", connectionSlots: 8}}
-	if a.estimatedConnections() != 16 || fmt.Sprint(a.claimOptions()) != "[[port]]" {
+	if a.estimatedConnections() != 14 || fmt.Sprint(a.claimOptions()) != "[[port] [service]]" {
 		t.Fatal("CLI connection reservation was relaxed")
 	}
 	a.updateHTTPReservation("http", 1, false, false)
-	if a.estimatedConnections() != 9 {
+	if a.estimatedConnections() != 7 {
 		t.Fatal("resolved native plan did not update conservative reservation")
 	}
 }
@@ -113,12 +113,14 @@ func TestServicePreferenceBoundsAndExistingFairness(t *testing.T) {
 		t.Fatalf("missingNmap hint changed order: %v", got)
 	}
 	a.cfg.NmapBinary = saved
+	a.cfg.MaxServiceTasks = 1
 	a.active["service"] = activeTask{typeName: "service"}
 	if got := a.claimOptions(); len(got) == 0 || fmt.Sprint(got[0]) != "[port]" {
 		t.Fatalf("occupiedservice hint changed order: %v", got)
 	}
 	delete(a.active, "service")
-	a.cfg.EndpointConcurrency = 3
+	a.cfg.MaxServiceTasks = 3
+	a.cfg.EndpointConcurrency = 1
 	if got := a.claimOptions(); len(got) == 0 || fmt.Sprint(got[0]) != "[port]" {
 		t.Fatalf("hint ignored local connection bound: %v", got)
 	}

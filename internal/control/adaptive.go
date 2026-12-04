@@ -27,7 +27,7 @@ type BatchTuning struct {
 }
 
 const (
-	portBatchWaitSeconds   = 15
+	portBatchWaitSeconds   = 5
 	portBatchTargetSeconds = 135
 	portBatchHardSeconds   = 180
 	// Every service batch shares one 60-second Nmap host timeout. Cold batches
@@ -42,13 +42,14 @@ const (
 // Smooth measured variable cost, then choose integer work directly: smoothing
 // and flooring a batch size otherwise keeps a recovered 3.999... at three.
 func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
-	t := BatchTuning{Size: max(1, maximum), Reason: "cold", FixedSeconds: portBatchWaitSeconds, TargetSeconds: portBatchTargetSeconds}
+	wait := float64(portWaitSeconds())
+	t := BatchTuning{Size: max(1, maximum), Reason: "cold", FixedSeconds: wait, TargetSeconds: portBatchTargetSeconds}
 	degraded := false
 	for _, sample := range samples {
 		if sample.items < 1 || !finitePositive(sample.seconds) {
 			continue
 		}
-		cost := (sample.seconds - portBatchWaitSeconds) / float64(sample.items)
+		cost := (sample.seconds - wait) / float64(sample.items)
 		if !sample.unhealthy && !finitePositive(cost) {
 			continue
 		}
@@ -65,14 +66,14 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 		}
 		// Errors tighten even when a short failed execution cannot supply a cost.
 		// A single clearly unsafe sample must not wait for confidence to accrue.
-		unsafe := sample.seconds >= portBatchTargetSeconds || finitePositive(cost) && portBatchWaitSeconds+float64(t.Size)*cost > portBatchHardSeconds
+		unsafe := sample.seconds >= portBatchTargetSeconds || finitePositive(cost) && wait+float64(t.Size)*cost > portBatchHardSeconds
 		if sample.unhealthy || unsafe {
 			degraded = true
 			if sample.unhealthy {
 				t.Size = max(1, min(t.Size/2, sample.items/2))
 			} else {
 				t.Size = max(1, t.Size-1)
-				for t.Size > 1 && portBatchWaitSeconds+float64(t.Size)*cost > portBatchTargetSeconds {
+				for t.Size > 1 && wait+float64(t.Size)*cost > portBatchTargetSeconds {
 					t.Size--
 				}
 			}
@@ -82,7 +83,7 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 			continue
 		}
 		candidate := max(1, maximum)
-		for candidate > 1 && portBatchWaitSeconds+float64(candidate)*t.VariableSecondsPerItem > portBatchTargetSeconds {
+		for candidate > 1 && wait+float64(candidate)*t.VariableSecondsPerItem > portBatchTargetSeconds {
 			candidate--
 		}
 		if candidate < t.Size {
@@ -280,7 +281,7 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 		}
 		rate, _ := portScanSettings()
 		profile = fmt.Sprint(min(rate, portTargetQuota()))
-		query += ` AND payload->>'ports'='1-65535' AND payload->>'rate_pps'=$2 AND payload->>'wait_seconds'='15' AND payload->>'port_cost_profile'=$3`
+		query += ` AND payload->>'ports'='1-65535' AND payload->>'rate_pps'=$2 AND payload->>'wait_seconds'=$4 AND payload->>'port_cost_profile'=$3`
 	case "service":
 		profile = "nmap-light-v1"
 		query += ` AND payload->>'service_profile'=$2`
@@ -289,7 +290,7 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 	}
 	args = append(args, profile)
 	if stage == "port" {
-		args = append(args, costProfile)
+		args = append(args, costProfile, fmt.Sprint(portWaitSeconds()))
 	}
 	if stage == "service" && len(serviceTarget) > 0 {
 		// Dispatch calibration is target-local. Global observations remain useful
@@ -461,7 +462,7 @@ func loadPortCost(ctx context.Context, tx pgx.Tx, worker, session, profile strin
 			PPS     int      `json:"rate_pps"`
 			Wait    int      `json:"wait_seconds"`
 		}
-		if json.Unmarshal(raw, &p) != nil || p.PPS != pps || p.Wait != 15 {
+		if json.Unmarshal(raw, &p) != nil || p.PPS != pps || p.Wait != portWaitSeconds() {
 			continue
 		}
 		first, last, rangeErr := parsePortInterval(p.Ports)
