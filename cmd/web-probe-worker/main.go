@@ -18,6 +18,8 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +33,10 @@ import (
 )
 
 func main() {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetGCPercent(50)
+		debug.SetMemoryLimit(192 << 20)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--browser-worker" {
 		if err := serveBrowser(os.Stdin, os.Stdout); err != nil {
 			fatal(err)
@@ -576,6 +582,8 @@ func cachedMatcher(cff []byte, digest string) (*wapp.Wappalyze, error) {
 		return nil, fmt.Errorf("load Wappalyzer snapshot: %w", err)
 	}
 	cffCache.digest, cffCache.matcher = digest, matcher
+	runtime.GC()
+	debug.FreeOSMemory()
 	return matcher, nil
 }
 

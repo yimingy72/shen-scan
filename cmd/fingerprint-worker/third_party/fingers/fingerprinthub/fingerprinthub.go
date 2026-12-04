@@ -82,7 +82,7 @@ func (engine *FingerPrintHubEngine) loadPassiveTemplates(templateData []map[stri
 	loadedCount := 0
 	var errors []error
 
-	for _, raw := range templateData {
+	for i, raw := range templateData {
 		sanitizeTemplateForTinyGo(raw)
 
 		pt, err := parsePassiveTemplate(raw)
@@ -107,6 +107,7 @@ func (engine *FingerPrintHubEngine) loadPassiveTemplates(templateData []map[stri
 			}
 		}
 
+		pt.sourceIndex = i
 		engine.webTemplates = append(engine.webTemplates, pt)
 		loadedCount++
 	}

@@ -1,30 +1,22 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"sort"
 	"strings"
-	"time"
+	"sync"
 
 	fingers "github.com/chainreactors/fingers"
 	"github.com/chainreactors/fingers/common"
 	native "github.com/chainreactors/fingers/fingers"
-	neutronhttp "github.com/chainreactors/neutron/protocols/http"
 	"github.com/chainreactors/neutron/templates"
-	"github.com/chainreactors/utils/encode"
 	fb "scanplatform/internal/fingerprintbundle"
-	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/webevidence"
 )
 
@@ -47,7 +39,7 @@ func activeUnits(engine *fingers.Engine) []activeUnit {
 		}
 	}
 	for _, t := range engine.FingerPrintHub().HTTPTemplates() {
-		units = append(units, activeUnit{id: t.ID, name: t.Name, hash: t.ContentHash, independent: t.Requests == 1})
+		units = append(units, activeUnit{id: t.ID, name: t.Name, hash: t.ContentHash, independent: engine.FingerPrintHub().IsIndependentHTTPTemplate(t.ID)})
 	}
 	return units
 }
@@ -125,66 +117,168 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 	if err != nil {
 		return nil, out, err
 	}
-	defer transport.base.CloseIdleConnections()
+
+	defer transport.close()
 	var matches []webevidence.Match
-	type cachedUnit struct{ frame *common.Framework }
-	exactResults := map[string]cachedUnit{}
+	type unitResult struct {
+		frame    *common.Framework
+		err      error
+		requests int
+	}
+	results := make(map[string]unitResult, len(pending))
+	var simple, independent, stateful []activeUnit
 	for _, u := range pending {
+		if engine.FingerPrintHub().IsSimpleRootTemplate(u.id) {
+			simple = append(simple, u)
+		} else if u.independent {
+			independent = append(independent, u)
+		} else {
+			stateful = append(stateful, u)
+		}
+	}
+
+	// Only templates expanding to the same request URL share an HTTP event.
+	var groupURLs []string
+	rootGroups := make(map[string][]activeUnit)
+	rootRequests := make(map[string]*http.Request)
+	for _, u := range simple {
+		request, e := engine.FingerPrintHub().SimpleRootRequest(ctx, u.id, a.EntryURL)
+		if e != nil {
+			results[u.id] = unitResult{err: e}
+			continue
+		}
+		key := normalizedResponseURL(request.URL.String())
+		if rootRequests[key] == nil {
+			groupURLs = append(groupURLs, key)
+			rootRequests[key] = request
+		}
+		rootGroups[key] = append(rootGroups[key], u)
+	}
+	for _, key := range groupURLs {
 		if ctx.Err() != nil {
-			out.StopReason = deadlineReason
 			break
 		}
-		transport.lastErr = nil
-		transport.cacheEnabled = u.independent
-		before := transport.used
+		group, request := rootGroups[key], rootRequests[key]
+		wanted := make(map[string]bool, len(group))
+		for _, u := range group {
+			wanted[u.id] = true
+		}
+		unitTransport := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+		raw := transport.retainedRootEvent(request)
+		var e error
+		if raw == nil {
+			var response *http.Response
+			response, e = unitTransport.RoundTrip(request)
+			if e == nil {
+				raw, e = rawSimpleRootResponse(response)
+				response.Body.Close()
+			}
+		}
+		var frames map[string]*common.Framework
+		if e == nil {
+			frames, e = engine.FingerPrintHub().MatchSimpleRootTemplates(raw, validActiveIcons(input), a.EntryURL, request.URL.String(), wanted)
+		}
+		for i, u := range group {
+			n := 0
+			if i == 0 {
+				n = unitTransport.requests
+			}
+			results[u.id] = unitResult{frame: frames[u.id], err: e, requests: n}
+		}
+	}
+
+	execute := func(u activeUnit) unitResult {
+		t := &activeUnitTransport{activeTransport: transport, cacheEnabled: u.independent}
 		var frame *common.Framework
-		engineName := strings.SplitN(u.id, ":", 2)[0]
-		exactKey := engineName + ":" + u.hash
-		cached, duplicate := exactResults[exactKey]
-		if u.hash != "" && duplicate {
-			frame = cached.frame
-		} else if u.template != nil {
-			frame, err = executeNucleiUnit(ctx, u, a.EntryURL, transport)
-			if err != nil {
-				transport.lastErr = err
-			}
+		var e error
+		if u.template != nil {
+			frame, e = executeNucleiUnit(ctx, u, a.EntryURL, t)
 		} else if u.finger != nil {
-			frame, _, _ = u.finger.ActiveMatch(5, transport.sender(target))
+			frame, _, _ = u.finger.ActiveMatch(5, t.sender(target))
 		} else {
-			frame, err = engine.FingerPrintHub().HTTPTemplateMatch(ctx, u.id, a.EntryURL, transport)
-			if err != nil {
-				transport.lastErr = err
+			frame, e = engine.FingerPrintHub().HTTPTemplateMatch(ctx, u.id, a.EntryURL, t)
+		}
+		if e == nil {
+			e = t.lastError()
+		}
+		return unitResult{frame: frame, err: e, requests: t.requests}
+	}
+	// Group identical source records before dispatch so a duplicate is never
+	// evaluated concurrently or assigned a different result after a budget stop.
+	var groups [][]activeUnit
+	groupIndex := map[string]int{}
+	for _, u := range independent {
+		key := strings.SplitN(u.id, ":", 2)[0] + ":" + u.hash
+		if i, ok := groupIndex[key]; u.hash != "" && ok {
+			groups[i] = append(groups[i], u)
+		} else {
+			groupIndex[key] = len(groups)
+			groups = append(groups, []activeUnit{u})
+		}
+	}
+	var resultMu sync.Mutex
+	jobs := make(chan []activeUnit)
+	var workers sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for group := range jobs {
+				if ctx.Err() != nil || transport.stopError() != nil {
+					continue
+				}
+				r := execute(group[0])
+				resultMu.Lock()
+				for i, u := range group {
+					copy := r
+					if i > 0 {
+						copy.requests = 0
+					}
+					results[u.id] = copy
+				}
+				resultMu.Unlock()
 			}
+		}()
+	}
+	for _, group := range groups {
+		if ctx.Err() != nil || transport.stopError() != nil {
+			break
 		}
-		if transport.lastErr == nil && u.hash != "" {
-			exactResults[exactKey] = cachedUnit{frame}
+		jobs <- group
+	}
+	close(jobs)
+	workers.Wait()
+	for _, u := range stateful {
+		if ctx.Err() != nil || transport.stopError() != nil {
+			break
 		}
-		status := "not_matched"
-		unitErr := ""
-		if transport.lastErr != nil {
+		results[u.id] = execute(u)
+	}
+	for _, u := range pending {
+		r, ran := results[u.id]
+		if !ran {
+			continue
+		}
+		status, unitErr := "not_matched", ""
+		if r.err != nil {
 			status = "failed"
-			unitErr = transport.lastErr.Error()
+			unitErr = r.err.Error()
 			out.Errors = append(out.Errors, u.id+": "+unitErr)
-		} else if frame != nil {
+		} else if r.frame != nil {
 			status = "matched"
 		}
-		if ctx.Err() != nil || errors.Is(transport.lastErr, errActiveBudget) || errors.Is(transport.lastErr, errActiveEvidenceBudget) {
+		if errors.Is(r.err, errActiveBudget) || errors.Is(r.err, errActiveEvidenceBudget) || errors.Is(r.err, context.DeadlineExceeded) || errors.Is(r.err, context.Canceled) || errors.Is(r.err, errTargetUnreachable) {
 			status = "partial"
-			if ctx.Err() != nil {
-				out.StopReason = deadlineReason
-			} else if errors.Is(transport.lastErr, errActiveEvidenceBudget) {
-				out.StopReason = "evidence_budget"
-			} else {
-				out.StopReason = "request_budget"
-			}
 		}
-		if status == "not_matched" || status == "matched" {
+		if status == "matched" || status == "not_matched" {
 			done[u.id] = true
 			out.CompletedRuleIDs = append(out.CompletedRuleIDs, u.id)
 		}
-		out.Rules = append(out.Rules, webevidence.RuleExecution{RuleID: u.id, Status: status, Requests: transport.used - before, Error: unitErr})
-		if frame != nil {
-			frames := engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frame.Name: frame})
+		out.Rules = append(out.Rules, webevidence.RuleExecution{RuleID: u.id, Status: status, Requests: r.requests, Error: unitErr})
+		if r.frame != nil && r.err == nil {
+			// Merge serially: alias normalization mutates the returned framework.
+			frameCopy := *r.frame
+			frames := engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{frameCopy.Name: &frameCopy})
 			for _, f := range frames {
 				detail, _ := json.Marshal(f)
 				name := fingers.FingerPrintEngine
@@ -210,289 +304,41 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 				matches = append(matches, webevidence.Match{RuleID: ruleID, Source: source, Name: f.Name, Version: version, Engine: name, Evidence: detail})
 			}
 		}
-		if out.StopReason != "" {
-			break
+	}
+	if ctx.Err() != nil {
+		out.StopReason = deadlineReason
+	} else if e := transport.stopError(); e != nil {
+		switch {
+		case errors.Is(e, errTargetUnreachable):
+			out.StopReason = "target_unreachable"
+		case errors.Is(e, errActiveEvidenceBudget):
+			out.StopReason = "evidence_budget"
+		case errors.Is(e, errActiveBudget):
+			out.StopReason = "request_budget"
 		}
 	}
+	sort.Slice(out.Rules, func(i, j int) bool { return out.Rules[i].RuleID < out.Rules[j].RuleID })
+	sort.Strings(out.CompletedRuleIDs)
+	sort.Slice(matches, func(i, j int) bool {
+		a, b := matches[i], matches[j]
+		if a.RuleID != b.RuleID {
+			return a.RuleID < b.RuleID
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return string(a.Evidence) < string(b.Evidence)
+	})
+
 	for _, u := range pending {
 		if !done[u.id] {
 			out.RemainingRuleIDs = append(out.RemainingRuleIDs, u.id)
 		}
 	}
-	out.Requests = transport.used
-	out.Responses = transport.responses
+	out.Requests, out.Responses = transport.snapshot()
 	out.Complete = len(out.RemainingRuleIDs) == 0
 	if out.StopReason == "" && !out.Complete {
 		out.StopReason = "execution_errors"
 	}
 	return matches, out, nil
-}
-
-var errActiveBudget = errors.New("active HTTP request budget exhausted")
-var errActiveEvidenceBudget = errors.New("active HTTP segment evidence budget exhausted")
-
-type activeTransport struct {
-	ctx           context.Context
-	input         webevidence.MatchRequest
-	target        *url.URL
-	base          *http.Transport
-	gate          httpadmission.Transport
-	used          int
-	lastErr       error
-	responses     []webevidence.Response
-	requestURL    *url.URL
-	cacheEnabled  bool
-	cache         map[string]cachedActiveResponse
-	cacheBytes    int
-	evidenceBytes int
-}
-
-func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, target *url.URL) (*activeTransport, error) {
-	a := input.Active
-	endpoint, err := url.Parse(a.AdmissionURL)
-	if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() != "127.0.0.1" || endpoint.User != nil || a.AdmissionToken == "" {
-		return nil, fmt.Errorf("active HTTP requires tokenized loopback admission")
-	}
-	timeout := time.Duration(a.TimeoutMillis) * time.Millisecond
-	if timeout <= 0 || timeout > 8*time.Second {
-		timeout = 8 * time.Second
-	}
-	sni := a.SNI
-	if sni == "" {
-		sni = target.Hostname()
-	}
-	t := &activeTransport{ctx: ctx, input: input, target: target, cache: map[string]cachedActiveResponse{}}
-	t.base = &http.Transport{Proxy: nil, DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: sni}, TLSHandshakeTimeout: timeout, ResponseHeaderTimeout: timeout}
-	t.base.DialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-		host, port, e := net.SplitHostPort(addr)
-		if e != nil {
-			return nil, e
-		}
-		if !strings.EqualFold(host, target.Hostname()) || port != urlPort(target) {
-			return nil, fmt.Errorf("active template left admitted HTTP origin")
-		}
-		dialCtx, e = httpadmission.BeforeDial(httpadmission.RequestContext(dialCtx), a.ConnectIP, host, port)
-		if e != nil {
-			return nil, e
-		}
-		conn, e := (&net.Dialer{}).DialContext(dialCtx, network, net.JoinHostPort(a.ConnectIP, port))
-		return httpadmission.AfterDial(dialCtx, conn, e)
-	}
-	t.gate = httpadmission.Transport{Base: t.base, NetworkTimeout: timeout, Permit: func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
-		return t.permit(ctx, endpoint, wait)
-	}}
-	return t, nil
-}
-func urlPort(u *url.URL) string {
-	if u.Port() != "" {
-		return u.Port()
-	}
-	if u.Scheme == "https" {
-		return "443"
-	}
-	return "80"
-}
-func (t *activeTransport) RoundTrip(request *http.Request) (response *http.Response, err error) {
-	defer func() {
-		if err != nil {
-			t.lastErr = err
-		}
-	}()
-	if t.ctx.Err() != nil {
-		return nil, t.ctx.Err()
-	}
-	a := t.input.Active
-
-	if request.URL.User != nil || !strings.EqualFold(request.URL.Hostname(), t.target.Hostname()) || urlPort(request.URL) != urlPort(t.target) || request.URL.Scheme != t.target.Scheme {
-		return nil, fmt.Errorf("active template left admitted HTTP origin")
-	}
-	request = request.Clone(t.ctx)
-	if a.Host != "" {
-		request.Host = a.Host
-	}
-
-	cacheKey := t.cacheKey(request)
-	if cached, ok := t.cache[cacheKey]; cacheKey != "" && ok {
-		response := cached.response
-		response.Header = cached.response.Header.Clone()
-		response.Request = request
-		response.Body = io.NopCloser(bytes.NewReader(cached.body))
-		return &response, nil
-	}
-	// Reserve one maximum request/response pair plus result metadata before sending.
-	if t.evidenceBytes >= webevidence.MaxMessage/3 {
-		return nil, errActiveEvidenceBudget
-	}
-	if t.used >= a.SegmentMaxRequests || a.RequestsUsed+t.used >= a.MaxRequests {
-		return nil, errActiveBudget
-	}
-	requestRaw, e := httputil.DumpRequestOut(request, true)
-	if e != nil {
-		return nil, e
-	}
-	if len(requestRaw) > webevidence.MaxBody {
-		return nil, fmt.Errorf("active request evidence exceeds profile")
-	}
-	t.used++
-	t.requestURL = request.URL
-	evidence := webevidence.Response{URL: request.URL.String(), ConnectIP: a.ConnectIP, Host: request.Host, ObservedAt: time.Now().UTC(), RequestRaw: string(requestRaw), Completeness: "failed"}
-	response, err = t.gate.RoundTrip(request)
-	if err != nil {
-		evidence.Error = err.Error()
-		t.responses = append(t.responses, evidence)
-		return nil, err
-	}
-	body, e := io.ReadAll(io.LimitReader(response.Body, webevidence.MaxBody+1))
-	response.Body.Close()
-	if e != nil {
-		return nil, e
-	}
-	if len(body) > webevidence.MaxBody {
-		return nil, fmt.Errorf("active response evidence exceeds profile")
-	}
-	decoded, decodeErr := neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
-	if decodeErr != nil {
-		return nil, decodeErr
-	}
-	response.Body = io.NopCloser(bytes.NewReader(body))
-	header, _ := httputil.DumpResponse(response, false)
-	evidence.StatusCode = response.StatusCode
-	evidence.Proto = response.Proto
-	evidence.Headers = response.Header.Clone()
-	evidence.HeaderRaw = string(header)
-	evidence.Body = decoded
-	evidence.BodySHA256 = webevidence.SHA256(decoded)
-	evidence.DecodedBytes = len(decoded)
-	evidence.EncodedBytes = int64(len(body))
-	evidence.Completeness = "full"
-
-	t.responses = append(t.responses, evidence)
-	encodedEvidence, _ := json.Marshal(evidence)
-	t.evidenceBytes += len(encodedEvidence)
-	if cacheKey != "" && response.Header.Get("Set-Cookie") == "" && !strings.Contains(strings.ToLower(response.Header.Get("Cache-Control")), "no-store") && !strings.Contains(strings.ToLower(response.Header.Get("Cache-Control")), "private") && t.cacheBytes+len(body) <= webevidence.MaxMessage {
-		copyResponse := *response
-		copyResponse.Body = nil
-		copyResponse.Header = response.Header.Clone()
-		t.cache[cacheKey] = cachedActiveResponse{response: copyResponse, body: append([]byte(nil), body...)}
-		t.cacheBytes += len(body)
-	}
-	return response, nil
-}
-func (t *activeTransport) permit(ctx context.Context, endpoint *url.URL, wait bool) (time.Time, error) {
-	payload, _ := json.Marshal(map[string]any{"id": t.input.ID, "url": t.requestURL.String(), "request_seq": t.used, "wait": wait})
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(payload))
-	if err != nil {
-		return time.Time{}, err
-	}
-	request.Header.Set("Authorization", "Bearer "+t.input.Active.AdmissionToken)
-	base := &http.Transport{Proxy: nil, DisableKeepAlives: true}
-	defer base.CloseIdleConnections()
-	client := &http.Client{Transport: base, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	sent := time.Now()
-	response, err := client.Do(request)
-	if err != nil {
-		return time.Time{}, err
-	}
-	defer response.Body.Close()
-	if !wait && response.StatusCode == http.StatusTooManyRequests {
-		return time.Time{}, httpadmission.ErrPending
-	}
-	if response.StatusCode != http.StatusOK {
-		return time.Time{}, fmt.Errorf("active HTTP admission returned %s", response.Status)
-	}
-	var permission struct {
-		ValidForMS int64 `json:"valid_for_ms"`
-		WaitedMS   int64 `json:"waited_ms"`
-	}
-	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&permission) != nil || permission.ValidForMS <= 0 || permission.ValidForMS > 1000 || permission.WaitedMS < 0 || permission.WaitedMS > 90000 {
-		return time.Time{}, fmt.Errorf("invalid active HTTP admission permit")
-	}
-	elapsed := time.Since(sent)
-	waited := time.Duration(permission.WaitedMS) * time.Millisecond
-	overhead := max(time.Duration(0), elapsed-waited)
-	if waited > elapsed || overhead >= time.Duration(permission.ValidForMS)*time.Millisecond {
-		return time.Time{}, fmt.Errorf("active HTTP admission permit expired")
-	}
-	return time.Now().Add(time.Duration(permission.ValidForMS)*time.Millisecond - overhead), nil
-}
-func (t *activeTransport) sender(base *url.URL) native.Sender {
-	return func(payload []byte) ([]byte, bool) {
-		var request *http.Request
-		var err error
-		if bytes.Contains(payload, []byte(" HTTP/")) {
-			request, err = http.ReadRequest(bufio.NewReader(bytes.NewReader(payload)))
-			if err == nil {
-				request.RequestURI = ""
-				request.URL.Scheme = base.Scheme
-				request.URL.Host = base.Host
-			}
-		} else {
-			var ref *url.URL
-			ref, err = url.Parse(string(payload))
-			if err == nil {
-				request, err = http.NewRequest(http.MethodGet, base.ResolveReference(ref).String(), nil)
-			}
-		}
-		if err != nil {
-			t.lastErr = err
-			return nil, false
-		}
-		response, err := t.RoundTrip(request)
-		if err != nil {
-			return nil, false
-		}
-		defer response.Body.Close()
-		body, err := io.ReadAll(response.Body)
-		if err != nil {
-			t.lastErr = err
-			return nil, false
-		}
-		body, err = neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
-		if err != nil {
-			t.lastErr = err
-			return nil, false
-		}
-		response.Header.Del("Content-Encoding")
-		response.Header.Del("Transfer-Encoding")
-		response.Header.Del("Content-Length")
-		response.TransferEncoding = nil
-		response.ContentLength = int64(len(body))
-		response.Body = io.NopCloser(bytes.NewReader(body))
-		raw, err := httputil.DumpResponse(response, true)
-		if err != nil {
-			t.lastErr = err
-			return nil, false
-		}
-		return raw, true
-	}
-}
-
-// Associated icon evidence belongs to the page matcher event, never its body.
-func (t *activeTransport) FaviconHashEvidence() string {
-	var hashes []string
-	for _, icon := range t.input.Icons {
-		if icon.Completeness == "full" && icon.StatusCode >= 200 && icon.StatusCode < 300 && icon.BodyStorage != "hash_only" && (icon.BodySHA256 == "" || icon.BodySHA256 == webevidence.SHA256(icon.Body)) {
-			hashes = append(hashes, encode.Mmh3Hash32(icon.Body), encode.Md5Hash(icon.Body))
-		}
-	}
-	return strings.Join(hashes, " ")
-}
-
-type cachedActiveResponse struct {
-	response http.Response
-	body     []byte
-}
-
-func (t *activeTransport) cacheKey(r *http.Request) string {
-	if !t.cacheEnabled || (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
-		return ""
-	}
-	// JSON map keys are sorted. Include every identity dimension even though an
-	// independent unauthenticated GET has no body/cookie/session state.
-	data, _ := json.Marshal(struct {
-		Method, URL, ConnectIP, Host, SNI, Session string
-		Headers                                    http.Header
-		Body                                       string
-	}{r.Method, r.URL.String(), t.input.Active.ConnectIP, r.Host, t.base.TLSClientConfig.ServerName, t.input.Identity.EntryID, r.Header, ""})
-	return webevidence.SHA256(data)
 }

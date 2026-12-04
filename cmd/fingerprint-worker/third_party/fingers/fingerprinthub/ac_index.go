@@ -114,22 +114,28 @@ func (idx *TemplateKeywordIndex) Match(headerStr, bodyStr string) MatchResult {
 }
 
 func extractMatcherKeywords(matcher *operators.Matcher) []string {
+	// A missing positive keyword cannot rule out negative matches or arbitrary
+	// event parts. Regex alternatives/optional literals need the full evaluator.
+	if matcher.Negative || (matcher.Part != "" && matcher.Part != "body" && matcher.Part != "header" && matcher.Part != "all_headers") {
+		return nil
+	}
 	switch matcher.GetType() {
 	case operators.WordsMatcher:
 		var kws []string
 		for _, word := range matcher.Words {
+			if strings.Contains(word, "{{") {
+				return nil
+			}
+			if len(word) < 3 && matcher.Condition != "and" {
+				return nil
+			}
 			if len(word) >= 3 {
 				kws = append(kws, word)
 			}
 		}
 		return kws
 	case operators.RegexMatcher:
-		var kws []string
-		for _, pattern := range matcher.Regex {
-			lits := ahocorasick.ExtractLiterals(pattern)
-			kws = append(kws, lits...)
-		}
-		return kws
+		return nil
 	default:
 		return nil
 	}

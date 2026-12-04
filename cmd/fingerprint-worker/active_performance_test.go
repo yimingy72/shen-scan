@@ -1,0 +1,371 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/webevidence"
+)
+
+func TestActiveRealSimpleRootsOnDynamicTarget(t *testing.T) {
+	raw, err := os.ReadFile("third_party/fingers/resources/fingerprinthub_web.json.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := fb.DecodeRaw("resources/fingerprinthub_web.json.gz", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The real corpus has 3130 strict simple roots: nginx has an extractor and
+	// remains active alongside request-changing templates; neo4j's dynamic word
+	// matcher also requires Neutron execution. Add three
+	// stateless controls to exercise more than 3131 roots in one batch.
+	var records []json.RawMessage
+	if err = json.Unmarshal(decoded, &records); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		records = append(records, json.RawMessage(fmt.Sprintf(`{"id":"batch-control-%d","http":[{"method":"GET","path":["{{BaseURL}}/"],"matchers":[{"type":"word","words":["unknown-dynamic-page"]}]}]}`, i)))
+	}
+	decoded, _ = json.Marshal(records)
+	engine := fixtureEngine(t, `[]`, string(decoded), `{"fingerprint":[]}`)
+	var ids []string
+	for _, u := range activeUnits(engine) {
+		if engine.FingerPrintHub().IsSimpleRootTemplate(u.id) {
+			ids = append(ids, u.id)
+		}
+	}
+	if len(ids) != 3132 {
+		t.Fatalf("simple templates=%d, want 3132", len(ids))
+	}
+	for _, seed := range []bool{false, true} {
+		t.Run(fmt.Sprint("seed=", seed), func(t *testing.T) {
+			var requests atomic.Int64
+			input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Header().Set("Set-Cookie", "sid=abc")
+				w.Header().Set("Cache-Control", "private, no-store")
+				fmt.Fprint(w, "unknown-dynamic-page")
+			})
+			input.Active.RemainingRuleIDs = ids
+			input.Active.SegmentMaxRequests = 1
+			if seed {
+				request, err := engine.FingerPrintHub().SimpleRootRequest(context.Background(), ids[0], input.Active.EntryURL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				packet, err := httputil.DumpRequest(request, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				input.Active.Responses = []webevidence.Response{{URL: input.Active.EntryURL + "/", Host: input.Active.Host, StatusCode: 200, Completeness: "full", RequestRaw: string(packet), Headers: http.Header{"Set-Cookie": {"sid=abc"}, "Cache-Control": {"private, no-store"}}, Body: []byte("unknown-dynamic-page")}}
+			}
+			_, out, err := executeActive(engine, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := int64(1)
+			if seed {
+				want = 0
+			}
+			if !out.Complete || len(out.CompletedRuleIDs) != len(ids) || len(out.RemainingRuleIDs) != 0 || requests.Load() != want || out.Requests != int(want) {
+				t.Fatalf("requests=%d complete=%v completed=%d remaining=%d stop=%s", requests.Load(), out.Complete, len(out.CompletedRuleIDs), len(out.RemainingRuleIDs), out.StopReason)
+			}
+			if !sort.StringsAreSorted(out.CompletedRuleIDs) {
+				t.Fatal("completion order is unstable")
+			}
+		})
+	}
+}
+
+func TestActiveUnreachableFastFail(t *testing.T) {
+	var records []string
+	for i := 0; i < 32; i++ {
+		records = append(records, fmt.Sprintf(`{"id":"dead-%d","http":[{"method":"GET","path":["{{BaseURL}}/dead/%d"],"matchers":[{"type":"word","words":["never"]}]}]}`, i, i))
+	}
+	engine := fixtureEngine(t, `[]`, `[`+strings.Join(records, ",")+`]`, `{"fingerprint":[]}`)
+	input, _ := activeFixture(t, activeTarget)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.Active.EntryURL = "http://" + listener.Addr().String()
+	input.Active.Host = listener.Addr().String()
+	listener.Close()
+	_, out, err := executeActive(engine, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Complete || out.StopReason != "target_unreachable" || out.Requests < 3 || out.Requests > 6 || len(out.RemainingRuleIDs) != 32 || len(out.CompletedRuleIDs) != 0 {
+		t.Fatalf("unreachable result: %+v", out)
+	}
+}
+
+func TestActiveConcurrentDedupAndAdmissionIdentity(t *testing.T) {
+	var hits atomic.Int64
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		time.Sleep(20 * time.Millisecond)
+		w.Header().Set("Set-Cookie", "sid=abc")
+		w.Header().Set("Cache-Control", "private, no-store")
+		fmt.Fprint(w, "shared")
+	})
+	var mu sync.Mutex
+	seen := map[int]string{}
+	admission := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			URL string `json:"url"`
+			Seq int    `json:"request_seq"`
+		}
+		if json.NewDecoder(r.Body).Decode(&p) != nil {
+			t.Error("invalid permit request")
+		}
+		mu.Lock()
+		if old, ok := seen[p.Seq]; ok && old != p.URL {
+			t.Errorf("sequence %d mixed %q and %q", p.Seq, old, p.URL)
+		}
+		seen[p.Seq] = p.URL
+		mu.Unlock()
+		fmt.Fprint(w, `{"valid_for_ms":1000,"waited_ms":0}`)
+	}))
+	defer admission.Close()
+	input.Active.AdmissionURL = admission.URL
+	target, _ := url.Parse(input.Active.EntryURL)
+	transport, err := newActiveTransport(context.Background(), input, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transport.close()
+	var wg sync.WaitGroup
+	for i := 0; i < 24; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			u := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+			r, _ := http.NewRequest(http.MethodGet, input.Active.EntryURL+fmt.Sprintf("/path/%d", i%3), nil)
+			response, e := u.RoundTrip(r)
+			if e != nil {
+				t.Error(e)
+				return
+			}
+			defer response.Body.Close()
+			body, _ := io.ReadAll(response.Body)
+			if !bytes.Equal(body, []byte("shared")) {
+				t.Errorf("bad shared body: %q", body)
+			}
+		}(i)
+	}
+	wg.Wait()
+	used, responses := transport.snapshot()
+	if hits.Load() != 3 || used != 3 || len(responses) != 3 {
+		t.Fatalf("dedup hits=%d used=%d responses=%d", hits.Load(), used, len(responses))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 3 {
+		t.Fatalf("permit sequences: %v", seen)
+	}
+}
+
+func TestActiveKeepAliveAndSeededPath(t *testing.T) {
+	var hits, connections atomic.Int64
+	target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Set-Cookie", "sid=abc")
+		fmt.Fprint(w, "shared")
+	}))
+	target.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	target.Start()
+	defer target.Close()
+	input, _ := activeFixture(t, activeTarget)
+	input.Active.EntryURL = target.URL
+	parsed, _ := url.Parse(target.URL)
+	input.Active.Host = parsed.Host
+	input.Active.Responses = []webevidence.Response{{URL: target.URL + "/seeded", StatusCode: 200, Completeness: "full", Body: []byte("retained"), RequestRaw: "GET /seeded HTTP/1.1\r\nHost: " + parsed.Host + "\r\nUser-Agent: neutron\r\n\r\n"}}
+	transport, err := newActiveTransport(context.Background(), input, parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transport.close()
+	u := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+	for _, path := range []string{"/seeded", "/one", "/two"} {
+		r, _ := http.NewRequest(http.MethodGet, target.URL+path, nil)
+		r.Header.Set("User-Agent", "neutron")
+		response, err := u.RoundTrip(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+	}
+	if hits.Load() != 2 || connections.Load() != 1 {
+		t.Fatalf("hits=%d connections=%d", hits.Load(), connections.Load())
+	}
+}
+
+func TestActiveRootFailureAndEvidenceBudgetRemainIncomplete(t *testing.T) {
+	engine := fixtureEngine(t, `[]`, `[{"id":"root","http":[{"method":"GET","path":["{{BaseURL}}/"],"matchers":[{"type":"word","words":["never"]}]}]}]`, `{"fingerprint":[]}`)
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		c, _, e := w.(http.Hijacker).Hijack()
+		if e == nil {
+			c.Close()
+		}
+	})
+	_, out, err := executeActive(engine, input)
+	if err != nil || out.Complete || len(out.CompletedRuleIDs) != 0 || len(out.RemainingRuleIDs) != 1 || out.Rules[0].Status != "failed" {
+		t.Fatalf("root network failure completed: %+v %v", out, err)
+	}
+	target, _ := url.Parse(input.Active.EntryURL)
+	transport, err := newActiveTransport(context.Background(), input, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transport.close()
+	transport.evidenceBytes = webevidence.MaxMessage / 3
+	u := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+	r, _ := http.NewRequest(http.MethodGet, input.Active.EntryURL, nil)
+	if _, err = u.RoundTrip(r); err != errActiveEvidenceBudget {
+		t.Fatalf("evidence budget: %v", err)
+	}
+	if used, _ := transport.snapshot(); used != 0 {
+		t.Fatal("spent network budget without evidence capacity")
+	}
+}
+
+func TestActiveIndependentConcurrencyAndBudget(t *testing.T) {
+	var records []string
+	for i := 0; i < 12; i++ {
+		records = append(records, fmt.Sprintf(`{"id":"parallel-%d","http":[{"method":"GET","path":["{{BaseURL}}/parallel/%d"],"matchers":[{"type":"word","words":["parallel"]}]}]}`, i, i))
+	}
+	engine := fixtureEngine(t, `[]`, `[`+strings.Join(records, ",")+`]`, `{"fingerprint":[]}`)
+	var running, peak atomic.Int64
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		n := running.Add(1)
+		defer running.Add(-1)
+		for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+		}
+		time.Sleep(20 * time.Millisecond)
+		fmt.Fprint(w, "parallel")
+	})
+	_, out, err := executeActive(engine, input)
+	if err != nil || !out.Complete || out.Requests != 12 || peak.Load() < 2 || peak.Load() > 4 {
+		t.Fatalf("parallel result: peak=%d complete=%v requests=%d err=%v", peak.Load(), out.Complete, out.Requests, err)
+	}
+	input.Active.SegmentMaxRequests = 3
+	_, out, err = executeActive(engine, input)
+	if err != nil || out.Complete || out.Requests != 3 || out.StopReason != "request_budget" || len(out.RemainingRuleIDs) != 9 {
+		t.Fatalf("concurrent budget result: %+v %v", out, err)
+	}
+}
+
+func TestActiveAdmissionRefreshUsesSameRequestIdentity(t *testing.T) {
+	var hits atomic.Int64
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) { hits.Add(1); fmt.Fprint(w, "ok") })
+	var waits []bool
+	var mu sync.Mutex
+	admission := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			URL  string `json:"url"`
+			Seq  int    `json:"request_seq"`
+			Wait bool   `json:"wait"`
+		}
+		if json.NewDecoder(r.Body).Decode(&p) != nil {
+			t.Error("invalid permit payload")
+		}
+		if p.URL != input.Active.EntryURL+"/refresh" || p.Seq != 1 {
+			t.Errorf("permit identity=%+v", p)
+		}
+		mu.Lock()
+		waits = append(waits, p.Wait)
+		mu.Unlock()
+		fmt.Fprint(w, `{"valid_for_ms":1000,"waited_ms":0}`)
+	}))
+	defer admission.Close()
+	input.Active.AdmissionURL = admission.URL
+	target, _ := url.Parse(input.Active.EntryURL)
+	transport, err := newActiveTransport(context.Background(), input, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transport.close()
+	dial := transport.base.DialContext
+	transport.base.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, e := dial(ctx, network, addr)
+		// Use the full allowed delivery window, then expire the received grant
+		// during dial setup. Race instrumentation cannot consume a 5ms TTL.
+		time.Sleep(1100 * time.Millisecond)
+		return c, e
+	}
+	u := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+	r, _ := http.NewRequest(http.MethodGet, input.Active.EntryURL+"/refresh", nil)
+	response, err := u.RoundTrip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(waits) != 2 || !waits[0] || waits[1] || hits.Load() != 1 {
+		t.Fatalf("waits=%v hits=%d", waits, hits.Load())
+	}
+}
+
+func TestActiveKeepAliveDoesNotHideAutomaticRetries(t *testing.T) {
+	var hits atomic.Int64
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			fmt.Fprint(w, "ok")
+			return
+		}
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Close()
+		}
+	})
+	input.Active.MaxRequests = 2
+	input.Active.SegmentMaxRequests = 2
+	target, _ := url.Parse(input.Active.EntryURL)
+	transport, err := newActiveTransport(context.Background(), input, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transport.close()
+	u := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
+	for i := 0; i < 2; i++ {
+		r, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/%d", input.Active.EntryURL, i), nil)
+		response, err := u.RoundTrip(r)
+		if i == 0 && err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 && err == nil {
+			t.Fatal("EOF request became a successful response")
+		}
+		if response != nil {
+			io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+		}
+	}
+	if used, _ := transport.snapshot(); used != 2 || hits.Load() != 2 {
+		t.Fatalf("hidden retry: used=%d wire=%d", used, hits.Load())
+	}
+}

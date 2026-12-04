@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/chainreactors/fingers/common"
 	"github.com/chainreactors/neutron/protocols"
@@ -17,7 +18,26 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
+const maxNucleiCacheEntries = 128
+const maxNucleiCacheBytes = 16 << 20
+
+type cachedNucleiUnit struct {
+	unit  activeUnit
+	bytes int
+}
+
+// Compiled templates are immutable; execution owns its scan context/cookie jar.
+// Bound both retained source size and entry count across the persistent IPC loop.
+var nucleiCache = struct {
+	sync.Mutex
+	entries map[string]cachedNucleiUnit
+	order   []string
+	bytes   int
+}{entries: make(map[string]cachedNucleiUnit)}
+
 func nucleiUnits(input webevidence.MatchRequest) ([]activeUnit, error) {
+	nucleiCache.Lock()
+	defer nucleiCache.Unlock()
 	units := make([]activeUnit, 0, len(input.Templates))
 	seen := map[string]bool{}
 	for _, source := range input.Templates {
@@ -25,6 +45,13 @@ func nucleiUnits(input webevidence.MatchRequest) ([]activeUnit, error) {
 			return nil, fmt.Errorf("invalid Nuclei fingerprint identity %q", source.ID)
 		}
 		seen[source.ID] = true
+		cacheID := source.ID + ":" + source.SHA256
+		if cached, ok := nucleiCache.entries[cacheID]; ok {
+			u := cached.unit
+			u.source = source.Source
+			units = append(units, u)
+			continue
+		}
 		analysis, err := rulelib.AnalyzeNucleiFingerprint([]byte(source.Template))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", source.ID, err)
@@ -70,7 +97,24 @@ func nucleiUnits(input webevidence.MatchRequest) ([]activeUnit, error) {
 		if len(analysis.Products) == 1 {
 			name = analysis.Products[0]
 		}
-		units = append(units, activeUnit{id: "nuclei:" + source.ID + ":" + source.SHA256, name: name, hash: source.SHA256, independent: t.TotalRequests == 1, template: t, source: source.Source, reusable: reusable})
+		u := activeUnit{id: "nuclei:" + source.ID + ":" + source.SHA256, name: name, hash: source.SHA256, independent: t.TotalRequests == 1, template: t, source: source.Source, reusable: reusable}
+		for _, r := range t.GetRequests() {
+			if r.Redirects || r.HostRedirects || r.ReqCondition {
+				u.independent = false
+			}
+		}
+		units = append(units, u)
+		if len(source.Template) <= maxNucleiCacheBytes {
+			for len(nucleiCache.order) >= maxNucleiCacheEntries || nucleiCache.bytes+len(source.Template) > maxNucleiCacheBytes {
+				old := nucleiCache.order[0]
+				nucleiCache.order = nucleiCache.order[1:]
+				nucleiCache.bytes -= nucleiCache.entries[old].bytes
+				delete(nucleiCache.entries, old)
+			}
+			nucleiCache.entries[cacheID] = cachedNucleiUnit{unit: u, bytes: len(source.Template)}
+			nucleiCache.order = append(nucleiCache.order, cacheID)
+			nucleiCache.bytes += len(source.Template)
+		}
 	}
 	return units, nil
 }

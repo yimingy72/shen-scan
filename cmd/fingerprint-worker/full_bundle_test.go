@@ -78,6 +78,9 @@ func TestFullPublicHTTPBundle(t *testing.T) {
 	if manifest, err := p.IndexedManifestHash(); err != nil || manifest != webevidence.IndexedEmbeddedManifestHash {
 		t.Fatalf("expanded index projection: %s %v", manifest, err)
 	}
+	if manifest, indexed, err := snapshotManifestHashes(p); err != nil || manifest != webevidence.EmbeddedManifestHash || indexed != webevidence.IndexedEmbeddedManifestHash {
+		t.Fatalf("runtime projections changed: manifest=%s indexed=%s err=%v", manifest, indexed, err)
+	}
 	// Old v2 snapshots can omit new informational counters, but execution
 	// bytes remain immutable and are still revalidated from the raw sources.
 	for key, stats := range p.Validation {

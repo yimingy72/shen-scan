@@ -6,6 +6,22 @@ import (
 	"time"
 )
 
+func TestBrowserIdleDelay(t *testing.T) {
+	for _, c := range []struct {
+		value   string
+		seconds int
+	}{
+		{"", 15}, {"invalid", 15}, {"0", 5}, {"4", 5}, {"5", 5}, {"45", 45}, {"300", 300}, {"301", 300},
+	} {
+		t.Run(c.value, func(t *testing.T) {
+			t.Setenv("BROWSER_IDLE_SECONDS", c.value)
+			if got := browserIdleDelay(); got != time.Duration(c.seconds)*time.Second {
+				t.Fatalf("delay=%s, want %ds", got, c.seconds)
+			}
+		})
+	}
+}
+
 func TestBrowserIdleRecyclesWithoutTouchingActiveEntry(t *testing.T) {
 	profile := t.TempDir()
 	browser := browserRuntime{profile: profile}

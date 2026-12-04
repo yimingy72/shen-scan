@@ -15,11 +15,12 @@ import (
 )
 
 type passiveTemplate struct {
-	id         string
-	sourceHash string
-	name       string
-	metadata   map[string]interface{}
-	requests   []*passiveRequest
+	sourceIndex int
+	id          string
+	sourceHash  string
+	name        string
+	metadata    map[string]interface{}
+	requests    []*passiveRequest
 }
 
 type passiveRequest struct {
@@ -215,7 +216,7 @@ func matchPassiveRequestDetail(req *passiveRequest, event protocols.InternalEven
 }
 
 func (r *passiveRequest) matchesURL(entry, response string) bool {
-	if !r.independent || (r.Method != "" && r.Method != "GET") {
+	if !r.independent || (r.Method != "" && !strings.EqualFold(r.Method, "GET")) {
 		return false
 	}
 	if entry == "" || response == "" {

@@ -521,6 +521,17 @@ func cloneClientWithJar(client *http.Client, jar http.CookieJar) *http.Client {
 
 // responseToDSLMap converts an HTTP response to a map for use in DSL matching
 func (r *Request) responseToDSLMap(req *http.Request, resp *http.Response, host, matched string, duration time.Duration, extra map[string]interface{}, reqBody []byte) protocols.InternalEvent {
+	body, _ := readResponseBody(resp)
+	return r.responseEvent(req, resp, host, matched, duration, extra, reqBody, body)
+}
+
+// ResponseMatchEvent builds the same response fields for already-decoded replay
+// evidence. Timing, request variables and TLS-dependent rules require execution.
+func ResponseMatchEvent(req *http.Request, resp *http.Response, host, matched string, body []byte) protocols.InternalEvent {
+	return (&Request{}).responseEvent(req, resp, host, matched, 0, nil, nil, body)
+}
+
+func (r *Request) responseEvent(req *http.Request, resp *http.Response, host, matched string, duration time.Duration, extra map[string]interface{}, reqBody, body []byte) protocols.InternalEvent {
 	data := make(protocols.InternalEvent, 12+len(extra)+len(resp.Header)+len(resp.Cookies()))
 	for k, v := range extra {
 		data[k] = v
@@ -545,7 +556,6 @@ func (r *Request) responseToDSLMap(req *http.Request, resp *http.Response, host,
 	// individual DSL variable names replace hyphens with underscores.
 	data["all_headers"] = headerBlock
 
-	body, _ := readResponseBody(resp)
 	bodyText := string(body)
 	data["body"] = bodyText
 	if len(body) > 0 {
