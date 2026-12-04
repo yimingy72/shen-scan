@@ -1,0 +1,17 @@
+=== RUN   TestAgentPoolPauseControlResume
+    pool_pause_control_integration_test.go:155: /api/workers/heartbeat status=ready action=drain reason="worker pool disabled" blocked= task=false
+    pool_pause_control_integration_test.go:157: /api/tasks/claim status= action= reason="" blocked= task=false
+    pool_pause_control_integration_test.go:157: /api/workers/heartbeat status=draining action=drain reason="worker pool disabled" blocked= task=false
+    pool_pause_control_integration_test.go:160: /api/workers/heartbeat status=draining action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:161: /api/workers/heartbeat status=draining action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:161: /api/workers/heartbeat status=draining action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:161: /api/workers/heartbeat status=draining action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:161: /api/workers/heartbeat status=draining action=continue reason="" blocked= task=false
+    pool_pause_control_integration_test.go:161: timed out waiting for same Agent's ready heartbeat after continue
+--- FAIL: TestAgentPoolPauseControlResume (6.25s)
+=== RUN   TestAgentPoolPauseResume
+    pool_pause_test.go:55: continue did not resume pool-paused Agent
+--- FAIL: TestAgentPoolPauseResume (0.00s)
+FAIL
+FAIL	scanplatform/internal/agent	6.266s
+FAIL
