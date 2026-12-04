@@ -1,0 +1,21 @@
+=== RUN   TestHelperMemoryPressureBusyCancelExitAndRaces
+2026/12/04 08:10:51 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:51 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:52 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:52 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:52 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:52 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:52 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:52 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:53 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:53 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:53 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+2026/12/04 08:10:53 INFO reclaimed idle helpers under memory pressure processes=1 mem_available_mib=170 browser_min_available_mib=768
+    helper_lifecycle_test.go:258: IPC requests=49 unique=49 success=46 canceled=1 exited=2 queued_canceled=0 pool=2/2 process_families=17 live_owned_processes=0
+--- PASS: TestHelperMemoryPressureBusyCancelExitAndRaces (2.66s)
+=== RUN   TestHelperReclaimRetainsActiveHTTP
+2026/12/04 08:10:54 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=700 browser_min_available_mib=768
+    helper_reclaim_active_test.go:121: active HTTP retained/reused warm PIDs; low memory denied claims while heartbeat arrived; cancellation retained ownership until exit; exit reclaimed all three helpers despite unrelated port task
+--- PASS: TestHelperReclaimRetainsActiveHTTP (0.41s)
+PASS
+ok  	scanplatform/internal/agent	4.109s

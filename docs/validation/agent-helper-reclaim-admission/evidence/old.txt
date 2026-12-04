@@ -1,0 +1,7 @@
+=== RUN   TestHelperReclaimRetainsActiveHTTP
+2026/12/04 08:09:56 INFO reclaimed idle helpers under memory pressure processes=3 mem_available_mib=240.69140625 browser_min_available_mib=768
+    helper_reclaim_active_test.go:71: reclaimed helpers still reusable by an active HTTP task; creates a cold-start admission window
+--- FAIL: TestHelperReclaimRetainsActiveHTTP (0.45s)
+FAIL
+FAIL	scanplatform/internal/agent	0.455s
+FAIL
