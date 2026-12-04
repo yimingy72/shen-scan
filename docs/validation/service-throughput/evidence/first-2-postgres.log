@@ -1,0 +1,12 @@
+2026-12-04 02:01:46.086 UTC [809466] LOG:  starting PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 10.2.1 20210130 (Red Hat 10.2.1-11), 64-bit
+2026-12-04 02:01:46.086 UTC [809466] LOG:  listening on IPv4 address "127.0.0.1", port 25517
+2026-12-04 02:01:46.089 UTC [809466] LOG:  listening on Unix socket "/tmp/shen-service-pg-809430/.s.PGSQL.25517"
+2026-12-04 02:01:46.093 UTC [809469] LOG:  database system was shut down at 2026-12-04 02:01:46 UTC
+2026-12-04 02:01:46.138 UTC [809466] LOG:  database system is ready to accept connections
+2026-12-04 02:02:17.527 UTC [809466] LOG:  received fast shutdown request
+2026-12-04 02:02:17.530 UTC [809466] LOG:  aborting any active transactions
+2026-12-04 02:02:17.532 UTC [809466] LOG:  background worker "logical replication launcher" (PID 809472) exited with exit code 1
+2026-12-04 02:02:17.532 UTC [809467] LOG:  shutting down
+2026-12-04 02:02:17.533 UTC [809467] LOG:  checkpoint starting: shutdown immediate
+2026-12-04 02:02:17.838 UTC [809467] LOG:  checkpoint complete: wrote 1956 buffers (63.7%); 0 WAL file(s) added, 0 removed, 2 recycled; write=0.020 s, sync=0.161 s, total=0.307 s; sync files=4813, longest=0.002 s, average=0.001 s; distance=38903 kB, estimate=38903 kB; lsn=0/3A7E4A8, redo lsn=0/3A7E4A8
+2026-12-04 02:02:17.845 UTC [809466] LOG:  database system is shut down

@@ -1,0 +1,12 @@
+=== RUN   TestServiceThroughputAcceptRealNmap
+    service_batch_test.go:244: types=[port] phase="" target=127.0.0.1 blocked=
+    service_batch_test.go:261: types=[service] phase="" target=127.0.0.1 blocked=
+    service_batch_test.go:261: types=[service] phase="" target=127.0.0.1 blocked=
+    service_batch_test.go:261: types=[service] phase="" target=127.0.0.1 blocked=
+    service_batch_test.go:261: types=[service] phase="" target=127.0.0.1 blocked=
+    service_batch_test.go:292: real_nmap positive=16 selected=16 accepted=16 complete=16 identified=4 unknown=12
+    service_batch_test.go:299: types=[service] phase="" target=127.0.0.1 blocked=
+    service_batch_test.go:309: old_started accepted_coverage=partial outcome=incomplete
+--- PASS: TestServiceThroughputAcceptRealNmap (0.53s)
+PASS
+ok  	scanplatform/internal/control	0.544s

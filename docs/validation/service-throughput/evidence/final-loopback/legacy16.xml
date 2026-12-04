@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///tmp/service-tail-validation/nmap/root/usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.80 scan initiated Fri Dec  4 02:07:11 2026 as: /tmp/service-tail-validation/nmap/root/usr/bin/nmap -sT -sV -&#45;version-light -Pn -n -&#45;max-retries 1 -&#45;max-parallelism 4 -&#45;host-timeout 60s -p 33017,33105,33583,35553,35955,36551,36611,39181,39507,39745,40121,41687,42685,45915,46147,46801 -oX - 127.0.0.1 -->
+<nmaprun scanner="nmap" args="/tmp/service-tail-validation/nmap/root/usr/bin/nmap -sT -sV -&#45;version-light -Pn -n -&#45;max-retries 1 -&#45;max-parallelism 4 -&#45;host-timeout 60s -p 33017,33105,33583,35553,35955,36551,36611,39181,39507,39745,40121,41687,42685,45915,46147,46801 -oX - 127.0.0.1" start="1796350031" startstr="Fri Dec  4 02:07:11 2026" version="7.80" xmloutputversion="1.04">
+<scaninfo type="connect" protocol="tcp" numservices="16" services="33017,33105,33583,35553,35955,36551,36611,39181,39507,39745,40121,41687,42685,45915,46147,46801"/>

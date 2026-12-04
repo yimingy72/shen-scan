@@ -1,0 +1,12 @@
+[
+  {
+    "path": "/tmp/service-tail-validation/nmap/root/usr/bin/nmap",
+    "sha256": "69f720eb8b2cf1117528fd3b3a9910186b9e06be0815e7a2eed3f41c53f3890f",
+    "bytes": 3026896
+  },
+  {
+    "path": "/tmp/service-tail-validation/nmap/root/usr/share/nmap/nmap-service-probes",
+    "sha256": "3046521c2ce156b0b1944aa3fd58770dff10cb5063b2e3815f8b6885b37acfd5",
+    "bytes": 2461461
+  }
+]

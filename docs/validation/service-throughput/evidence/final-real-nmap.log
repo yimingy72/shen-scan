@@ -1,0 +1,5 @@
+=== RUN   TestServiceThroughputRealNmapCoverage
+    service_throughput_integration_test.go:175: same_selected=16 legacy_complete=0 wall=60.002s safe_complete=16 identified=4 unknown=12 wall=27.033s
+--- PASS: TestServiceThroughputRealNmapCoverage (87.04s)
+PASS
+ok  	scanplatform/internal/agent	87.047s

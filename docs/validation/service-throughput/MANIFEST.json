@@ -1,0 +1,449 @@
+{
+  "product_commit": "3750d6e73db7599eeb961d3ef9a1cc6366695345",
+  "product_tree": "9d93d85674c87abd35b1a683e53398cc3a33dc14",
+  "product_files": [
+    {
+      "path": "internal/agent/service_throughput_integration_test.go",
+      "bytes": 5982,
+      "sha256": "a07a395f65c0c99049eda2406a5b17b330dc4d0dceb1eb5b375d4f4150c5fea5"
+    },
+    {
+      "path": "internal/control/adaptive.go",
+      "bytes": 19970,
+      "sha256": "1691767e4c8bb385afb3ffe26fba9427205ef5cbe703cf298247eee6f125d9d8"
+    },
+    {
+      "path": "internal/control/adaptive_test.go",
+      "bytes": 9824,
+      "sha256": "e7ee706be1e5a2c96fbbc6dff55c567b8d5f62eac34abebb6ab3ca5a5eaaecef"
+    },
+    {
+      "path": "internal/control/agent.go",
+      "bytes": 85433,
+      "sha256": "53f4b520407a14fa8eaf6e7118fec8b55417788184fab0bde41edc2ec8329f29"
+    },
+    {
+      "path": "internal/control/early_port.go",
+      "bytes": 9662,
+      "sha256": "4d44e7cba8ba1f18c0f971e1714f8b818c27f1102b907cfc9934e98fd1450aa1"
+    },
+    {
+      "path": "internal/control/migrations.go",
+      "bytes": 13875,
+      "sha256": "eff825e5361e4b7af0d2f7a29fa6522441fc79748dd3e30f7e764340694d877a"
+    },
+    {
+      "path": "internal/control/scheduler_status_test.go",
+      "bytes": 2604,
+      "sha256": "ae550c1cbe75677697a1c78af756f54acec8e7d398482b8a3432ecf2994ccd02"
+    },
+    {
+      "path": "internal/control/service_batch.go",
+      "bytes": 3035,
+      "sha256": "b43234fdab1017413e70395f842ded2bb03bbf7bfbff5502a1f2dd40cbb871ca"
+    },
+    {
+      "path": "internal/control/service_batch_test.go",
+      "bytes": 14920,
+      "sha256": "7d52c68b1cf7b890668f4bb0c576244b3f80d4e7b7db4f867539aa9772399feb"
+    },
+    {
+      "path": "internal/control/service_tail_test.go",
+      "bytes": 18613,
+      "sha256": "05f68006882a72a88c164840da322ece941c96677950e8fc5f2855022841fa2d"
+    },
+    {
+      "path": "internal/control/service_throughput_test.go",
+      "bytes": 13276,
+      "sha256": "179bd3b92931dea4cd6f4de4d10ed77334c80350a19e984719afd80800055f5d"
+    }
+  ],
+  "report_files": [
+    {
+      "path": "docs/validation/service-throughput/REPORT.md",
+      "bytes": 19225,
+      "sha256": "4071d233a5abc57b320dfb4a2e13691688d15373222e5be05691a7a8858c7480"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/additional-command-results.json",
+      "bytes": 1421,
+      "sha256": "9777bf89f20a46b5f03a800dc3b807a3f614e4222c984703c0522b96b9b4aaa1"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/cleanup-final.json",
+      "bytes": 591,
+      "sha256": "dc6d5c366268b4a43a415b94c9dc0240ccba441fef21876423501a91d74ef40a"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/commands.jsonl",
+      "bytes": 9474,
+      "sha256": "63451f4abbbe083b66962f08b26f48156615a2501f39d3ba1582102ce7d6262e"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-agent-contracts.log",
+      "bytes": 955,
+      "sha256": "4631bd0174920a1ac059b505bd4c01221446aed9df185ab470d52421d8ddadf2"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-cleanup.json",
+      "bytes": 140,
+      "sha256": "ec0cdfad7848e45247819ef6dfe8d86721df2a72ac4e0cce1b2cdbd3ff60d410"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-contracts.log",
+      "bytes": 18344,
+      "sha256": "02b170ec697b486bf5be10955099557a1349c1ba309ed408a8d5a69311542cff"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-go-version.log",
+      "bytes": 32,
+      "sha256": "39787bbb128b30b8386645b37b1679339aaa9e0d8489b0bf131d63f609353024"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/legacy16-nmap.py",
+      "bytes": 648,
+      "sha256": "cf7e55f03981644c6fd2e863ca413c8e16bea565d538d0860b186601dbb6372f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/legacy16.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/legacy16.xml",
+      "bytes": 1063,
+      "sha256": "164a4af5353eb64d70f510c11542c60b42e8fb68a0e9957ca42b6f28771df01c"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/loopback.json",
+      "bytes": 41484,
+      "sha256": "d5d5d9d543007f2dd3eef28ddbc3720ca36d01b48bb1a0f6f3a6f2a7470e6a3f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-0-nmap.py",
+      "bytes": 646,
+      "sha256": "dc79de297b0c49d031ea5f97795c0c2df33dc65b8dca610d2c6eeaafcee0335f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-0.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-0.xml",
+      "bytes": 1982,
+      "sha256": "64042c444c1e4b5143b494c17d7c15f61c2dbd3491c771670aedf2d7f8be79f3"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-1-nmap.py",
+      "bytes": 646,
+      "sha256": "f1b0a2d4aa09e65e1b1b061c1b3647ad6236e8cf05c13dcdc0f0d7e287cc03eb"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-1.xml",
+      "bytes": 1983,
+      "sha256": "2224e32a07740d125b624095563dc3d16fc97fbfc8c301cc3f0f4d26b5ffad8f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-2-nmap.py",
+      "bytes": 646,
+      "sha256": "a40a289afc02dbed4ed400dc449eba5600cda1ae2dec829d5e97830beb4c41b0"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-2.xml",
+      "bytes": 1982,
+      "sha256": "9904eff7f90ec8a0dde1e64bc5afdfb984548760f5dc60a0001adf4f73835894"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-3-nmap.py",
+      "bytes": 646,
+      "sha256": "375e7d09160f243a012cf37627d3e9a50670024320229becbef8f48c9d997a0f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-3.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-loopback/safe4-3.xml",
+      "bytes": 1933,
+      "sha256": "475e84c69aa1ab1f9d656cd60eff31ee9d60ec669554d00222356b21e42f285f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-pg-init.log",
+      "bytes": 1046,
+      "sha256": "314c093614d20816b7750cc6209eb5228334fcb51237ac73385d351c030e6839"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-pg-start.log",
+      "bytes": 52,
+      "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-pg-stop.log",
+      "bytes": 56,
+      "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-postgres.log",
+      "bytes": 1348,
+      "sha256": "a2cd99405fad21a25288d70558f6dadb4170a33c3e12f6a1a3aeeb9c1fde4d7b"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-race.log",
+      "bytes": 7093,
+      "sha256": "e96ab9554b952603ab8174b93156165b8cc39412981580d311c992e278a60da1"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-real-acceptance.log",
+      "bytes": 837,
+      "sha256": "1783faf81b55d58e2a6b212a044e04a61b02c443a6a8c5f592de38e3da7df7b3"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/final-real-nmap.log",
+      "bytes": 301,
+      "sha256": "497a69c1f307d96b3a00965d8875211d15e8932634f9ed5411c280ab0ad88244"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-cleanup.json",
+      "bytes": 142,
+      "sha256": "d4bf8fd99f7225f70033895b01044606153fc76e77fed0a8aceccedf9256e273"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-go-version.log",
+      "bytes": 32,
+      "sha256": "39787bbb128b30b8386645b37b1679339aaa9e0d8489b0bf131d63f609353024"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-new-regressions.log",
+      "bytes": 27030,
+      "sha256": "e735bf00e33020058ab03e5c979daa3159e825251fc43b07e890f150008bb9ba"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-old-regressions.log",
+      "bytes": 6783,
+      "sha256": "82d1ba6042694a03d4a234f2c9412a9331fc631f1ed33317cdc2d77daff0a14a"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-pg-init.log",
+      "bytes": 1050,
+      "sha256": "a6e36febfcbbdcacc19303cf68df4d2de627235812750b4769014027614b4bba"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-pg-start.log",
+      "bytes": 52,
+      "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-pg-stop.log",
+      "bytes": 56,
+      "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-2-postgres.log",
+      "bytes": 1348,
+      "sha256": "ba60672a0af6dbf96fc107eb77e39d798ac4c1e79c9e174a0604a8fcaadcafe7"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-cleanup.json",
+      "bytes": 142,
+      "sha256": "a67eb00621c1df5c3ac1bf960a596f1038ae1964fb9874a2bb9a58c3fec49d12"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-go-version.log",
+      "bytes": 32,
+      "sha256": "39787bbb128b30b8386645b37b1679339aaa9e0d8489b0bf131d63f609353024"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-new-regressions.log",
+      "bytes": 12853,
+      "sha256": "13fedb6e19868bfbcbb4ab6506c126fbe92778318aef53a328ef21523b78bd6f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-pg-init.log",
+      "bytes": 1050,
+      "sha256": "f4a889c10a79caa1020942ce5d687a3a4e9415fe014b101d07f4f0b303ee5571"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-pg-start.log",
+      "bytes": 52,
+      "sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-pg-stop.log",
+      "bytes": 56,
+      "sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-postgres.log",
+      "bytes": 1347,
+      "sha256": "cc3e944859c78568b5a0c0f9535ecb0ad66dc2156c5b6a10f37b261305b5de94"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-real-acceptance.log",
+      "bytes": 837,
+      "sha256": "a7ab6edd1d7ed1b5628a474b080647357d96f3512224dda3ea161e39240ab000"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-4-real-nmap.log",
+      "bytes": 301,
+      "sha256": "4dd2f385a8e5f5acef4776b108208da9a27f9df9864275d826878e4b98e3853f"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-cleanup.json",
+      "bytes": 140,
+      "sha256": "949fa35395f975cce0b4c7c433e4266615474dc767c1a573b620e02d0977ba9e"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-go-version.log",
+      "bytes": 32,
+      "sha256": "39787bbb128b30b8386645b37b1679339aaa9e0d8489b0bf131d63f609353024"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-pg-init.log",
+      "bytes": 1046,
+      "sha256": "f9799e6bfa91c18c246c07053b397607115042d0a3de0b384715ee0223214806"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-pg-start.log",
+      "bytes": 103,
+      "sha256": "072bdd374cf4acca521b5f507cda71baccaba16e1ebc37c9bcecf8f3f5f1fd02"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/first-postgres.log",
+      "bytes": 827,
+      "sha256": "215c7470c7d066e879d61ab41b131a0390b22b8ff43a43c5805612e5a3b59028"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/identity.json",
+      "bytes": 672,
+      "sha256": "94e7570cf97e35bda1d5ec01a09dc533e1cd3cbff57dcecf520708e3072f8e47"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/legacy16-nmap.py",
+      "bytes": 603,
+      "sha256": "1eac802f1040cde68c4cca5ae9aeac8efb787e9824fd7ef887f66f35ff9eee19"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/legacy16.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/legacy16.xml",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/loopback-summary.json",
+      "bytes": 2260,
+      "sha256": "1e29cb0aa15fa8676fe3162620bafc2bdfb0c5881ac4117854b4c2c3252ff619"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/loopback.json",
+      "bytes": 41251,
+      "sha256": "1aa2db25d113d56edf58c50138b7047983e36e50c1c767bf8bdae2b254290001"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/nmap-identity.json",
+      "bytes": 383,
+      "sha256": "fdbf9386e35de86d70d228c0573bb30e6bda3d1c217f6bf1c8be0cba5b79a829"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/per-port.csv",
+      "bytes": 2963,
+      "sha256": "19d76662f37948bac2e1a1792f81981fb89d9fb38326ae3446031ae309b13138"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-0-nmap.py",
+      "bytes": 601,
+      "sha256": "3d11ff1fb59e17fe14da61956c73d2afa99f4bef30a16cc306a2e6b945f6989e"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-0.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-0.xml",
+      "bytes": 1934,
+      "sha256": "69e72628c0163d36936123e45dca007ae99e509c9eabc44c7c7b9ea985b53caf"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-1-nmap.py",
+      "bytes": 601,
+      "sha256": "f946824c082b27f23f8ee2c78c653cbc682469c254c73273cc88732a364d4bcc"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-1.xml",
+      "bytes": 1934,
+      "sha256": "75e3b171573758f8b9fd555e79b5b2d24ec1a8f7fd0de622a41fc1fb985c1b48"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-2-nmap.py",
+      "bytes": 601,
+      "sha256": "aca438e3223774d6e9b82f8f8f4cf93e35a644ff25dd06a385a56724e38d8ea8"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-2.xml",
+      "bytes": 1933,
+      "sha256": "2a8a6a3174748f7456ab393b728cafd6289e519c9e8c3b9b20c033d4ceb12d67"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-3-nmap.py",
+      "bytes": 601,
+      "sha256": "1bfbc5dbe3398b20d001cd6828995e3b7c2d849eb1beafcef9e46a7955e086c3"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-3.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/safe4-3.xml",
+      "bytes": 1934,
+      "sha256": "a042858a2809370671e507ce1b7fee0871070951226d77ebe98a3d172ef53d32"
+    },
+    {
+      "path": "docs/validation/service-throughput/evidence/source-digests.json",
+      "bytes": 2374,
+      "sha256": "cce85369cef58de8d40cb00c9141eb0b2460caffdb017daa4e9b38eb884ee7f1"
+    },
+    {
+      "path": "docs/validation/service-throughput/summarize.py",
+      "bytes": 3323,
+      "sha256": "fd0ed65a049866e0ed92f9e0faa550d482c2aae7da19600664d992b96a095378"
+    },
+    {
+      "path": "docs/validation/service-throughput/verify.py",
+      "bytes": 8572,
+      "sha256": "68be5b58551fe80edf425af047b9d40708029942fb425ab5d206cb265a373726"
+    }
+  ],
+  "manifest_excludes_itself": true
+}

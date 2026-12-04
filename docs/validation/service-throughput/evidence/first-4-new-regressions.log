@@ -1,0 +1,169 @@
+=== RUN   TestServiceThroughputTargetBatchDispatch
+=== RUN   TestServiceThroughputTargetBatchDispatch/cold
+    service_batch_test.go:79: mode=cold selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/other_fast
+    service_batch_test.go:79: mode=other_fast selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_fast
+    service_batch_test.go:79: mode=same_fast selected=40 distinct_work=40 batch_max=16
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_slow
+    service_batch_test.go:79: mode=same_slow selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_partial
+    service_batch_test.go:79: mode=same_partial selected=40 distinct_work=40 batch_max=1
+=== RUN   TestServiceThroughputTargetBatchDispatch/unaccepted
+    service_batch_test.go:79: mode=unaccepted selected=40 distinct_work=40 batch_max=4
+--- PASS: TestServiceThroughputTargetBatchDispatch (2.36s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/cold (0.38s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/other_fast (0.39s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_fast (0.39s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_slow (0.37s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_partial (0.42s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/unaccepted (0.41s)
+=== RUN   TestServiceThroughputLegacyBatchSplit
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:160: types=[service] phase="" target=192.0.2.10 blocked=
+--- PASS: TestServiceThroughputLegacyBatchSplit (0.43s)
+=== RUN   TestServiceThroughputGrowthNeedsFullBatches
+--- PASS: TestServiceThroughputGrowthNeedsFullBatches (0.00s)
+=== RUN   TestServiceThroughputFrozenLegacyBatch
+=== RUN   TestServiceThroughputFrozenLegacyBatch/retry
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+=== RUN   TestServiceThroughputFrozenLegacyBatch/accepted
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+=== RUN   TestServiceThroughputFrozenLegacyBatch/batched
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+=== RUN   TestServiceThroughputFrozenLegacyBatch/asset
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+--- PASS: TestServiceThroughputFrozenLegacyBatch (1.47s)
+    --- PASS: TestServiceThroughputFrozenLegacyBatch/retry (0.34s)
+    --- PASS: TestServiceThroughputFrozenLegacyBatch/accepted (0.36s)
+    --- PASS: TestServiceThroughputFrozenLegacyBatch/batched (0.39s)
+    --- PASS: TestServiceThroughputFrozenLegacyBatch/asset (0.38s)
+=== RUN   TestServiceThroughputAcceptRealNmap
+    service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture
+--- SKIP: TestServiceThroughputAcceptRealNmap (0.00s)
+=== RUN   TestServiceThroughputPhaseCursor
+=== RUN   TestServiceThroughputPhaseCursor/service_only
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/http
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/browser
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="browser" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="browser" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/mixed
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/mixed_browser
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="browser" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="browser" target=192.0.2.20 blocked=
+--- PASS: TestServiceThroughputPhaseCursor (2.36s)
+    --- PASS: TestServiceThroughputPhaseCursor/service_only (0.42s)
+    --- PASS: TestServiceThroughputPhaseCursor/http (0.46s)
+    --- PASS: TestServiceThroughputPhaseCursor/browser (0.48s)
+    --- PASS: TestServiceThroughputPhaseCursor/mixed (0.48s)
+    --- PASS: TestServiceThroughputPhaseCursor/mixed_browser (0.52s)
+=== RUN   TestServiceThroughputQuotaFallback
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:174: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:180: types=[service] phase="" target=192.0.2.10 blocked=
+--- PASS: TestServiceThroughputQuotaFallback (0.55s)
+=== RUN   TestServiceThroughputRetryAndFence
+    service_throughput_test.go:194: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:197: types=[http service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:205: types=[service] phase="" target= blocked=
+--- PASS: TestServiceThroughputRetryAndFence (0.42s)
+=== RUN   TestServiceThroughputConcurrentClaim
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+--- PASS: TestServiceThroughputConcurrentClaim (0.77s)
+PASS
+ok  	scanplatform/internal/control	8.363s

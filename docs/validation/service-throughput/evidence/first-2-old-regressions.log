@@ -1,0 +1,90 @@
+=== RUN   TestServiceThroughputTargetBatchDispatch
+=== RUN   TestServiceThroughputTargetBatchDispatch/cold
+    service_batch_test.go:77: selected coverage/target calibration 40 40 40 12 4 <nil>
+=== RUN   TestServiceThroughputTargetBatchDispatch/other_fast
+    service_batch_test.go:77: selected coverage/target calibration 40 40 40 16 4 <nil>
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_fast
+    service_batch_test.go:79: mode=same_fast selected=40 distinct_work=40 batch_max=16
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_slow
+    service_batch_test.go:79: mode=same_slow selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_partial
+    service_batch_test.go:77: selected coverage/target calibration 40 40 40 3 1 <nil>
+=== RUN   TestServiceThroughputTargetBatchDispatch/unaccepted
+    service_batch_test.go:77: selected coverage/target calibration 40 40 40 16 4 <nil>
+--- FAIL: TestServiceThroughputTargetBatchDispatch (2.56s)
+    --- FAIL: TestServiceThroughputTargetBatchDispatch/cold (0.51s)
+    --- FAIL: TestServiceThroughputTargetBatchDispatch/other_fast (0.41s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_fast (0.42s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_slow (0.43s)
+    --- FAIL: TestServiceThroughputTargetBatchDispatch/same_partial (0.38s)
+    --- FAIL: TestServiceThroughputTargetBatchDispatch/unaccepted (0.41s)
+=== RUN   TestServiceThroughputLegacyBatchSplit
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:130: unclaimed split tail
+--- FAIL: TestServiceThroughputLegacyBatchSplit (0.41s)
+=== RUN   TestServiceThroughputGrowthNeedsFullBatches
+    service_batch_test.go:172: four-port samples cannot establish larger waves {16 32 0.125 0.125 observed 0 30 32 }
+--- FAIL: TestServiceThroughputGrowthNeedsFullBatches (0.00s)
+=== RUN   TestServiceThroughputPhaseCursor
+=== RUN   TestServiceThroughputPhaseCursor/service_only
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/http
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:154: old service A must advance within two opportunities despite cross-phase polling
+=== RUN   TestServiceThroughputPhaseCursor/browser
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="browser" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="browser" target=192.0.2.20 blocked=
+    service_throughput_test.go:154: old service A must advance within two opportunities despite cross-phase polling
+=== RUN   TestServiceThroughputPhaseCursor/mixed
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:154: old service A must advance within two opportunities despite cross-phase polling
+=== RUN   TestServiceThroughputPhaseCursor/mixed_browser
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="browser" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="browser" target=192.0.2.20 blocked=
+    service_throughput_test.go:154: old service A must advance within two opportunities despite cross-phase polling
+--- FAIL: TestServiceThroughputPhaseCursor (2.36s)
+    --- PASS: TestServiceThroughputPhaseCursor/service_only (0.43s)
+    --- FAIL: TestServiceThroughputPhaseCursor/http (0.45s)
+    --- FAIL: TestServiceThroughputPhaseCursor/browser (0.55s)
+    --- FAIL: TestServiceThroughputPhaseCursor/mixed (0.47s)
+    --- FAIL: TestServiceThroughputPhaseCursor/mixed_browser (0.46s)
+=== RUN   TestServiceThroughputQuotaFallback
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:174: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:180: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:182: quota-full B must not hide eligible A in this request <nil>
+--- FAIL: TestServiceThroughputQuotaFallback (0.42s)
+FAIL
+FAIL	scanplatform/internal/control	5.773s
+FAIL

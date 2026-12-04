@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///tmp/service-tail-validation/nmap/root/usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.80 scan initiated Fri Dec  4 02:04:28 2026 as: /tmp/service-tail-validation/nmap/root/usr/bin/nmap -sT -sV -&#45;version-light -Pn -n -&#45;max-retries 1 -&#45;max-parallelism 4 -&#45;host-timeout 60s -p 33723,39015,42415,46731 -oX - 127.0.0.1 -->
+<nmaprun scanner="nmap" args="/tmp/service-tail-validation/nmap/root/usr/bin/nmap -sT -sV -&#45;version-light -Pn -n -&#45;max-retries 1 -&#45;max-parallelism 4 -&#45;host-timeout 60s -p 33723,39015,42415,46731 -oX - 127.0.0.1" start="1796349868" startstr="Fri Dec  4 02:04:28 2026" version="7.80" xmloutputversion="1.04">
+<scaninfo type="connect" protocol="tcp" numservices="4" services="33723,39015,42415,46731"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<host starttime="1796349868" endtime="1796349895"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="127.0.0.1" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+<ports><port protocol="tcp" portid="33723"><state state="open" reason="syn-ack" reason_ttl="0"/></port>
+<port protocol="tcp" portid="39015"><state state="open" reason="syn-ack" reason_ttl="0"/></port>
+<port protocol="tcp" portid="42415"><state state="open" reason="syn-ack" reason_ttl="0"/><service name="ssh" product="OpenSSH" version="9.3" extrainfo="protocol 2.0" method="probed" conf="10"><cpe>cpe:/a:openbsd:openssh:9.3</cpe></service></port>
+<port protocol="tcp" portid="46731"><state state="open" reason="syn-ack" reason_ttl="0"/></port>
+</ports>
+<times srtt="2801" rttvar="4020" to="100000"/>
+</host>
+<runstats><finished time="1796349895" timestr="Fri Dec  4 02:04:55 2026" elapsed="26.95" summary="Nmap done at Fri Dec  4 02:04:55 2026; 1 IP address (1 host up) scanned in 26.95 seconds" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>
