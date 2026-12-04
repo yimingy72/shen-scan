@@ -1,0 +1,33 @@
+[
+  {
+    "command": "python3 docs/validation/service-throughput/verify.py --window-granted first-3",
+    "exit_code": 1,
+    "failure": "preflight bind saw TIME_WAIT on stopped PG port; ss confirmed no listener; no PG or tests started",
+    "cleanup": "empty own socket/tmp directories removed, probe updated to use SO_REUSEADDR"
+  },
+  {
+    "command": "gofmt -w changed Go files; git diff --check; gofmt -l changed Go files",
+    "exit_code": 0,
+    "note": "gofmt -l produced no output; static checks only"
+  },
+  {
+    "command": "python3 docs/validation/service-throughput/summarize.py final-loopback",
+    "exit_code": 0,
+    "note": "read-only raw XML/connection reduction"
+  },
+  {
+    "command": "git -c core.whitespace=-blank-at-eof diff --cached --check (initial archive staging)",
+    "exit_code": 2,
+    "note": "derived CSV initially had CRLF in index; regenerated with LF and restaged; raw initdb EOF blank lines intentionally preserved"
+  },
+  {
+    "command": "git -c core.whitespace=-blank-at-eof diff --cached --check (LF CSV restaged)",
+    "exit_code": 0,
+    "note": "archived raw initdb EOF blank lines exempted; all other whitespace checks retained"
+  },
+  {
+    "command": "python3 AST parse of verify.py and summarize.py; report-link existence checks; product git diff --exit-code HEAD -- internal",
+    "exit_code": 0,
+    "note": "light static verification after heavy window returned"
+  }
+]

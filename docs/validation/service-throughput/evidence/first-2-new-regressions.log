@@ -1,0 +1,166 @@
+=== RUN   TestServiceThroughputTargetBatchDispatch
+=== RUN   TestServiceThroughputTargetBatchDispatch/cold
+    service_batch_test.go:79: mode=cold selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/other_fast
+    service_batch_test.go:79: mode=other_fast selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_fast
+    service_batch_test.go:79: mode=same_fast selected=40 distinct_work=40 batch_max=16
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_slow
+    service_batch_test.go:79: mode=same_slow selected=40 distinct_work=40 batch_max=4
+=== RUN   TestServiceThroughputTargetBatchDispatch/same_partial
+    service_batch_test.go:79: mode=same_partial selected=40 distinct_work=40 batch_max=1
+=== RUN   TestServiceThroughputTargetBatchDispatch/unaccepted
+    service_batch_test.go:79: mode=unaccepted selected=40 distinct_work=40 batch_max=4
+--- PASS: TestServiceThroughputTargetBatchDispatch (2.51s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/cold (0.39s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/other_fast (0.43s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_fast (0.40s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_slow (0.41s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/same_partial (0.44s)
+    --- PASS: TestServiceThroughputTargetBatchDispatch/unaccepted (0.43s)
+=== RUN   TestServiceThroughputLegacyBatchSplit
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target= blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:120: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:160: types=[service] phase="" target=192.0.2.10 blocked=
+--- PASS: TestServiceThroughputLegacyBatchSplit (0.46s)
+=== RUN   TestServiceThroughputGrowthNeedsFullBatches
+--- PASS: TestServiceThroughputGrowthNeedsFullBatches (0.00s)
+=== RUN   TestServiceThroughputFrozenLegacyBatch
+=== RUN   TestServiceThroughputFrozenLegacyBatch/retry
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:205: rewrote previously executed/evidenced payload &{frozen fair service 2 [123 34 101 110 100 112 111 105 110 116 115 34 58 91 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 53 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 54 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 54 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 55 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 55 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 56 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 56 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 57 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 57 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 53 34 125 93 44 34 104 116 116 112 95 101 110 97 98 108 101 100 34 58 102 97 108 115 101 44 34 115 101 114 118 105 99 101 95 112 114 111 102 105 108 101 34 58 34 110 109 97 112 45 108 105 103 104 116 45 118 49 34 44 34 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 54 48 44 34 101 120 101 99 117 116 105 111 110 95 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 57 48 125] 2026-12-04 02:04:12.171452 +0000 UTC 2026-12-04 02:03:12.171452 +0000 UTC 2026-12-04 02:02:12.171452 +0000 UTC 1}
+=== RUN   TestServiceThroughputFrozenLegacyBatch/accepted
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:205: rewrote previously executed/evidenced payload &{frozen fair service 1 [123 34 101 110 100 112 111 105 110 116 115 34 58 91 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 53 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 54 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 54 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 55 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 55 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 56 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 56 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 57 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 57 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 53 34 125 93 44 34 104 116 116 112 95 101 110 97 98 108 101 100 34 58 102 97 108 115 101 44 34 115 101 114 118 105 99 101 95 112 114 111 102 105 108 101 34 58 34 110 109 97 112 45 108 105 103 104 116 45 118 49 34 44 34 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 54 48 44 34 101 120 101 99 117 116 105 111 110 95 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 57 48 125] 2026-12-04 02:04:12.525438 +0000 UTC 2026-12-04 02:03:12.525438 +0000 UTC 2026-12-04 02:02:12.525438 +0000 UTC 1}
+=== RUN   TestServiceThroughputFrozenLegacyBatch/batched
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:205: rewrote previously executed/evidenced payload &{frozen fair service 1 [123 34 101 110 100 112 111 105 110 116 115 34 58 91 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 53 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 54 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 54 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 55 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 55 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 56 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 56 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 57 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 57 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 53 34 125 93 44 34 104 116 116 112 95 101 110 97 98 108 101 100 34 58 102 97 108 115 101 44 34 115 101 114 118 105 99 101 95 112 114 111 102 105 108 101 34 58 34 110 109 97 112 45 108 105 103 104 116 45 118 49 34 44 34 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 54 48 44 34 101 120 101 99 117 116 105 111 110 95 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 57 48 125] 2026-12-04 02:04:12.945622 +0000 UTC 2026-12-04 02:03:12.945622 +0000 UTC 2026-12-04 02:02:12.945622 +0000 UTC 1}
+=== RUN   TestServiceThroughputFrozenLegacyBatch/asset
+    service_batch_test.go:203: types=[service] phase="" target=192.0.2.10 blocked=
+    service_batch_test.go:205: rewrote previously executed/evidenced payload &{frozen fair service 1 [123 34 101 110 100 112 111 105 110 116 115 34 58 91 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 53 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 54 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 54 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 55 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 55 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 56 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 56 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 48 57 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 57 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 48 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 48 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 49 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 49 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 50 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 50 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 51 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 51 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 52 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 52 34 125 44 123 34 105 112 34 58 34 49 57 50 46 48 46 50 46 49 48 34 44 34 112 111 114 116 34 58 50 48 48 49 53 44 34 119 111 114 107 95 107 101 121 34 58 34 102 114 111 122 101 110 58 49 53 34 125 93 44 34 104 116 116 112 95 101 110 97 98 108 101 100 34 58 102 97 108 115 101 44 34 115 101 114 118 105 99 101 95 112 114 111 102 105 108 101 34 58 34 110 109 97 112 45 108 105 103 104 116 45 118 49 34 44 34 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 54 48 44 34 101 120 101 99 117 116 105 111 110 95 116 105 109 101 111 117 116 95 115 101 99 111 110 100 115 34 58 57 48 125] 2026-12-04 02:04:13.412245 +0000 UTC 2026-12-04 02:03:13.412245 +0000 UTC 2026-12-04 02:02:13.412245 +0000 UTC 1}
+--- FAIL: TestServiceThroughputFrozenLegacyBatch (1.61s)
+    --- FAIL: TestServiceThroughputFrozenLegacyBatch/retry (0.36s)
+    --- FAIL: TestServiceThroughputFrozenLegacyBatch/accepted (0.42s)
+    --- FAIL: TestServiceThroughputFrozenLegacyBatch/batched (0.39s)
+    --- FAIL: TestServiceThroughputFrozenLegacyBatch/asset (0.44s)
+=== RUN   TestServiceThroughputAcceptRealNmap
+    service_batch_test.go:217: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture
+--- SKIP: TestServiceThroughputAcceptRealNmap (0.00s)
+=== RUN   TestServiceThroughputPhaseCursor
+=== RUN   TestServiceThroughputPhaseCursor/service_only
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/http
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/browser
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="browser" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[service] phase="browser" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/mixed
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="" target=192.0.2.20 blocked=
+=== RUN   TestServiceThroughputPhaseCursor/mixed_browser
+    service_throughput_test.go:124: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="browser" target=192.0.2.10 blocked=
+    service_throughput_test.go:141: types=[http] phase="browser" target=192.0.2.15 blocked=
+    service_throughput_test.go:147: types=[http service] phase="browser" target=192.0.2.20 blocked=
+--- PASS: TestServiceThroughputPhaseCursor (2.44s)
+    --- PASS: TestServiceThroughputPhaseCursor/service_only (0.45s)
+    --- PASS: TestServiceThroughputPhaseCursor/http (0.49s)
+    --- PASS: TestServiceThroughputPhaseCursor/browser (0.53s)
+    --- PASS: TestServiceThroughputPhaseCursor/mixed (0.47s)
+    --- PASS: TestServiceThroughputPhaseCursor/mixed_browser (0.50s)
+=== RUN   TestServiceThroughputQuotaFallback
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:164: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:174: types=[http] phase="" target=192.0.2.15 blocked=
+    service_throughput_test.go:180: types=[service] phase="" target=192.0.2.10 blocked=
+--- PASS: TestServiceThroughputQuotaFallback (0.48s)
+=== RUN   TestServiceThroughputRetryAndFence
+    service_throughput_test.go:194: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:197: types=[http service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:205: types=[service] phase="" target= blocked=
+--- PASS: TestServiceThroughputRetryAndFence (0.39s)
+=== RUN   TestServiceThroughputConcurrentClaim
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.10 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target=192.0.2.20 blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=
+    service_throughput_test.go:237: types=[service] phase="" target= blocked=target_quota_unavailable
+--- PASS: TestServiceThroughputConcurrentClaim (0.66s)
+FAIL
+FAIL	scanplatform/internal/control	8.569s
+FAIL

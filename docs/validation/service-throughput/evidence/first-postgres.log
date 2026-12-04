@@ -1,0 +1,6 @@
+2026-12-04 02:01:31.904 UTC [809400] LOG:  starting PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 10.2.1 20210130 (Red Hat 10.2.1-11), 64-bit
+2026-12-04 02:01:31.904 UTC [809400] LOG:  listening on IPv4 address "127.0.0.1", port 25517
+2026-12-04 02:01:31.905 UTC [809400] LOG:  Unix-domain socket path "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/.cache/service-throughput/socket-first/.s.PGSQL.25517" is too long (maximum 107 bytes)
+2026-12-04 02:01:31.905 UTC [809400] WARNING:  could not create Unix-domain socket in directory "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/.cache/service-throughput/socket-first"
+2026-12-04 02:01:31.906 UTC [809400] FATAL:  could not create any Unix-domain sockets
+2026-12-04 02:01:31.907 UTC [809400] LOG:  database system is shut down

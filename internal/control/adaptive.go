@@ -33,7 +33,7 @@ const (
 	// Every service batch shares one 60-second Nmap host timeout. Cold batches
 	// stay small and any optimistic batch is capped, so a single dense target
 	// cannot truncate dozens of endpoints at the deadline.
-	serviceBatchColdSize      = 12
+	serviceBatchColdSize      = 4
 	serviceBatchMaximum       = 16
 	serviceBatchTargetSeconds = 30
 )
@@ -113,6 +113,7 @@ func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) Ba
 	const slots = 4
 	t := BatchTuning{Size: min(serviceBatchColdSize, maximum), Reason: "cold", TargetSeconds: target}
 	degraded := false
+	growthSamples := 0
 	for _, sample := range samples {
 		if sample.items < 1 || !finitePositive(sample.seconds) {
 			continue
@@ -121,6 +122,7 @@ func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) Ba
 		candidate := t.Size
 		if sample.unhealthy {
 			degraded = true
+			growthSamples = 0
 			// Preserve the existing gradual downshift. A short failed tiny
 			// batch cannot establish a per-wave throughput estimate.
 			candidate = t.Size * 3 / 4
@@ -134,6 +136,11 @@ func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) Ba
 				t.SecondsPerItem = .75*t.SecondsPerItem + .25*sample.seconds/float64(sample.items)
 			}
 			t.HealthySamples++
+			// Three complete executions at the current size must support each
+			// additional wave. Tiny fast batches cannot justify untested 12/16s.
+			if sample.items >= t.Size && sample.seconds <= target {
+				growthSamples++
+			}
 			candidate = int(math.Floor(target/(slots*t.VariableSecondsPerItem))) * slots
 			if candidate < slots {
 				// A single wave cannot meet the target; retain conservative
@@ -143,10 +150,13 @@ func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) Ba
 			if sample.seconds >= target*1.5 {
 				degraded = true
 			}
-			if t.HealthySamples < 3 || degraded {
+			if growthSamples < 3 || degraded {
 				candidate = min(candidate, t.Size)
 			}
 			candidate = min(candidate, t.Size+slots)
+		}
+		if candidate > t.Size {
+			growthSamples = 0
 		}
 		t.Size = max(1, min(maximum, candidate))
 	}
@@ -247,7 +257,7 @@ func finitePositive(value float64) bool {
 
 // Bounded recent first-attempt samples avoid counting recovery/queue time as clean execution.
 // Failed attempts only tighten; incomplete results never become successful calibration.
-func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int, target float64) (BatchTuning, error) {
+func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int, target float64, serviceTarget ...string) (BatchTuning, error) {
 	query := `SELECT payload,extract(epoch FROM COALESCE(completed_at,updated_at)-first_started_at)::float8,
  state<>'completed' OR coverage<>'complete' OR error<>'' FROM tasks
  WHERE type=$1 AND first_started_at>now()-interval '24 hours' AND attempt_no=1
@@ -280,6 +290,12 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 	args = append(args, profile)
 	if stage == "port" {
 		args = append(args, costProfile)
+	}
+	if stage == "service" && len(serviceTarget) > 0 {
+		// Dispatch calibration is target-local. Global observations remain useful
+		// for queue estimates, but cannot establish a new target's safe batch.
+		args = append(args, serviceTarget[0])
+		query += ` AND target_key=$3 AND (state<>'completed' OR accepted_attempt_no=1)`
 	}
 	query += ` ORDER BY COALESCE(completed_at,updated_at) DESC,id DESC LIMIT 32`
 	rows, err := tx.Query(ctx, query, args...)
@@ -319,7 +335,13 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 		t.CostProfile = costProfile
 		return t, nil
 	}
-	return tuneServiceBatch(samples, maximum, target), nil
+	t := tuneServiceBatch(samples, maximum, target)
+	if len(serviceTarget) == 0 && t.Size > serviceBatchColdSize {
+		// A pool-wide cost estimate is useful to the scheduler status/pressure
+		// view, but must not advertise an optimistic default for a new target.
+		t.Size, t.Reason = serviceBatchColdSize, "target_local_required"
+	}
+	return t, nil
 }
 
 func (s *Server) adaptivePortSeeds(ctx context.Context, seeds []taskSeed, width int) ([]taskSeed, error) {

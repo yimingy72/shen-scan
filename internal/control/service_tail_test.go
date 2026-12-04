@@ -19,15 +19,15 @@ func TestServiceTailStreamingDiscovery(t *testing.T) {
 		ports, selected int
 		hot             bool
 		tasks           int
-	}{{"normal", 40, 42, false, 4}, {"dense_below_flood", 866, 868, false, 73}, {"open_flood", 2048, 64, false, 6}, {"dense_hot", 866, 868, true, 217}, {"flood_hot", 2048, 64, true, 16}} {
+	}{{"normal", 40, 42, false, 11}, {"dense_below_flood", 866, 868, false, 217}, {"open_flood", 2048, 64, false, 16}, {"dense_hot", 866, 868, true, 217}, {"flood_hot", 2048, 64, true, 16}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("SCAN_CALIBRATED_PORT_PROFILE", "")
 			t.Setenv("SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT", "")
 			s, h := newPolicyTestServer(t, "service_tail")
 			ctx := context.Background()
 			if tc.hot {
-				// A warm profile is essential: production's tiny batches did not
-				// use the cold size. Keep the samples outside the run under test.
+				// Other targets' warm histories must not change this target's cold
+				// admission. Keep these samples outside the run under test.
 				if _, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status) VALUES('history','history','[]','{port}','completed');
  INSERT INTO tasks(id,run_id,type,derived_key,payload,state,outcome,coverage,attempt_no,accepted_attempt_no,first_started_at,completed_at)
  SELECT 'history-'||i,'history','service','history-'||i,'{"service_profile":"nmap-light-v1","endpoints":[{"ip":"192.0.2.10","port":20001},{"ip":"192.0.2.10","port":20002},{"ip":"192.0.2.10","port":20003}]}',

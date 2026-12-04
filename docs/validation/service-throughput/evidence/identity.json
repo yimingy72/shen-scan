@@ -1,0 +1,16 @@
+{
+  "session": "orca_session_id:d222c76c-1c5c-4dff-b9cd-54b1151b5ac4",
+  "task": "task_1d67067bdcec",
+  "dispatch": "ctx_01a171eef196",
+  "turn_context": {
+    "cwd": "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix",
+    "model": "gpt-6.1-sol",
+    "effort": "max"
+  },
+  "source": "/var/lib/orca/.codex/sessions/2026/12/04/rollout-2026-12-04T01-48-49-01a23ebd-6506-7322-8241-3dad2e62fb03.jsonl",
+  "baseline": "e9b08f2abd503bbb41724206e497540ba6e86e2a",
+  "baseline_tree": "dc65072d9c717f5bcc1a79f973076a32e89abb7c",
+  "branch": "yimingy72/service-throughput-fix",
+  "git_user": "yimingy72",
+  "git_email": "50072883+yimingy72@users.noreply.github.com"
+}

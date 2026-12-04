@@ -1,0 +1,33 @@
+case,port,fixture,accepts,rx_bytes,max_connection_seconds,version_entry_corroborated,xml_port,outcome,coverage,error
+legacy16,36551,silent,5,220,11.006009446,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,33017,silent,5,220,11.006771642999999,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,45915,silent,2,4,7.567580385999996,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,46147,ssh,2,0,0.001735885999998743,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,35553,silent,5,220,11.006864324,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,35955,silent,5,220,11.005676177,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,41687,silent,2,4,7.567724282999997,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,39507,ssh,2,0,0.002448905000001389,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,39745,silent,5,220,11.003989517,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,42685,silent,2,4,7.567516376,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,39181,silent,5,220,11.005842266000002,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,36611,ssh,2,0,0.0020471959999994738,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,33105,silent,5,220,11.007057574000001,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,46801,silent,2,4,7.565849282000002,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,40121,silent,5,220,11.003565714999997,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+legacy16,33583,ssh,2,0,0.0010765269999999938,True,False,timeout,incomplete,nmap endpoint deadline exceeded
+safe4,36551,silent,5,220,11.011284244999999,True,True,unknown,complete,
+safe4,33017,silent,5,220,11.011409075000003,True,True,unknown,complete,
+safe4,45915,silent,5,220,11.011295002000004,True,True,unknown,complete,
+safe4,46147,ssh,2,0,0.0010966549999977815,True,True,identified,complete,
+safe4,35553,silent,5,220,11.007106143999998,True,True,unknown,complete,
+safe4,35955,silent,5,220,11.006912449000005,True,True,unknown,complete,
+safe4,41687,silent,5,220,11.007280329999993,True,True,unknown,complete,
+safe4,39507,ssh,2,0,0.000567562000000521,True,True,identified,complete,
+safe4,39745,silent,5,220,11.011543490999998,True,True,unknown,complete,
+safe4,42685,silent,5,220,11.011548661999996,True,True,unknown,complete,
+safe4,39181,silent,5,220,11.011402650000008,True,True,unknown,complete,
+safe4,36611,ssh,2,0,0.0005535309999942228,True,True,identified,complete,
+safe4,33105,silent,5,220,11.012654498000003,True,True,unknown,complete,
+safe4,46801,silent,5,220,11.012431593000002,True,True,unknown,complete,
+safe4,40121,silent,5,220,11.012655361999997,True,True,unknown,complete,
+safe4,33583,ssh,2,0,0.001091708999993557,True,True,identified,complete,

@@ -1,0 +1,1720 @@
+{
+  "connections": [
+    {
+      "case": "legacy16",
+      "port": 39507,
+      "accepted_seconds": 0.314752668,
+      "closed_seconds": 0.314864657,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 45915,
+      "accepted_seconds": 0.314920539,
+      "closed_seconds": 0.314942694,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 36551,
+      "accepted_seconds": 0.314923864,
+      "closed_seconds": 0.315275821,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 41687,
+      "accepted_seconds": 0.314973832,
+      "closed_seconds": 0.314990461,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 40121,
+      "accepted_seconds": 0.31501187,
+      "closed_seconds": 0.315090236,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 33017,
+      "accepted_seconds": 0.315236897,
+      "closed_seconds": 0.315378802,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 36611,
+      "accepted_seconds": 0.315323719,
+      "closed_seconds": 0.315351351,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 39181,
+      "accepted_seconds": 0.31542513,
+      "closed_seconds": 0.315456579,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 46801,
+      "accepted_seconds": 0.315510443,
+      "closed_seconds": 0.31555651,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 39745,
+      "accepted_seconds": 0.315590137,
+      "closed_seconds": 0.315604104,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 33105,
+      "accepted_seconds": 0.315631349,
+      "closed_seconds": 0.315644566,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 35553,
+      "accepted_seconds": 0.315669935,
+      "closed_seconds": 0.315683311,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 46147,
+      "accepted_seconds": 0.31571485,
+      "closed_seconds": 0.315761935,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 33583,
+      "accepted_seconds": 0.315795601,
+      "closed_seconds": 0.315873863,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 35955,
+      "accepted_seconds": 0.315911479,
+      "closed_seconds": 0.31592553,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 42685,
+      "accepted_seconds": 0.315952899,
+      "closed_seconds": 0.315965137,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 33017,
+      "accepted_seconds": 0.400577264,
+      "closed_seconds": 11.407348907,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 33583,
+      "accepted_seconds": 0.400707084,
+      "closed_seconds": 0.401783611,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 35553,
+      "accepted_seconds": 0.400708794,
+      "closed_seconds": 11.407573118,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 33105,
+      "accepted_seconds": 0.400763512,
+      "closed_seconds": 11.407821086,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 35955,
+      "accepted_seconds": 0.401867454,
+      "closed_seconds": 11.407543631,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 33105,
+      "accepted_seconds": 11.407750006,
+      "closed_seconds": 16.412740108,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 35553,
+      "accepted_seconds": 11.407862041,
+      "closed_seconds": 16.412788759,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 33017,
+      "accepted_seconds": 11.407864601,
+      "closed_seconds": 16.412558245,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 35955,
+      "accepted_seconds": 11.407903533,
+      "closed_seconds": 16.412897213,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 33017,
+      "accepted_seconds": 16.41267222,
+      "closed_seconds": 21.418387089,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 33105,
+      "accepted_seconds": 16.412833969,
+      "closed_seconds": 21.418701615,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 35955,
+      "accepted_seconds": 16.41288221,
+      "closed_seconds": 21.418576535,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 35553,
+      "accepted_seconds": 16.412938226,
+      "closed_seconds": 21.418826674,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 35955,
+      "accepted_seconds": 21.418639418,
+      "closed_seconds": 26.424192891,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 33105,
+      "accepted_seconds": 21.418650135,
+      "closed_seconds": 26.424096894,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 35553,
+      "accepted_seconds": 21.418715341,
+      "closed_seconds": 26.423960054,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 33017,
+      "accepted_seconds": 21.418774269,
+      "closed_seconds": 26.423703466,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 36551,
+      "accepted_seconds": 26.423892273,
+      "closed_seconds": 37.429901719,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 36611,
+      "accepted_seconds": 26.42402995,
+      "closed_seconds": 26.426077146,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 39507,
+      "accepted_seconds": 26.424158138,
+      "closed_seconds": 26.426607043,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 39181,
+      "accepted_seconds": 26.424238765,
+      "closed_seconds": 37.430081031,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 39745,
+      "accepted_seconds": 26.426150903,
+      "closed_seconds": 37.43014042,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 40121,
+      "accepted_seconds": 26.426670599,
+      "closed_seconds": 37.430236314,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 36551,
+      "accepted_seconds": 37.430025181,
+      "closed_seconds": 42.435549945,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 39181,
+      "accepted_seconds": 37.430204819,
+      "closed_seconds": 42.435672786,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 39745,
+      "accepted_seconds": 37.430283561,
+      "closed_seconds": 42.435909083,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 40121,
+      "accepted_seconds": 37.430323632,
+      "closed_seconds": 42.435952116,
+      "rx_bytes": 18
+    },
+    {
+      "case": "legacy16",
+      "port": 36551,
+      "accepted_seconds": 42.435755959,
+      "closed_seconds": 47.437483719,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 40121,
+      "accepted_seconds": 42.435889255,
+      "closed_seconds": 47.437713457,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 39745,
+      "accepted_seconds": 42.43591615,
+      "closed_seconds": 47.437785746,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 39181,
+      "accepted_seconds": 42.435957764,
+      "closed_seconds": 47.437566093,
+      "rx_bytes": 88
+    },
+    {
+      "case": "legacy16",
+      "port": 36551,
+      "accepted_seconds": 47.437630806,
+      "closed_seconds": 52.441912607,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 39745,
+      "accepted_seconds": 47.43776576,
+      "closed_seconds": 52.442439448,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 40121,
+      "accepted_seconds": 47.43777617,
+      "closed_seconds": 52.442474633,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 39181,
+      "accepted_seconds": 47.437826757,
+      "closed_seconds": 52.442130933,
+      "rx_bytes": 110
+    },
+    {
+      "case": "legacy16",
+      "port": 41687,
+      "accepted_seconds": 52.442271261,
+      "closed_seconds": 60.009995544,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 46147,
+      "accepted_seconds": 52.442367789,
+      "closed_seconds": 52.444103675,
+      "rx_bytes": 0
+    },
+    {
+      "case": "legacy16",
+      "port": 45915,
+      "accepted_seconds": 52.442428167,
+      "closed_seconds": 60.010008553,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 42685,
+      "accepted_seconds": 52.442505191,
+      "closed_seconds": 60.010021567,
+      "rx_bytes": 4
+    },
+    {
+      "case": "legacy16",
+      "port": 46801,
+      "accepted_seconds": 52.444166927,
+      "closed_seconds": 60.010016209,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 46801,
+      "accepted_seconds": 60.603800258,
+      "closed_seconds": 60.604160949,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 33583,
+      "accepted_seconds": 60.603974278,
+      "closed_seconds": 60.604207081,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 33105,
+      "accepted_seconds": 60.604031081,
+      "closed_seconds": 60.60419592,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 40121,
+      "accepted_seconds": 60.604078339,
+      "closed_seconds": 60.604204486,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 39745,
+      "accepted_seconds": 60.779656687,
+      "closed_seconds": 60.779906513,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 39181,
+      "accepted_seconds": 60.779729522,
+      "closed_seconds": 60.779937432,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 42685,
+      "accepted_seconds": 60.779771965,
+      "closed_seconds": 60.779947662,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 36611,
+      "accepted_seconds": 60.779791361,
+      "closed_seconds": 60.779943953,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 35553,
+      "accepted_seconds": 60.782031125,
+      "closed_seconds": 60.785323499,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 35955,
+      "accepted_seconds": 60.785036367000004,
+      "closed_seconds": 60.785344793,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 39507,
+      "accepted_seconds": 60.785182402,
+      "closed_seconds": 60.785355743,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 41687,
+      "accepted_seconds": 60.7852496,
+      "closed_seconds": 60.785382075,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 33105,
+      "accepted_seconds": 60.808670401,
+      "closed_seconds": 71.821324899,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 33583,
+      "accepted_seconds": 60.808834928,
+      "closed_seconds": 60.809926637,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 40121,
+      "accepted_seconds": 60.80898824,
+      "closed_seconds": 71.821643602,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 46801,
+      "accepted_seconds": 60.809129869,
+      "closed_seconds": 71.821561462,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 46147,
+      "accepted_seconds": 60.811375498,
+      "closed_seconds": 60.8116363,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 33017,
+      "accepted_seconds": 60.811532542,
+      "closed_seconds": 60.811609558,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 45915,
+      "accepted_seconds": 60.811684812,
+      "closed_seconds": 60.811709305,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 36551,
+      "accepted_seconds": 60.811824199,
+      "closed_seconds": 60.8118966,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 35553,
+      "accepted_seconds": 60.915819347,
+      "closed_seconds": 71.922925491,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 41687,
+      "accepted_seconds": 60.915930772,
+      "closed_seconds": 71.923211102,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 39507,
+      "accepted_seconds": 60.915998762,
+      "closed_seconds": 60.916566324,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 35955,
+      "accepted_seconds": 60.916095764,
+      "closed_seconds": 71.923008213,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 36611,
+      "accepted_seconds": 60.918278462,
+      "closed_seconds": 60.918831993,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 39745,
+      "accepted_seconds": 60.918357363,
+      "closed_seconds": 71.929900854,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 39181,
+      "accepted_seconds": 60.918432489,
+      "closed_seconds": 71.929835139,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 42685,
+      "accepted_seconds": 60.918497704,
+      "closed_seconds": 71.930046366,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 33017,
+      "accepted_seconds": 60.958438343,
+      "closed_seconds": 71.969847418,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 36551,
+      "accepted_seconds": 60.958643756,
+      "closed_seconds": 71.969928001,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 45915,
+      "accepted_seconds": 60.958818191,
+      "closed_seconds": 71.970113193,
+      "rx_bytes": 4
+    },
+    {
+      "case": "safe4",
+      "port": 46147,
+      "accepted_seconds": 60.958990641,
+      "closed_seconds": 60.960087296,
+      "rx_bytes": 0
+    },
+    {
+      "case": "safe4",
+      "port": 46801,
+      "accepted_seconds": 71.821611772,
+      "closed_seconds": 76.826032111,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 40121,
+      "accepted_seconds": 71.821711834,
+      "closed_seconds": 76.826124694,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 33105,
+      "accepted_seconds": 71.821820936,
+      "closed_seconds": 76.825866146,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 35553,
+      "accepted_seconds": 71.923153189,
+      "closed_seconds": 76.928317653,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 41687,
+      "accepted_seconds": 71.923214105,
+      "closed_seconds": 76.928555998,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 35955,
+      "accepted_seconds": 71.923281383,
+      "closed_seconds": 76.92839385,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 39181,
+      "accepted_seconds": 71.929965118,
+      "closed_seconds": 76.933807835,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 42685,
+      "accepted_seconds": 71.93002579,
+      "closed_seconds": 76.934016851,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 39745,
+      "accepted_seconds": 71.93009382,
+      "closed_seconds": 76.933866375,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 33017,
+      "accepted_seconds": 71.96999257,
+      "closed_seconds": 76.975234258,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 45915,
+      "accepted_seconds": 71.970078311,
+      "closed_seconds": 76.975464364,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 36551,
+      "accepted_seconds": 71.970138586,
+      "closed_seconds": 76.975315907,
+      "rx_bytes": 18
+    },
+    {
+      "case": "safe4",
+      "port": 33105,
+      "accepted_seconds": 76.825974659,
+      "closed_seconds": 81.831318513,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 40121,
+      "accepted_seconds": 76.826101153,
+      "closed_seconds": 81.831426374,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 46801,
+      "accepted_seconds": 76.826160734,
+      "closed_seconds": 81.831661859,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 35553,
+      "accepted_seconds": 76.928456322,
+      "closed_seconds": 81.93380897,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 41687,
+      "accepted_seconds": 76.928516562,
+      "closed_seconds": 81.934128,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 35955,
+      "accepted_seconds": 76.928602811,
+      "closed_seconds": 81.9341748,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 39181,
+      "accepted_seconds": 76.933916821,
+      "closed_seconds": 81.93780353,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 42685,
+      "accepted_seconds": 76.933997651,
+      "closed_seconds": 81.937926137,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 39745,
+      "accepted_seconds": 76.934046216,
+      "closed_seconds": 81.938026441,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 33017,
+      "accepted_seconds": 76.975377342,
+      "closed_seconds": 81.980641868,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 45915,
+      "accepted_seconds": 76.975439029,
+      "closed_seconds": 81.980932086,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 36551,
+      "accepted_seconds": 76.975511911,
+      "closed_seconds": 81.980750484,
+      "rx_bytes": 88
+    },
+    {
+      "case": "safe4",
+      "port": 33105,
+      "accepted_seconds": 81.831519183,
+      "closed_seconds": 86.836776252,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 46801,
+      "accepted_seconds": 81.831641895,
+      "closed_seconds": 86.836865055,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 40121,
+      "accepted_seconds": 81.83169829,
+      "closed_seconds": 86.836894468,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 35553,
+      "accepted_seconds": 81.933934911,
+      "closed_seconds": 86.934335121,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 41687,
+      "accepted_seconds": 81.934016987,
+      "closed_seconds": 86.934414895,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 35955,
+      "accepted_seconds": 81.934179346,
+      "closed_seconds": 86.93444341,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 39181,
+      "accepted_seconds": 81.937880261,
+      "closed_seconds": 86.946364972,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 39745,
+      "accepted_seconds": 81.938000553,
+      "closed_seconds": 86.946304216,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 42685,
+      "accepted_seconds": 81.938078172,
+      "closed_seconds": 86.946078668,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 33017,
+      "accepted_seconds": 81.980840729,
+      "closed_seconds": 86.989837358,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 45915,
+      "accepted_seconds": 81.980905127,
+      "closed_seconds": 86.989748025,
+      "rx_bytes": 110
+    },
+    {
+      "case": "safe4",
+      "port": 36551,
+      "accepted_seconds": 81.980977721,
+      "closed_seconds": 86.989812589,
+      "rx_bytes": 110
+    }
+  ],
+  "legacy": {
+    "name": "legacy16",
+    "endpoints": [
+      {
+        "work_key": "loopback:36551",
+        "ip": "127.0.0.1",
+        "port": 36551
+      },
+      {
+        "work_key": "loopback:33017",
+        "ip": "127.0.0.1",
+        "port": 33017
+      },
+      {
+        "work_key": "loopback:45915",
+        "ip": "127.0.0.1",
+        "port": 45915
+      },
+      {
+        "work_key": "loopback:46147",
+        "ip": "127.0.0.1",
+        "port": 46147
+      },
+      {
+        "work_key": "loopback:35553",
+        "ip": "127.0.0.1",
+        "port": 35553
+      },
+      {
+        "work_key": "loopback:35955",
+        "ip": "127.0.0.1",
+        "port": 35955
+      },
+      {
+        "work_key": "loopback:41687",
+        "ip": "127.0.0.1",
+        "port": 41687
+      },
+      {
+        "work_key": "loopback:39507",
+        "ip": "127.0.0.1",
+        "port": 39507
+      },
+      {
+        "work_key": "loopback:39745",
+        "ip": "127.0.0.1",
+        "port": 39745
+      },
+      {
+        "work_key": "loopback:42685",
+        "ip": "127.0.0.1",
+        "port": 42685
+      },
+      {
+        "work_key": "loopback:39181",
+        "ip": "127.0.0.1",
+        "port": 39181
+      },
+      {
+        "work_key": "loopback:36611",
+        "ip": "127.0.0.1",
+        "port": 36611
+      },
+      {
+        "work_key": "loopback:33105",
+        "ip": "127.0.0.1",
+        "port": 33105
+      },
+      {
+        "work_key": "loopback:46801",
+        "ip": "127.0.0.1",
+        "port": 46801
+      },
+      {
+        "work_key": "loopback:40121",
+        "ip": "127.0.0.1",
+        "port": 40121
+      },
+      {
+        "work_key": "loopback:33583",
+        "ip": "127.0.0.1",
+        "port": 33583
+      }
+    ],
+    "nmap_args": [
+      "-sT",
+      "-sV",
+      "--version-light",
+      "-Pn",
+      "-n",
+      "--max-retries",
+      "1",
+      "--max-parallelism",
+      "4",
+      "--host-timeout",
+      "60s",
+      "-p",
+      "33017,33105,33583,35553,35955,36551,36611,39181,39507,39745,40121,41687,42685,45915,46147,46801",
+      "-oX",
+      "-",
+      "127.0.0.1"
+    ],
+    "xml": "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/docs/validation/service-throughput/evidence/final-loopback/legacy16.xml",
+    "observations": [
+      {
+        "work_key": "loopback:36551",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 36551,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:33017",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 33017,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:45915",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 45915,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:46147",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 46147,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:35553",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 35553,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:35955",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 35955,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:41687",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 41687,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:39507",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 39507,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:39745",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 39745,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:42685",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 42685,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:39181",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 39181,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:36611",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 36611,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:33105",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 33105,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:46801",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 46801,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:40121",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 40121,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      },
+      {
+        "work_key": "loopback:33583",
+        "outcome": "timeout",
+        "coverage": "incomplete",
+        "web_candidate": true,
+        "kind": "service",
+        "target": "127.0.0.1",
+        "ip": "127.0.0.1",
+        "port": 33583,
+        "protocol": "tcp",
+        "engine": "nmap",
+        "error": "nmap endpoint deadline exceeded"
+      }
+    ],
+    "seconds": 60.002356492,
+    "error": ""
+  },
+  "safe": [
+    {
+      "name": "safe4-0",
+      "endpoints": [
+        {
+          "work_key": "loopback:36551",
+          "ip": "127.0.0.1",
+          "port": 36551
+        },
+        {
+          "work_key": "loopback:33017",
+          "ip": "127.0.0.1",
+          "port": 33017
+        },
+        {
+          "work_key": "loopback:45915",
+          "ip": "127.0.0.1",
+          "port": 45915
+        },
+        {
+          "work_key": "loopback:46147",
+          "ip": "127.0.0.1",
+          "port": 46147
+        }
+      ],
+      "nmap_args": [
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "33017,36551,45915,46147",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "xml": "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/docs/validation/service-throughput/evidence/final-loopback/safe4-0.xml",
+      "observations": [
+        {
+          "work_key": "loopback:33017",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_method": "table",
+          "service_confidence": "nmap_table",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 33017,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "unknown    method=table conf=3 tunnel="
+        },
+        {
+          "work_key": "loopback:36551",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 36551,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:45915",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 45915,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:46147",
+          "outcome": "identified",
+          "coverage": "complete",
+          "web_candidate": false,
+          "service_method": "probed",
+          "service_confidence": "protocol_confirmed",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 46147,
+          "protocol": "tcp",
+          "service": "ssh",
+          "product": "OpenSSH",
+          "version": "9.3",
+          "engine": "nmap",
+          "evidence": "ssh OpenSSH 9.3 protocol 2.0 method=probed conf=10 tunnel="
+        }
+      ],
+      "seconds": 27.031715428,
+      "error": ""
+    },
+    {
+      "name": "safe4-1",
+      "endpoints": [
+        {
+          "work_key": "loopback:35553",
+          "ip": "127.0.0.1",
+          "port": 35553
+        },
+        {
+          "work_key": "loopback:35955",
+          "ip": "127.0.0.1",
+          "port": 35955
+        },
+        {
+          "work_key": "loopback:41687",
+          "ip": "127.0.0.1",
+          "port": 41687
+        },
+        {
+          "work_key": "loopback:39507",
+          "ip": "127.0.0.1",
+          "port": 39507
+        }
+      ],
+      "nmap_args": [
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "35553,35955,39507,41687",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "xml": "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/docs/validation/service-throughput/evidence/final-loopback/safe4-1.xml",
+      "observations": [
+        {
+          "work_key": "loopback:35553",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_method": "table",
+          "service_confidence": "nmap_table",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 35553,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "unknown    method=table conf=3 tunnel="
+        },
+        {
+          "work_key": "loopback:35955",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 35955,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:39507",
+          "outcome": "identified",
+          "coverage": "complete",
+          "web_candidate": false,
+          "service_method": "probed",
+          "service_confidence": "protocol_confirmed",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 39507,
+          "protocol": "tcp",
+          "service": "ssh",
+          "product": "OpenSSH",
+          "version": "9.3",
+          "engine": "nmap",
+          "evidence": "ssh OpenSSH 9.3 protocol 2.0 method=probed conf=10 tunnel="
+        },
+        {
+          "work_key": "loopback:41687",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 41687,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        }
+      ],
+      "seconds": 26.986177218,
+      "error": ""
+    },
+    {
+      "name": "safe4-2",
+      "endpoints": [
+        {
+          "work_key": "loopback:39745",
+          "ip": "127.0.0.1",
+          "port": 39745
+        },
+        {
+          "work_key": "loopback:42685",
+          "ip": "127.0.0.1",
+          "port": 42685
+        },
+        {
+          "work_key": "loopback:39181",
+          "ip": "127.0.0.1",
+          "port": 39181
+        },
+        {
+          "work_key": "loopback:36611",
+          "ip": "127.0.0.1",
+          "port": 36611
+        }
+      ],
+      "nmap_args": [
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "36611,39181,39745,42685",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "xml": "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/docs/validation/service-throughput/evidence/final-loopback/safe4-2.xml",
+      "observations": [
+        {
+          "work_key": "loopback:36611",
+          "outcome": "identified",
+          "coverage": "complete",
+          "web_candidate": false,
+          "service_method": "probed",
+          "service_confidence": "protocol_confirmed",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 36611,
+          "protocol": "tcp",
+          "service": "ssh",
+          "product": "OpenSSH",
+          "version": "9.3",
+          "engine": "nmap",
+          "evidence": "ssh OpenSSH 9.3 protocol 2.0 method=probed conf=10 tunnel="
+        },
+        {
+          "work_key": "loopback:39181",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 39181,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:39745",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 39745,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:42685",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_method": "table",
+          "service_confidence": "nmap_table",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 42685,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "unknown    method=table conf=3 tunnel="
+        }
+      ],
+      "seconds": 27.002098454,
+      "error": ""
+    },
+    {
+      "name": "safe4-3",
+      "endpoints": [
+        {
+          "work_key": "loopback:33105",
+          "ip": "127.0.0.1",
+          "port": 33105
+        },
+        {
+          "work_key": "loopback:46801",
+          "ip": "127.0.0.1",
+          "port": 46801
+        },
+        {
+          "work_key": "loopback:40121",
+          "ip": "127.0.0.1",
+          "port": 40121
+        },
+        {
+          "work_key": "loopback:33583",
+          "ip": "127.0.0.1",
+          "port": 33583
+        }
+      ],
+      "nmap_args": [
+        "-sT",
+        "-sV",
+        "--version-light",
+        "-Pn",
+        "-n",
+        "--max-retries",
+        "1",
+        "--max-parallelism",
+        "4",
+        "--host-timeout",
+        "60s",
+        "-p",
+        "33105,33583,40121,46801",
+        "-oX",
+        "-",
+        "127.0.0.1"
+      ],
+      "xml": "/var/lib/orca/orca/workspaces/shen-scan/service-throughput-fix/docs/validation/service-throughput/evidence/final-loopback/safe4-3.xml",
+      "observations": [
+        {
+          "work_key": "loopback:33105",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 33105,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:33583",
+          "outcome": "identified",
+          "coverage": "complete",
+          "web_candidate": false,
+          "service_method": "probed",
+          "service_confidence": "protocol_confirmed",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 33583,
+          "protocol": "tcp",
+          "service": "ssh",
+          "product": "OpenSSH",
+          "version": "9.3",
+          "engine": "nmap",
+          "evidence": "ssh OpenSSH 9.3 protocol 2.0 method=probed conf=10 tunnel="
+        },
+        {
+          "work_key": "loopback:40121",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 40121,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        },
+        {
+          "work_key": "loopback:46801",
+          "outcome": "unknown",
+          "coverage": "complete",
+          "web_candidate": true,
+          "service_confidence": "nmap_",
+          "kind": "service",
+          "target": "127.0.0.1",
+          "ip": "127.0.0.1",
+          "port": 46801,
+          "protocol": "tcp",
+          "service": "unknown",
+          "engine": "nmap",
+          "evidence": "method= conf=0 tunnel="
+        }
+      ],
+      "seconds": 26.892210649,
+      "error": ""
+    }
+  ],
+  "safe_wall_seconds": 27.033023929,
+  "selected": [
+    {
+      "work_key": "loopback:36551",
+      "ip": "127.0.0.1",
+      "port": 36551
+    },
+    {
+      "work_key": "loopback:33017",
+      "ip": "127.0.0.1",
+      "port": 33017
+    },
+    {
+      "work_key": "loopback:45915",
+      "ip": "127.0.0.1",
+      "port": 45915
+    },
+    {
+      "work_key": "loopback:46147",
+      "ip": "127.0.0.1",
+      "port": 46147
+    },
+    {
+      "work_key": "loopback:35553",
+      "ip": "127.0.0.1",
+      "port": 35553
+    },
+    {
+      "work_key": "loopback:35955",
+      "ip": "127.0.0.1",
+      "port": 35955
+    },
+    {
+      "work_key": "loopback:41687",
+      "ip": "127.0.0.1",
+      "port": 41687
+    },
+    {
+      "work_key": "loopback:39507",
+      "ip": "127.0.0.1",
+      "port": 39507
+    },
+    {
+      "work_key": "loopback:39745",
+      "ip": "127.0.0.1",
+      "port": 39745
+    },
+    {
+      "work_key": "loopback:42685",
+      "ip": "127.0.0.1",
+      "port": 42685
+    },
+    {
+      "work_key": "loopback:39181",
+      "ip": "127.0.0.1",
+      "port": 39181
+    },
+    {
+      "work_key": "loopback:36611",
+      "ip": "127.0.0.1",
+      "port": 36611
+    },
+    {
+      "work_key": "loopback:33105",
+      "ip": "127.0.0.1",
+      "port": 33105
+    },
+    {
+      "work_key": "loopback:46801",
+      "ip": "127.0.0.1",
+      "port": 46801
+    },
+    {
+      "work_key": "loopback:40121",
+      "ip": "127.0.0.1",
+      "port": 40121
+    },
+    {
+      "work_key": "loopback:33583",
+      "ip": "127.0.0.1",
+      "port": 33583
+    }
+  ]
+}

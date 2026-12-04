@@ -16,6 +16,8 @@ CREATE INDEX IF NOT EXISTS tasks_adaptive_port_batch_idx ON tasks((payload->>'ra
  WHERE type='port' AND attempt_no=1 AND payload->>'ports'='1-65535';
 CREATE INDEX IF NOT EXISTS tasks_adaptive_service_batch_idx ON tasks((payload->>'service_profile'),(COALESCE(completed_at,updated_at)) DESC,id DESC)
  WHERE type='service' AND attempt_no=1;
+CREATE INDEX IF NOT EXISTS tasks_adaptive_service_target_idx ON tasks(target_key,(payload->>'service_profile'),(COALESCE(completed_at,updated_at)) DESC,id DESC)
+ WHERE type='service' AND attempt_no=1;
 CREATE INDEX IF NOT EXISTS tasks_adaptive_worker_port_idx ON tasks(worker_id,session_id,completed_at DESC,id DESC)
  WHERE type='port' AND state='completed' AND attempt_no=1 AND accepted_attempt_no=1 AND coverage='complete' AND error='';
 CREATE INDEX IF NOT EXISTS tasks_adaptive_worker_failure_idx ON tasks(worker_id,session_id,updated_at DESC)
@@ -131,8 +133,8 @@ func dispatchSettledPortServices(ctx context.Context, tx pgx.Tx, runID string) e
 // Logical endpoint work never changes. A batch that has never been claimed can
 // accept additional independently proven endpoints until its current size cap.
 func insertPortServiceBatch(ctx context.Context, tx pgx.Tx, runID, parentID, target, profile string, attempt int, ports []int, httpEnabled bool, maximum int) error {
-	// The adaptive size is advisory; the hard per-batch bound keeps every Nmap
-	// process well inside its 60-second host timeout.
+	// Only same-target feedback may raise this cap above the cold probe wave.
+	// The deadline remains a bound, never a guarantee of complete coverage.
 	maximum = max(1, min(serviceBatchMaximum, maximum))
 	endpoints := make([]map[string]any, 0, len(ports))
 	for _, port := range ports {

@@ -1,0 +1,97 @@
+[
+  {
+    "case": "legacy16",
+    "selected": 16,
+    "dispatched": 16,
+    "version_entry_corroborated": 16,
+    "xml_ports": 0,
+    "observations": 16,
+    "outcomes": {
+      "timeout": 16
+    },
+    "complete": 0,
+    "wall_seconds": 60.002356492,
+    "batch_seconds": [
+      60.002356492
+    ],
+    "xml_files": [
+      {
+        "file": "final-loopback/legacy16.xml",
+        "bytes": 1063,
+        "sha256": "164a4af5353eb64d70f510c11542c60b42e8fb68a0e9957ca42b6f28771df01c",
+        "complete_port_elements": [],
+        "parse_error": "no element found: line 7, column 0"
+      }
+    ]
+  },
+  {
+    "case": "safe4",
+    "selected": 16,
+    "dispatched": 16,
+    "version_entry_corroborated": 16,
+    "xml_ports": 16,
+    "observations": 16,
+    "outcomes": {
+      "unknown": 12,
+      "identified": 4
+    },
+    "complete": 16,
+    "wall_seconds": 27.033023929,
+    "batch_seconds": [
+      27.031715428,
+      26.986177218,
+      27.002098454,
+      26.892210649
+    ],
+    "xml_files": [
+      {
+        "file": "final-loopback/safe4-0.xml",
+        "bytes": 1982,
+        "sha256": "64042c444c1e4b5143b494c17d7c15f61c2dbd3491c771670aedf2d7f8be79f3",
+        "complete_port_elements": [
+          33017,
+          36551,
+          45915,
+          46147
+        ],
+        "parse_error": ""
+      },
+      {
+        "file": "final-loopback/safe4-1.xml",
+        "bytes": 1983,
+        "sha256": "2224e32a07740d125b624095563dc3d16fc97fbfc8c301cc3f0f4d26b5ffad8f",
+        "complete_port_elements": [
+          35553,
+          35955,
+          39507,
+          41687
+        ],
+        "parse_error": ""
+      },
+      {
+        "file": "final-loopback/safe4-2.xml",
+        "bytes": 1982,
+        "sha256": "9904eff7f90ec8a0dde1e64bc5afdfb984548760f5dc60a0001adf4f73835894",
+        "complete_port_elements": [
+          36611,
+          39181,
+          39745,
+          42685
+        ],
+        "parse_error": ""
+      },
+      {
+        "file": "final-loopback/safe4-3.xml",
+        "bytes": 1933,
+        "sha256": "475e84c69aa1ab1f9d656cd60eff31ee9d60ec669554d00222356b21e42f285f",
+        "complete_port_elements": [
+          33105,
+          33583,
+          40121,
+          46801
+        ],
+        "parse_error": ""
+      }
+    ]
+  }
+]

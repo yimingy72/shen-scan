@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS workers (
 );
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_claim_at timestamptz NOT NULL DEFAULT 'epoch';
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_claim_target_key text NOT NULL DEFAULT '';
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_service_claim_target_key text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS runs_active_claim_idx ON runs(last_claim_at,created_at,id) WHERE status IN ('pending','running');
 ALTER TABLE workers ADD COLUMN IF NOT EXISTS metrics jsonb NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE workers ADD COLUMN IF NOT EXISTS maintenance boolean NOT NULL DEFAULT false;
