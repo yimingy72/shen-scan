@@ -4,12 +4,15 @@
 package fingerprinthub
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"strings"
 
 	"github.com/chainreactors/fingers/common"
@@ -17,6 +20,7 @@ import (
 	neutronhttp "github.com/chainreactors/neutron/protocols/http"
 	"github.com/chainreactors/neutron/templates"
 	"github.com/chainreactors/utils/encode"
+	"github.com/chainreactors/utils/httputils"
 	"gopkg.in/yaml.v3"
 )
 
@@ -206,7 +210,7 @@ func (engine *FingerPrintHubEngine) HTTPTemplateMatch(ctx context.Context, id, b
 		return nil, fmt.Errorf("unknown HTTP template %s", id)
 	}
 	if entry.passiveIndex >= 0 {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/", nil)
+		request, err := engine.SimpleRootRequest(ctx, id, baseURL)
 		if err != nil {
 			return nil, err
 		}
@@ -228,9 +232,9 @@ func (engine *FingerPrintHubEngine) HTTPTemplateMatch(ctx context.Context, id, b
 			return nil, err
 		}
 		raw = append(raw, body...)
-		hashes := []string{""}
+		hashes := ""
 		if icons, ok := transport.(interface{ FaviconHashEvidence() string }); ok {
-			hashes = append(hashes, icons.FaviconHashEvidence())
+			hashes = icons.FaviconHashEvidence()
 		}
 		matched, err := engine.matchSimpleRootTemplates(raw, hashes, baseURL, request.URL.String(), map[string]bool{id: true})
 		return matched[id], err
@@ -283,7 +287,33 @@ func simpleRootTemplate(raw map[string]interface{}, pt *passiveTemplate) bool {
 		return false
 	}
 	r := pt.requests[0]
+	for _, m := range r.Matchers {
+		// These fields depend on execution rather than the retained response.
+		if m.Type == "dsl" || m.Part != strings.ToLower(m.Part) {
+			return false
+		}
+		switch m.Part {
+		case "request", "duration", "latency", "emails", "serial", "not_before", "not_after", "domains", "wildcard_certificate", "self_signed", "expired", "mismatched", "untrusted", "revoked", "sni", "cipher", "fingerprint_hash", "probe_status", "raw_cert":
+			return false
+		}
+		if strings.HasPrefix(m.Part, "cert_") || strings.HasPrefix(m.Part, "tls_") || strings.HasPrefix(m.Part, "subject_") || strings.HasPrefix(m.Part, "issuer_") {
+			return false
+		}
+		for _, word := range m.Words {
+			if strings.Contains(word, "{{") || strings.Contains(word, "§") {
+				return false
+			}
+		}
+	}
 	return r.independent && (r.Method == "" || strings.EqualFold(r.Method, "GET")) && len(r.Path) == 1 && (r.Path[0] == "{{BaseURL}}" || r.Path[0] == "{{BaseURL}}/")
+}
+
+func (engine *FingerPrintHubEngine) SimpleRootRequest(ctx context.Context, id, baseURL string) (*http.Request, error) {
+	if !engine.IsSimpleRootTemplate(id) {
+		return nil, fmt.Errorf("not a simple root template: %s", id)
+	}
+	entry := engine.active.byID[id]
+	return neutronhttp.NewSimpleRootRequest(ctx, baseURL, engine.webTemplates[entry.passiveIndex].requests[0].Path[0])
 }
 
 func (engine *FingerPrintHubEngine) IsSimpleRootTemplate(id string) bool {
@@ -312,24 +342,44 @@ func (engine *FingerPrintHubEngine) IsIndependentHTTPTemplate(id string) bool {
 // MatchSimpleRootTemplates evaluates the indexed candidates against one parsed
 // page event and its associated icons. Returned details preserve HTTPTemplateMatch.
 func (engine *FingerPrintHubEngine) MatchSimpleRootTemplates(content []byte, icons [][]byte, entryURL, responseURL string, wantedIDs map[string]bool) (map[string]*common.Framework, error) {
-	hashes := []string{""}
+	var hashes []string
 	for _, icon := range icons {
-		hashes = append(hashes, encode.Mmh3Hash32(icon)+" "+encode.Md5Hash(icon))
+		hashes = append(hashes, encode.Mmh3Hash32(icon), encode.Md5Hash(icon))
 	}
-	return engine.matchSimpleRootTemplates(content, hashes, entryURL, responseURL, wantedIDs)
+	return engine.matchSimpleRootTemplates(content, strings.Join(hashes, " "), entryURL, responseURL, wantedIDs)
 }
 
-func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, hashes []string, entryURL, responseURL string, wantedIDs map[string]bool) (map[string]*common.Framework, error) {
+func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, hashes, entryURL, responseURL string, wantedIDs map[string]bool) (map[string]*common.Framework, error) {
 	matched := make(map[string]*common.Framework)
 	if engine.active == nil {
 		return nil, fmt.Errorf("active HTTP templates unavailable")
 	}
-	event, ok := parseRawHTTPEvent(content, engine.CaseInsensitive, true)
-	if !ok {
-		return nil, fmt.Errorf("invalid HTTP event")
+	reader := bufio.NewReader(bytes.NewReader(content))
+	response, err := http.ReadResponse(reader, nil)
+	if err != nil {
+		return nil, err
 	}
-	event["host"], event["matched"], event["type"] = entryURL, responseURL, "http"
+	// The envelope contains decoded bytes even when the original wire headers
+	// describe compression/chunking. Read the remaining bytes without a second
+	// wire decoder or the encoded Content-Length limiting the replay body.
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, err
+	}
+	body = httputils.DecodeCharset(body, response.Header.Get("Content-Type"))
+	request, err := http.NewRequest(http.MethodGet, responseURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	event := neutronhttp.ResponseMatchEvent(request, response, entryURL, responseURL, body)
+	if !strings.HasPrefix(strings.ToLower(response.Header.Get("Content-Type")), "image/") && !strings.HasSuffix(strings.ToLower(request.URL.Path), ".ico") {
+		delete(event, "favicon_hash")
+		if hashes != "" {
+			event["favicon_hash"] = hashes
+		}
+	}
 	mr := engine.webTemplateIndex.Match(strings.ToLower(event["all_headers"].(string)), strings.ToLower(event["body"].(string)))
+	expectedURLs := make(map[string]*url.URL, 2)
 	for id := range wantedIDs {
 		if !wantedIDs[id] {
 			continue
@@ -339,27 +389,41 @@ func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, has
 			return nil, fmt.Errorf("not a simple root template: %s", id)
 		}
 		pi := entry.passiveIndex
+		path := engine.webTemplates[pi].requests[0].Path[0]
+		expected := expectedURLs[path]
+		if expected == nil {
+			r, err := engine.SimpleRootRequest(context.Background(), id, entryURL)
+			if err != nil {
+				return nil, err
+			}
+			expected = r.URL
+			expectedURLs[path] = expected
+		}
+		if !sameRootURL(expected, request.URL) {
+			return nil, fmt.Errorf("response URL does not match root request")
+		}
 		if !mr.Matched[pi] && !mr.NeedsCheck[pi] {
 			continue
 		}
 		tmpl := engine.webTemplates[pi]
 		req := tmpl.requests[0]
-		if !req.matchesURL(entryURL, responseURL) {
-			return nil, fmt.Errorf("response URL does not match root request")
-		}
-		for _, hash := range hashes {
-			delete(event, "favicon_hash")
-			if hash != "" {
-				event["favicon_hash"] = hash
-			}
-			result, _ := req.compiledOperators.Execute(event, protocols.HTTPMatch, protocols.HTTPExtract)
-			if result != nil && result.Matched {
-				frame := engine.newFramework(tmpl)
-				frame.MatchDetail = &common.MatchDetail{MatcherType: "template", MatcherValue: tmpl.id}
-				matched[id] = frame
-				break
-			}
+		result, _ := req.compiledOperators.Execute(event, protocols.HTTPMatch, protocols.HTTPExtract)
+		if result != nil && result.Matched {
+			frame := engine.newFramework(tmpl)
+			frame.MatchDetail = &common.MatchDetail{MatcherType: "template", MatcherValue: tmpl.id}
+			matched[id] = frame
 		}
 	}
 	return matched, nil
+}
+
+func sameRootURL(a, b *url.URL) bool {
+	left, right := *a, *b
+	if left.Path == "" {
+		left.Path = "/"
+	}
+	if right.Path == "" {
+		right.Path = "/"
+	}
+	return left.String() == right.String()
 }

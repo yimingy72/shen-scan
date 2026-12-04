@@ -136,28 +136,49 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 			stateful = append(stateful, u)
 		}
 	}
-	if len(simple) > 0 && ctx.Err() == nil {
-		wanted := make(map[string]bool, len(simple))
-		for _, u := range simple {
+
+	// Only templates expanding to the same request URL share an HTTP event.
+	var groupURLs []string
+	rootGroups := make(map[string][]activeUnit)
+	rootRequests := make(map[string]*http.Request)
+	for _, u := range simple {
+		request, e := engine.FingerPrintHub().SimpleRootRequest(ctx, u.id, a.EntryURL)
+		if e != nil {
+			results[u.id] = unitResult{err: e}
+			continue
+		}
+		key := normalizedResponseURL(request.URL.String())
+		if rootRequests[key] == nil {
+			groupURLs = append(groupURLs, key)
+			rootRequests[key] = request
+		}
+		rootGroups[key] = append(rootGroups[key], u)
+	}
+	for _, key := range groupURLs {
+		if ctx.Err() != nil {
+			break
+		}
+		group, request := rootGroups[key], rootRequests[key]
+		wanted := make(map[string]bool, len(group))
+		for _, u := range group {
 			wanted[u.id] = true
 		}
 		unitTransport := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
-		request, e := http.NewRequestWithContext(ctx, http.MethodGet, a.EntryURL, nil)
-		raw := transport.retainedRootEvent()
-		if e == nil && raw == nil {
+		raw := transport.retainedRootEvent(request)
+		var e error
+		if raw == nil {
 			var response *http.Response
 			response, e = unitTransport.RoundTrip(request)
 			if e == nil {
-				// RoundTrip retains encoded wire bytes. Match decoded evidence.
 				raw, e = rawSimpleRootResponse(response)
 				response.Body.Close()
 			}
 		}
 		var frames map[string]*common.Framework
 		if e == nil {
-			frames, e = engine.FingerPrintHub().MatchSimpleRootTemplates(raw, validActiveIcons(input), a.EntryURL, a.EntryURL, wanted)
+			frames, e = engine.FingerPrintHub().MatchSimpleRootTemplates(raw, validActiveIcons(input), a.EntryURL, request.URL.String(), wanted)
 		}
-		for i, u := range simple {
+		for i, u := range group {
 			n := 0
 			if i == 0 {
 				n = unitTransport.requests
@@ -165,6 +186,7 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 			results[u.id] = unitResult{frame: frames[u.id], err: e, requests: n}
 		}
 	}
+
 	execute := func(u activeUnit) unitResult {
 		t := &activeUnitTransport{activeTransport: transport, cacheEnabled: u.independent}
 		var frame *common.Framework

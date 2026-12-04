@@ -116,7 +116,7 @@ func (idx *TemplateKeywordIndex) Match(headerStr, bodyStr string) MatchResult {
 func extractMatcherKeywords(matcher *operators.Matcher) []string {
 	// A missing positive keyword cannot rule out negative matches or arbitrary
 	// event parts. Regex alternatives/optional literals need the full evaluator.
-	if matcher.Negative || (matcher.Part != "" && matcher.Part != "body" && matcher.Part != "header" && matcher.Part != "all_headers" && matcher.Part != "all") {
+	if matcher.Negative || (matcher.Part != "" && matcher.Part != "body" && matcher.Part != "header" && matcher.Part != "all_headers") {
 		return nil
 	}
 	switch matcher.GetType() {

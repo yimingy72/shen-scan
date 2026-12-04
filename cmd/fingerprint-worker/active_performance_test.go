@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"sort"
@@ -32,13 +33,14 @@ func TestActiveRealSimpleRootsOnDynamicTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The real corpus has 3130 strict simple roots: nginx has an extractor and
-	// remains active alongside the eight request-changing templates. Add two
+	// remains active alongside request-changing templates; neo4j's dynamic word
+	// matcher also requires Neutron execution. Add three
 	// stateless controls to exercise more than 3131 roots in one batch.
 	var records []json.RawMessage
 	if err = json.Unmarshal(decoded, &records); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 3; i++ {
 		records = append(records, json.RawMessage(fmt.Sprintf(`{"id":"batch-control-%d","http":[{"method":"GET","path":["{{BaseURL}}/"],"matchers":[{"type":"word","words":["unknown-dynamic-page"]}]}]}`, i)))
 	}
 	decoded, _ = json.Marshal(records)
@@ -64,7 +66,15 @@ func TestActiveRealSimpleRootsOnDynamicTarget(t *testing.T) {
 			input.Active.RemainingRuleIDs = ids
 			input.Active.SegmentMaxRequests = 1
 			if seed {
-				input.Active.Responses = []webevidence.Response{{URL: input.Active.EntryURL + "/", Host: input.Active.Host, StatusCode: 200, Completeness: "full", RequestRaw: "GET / HTTP/1.1\r\nHost: " + input.Active.Host + "\r\n\r\n", Headers: http.Header{"Set-Cookie": {"sid=abc"}, "Cache-Control": {"private, no-store"}}, Body: []byte("unknown-dynamic-page")}}
+				request, err := engine.FingerPrintHub().SimpleRootRequest(context.Background(), ids[0], input.Active.EntryURL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				packet, err := httputil.DumpRequest(request, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				input.Active.Responses = []webevidence.Response{{URL: input.Active.EntryURL + "/", Host: input.Active.Host, StatusCode: 200, Completeness: "full", RequestRaw: string(packet), Headers: http.Header{"Set-Cookie": {"sid=abc"}, "Cache-Control": {"private, no-store"}}, Body: []byte("unknown-dynamic-page")}}
 			}
 			_, out, err := executeActive(engine, input)
 			if err != nil {
@@ -191,7 +201,7 @@ func TestActiveKeepAliveAndSeededPath(t *testing.T) {
 	input.Active.EntryURL = target.URL
 	parsed, _ := url.Parse(target.URL)
 	input.Active.Host = parsed.Host
-	input.Active.Responses = []webevidence.Response{{URL: target.URL + "/seeded", StatusCode: 200, Completeness: "full", Body: []byte("retained")}}
+	input.Active.Responses = []webevidence.Response{{URL: target.URL + "/seeded", StatusCode: 200, Completeness: "full", Body: []byte("retained"), RequestRaw: "GET /seeded HTTP/1.1\r\nHost: " + parsed.Host + "\r\nUser-Agent: neutron\r\n\r\n"}}
 	transport, err := newActiveTransport(context.Background(), input, parsed)
 	if err != nil {
 		t.Fatal(err)
@@ -288,11 +298,7 @@ func TestActiveAdmissionRefreshUsesSameRequestIdentity(t *testing.T) {
 		mu.Lock()
 		waits = append(waits, p.Wait)
 		mu.Unlock()
-		ttl := 1000
-		if p.Wait {
-			ttl = 5
-		}
-		fmt.Fprintf(w, `{"valid_for_ms":%d,"waited_ms":0}`, ttl)
+		fmt.Fprint(w, `{"valid_for_ms":1000,"waited_ms":0}`)
 	}))
 	defer admission.Close()
 	input.Active.AdmissionURL = admission.URL
@@ -305,7 +311,9 @@ func TestActiveAdmissionRefreshUsesSameRequestIdentity(t *testing.T) {
 	dial := transport.base.DialContext
 	transport.base.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, e := dial(ctx, network, addr)
-		time.Sleep(20 * time.Millisecond)
+		// Use the full allowed delivery window, then expire the received grant
+		// during dial setup. Race instrumentation cannot consume a 5ms TTL.
+		time.Sleep(1100 * time.Millisecond)
 		return c, e
 	}
 	u := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}

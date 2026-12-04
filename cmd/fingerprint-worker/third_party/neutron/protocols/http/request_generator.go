@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -10,9 +11,27 @@ import (
 	"strings"
 
 	"github.com/chainreactors/neutron/common"
-	"github.com/chainreactors/utils/iutils"
 	"github.com/chainreactors/neutron/protocols"
+	"github.com/chainreactors/utils/iutils"
 )
+
+// NewSimpleRootRequest expands the two stateless BaseURL forms with the same
+// trailing-slash rules and default headers as the full request generator.
+func NewSimpleRootRequest(ctx context.Context, baseURL, path string) (*http.Request, error) {
+	if path != "{{BaseURL}}" && path != "{{BaseURL}}/" {
+		return nil, fmt.Errorf("not a simple root path")
+	}
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	variables := generateVariables(parsed, strings.HasSuffix(parsed.Path, "/") && path == "{{BaseURL}}/")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.ReplaceAll(path, "{{BaseURL}}", variables["BaseURL"].(string)), nil)
+	if err == nil {
+		request.Header.Set("User-Agent", ua)
+	}
+	return request, err
+}
 
 type requestGenerator struct {
 	currentIndex     int

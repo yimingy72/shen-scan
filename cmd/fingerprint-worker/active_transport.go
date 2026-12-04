@@ -36,14 +36,13 @@ type activeTransport struct {
 	base             *http.Transport
 	permitClient     *http.Client
 	timeout          time.Duration
-	rootEvidence     *webevidence.Response
+	retained         map[string]webevidence.Response
 
 	mu                                                sync.Mutex
 	used, cacheBytes, evidenceBytes, reservedEvidence int
 
 	responses []webevidence.Response
 	cache     map[string]cachedActiveResponse
-	seeded    map[string]cachedActiveResponse
 	inFlight  map[string]*activeFlight
 
 	consecutiveNetErrors    int
@@ -85,7 +84,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 	if sni == "" {
 		sni = target.Hostname()
 	}
-	t := &activeTransport{ctx: ctx, input: input, target: target, endpoint: endpoint, timeout: timeout, cache: make(map[string]cachedActiveResponse), seeded: make(map[string]cachedActiveResponse), inFlight: make(map[string]*activeFlight)}
+	t := &activeTransport{ctx: ctx, input: input, target: target, endpoint: endpoint, timeout: timeout, cache: make(map[string]cachedActiveResponse), retained: make(map[string]webevidence.Response), inFlight: make(map[string]*activeFlight)}
 	t.base = &http.Transport{Proxy: nil, DisableCompression: true, DisableKeepAlives: false, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second, MaxResponseHeaderBytes: 32 << 10, TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: sni}, TLSHandshakeTimeout: timeout, ResponseHeaderTimeout: timeout}
 	t.base.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		if bounded, ok := ctx.Value(activeDialContextKey{}).(context.Context); ok {
@@ -102,7 +101,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 	}
 	t.permitClient = &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, e := range a.Responses {
-		if !completeActiveGET(e) {
+		if !completeActiveGET(e) || varyStar(e.Headers) {
 			continue
 		}
 		u, err := url.Parse(e.URL)
@@ -116,25 +115,21 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 		}
 		cached := storeActiveResponse(response, e.Body)
 		response.Body.Close()
-		original := r
-		if e.RequestRaw != "" {
-			original, _ = http.ReadRequest(bufio.NewReader(strings.NewReader(e.RequestRaw)))
-			original.Body.Close()
+		original, _ := http.ReadRequest(bufio.NewReader(strings.NewReader(e.RequestRaw)))
+		original.Body.Close()
+		if original.Host != activeHost(input, target) {
+			continue
 		}
 		original.URL = u
-		original.Host = activeHost(input, target)
-		ordinary := ordinaryActiveHeaders(original.Header)
-		key := normalizedResponseURL(e.URL)
-		if ordinary && key == normalizedResponseURL(a.EntryURL) && t.rootEvidence == nil {
-			copy := e
-			t.rootEvidence = &copy
+		// A captured packet with no User-Agent means it was omitted on the
+		// wire, whereas an outgoing request with no override gets Go's default.
+		if _, present := original.Header["User-Agent"]; !present {
+			original.Header["User-Agent"] = []string{""}
 		}
 		if t.cacheBytes+len(cached.body) <= webevidence.MaxMessage {
 			if key := t.cacheKey(original, true); key != "" {
 				t.cache[key] = cached
-			}
-			if ordinary {
-				t.seeded[key] = cached
+				t.retained[key] = e
 			}
 			t.cacheBytes += len(cached.body)
 		}
@@ -169,8 +164,8 @@ func completeActiveGET(e webevidence.Response) bool {
 		return false
 	}
 	if e.RequestRaw == "" {
-		return true
-	} // Probe evidence without a packet is a GET.
+		return false // Without a packet the request header identity is unknown.
+	}
 	r, err := http.ReadRequest(bufio.NewReader(strings.NewReader(e.RequestRaw)))
 	if err != nil {
 		return false
@@ -216,8 +211,17 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	stop := context.AfterFunc(t.ctx, cancel)
 	defer func() { stop(); cancel() }()
 	request = request.WithContext(ctx)
+	if request.Header == nil {
+		request.Header = make(http.Header)
+	}
 	if t.input.Active.Host != "" {
 		request.Host = t.input.Active.Host
+	}
+	if _, present := request.Header["User-Agent"]; !present {
+		request.Header.Set("User-Agent", "Go-http-client/1.1")
+	}
+	if request.Close {
+		request.Header.Set("Connection", "close")
 	}
 	key := t.cacheKey(request, u.cacheEnabled)
 	var flight *activeFlight
@@ -225,9 +229,6 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	if key != "" {
 		t.mu.Lock()
 		cached, ok := t.cache[key]
-		if !ok && request.Method == http.MethodGet && ordinaryActiveHeaders(request.Header) {
-			cached, ok = t.seeded[normalizedResponseURL(request.URL.String())]
-		}
 		if ok {
 			t.mu.Unlock()
 			return cached.replay(request), nil
@@ -240,6 +241,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 			case <-existing.done:
 				if existing.err != nil {
 					return nil, existing.err
+				}
+				if varyStar(existing.response.response.Header) {
+					return t.roundTrip(request, u)
 				}
 				return existing.response.replay(request), nil
 			}
@@ -258,7 +262,10 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 			t.mu.Unlock()
 		}()
 	}
-	requestRaw, e := httputil.DumpRequestOut(request, true)
+	// DumpRequestOut's synthetic transport adds Accept-Encoding: gzip even
+	// though this transport disables automatic compression; Write preserves
+	// the actual effective headers used for subsequent evidence replay.
+	requestRaw, e := httputil.DumpRequest(request, true)
 	if e != nil {
 		return nil, e
 	}
@@ -315,7 +322,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				t.stopErr = errTargetUnreachable
 			}
 		}
-		if err == nil && key != "" && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
+		if err == nil && key != "" && !varyStar(retained.response.Header) && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
 			// Cache only evidence actually retained in this segment. Cookie,
 			// private and no-store directives do not change stateless reuse.
 			t.cache[key] = retained
@@ -379,24 +386,41 @@ func (c cachedActiveResponse) replay(r *http.Request) *http.Response {
 	copy.Body = io.NopCloser(bytes.NewReader(c.body))
 	return &copy
 }
-func ordinaryActiveHeaders(h http.Header) bool {
-	for k := range h {
-		switch strings.ToLower(k) {
-		case "user-agent", "accept", "accept-encoding", "connection":
-		default:
-			return false
+func varyStar(h http.Header) bool {
+	for name, values := range h {
+		if !strings.EqualFold(name, "Vary") {
+			continue
+		}
+		for _, value := range values {
+			for _, field := range strings.Split(value, ",") {
+				if strings.TrimSpace(field) == "*" {
+					return true
+				}
+			}
 		}
 	}
-	return true
+	return false
 }
 func (t *activeTransport) cacheKey(r *http.Request, enabled bool) string {
 	if !enabled || (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 		return ""
 	}
+	headers := r.Header.Clone()
+	if headers == nil {
+		headers = make(http.Header)
+	}
+	if values, present := headers["User-Agent"]; !present {
+		headers.Set("User-Agent", "Go-http-client/1.1")
+	} else if len(values) == 0 || values[0] == "" {
+		headers.Del("User-Agent")
+	}
+	if r.Close {
+		headers.Set("Connection", "close")
+	}
 	data, _ := json.Marshal(struct {
 		Method, URL, ConnectIP, Host, SNI, Session string
 		Headers                                    http.Header
-	}{r.Method, normalizedResponseURL(r.URL.String()), t.input.Active.ConnectIP, r.Host, t.base.TLSClientConfig.ServerName, t.input.Identity.EntryID, r.Header})
+	}{r.Method, normalizedResponseURL(r.URL.String()), t.input.Active.ConnectIP, r.Host, t.base.TLSClientConfig.ServerName, t.input.Identity.EntryID, headers})
 	return webevidence.SHA256(data)
 }
 
@@ -438,9 +462,13 @@ func rawSimpleRootResponse(response *http.Response) ([]byte, error) {
 	return append(header, body...), nil
 }
 
-func (t *activeTransport) retainedRootEvent() []byte {
-	e := t.rootEvidence
-	if e == nil {
+func (t *activeTransport) retainedRootEvent(request *http.Request) []byte {
+	request = request.Clone(request.Context())
+	if t.input.Active.Host != "" {
+		request.Host = t.input.Active.Host
+	}
+	e, ok := t.retained[t.cacheKey(request, true)]
+	if !ok {
 		return nil
 	}
 	proto := e.Proto

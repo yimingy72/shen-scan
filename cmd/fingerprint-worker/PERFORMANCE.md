@@ -12,9 +12,9 @@ Branch: `yimingy72/fp-web-perf-arch`. All changes are confined to `cmd/fingerpri
 - Fingerprint worker defaults to GC=50 and a 256 MiB soft Go memory limit when `GOMEMLIMIT` is unset, and releases startup garbage. Both immutable manifest projections use one temporary catalog before engine loading. Nuclei compilation is cached by ID+SHA256 with 128-entry/16 MiB source-size bounds.
 - Web-probe defaults to GC=50 and a 192 MiB soft Go memory limit when `GOMEMLIMIT` is unset and releases temporary Wappalyzer compilation buffers. Chrome remains the default screenshot engine. Idle browser release defaults to 15 seconds; `BROWSER_IDLE_SECONDS` is clamped to 5–300 seconds.
 
-The real hub corpus contains **3130** strict simple roots and **9** other templates, rather than 3131/8: nginx includes an extractor and has `pr.independent == false`. It remains on the compiled active path. The dynamic-target regression tests the entire simple corpus plus two stateless controls (3132 units), with one fresh GET and zero retained-evidence GETs.
+The real hub corpus has **3130** templates with a simple request shape and **9** others, including nginx with an extractor. Following review, neo4j also stays on the compiled path because its word matcher contains a dynamic expression: **3129** templates are eligible for response-only batching. The dynamic-target regression exercises these plus three stateless controls (3132 units), with one fresh GET and zero GETs for retained evidence with matching request identity.
 
-## Measurements
+## Initial measurements (`7b789b4`, before review corrections)
 
 | Measurement (median of 3) | Before (`c0a2ee6`) | After |
 | --- | ---: | ---: |
@@ -50,7 +50,7 @@ FINGERPRINT_PERF_BUNDLE=/path/to/prepared.json go test -run '^TestPerformanceRea
 python3 benchmark_workers.py /path/to/fingerprint-worker /path/to/web-probe-worker /path/to/prepared.json /path/to/fingerprints_data.json
 ```
 
-## Validation
+## Initial validation (`7b789b4`)
 
 - `FINGERPRINT_PERF_BUNDLE=/tmp/fp-perf-arch/prepared.json go test -race ./...` in fingerprint-worker passed (164.028s), including the entire real active corpus under race instrumentation, frozen manifest assertions, original bundle tests and all new regression tests.
 - `go test -race ./...` in web-probe-worker ran and fails seven existing browser integration tests because `/usr/local/libexec/shen-browser-chrome` is absent and this host is nonroot. The clean base reproduces all seven missing-launcher failures; it also had timing failures in two existing truncation subtests during its run. No production isolation bypass or host installation was introduced.
@@ -62,7 +62,7 @@ Commands above use `go` as shorthand for `/var/lib/orca/.local/go/bin/go`, which
 
 Remaining verification: rerun the full browser integration suite on a host with the production root/UID/firewall launcher installed. Independent coordinator review remains required before any push or PR.
 
-## Changed files
+## Initial changed files (`7b789b4`)
 
 ```text
 cmd/fingerprint-worker/PERFORMANCE.md
@@ -87,3 +87,31 @@ cmd/web-probe-worker/browser_idle_test.go
 cmd/web-probe-worker/browser_protocol.go
 cmd/web-probe-worker/main.go
 ```
+
+## Round-2 review corrections (R1–R5 and P3)
+
+Follow-up to `7b789b4e16cda828eeceb3701614bf713f2bcb24`; the initial measurements above remain historical results for that commit.
+
+- R1: root batches are grouped by the actual Neutron-expanded URL, using its existing URL-variable generator and default user agent; `/app` and `/app/` have separate requests and exact retained-evidence selection.
+- R2: removed URL-only seed fallback and unkeyed root evidence; both now use the full effective request-header cache key, including `Accept`, `User-Agent`, `Accept-Encoding`, and `Connection`. Unknown request headers do not qualify for replay. `Vary: *` responses are never reused, including in-flight results. Captured request packets now reflect actual headers without a synthetic gzip header.
+- R3: batch matching uses Neutron's shared response-event builder, including title, parsed cookies, canonical headers, charset handling and response-body fields. DSL, dynamic words and execution-only request/timing/TLS fields retain compiled execution; the duplicate batch-event implementation was removed.
+- R4: associated icon hashes are aggregated into one event; image responses and `.ico` paths retain the response body's hashes exactly as Neutron does.
+- R5: `part: all` candidates use the full evaluator so matches spanning `body + all_headers` cannot be filtered out.
+- P3: the refresh test uses the full 1000ms permit-delivery window, then a 1100ms dial delay to expire the received grant; ten consecutive race runs passed.
+
+Permanent review regressions cover all eight supplied reproductions plus mixed URL groups with 0/1/2 retained responses, exact/mismatching representation-header values, root evidence isolation, `Vary: *`, execution-only fallbacks, TLS pin/origin/keep-alive, and the frozen HTTPTemplates digest.
+
+All requested checks passed with `/var/lib/orca/go1.27.4/bin/go`; each command was serialized using `flock -n -E 75 /tmp/shen-scan-heavy-build.lock`:
+
+| Module | Go arguments / environment | Result |
+| --- | --- | --- |
+| fingerprint-worker | `test -race -count=1 -run 'TestActive\|TestHubBatch\|TestBundle\|TestNuclei\|TestPerformance\|TestBrowserIdle' .` | PASS, 17.859s |
+| web-probe-worker | `test -race -count=1 -run 'TestActive\|TestHubBatch\|TestBundle\|TestNuclei\|TestPerformance\|TestBrowserIdle' .` | PASS, 1.919s |
+| fingerprint-worker | `test -race -count=10 -run '^TestActiveAdmissionRefreshUsesSameRequestIdentity$' .` | PASS, 12.110s |
+| fingerprint-worker | `test -race -count=1 -run '^TestFullPublicHTTPBundle$' .` | PASS, 102.651s |
+| fingerprint-worker | `FINGERPRINT_PERF_BUNDLE=/tmp/fp-perf-arch/prepared.json`, `test -race -count=1 -run '^TestPerformanceRealBundle$' -v .` | PASS, 37.495s; active phase 0.204883s under race, 45 HTTP requests, all 3192 units complete |
+| fingerprint-worker | same bundle, `test -count=3 -run '^TestPerformanceRealBundle$' -v .` | PASS, 10.851s; active times 0.045618s / 0.043582s / 0.049603s, each with 45 HTTP requests and 3192 completed units |
+
+Uninstrumented active median: **0.045618s**, within the expected 0.025–0.05s range, with **45 requests** (initial implementation: 46). The root request now uses Neutron's headers, allowing compatible genuinely active GETs to share its cache entry. The race-instrumented timing is reported separately from this uninstrumented comparison.
+
+`HTTPTemplates()` remains byte-for-byte invariant: count 3139, JSON SHA256 `0c591b8068846a6e208b62df130bd530434f57f4a813d53aaeb5b0b38af72afa`. The full bundle check confirms both frozen manifest hashes listed above remain unchanged. No protected coordinator/agent/control/bundle files were changed, and Chrome remains the default screenshot engine.
