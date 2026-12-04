@@ -143,13 +143,20 @@ func (c *controller) reconcileAliyun(ctx context.Context, pool control.Pool) err
 		}
 	}
 
-	reserved, err := c.reservedCapacity(ctx, instances)
-	if err != nil {
-		warnings = append(warnings, fmt.Errorf("load pending capacity: %w", err))
-	}
 	live := liveInstances(instances)
-	if pool.Enabled && len(live)+reserved > pool.DesiredWorkers {
-		candidates := append([]*managedInstance(nil), live...)
+	// Plan exits against the visible supply we intend to KEEP. Draining
+	// instances already have an exit planned. Missing, unconfirmed instances
+	// and pending creates still reserve capacity on the create side, but must
+	// not cause us to pre-delete healthy supply that the target still needs.
+	// Pending creates can temporarily take us above target when they appear;
+	// that visible surplus is handled by a later reconciliation.
+	var candidates []*managedInstance
+	for _, instance := range live {
+		if instance.drainStarted == nil {
+			candidates = append(candidates, instance)
+		}
+	}
+	if pool.Enabled && len(candidates) > pool.DesiredWorkers {
 		sort.Slice(candidates, func(i, j int) bool {
 			iHealthy := healthyWorker(workers[candidates[i].InstanceId])
 			jHealthy := healthyWorker(workers[candidates[j].InstanceId])
@@ -158,7 +165,7 @@ func (c *controller) reconcileAliyun(ctx context.Context, pool control.Pool) err
 			}
 			return candidates[i].InstanceId > candidates[j].InstanceId
 		})
-		remaining := len(live) + reserved - pool.DesiredWorkers
+		remaining := len(candidates) - pool.DesiredWorkers
 		for _, instance := range candidates {
 			if remaining == 0 {
 				break
@@ -635,6 +642,69 @@ func (c *controller) runCreateOperation(ctx context.Context, op operation, detai
 }
 
 func (c *controller) deleteManaged(ctx context.Context, generation int64, ids []string) error {
+	// A releasable set can grow (new drain/target) or shrink (partial absence)
+	// across reconciliations. Existing intents own their original IDs, even
+	// across generations: never fold them into a new batch/ClientToken to
+	// bypass a completed request or an unknown request's retry cooldown.
+	rows, err := c.db.Query(ctx, `SELECT idempotency_key,state,generation,amount,details,updated_at
+		FROM cloud_operations WHERE provider='aliyun' AND pool_id=$1 AND operation='delete'
+		AND (details->'instance_ids') ?| $2::text[] ORDER BY created_at,idempotency_key`, c.cfg.poolID, ids)
+	if err != nil {
+		return err
+	}
+	type batch struct {
+		op  operation
+		ids []string
+	}
+	var batches []batch
+	owned := make(map[string]bool)
+	for rows.Next() {
+		var b batch
+		if err := rows.Scan(&b.op.Key, &b.op.State, &b.op.Generation, &b.op.Amount, &b.op.Details, &b.op.UpdatedAt); err != nil {
+			rows.Close()
+			return err
+		}
+		var details struct {
+			InstanceIDs []string `json:"instance_ids"`
+		}
+		if err := json.Unmarshal(b.op.Details, &details); err != nil {
+			rows.Close()
+			return fmt.Errorf("decode delete operation %s: %w", b.op.Key, err)
+		}
+		b.ids = details.InstanceIDs
+		for _, id := range b.ids {
+			owned[id] = true
+		}
+		batches = append(batches, b)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var failures []error
+	for _, b := range batches {
+		if err := c.deleteBatch(ctx, b.op.Generation, b.ids, &b.op); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	var unassigned []string
+	for _, id := range ids {
+		if !owned[id] {
+			unassigned = append(unassigned, id)
+		}
+	}
+	if len(unassigned) > 0 {
+		if err := c.deleteBatch(ctx, generation, unassigned, nil); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func (c *controller) deleteBatch(ctx context.Context, generation int64, ids []string, previous *operation) error {
+	if previous != nil && (previous.State == "done" || (previous.State == "unknown" && time.Since(previous.UpdatedAt) < 30*time.Second)) {
+		return nil
+	}
 	sort.Strings(ids)
 	verified, err := c.describeIDs(ctx, ids)
 	if err != nil {
@@ -659,6 +729,13 @@ func (c *controller) deleteManaged(ctx context.Context, generation int64, ids []
 		return nil
 	}
 	key := operationKey(c.cfg.poolID, "delete:"+strings.Join(deleteIDs, ","), generation, 0)
+	if previous != nil {
+		// Retry the immutable request, including any IDs now missing. Present
+		// members have all passed the pool-tag check above. If every member is
+		// absent, syncInstances alone must establish terminal release evidence.
+		key = previous.Key
+		deleteIDs = ids
+	}
 	details, _ := json.Marshal(map[string]any{"instance_ids": deleteIDs})
 	result, err := c.db.Exec(ctx, `INSERT INTO cloud_operations
 		(idempotency_key,provider,pool_id,operation,state,generation,amount,details)
