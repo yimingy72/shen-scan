@@ -273,7 +273,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 | Control | `SCAN_ALI_REGION`、`SCAN_ALI_ZONE_ID` | 未覆盖时尝试 metadata，再回退 `cn-beijing / cn-beijing-h` |
 | Control | `SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT` | 源码默认 `2`、`10`；推荐扫描节点设 4 GiB，带宽单位 Mbps |
 | Control | `SCAN_ALI_REGISTRATION_TIMEOUT` | 默认 `30m`，可选 `5m–60m`，兼容 UI 的 `registration_timeout` |
-| Control | `SCAN_PORT_RATE_PPS`、`SCAN_TARGET_DISCOVERY_PPS`、`SCAN_PORT_SHARD_MAX` | 源码速率默认 `10000`，目标 PPS 未覆盖时跟随配置速率；片宽配置上限默认 `12`、经默认安全公式裁剪有效 `11`；`.env.example` 示例覆盖为 `5000 / 5000 / 4`；创建新任务时固化 |
+| Control | `SCAN_PORT_RATE_PPS`、`SCAN_TARGET_DISCOVERY_PPS`、`SCAN_PORT_SHARD_MAX` | 源码速率默认 `10000`，目标 PPS 未覆盖时跟随配置速率；片宽配置上限默认 `12`、经默认安全公式裁剪有效 `11`；`.env.example` 示例覆盖为 `5000 / 5000 / 4`；创建任务 payload 时保存 `rate_pps` 与目标范围；共享目标 PPS 上限（`SCAN_TARGET_DISCOVERY_PPS`）在任务认领准入时读取 Control 当前配置，调整后重启 Control 会影响既有任务的后续准入 |
 | Control | `SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT`、`SCAN_TARGET_WEB_JOBS` | 默认 `64 / 4`，分别是洪泛目标指纹端口预算与同目标 Web 任务额度 |
 | Control / Agent | `SCAN_ALLOW_PRIVATE_TARGETS` | 默认 false；受控私网/回环验证需两端明确配置，文档网段前缀、链路本地、组播、未指定及云 metadata 地址限制仍有效，不代表过滤全部通用保留地址 |
 | Agent | `AGENT_MAX_TASKS`、`AGENT_ENDPOINT_CONCURRENCY`、`AGENT_MAX_SERVICE_TASKS` | 默认 `17 / 16 / 3`，不能代替资源准入 |
