@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"scanplatform/internal/httpadmission"
+	"scanplatform/internal/httpcredit"
 )
 
 type httpBudgetKey struct{}
@@ -39,19 +40,27 @@ type httpTaskBudget struct {
 	seq    int64
 	grants atomic.Int64
 	// Single grants retain the old wire format until Control advertises batching.
-	shared          *httpSessionCredits
-	sessionPool     bool
-	bindings        map[httpPermitKey]string
-	creditSupported bool
-	credits         map[httpPermitKey]*localHTTPCredit
-	batchSupported  bool
-	key             httpPermitKey
-	slots           []httpPermitSlot
+	shared              *httpSessionCredits
+	reservation         *httpcredit.SegmentReservation
+	reservationDeadline time.Time
+	sessionPool         bool
+	bindings            map[httpPermitKey]string
+	creditSupported     bool
+	credits             map[httpPermitKey]*localHTTPCredit
+	batchSupported      bool
+	key                 httpPermitKey
+	slots               []httpPermitSlot
 }
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
 	budget := &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1), creditSupported: task.HTTPCreditVersion == 1}
-	if plainHTTPTask(task) && a.httpCredits != nil {
+	if task.HTTPPassivePool && task.Type == "http" && !task.requestSentAt.IsZero() && !task.ServerTime.IsZero() {
+		budget.reservation = httpcredit.PassiveReservation(task.Payload)
+	}
+	if budget.reservation != nil {
+		budget.reservationDeadline = localDeadline(task.requestSentAt, task.ServerTime, budget.reservation.Deadline)
+	}
+	if (plainHTTPTask(task) || budget.reservation != nil) && a.httpCredits != nil {
 		budget.shared = a.httpCredits
 		budget.sessionPool = true
 	}

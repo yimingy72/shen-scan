@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/webevidence"
 )
 
@@ -108,7 +109,14 @@ func acceptHTTPProgress(ctx context.Context, tx pgx.Tx, taskID string, attempt i
 	next.ReservedRequests = p.Progress.ReservedRequests
 	next.ReservedSegment = p.Progress.ReservedSegment
 	next.SegmentRequestLimit = p.Progress.SegmentRequestLimit
-	next.SegmentRequestsUsed = p.Progress.SegmentRequestsUsed
+	if reservation := httpcredit.PassiveReservation(payload); reservation != nil {
+		if next.Segment != p.Progress.Segment || next.SegmentRequestsUsed < 0 || next.SegmentRequestsUsed > p.Progress.SegmentRequestLimit || next.RequestsUsed > reservation.RequestsUsed+reservation.Remaining {
+			return errors.New("passive checkpoint exceeded its pre-reserved segment")
+		}
+		next.SegmentRequestsUsed = max(next.SegmentRequestsUsed, p.Progress.SegmentRequestsUsed)
+	} else {
+		next.SegmentRequestsUsed = p.Progress.SegmentRequestsUsed
+	}
 	raw, _ := json.Marshal(next)
 	if _, err := tx.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{http_progress}',$2::jsonb) WHERE id=$1`, taskID, raw); err != nil {
 		return err
@@ -376,7 +384,11 @@ func preserveFullHTTPPositive(ctx context.Context, tx pgx.Tx, taskID string, pay
 		item.HTTPProgress.ReservedRequests = p.Progress.ReservedRequests
 		item.HTTPProgress.ReservedSegment = p.Progress.ReservedSegment
 		item.HTTPProgress.SegmentRequestLimit = p.Progress.SegmentRequestLimit
-		item.HTTPProgress.SegmentRequestsUsed = p.Progress.SegmentRequestsUsed
+		if httpcredit.PassiveReservation(payload) != nil {
+			item.HTTPProgress.SegmentRequestsUsed = max(item.HTTPProgress.SegmentRequestsUsed, p.Progress.SegmentRequestsUsed)
+		} else {
+			item.HTTPProgress.SegmentRequestsUsed = p.Progress.SegmentRequestsUsed
+		}
 	}
 	if json.Unmarshal(payload, &p) != nil || p.Profile != webevidence.FullProfile || item.StatusCode > 0 {
 		return nil

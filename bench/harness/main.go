@@ -120,6 +120,7 @@ func run() error {
 	r.NetworkNamespaceIsolated = os.Getenv("SHEN_BENCH_NETNS") == "1"
 	r.Tools["font_sha256"] = fmt.Sprintf("%x", sha256.Sum256(lab.font))
 	r.Boundaries = []string{"existing Agent connect TEST executor; benchmark-only claim wrapper fills test_ports with the complete dispatched interval; no Masscan / pcap / raw SYN measurement or forged capture statistics; TCP test executor does not model Masscan packet pacing", "native greeting/TLS/HTTP service adapter, not Nmap -sV", "real production Control, PostgreSQL, task/attempt/session fences, quotas, permits, Agent, frozen embedded fingerprint bundle, HTTP helper and Nuclei CLI", "owned-local Go TEST browser IPC via overlay with real Chrome, Fetch interception, Agent admission and PG PNG upload; production root/UID/firewall preflight is NOT verified", "B safe versions are actually probed: the baseline has product routing but no version pruning", "stage spans overlap; work_seconds sums leased task durations, including admission and queueing; not serial CPU time", "HTTP counts are received requests at all owned fixture origins, split by phase; failed pre-HTTP connections are not counted as HTTP messages", "RSS is sampled renderer IPC process plus Chrome descendant VmRSS sum; shared pages may be double counted and sub-25ms peaks can be missed"}
+	r.Boundaries = append(r.Boundaries, "production Go service prefilter and fast/slow lanes precede the unchanged native adapter; native service HTTP uses the same actual-IP admission and the existing service traffic tag; credit observer reconstructs the returned lease slot schedule; passive full-profile rate pooling remains bounded by each pre-reserved claim segment")
 	r.FixtureSHA256, err = fixtureHash()
 	if err != nil {
 		return err
@@ -177,7 +178,7 @@ func run() error {
 		return err
 	}
 	workerID := token()
-	a, err := agent.New(agent.Config{ControlURL: central.URL, JoinToken: join, InstanceID: "bench-" + workerID, Hostname: "owned-local", SessionID: workerID, PortExecutor: "connect", NmapBinary: os.Getenv("SHEN_BENCH_SERVICE_BIN"), NucleiBinary: os.Getenv("SHEN_NUCLEI_BIN"), AllowPrivateTargets: true, MaxTasks: 17, EndpointConcurrency: 16, MetadataURL: "off", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	a, err := agent.New(agent.Config{ControlURL: central.URL, JoinToken: join, InstanceID: "bench-" + workerID, Hostname: "owned-local", SessionID: workerID, PortExecutor: "connect", NmapBinary: os.Getenv("SHEN_BENCH_SERVICE_BIN"), ServiceProbeUserAgent: "shen-bench-service", NucleiBinary: os.Getenv("SHEN_NUCLEI_BIN"), AllowPrivateTargets: true, MaxTasks: 17, EndpointConcurrency: 16, MetadataURL: "off", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		return err
 	}

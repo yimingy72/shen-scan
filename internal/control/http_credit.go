@@ -133,13 +133,19 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 			return out, 400, errors.New("session credit requires an HTTP task without cumulative request accounting")
 		}
 	}
+	if full.Profile == webevidence.FullProfile && c.SessionPool && (full.Progress == nil || req.Segment != full.Progress.ReservedSegment) {
+		return out, 400, errors.New("session rate credit changed reserved passive segment")
+	}
 	count := c.Count
 	limit := minTime(minTime(lease, rate), out.ServerTime.Add(httpcredit.TTL))
+	if full.Progress != nil {
+		limit = minTime(limit, full.Progress.Deadline)
+	}
 	if browser.Phase == "browser" {
 		count = min(count, browserMaxRequests-browser.BrowserRequestsUsed)
 		limit = minTime(limit, browser.BrowserDeadline)
 	}
-	if full.Profile == webevidence.FullProfile {
+	if full.Profile == webevidence.FullProfile && !c.SessionPool {
 		if full.Progress != nil && req.Segment > full.Progress.ReservedSegment {
 			reserveHTTPFullSegment(full.Progress, req.Segment)
 		}
@@ -195,7 +201,7 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 	credit := httpcredit.Lease{IssuerNonce: c.IssuerNonce, SessionPool: c.SessionPool, ID: newID(), SeqStart: seq, SeqEnd: seq + int64(count) - 1, Count: count, Start: start, Until: start.Add(time.Duration(count-1)*httpcredit.Interval + httpcredit.Window), IntervalMS: httpcredit.Interval.Milliseconds(), WindowMS: httpcredit.Window.Milliseconds()}
 	// Reserve cumulative budgets up front. A crash or a lost acknowledgement
 	// burns the reservation; only an exact, timely close can refund its unused tail.
-	if full.Profile == webevidence.FullProfile {
+	if full.Profile == webevidence.FullProfile && !c.SessionPool {
 		full.Progress.RequestsUsed += count
 		full.Progress.SegmentRequestsUsed += count
 		full.Progress.Segment = max(full.Progress.Segment, req.Segment)
@@ -262,7 +268,7 @@ func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPer
 	if json.Unmarshal(payload, &full) != nil || json.Unmarshal(payload, &browser) != nil {
 		return out, 503, errors.New("invalid HTTP payload")
 	}
-	if full.Profile == webevidence.FullProfile && full.Progress != nil {
+	if !shared && full.Profile == webevidence.FullProfile && full.Progress != nil {
 		full.Progress.RequestsUsed -= unused
 		if full.Progress.ReservedSegment == req.Segment {
 			full.Progress.SegmentRequestsUsed -= unused
@@ -354,7 +360,7 @@ func sharedCreditPayload(payload []byte) bool {
 		Phase    string          `json:"phase"`
 		Progress json.RawMessage `json:"http_progress"`
 	}
-	return json.Unmarshal(payload, &p) == nil && p.Profile == "" && p.Phase == "" && len(p.Progress) == 0
+	return json.Unmarshal(payload, &p) == nil && p.Profile == "" && p.Phase == "" && len(p.Progress) == 0 || httpcredit.PassiveReservation(payload) != nil
 }
 
 // Closing a session rate lease after its anchor task completed only records

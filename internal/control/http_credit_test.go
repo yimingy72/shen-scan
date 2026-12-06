@@ -161,6 +161,45 @@ func TestPostgresLegacyPermitCreditContentionRetryBound(t *testing.T) {
 	}
 }
 
+func TestPostgresPassiveRatePoolPreservesClaimReservation(t *testing.T) {
+	f := newCreditFixture(t, 1)
+	progress := webevidence.EntryProgress{Segment: 1, ReservedSegment: 1, ReservedRequests: 3, SegmentRequestLimit: 3, MaxRequests: 8, MaxSegments: 4, Deadline: time.Now().Add(time.Minute)}
+	payload, _ := json.Marshal(map[string]any{"endpoints": []map[string]any{{"ip": "127.0.0.2", "url": "http://credit.test/"}}, "web_execution_profile": webevidence.FullProfile, "web_scan_options": webevidence.WebScanOptions{Passive: true}, "http_progress": progress})
+	f.exec(`UPDATE tasks SET payload=$1 WHERE id='0'`, payload)
+	req := creditReq(0, 1, httpcredit.Request{Count: 4, SessionPool: true})
+	req.Segment = 1
+	code, out := f.call(req)
+	if code != 200 || out.Credit == nil || out.Credit.Count != 4 {
+		t.Fatal(code, out)
+	}
+	close := creditReq(0, 1, httpcredit.Request{LeaseID: out.Credit.ID, Consumed: 2, SessionPool: true})
+	close.Segment = 1
+	if code, out = f.call(close); code != 200 || !out.Settled {
+		t.Fatal(code, out)
+	}
+	var used, reserved int
+	if err := f.s.db.QueryRow(context.Background(), `SELECT (payload->'http_progress'->>'requests_used')::int,(payload->'http_progress'->>'reserved_requests')::int FROM tasks WHERE id='0'`).Scan(&used, &reserved); err != nil || used != 0 || reserved != 3 {
+		t.Fatal("rate settlement changed the task request reservation", used, reserved, err)
+	}
+	tx, err := f.s.db.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	next := progress
+	next.RequestsUsed = 2
+	next.SegmentRequestsUsed = 2
+	if err = acceptHTTPProgress(context.Background(), tx, "0", 1, payload, []Observation{{HTTPProgress: &next}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.s.db.QueryRow(context.Background(), `SELECT (payload->'http_progress'->>'requests_used')::int,(payload->'http_progress'->>'segment_requests_used')::int FROM tasks WHERE id='0'`).Scan(&used, &reserved); err != nil || used != 2 || reserved != 2 {
+		t.Fatal("authenticated checkpoint lost consumed request counts", used, reserved, err)
+	}
+}
+
 func TestPostgresHTTPCreditDisconnectAfterCommit(t *testing.T) {
 	f := newCreditFixture(t, 1)
 	var drop atomic.Bool

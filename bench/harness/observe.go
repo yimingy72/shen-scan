@@ -22,15 +22,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"scanplatform/bench/model"
 	"scanplatform/internal/control"
+	"scanplatform/internal/httpcredit"
 )
 
 type observer struct {
-	next      http.Handler
-	epoch     time.Time
-	mu        sync.Mutex
-	latencies []float64
-	grants    map[string][]time.Time
-	seen      map[string]bool
+	next                        http.Handler
+	epoch                       time.Time
+	mu                          sync.Mutex
+	latencies                   []float64
+	grants                      map[string][]time.Time
+	seen                        map[string]bool
+	creditLeases, sessionLeases int
 }
 
 func newObserver(h http.Handler) *observer {
@@ -92,10 +94,11 @@ func (o *observer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Attempt int    `json:"attempt_no"`
 	}
 	var response struct {
-		Granted  bool      `json:"granted"`
-		Count    int       `json:"grant_count"`
-		Until    time.Time `json:"valid_until"`
-		Interval int       `json:"interval_ms"`
+		Credit   *httpcredit.Lease `json:"credit"`
+		Granted  bool              `json:"granted"`
+		Count    int               `json:"grant_count"`
+		Until    time.Time         `json:"valid_until"`
+		Interval int               `json:"interval_ms"`
 	}
 	json.Unmarshal(b.Bytes(), &request)
 	body := copy.body.Bytes()
@@ -112,6 +115,16 @@ func (o *observer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := fmt.Sprintf("%s/%d/%s", r.URL.Path, request.Attempt, request.ID)
 	if copy.code == 200 && response.Granted && !o.seen[key] {
 		o.seen[key] = true
+		if c := response.Credit; c != nil {
+			o.creditLeases++
+			if c.SessionPool {
+				o.sessionLeases++
+			}
+			for i := 0; i < c.Count; i++ {
+				o.grants[request.IP] = append(o.grants[request.IP], c.Start.Add(time.Duration(i)*time.Duration(c.IntervalMS)*time.Millisecond))
+			}
+			return
+		}
 		n := max(1, response.Count)
 		for i := 0; i < n; i++ {
 			at := response.Until.Add(-500*time.Millisecond - time.Duration(n-1-i)*time.Duration(response.Interval)*time.Millisecond)
@@ -223,6 +236,11 @@ func collect(ctx context.Context, db *pgxpool.Pool, l *lab, o *observer, started
 		s.SharePercent = 100 * s.WallSeconds / r.TotalSeconds
 		r.Stages[k] = s
 	}
+	var streamed int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM tasks s JOIN tasks p ON p.id=(s.payload->>'source_task_id') WHERE s.run_id=ANY($1) AND s.type='service' AND p.type='port' AND s.created_at<p.completed_at`, runs).Scan(&streamed); err != nil {
+		return err
+	}
+	r.Tools["streamed_service_tasks"] = strconv.Itoa(streamed)
 	if err = db.QueryRow(ctx, `SELECT count(*) FROM bench_write_transactions`).Scan(&r.PGWriteTransactions); err != nil {
 		return err
 	}
@@ -234,6 +252,7 @@ func collect(ctx context.Context, db *pgxpool.Pool, l *lab, o *observer, started
 		return err
 	}
 	core := map[string]bool{}
+	nativePorts, fallbackPorts := 0, 0
 	for rows.Next() {
 		var raw []byte
 		var a control.Observation
@@ -259,6 +278,12 @@ func collect(ctx context.Context, db *pgxpool.Pool, l *lab, o *observer, started
 		case "port":
 			r.Results.Ports = append(r.Results.Ports, label)
 		case "service":
+			if a.Engine == "go-fastpath-v1" && a.Outcome == "identified" {
+				nativePorts++
+			}
+			if a.Engine == "nmap" {
+				fallbackPorts++
+			}
 			r.Results.Services = append(r.Results.Services, label+"|"+a.Service+"|"+a.Product+"|"+a.Version)
 		case "poc":
 			if a.FindingStatus == "matched" || a.Outcome == "matched" || a.FindingStatus == "verified" {
@@ -290,6 +315,8 @@ func collect(ctx context.Context, db *pgxpool.Pool, l *lab, o *observer, started
 	for id := range core {
 		r.Results.CoreHTTP = append(r.Results.CoreHTTP, id)
 	}
+	r.Tools["go_fastpath_identified_ports"] = strconv.Itoa(nativePorts)
+	r.Tools["adapter_fallback_ports"] = strconv.Itoa(fallbackPorts)
 	rows, err = db.Query(ctx, `SELECT a.observation->>'ip',(a.observation->>'port')::int,s.sha256,octet_length(s.png) FROM http_screenshots s JOIN assets a ON a.task_id=s.task_id AND a.attempt_no=s.attempt_no WHERE s.run_id=ANY($1)`, runs)
 	if err != nil {
 		return err
@@ -355,6 +382,11 @@ func collect(ctx context.Context, db *pgxpool.Pool, l *lab, o *observer, started
 	defer o.mu.Unlock()
 	sort.Float64s(o.latencies)
 	r.PermitCallbacks = len(o.latencies)
+	r.Tools["credit_lease_grants"] = strconv.Itoa(o.creditLeases)
+	r.Tools["session_ip_pool_grants"] = strconv.Itoa(o.sessionLeases)
+	if o.creditLeases == 0 || o.sessionLeases == 0 || nativePorts == 0 || fallbackPorts == 0 || streamed == 0 {
+		r.Errors = append(r.Errors, "track 3 execution evidence missing (credit/session pool/native/fallback/stream)")
+	}
 	if len(o.latencies) > 0 {
 		r.PermitP95MS = o.latencies[(len(o.latencies)*95+99)/100-1]
 	}

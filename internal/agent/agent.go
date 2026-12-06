@@ -54,30 +54,31 @@ type activeTask struct {
 }
 
 type Config struct {
-	ControlURL          string
-	JoinToken           string
-	CAFile              string
-	InstanceID          string
-	Hostname            string
-	AgentVersion        string
-	SessionID           string
-	AZ                  string
-	Spec                json.RawMessage
-	MaxTasks            int
-	MaxServiceTasks     int
-	EndpointConcurrency int
-	AllowPrivateTargets bool
-	PortExecutor        string
-	MasscanRateLimitPPS int
-	MasscanInterface    string
-	MasscanRouterMAC    string
-	MetadataURL         string
-	HTTPXBinary         string
-	HTTPXMaxProcesses   int
-	HTTPXThreads        int
-	NmapBinary          string
-	NucleiBinary        string
-	Logger              *slog.Logger
+	ControlURL            string
+	JoinToken             string
+	CAFile                string
+	InstanceID            string
+	Hostname              string
+	AgentVersion          string
+	SessionID             string
+	AZ                    string
+	Spec                  json.RawMessage
+	MaxTasks              int
+	MaxServiceTasks       int
+	EndpointConcurrency   int
+	AllowPrivateTargets   bool
+	PortExecutor          string
+	MasscanRateLimitPPS   int
+	MasscanInterface      string
+	MasscanRouterMAC      string
+	MetadataURL           string
+	HTTPXBinary           string
+	HTTPXMaxProcesses     int
+	HTTPXThreads          int
+	NmapBinary            string
+	ServiceProbeUserAgent string
+	NucleiBinary          string
+	Logger                *slog.Logger
 }
 
 type Agent struct {
@@ -152,6 +153,12 @@ func New(cfg Config) (*Agent, error) {
 	}
 	if cfg.NmapBinary == "" {
 		cfg.NmapBinary = "nmap"
+	}
+	if cfg.ServiceProbeUserAgent == "" {
+		cfg.ServiceProbeUserAgent = "scanplatform-service/1"
+	}
+	if len(cfg.ServiceProbeUserAgent) > 256 || strings.ContainsAny(cfg.ServiceProbeUserAgent, "\r\n\x00") {
+		return nil, fmt.Errorf("invalid service probe User-Agent")
 	}
 	if cfg.NucleiBinary == "" {
 		cfg.NucleiBinary = "nuclei"

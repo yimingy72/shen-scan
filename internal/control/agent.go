@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
@@ -742,6 +743,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	}
 	task := Task{ID: taskID, RunID: runID, Type: typeName, AttemptNo: attempt, Payload: payload,
 		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation, HTTPCreditVersion: 1}
+	task.HTTPPassivePool = typeName == "http" && httpcredit.PassiveReservation(payload) != nil
 	if err == nil {
 		response, _ := json.Marshal(task)
 		_, err = tx.Exec(r.Context(), `UPDATE claim_requests SET task_id=$4,attempt_no=$5,response=$6

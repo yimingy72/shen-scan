@@ -65,6 +65,11 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	count := httpcredit.MaxCount
 	if limit, ok := ctx.Value(httpPermitBatchLimitKey{}).(httpPermitBatchLimit); ok {
 		count = min(count, max(1, limit.remaining))
+		if !limit.multi {
+			count = 1
+		} else if !b.sessionPool {
+			count = min(count, 8)
+		}
 	}
 	b.seq++
 	seq := b.seq
@@ -90,7 +95,9 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 		return nil, 0, fmt.Errorf("invalid HTTP credit lease")
 	}
 	b.seq = c.SeqEnd
-	b.grants.Add(int64(c.Count))
+	if !c.SessionPool {
+		b.grants.Add(int64(c.Count))
+	}
 	b.credits[key] = &localHTTPCredit{lease: *c, sent: sent, received: time.Now(), server: response.Server}
 	// The next pass allocates locally; never recurse on an unusable remote lease.
 	local = b.credits[key]
@@ -114,7 +121,7 @@ func (b *httpTaskBudget) closeCredit(ctx context.Context, key httpPermitKey, loc
 		Settled bool `json:"settled"`
 	}
 	_, err := b.agent.client.do(ctx, b.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-permit", b.agent.client.workerToken, request, &response)
-	if err == nil && response.Settled {
+	if err == nil && response.Settled && !local.lease.SessionPool {
 		b.grants.Add(-int64(local.lease.Count - local.consumed))
 	}
 }

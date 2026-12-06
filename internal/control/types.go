@@ -37,6 +37,7 @@ type Run struct {
 }
 
 type Task struct {
+	HTTPPassivePool   bool            `json:"http_passive_rate_pool,omitempty"`
 	HTTPCreditVersion int             `json:"http_credit_version,omitempty"`
 	ID                string          `json:"id"`
 	RunID             string          `json:"run_id"`

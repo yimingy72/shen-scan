@@ -103,6 +103,9 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	if probeErr == nil && probe.Requests > budget.count()-progress.RequestsUsed {
 		probeErr = fmt.Errorf("full probe made unadmitted requests")
 	}
+	if permits, ok := ctx.Value(httpBudgetKey{}).(*httpTaskBudget); ok && permits.reservation != nil {
+		budget.consumeAtLeast(permits.reservation.RequestsUsed + int(permits.grants.Load()))
+	}
 	progress.SegmentRequestsUsed += budget.count() - progress.RequestsUsed
 	progress.RequestsUsed = budget.count()
 	if probeErr != nil {

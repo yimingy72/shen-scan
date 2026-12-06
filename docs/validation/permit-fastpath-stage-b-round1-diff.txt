@@ -1,0 +1,16 @@
+recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=100.0000% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        50.290         1.060x
+port                          29.367        35.267         0.833x
+service                       20.167        21.809         0.925x
+http                          48.016        48.488         0.990x
+browser_screenshot            11.951        10.100         1.183x
+nuclei                         1.411         1.232         1.145x
+PG_write_transactions           1268          1057    reduction=+16.64%
+HTTP_requests                    234           234    reduction=+0.00%
+fingerprint_requests             210           210    reduction=+0.00%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648        927932    reduction=-2.35%
+screenshot_bytes              255805        255805    reduction=+0.00%
+screenshot hashes identical=3/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+PASS: all Slop Meter gates satisfied

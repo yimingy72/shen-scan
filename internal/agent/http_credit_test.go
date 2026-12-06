@@ -16,6 +16,7 @@ import (
 
 	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/httpcredit"
+	"scanplatform/internal/webevidence"
 )
 
 func creditControl(t *testing.T, a *Agent, count int, delay time.Duration) (*atomic.Int32, func()) {
@@ -51,6 +52,35 @@ func creditControl(t *testing.T, a *Agent, count int, delay time.Duration) (*ato
 	t.Cleanup(s.Close)
 	a.client.baseURL = s.URL
 	return &calls, s.Close
+}
+
+func TestPassiveSegmentSharedRateCannotSpendAnotherTaskBudget(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	calls, _ := creditControl(t, a, 4, 0)
+	now := time.Now()
+	raw, _ := json.Marshal(map[string]any{"endpoints": []Endpoint{{IP: "127.0.0.2", URL: "http://credit.test/"}}, "web_execution_profile": webevidence.FullProfile, "web_scan_options": webevidence.WebScanOptions{Passive: true}, "http_progress": webevidence.EntryProgress{Segment: 1, ReservedSegment: 1, ReservedRequests: 3, SegmentRequestLimit: 3, MaxRequests: 8, MaxSegments: 4, Deadline: now.Add(time.Minute)}})
+	task := Task{ID: "passive", Type: "http", AttemptNo: 1, HTTPCreditVersion: 1, Payload: raw, ServerTime: now, requestSentAt: now}
+	if b := a.withHTTPBudget(context.Background(), task).Value(httpBudgetKey{}).(*httpTaskBudget); b.reservation != nil || b.shared != nil {
+		t.Fatal("older Control assignment implicitly enabled passive rate pooling")
+	}
+	task.HTTPPassivePool = true
+	ctx := context.WithValue(a.withHTTPBudget(context.Background(), task), httpFullSegmentKey{}, 1)
+	for i := 0; i < 3; i++ {
+		if _, err := admitHTTPPermit(ctx, "127.0.0.2", "credit.test", "80"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := admitHTTPPermit(ctx, "127.0.0.2", "credit.test", "80"); err == nil {
+		t.Fatal("unused shared rate credit bypassed the segment budget")
+	}
+	if calls.Load() != 1 {
+		t.Fatal("budget exhaustion contacted Control", calls.Load())
+	}
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	if b.grants.Load() != 3 {
+		t.Fatal("task grant attestation counted pooled reservation", b.grants.Load())
+	}
+	a.closeSharedHTTPCredits()
 }
 
 func TestHTTPCreditLocalConcurrentCallbacks(t *testing.T) {

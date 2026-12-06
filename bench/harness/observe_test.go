@@ -2,8 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"scanplatform/internal/httpcredit"
 )
 
 func TestConnectClaimIsFullRangeAndOwnedOnly(t *testing.T) {
@@ -49,6 +55,28 @@ func TestConnectClaimIsFullRangeAndOwnedOnly(t *testing.T) {
 	t.Setenv("SHEN_BENCH_OWNED_LOCAL", "")
 	if _, e := connectClaim(frame("127.88.0.10", "1-65535")); e == nil {
 		t.Fatal("test seam activated without explicit switch")
+	}
+}
+
+func TestCreditLeaseObservationUsesRealSlotScheduleAndDeduplicatesReplay(t *testing.T) {
+	base := time.Unix(100, 0).UTC()
+	c := httpcredit.Lease{ID: "fixture-lease", Count: 4, SeqStart: 1, SeqEnd: 4, Start: base, Until: base.Add(3*110*time.Millisecond + 90*time.Millisecond), IntervalMS: 110, WindowMS: 90, SessionPool: true}
+	o := newObserver(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		json.NewEncoder(w).Encode(map[string]any{"granted": true, "credit": c})
+	}))
+	for i := 0; i < 2; i++ {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/api/tasks/fixture/http-permit", strings.NewReader(`{"connect_ip":"127.0.0.2","attempt_no":1,"request_id":"1"}`))
+		o.ServeHTTP(w, r)
+	}
+	if len(o.grants["127.0.0.2"]) != 4 || len(o.latencies) != 2 {
+		t.Fatal("credit observation invented or duplicated grants", o.grants)
+	}
+	for i, at := range o.grants["127.0.0.2"] {
+		if !at.Equal(base.Add(time.Duration(i) * 110 * time.Millisecond)) {
+			t.Fatal("credit slot timestamp changed", at)
+		}
 	}
 }
 

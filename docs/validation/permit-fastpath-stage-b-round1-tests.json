@@ -1,0 +1,248 @@
+{
+  "root": {
+    "packages": [
+      {
+        "Package": "scanplatform/bench",
+        "Action": "skip",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/bench/amdahl",
+        "Action": "skip",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/bench/harness",
+        "Action": "pass",
+        "Elapsed": 1.326
+      },
+      {
+        "Package": "scanplatform/bench/judge",
+        "Action": "pass",
+        "Elapsed": 0.001
+      },
+      {
+        "Package": "scanplatform/bench/model",
+        "Action": "skip",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/bench/native-tool",
+        "Action": "skip",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/bench/prepare",
+        "Action": "skip",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/cmd/agent",
+        "Action": "skip",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/cmd/server",
+        "Action": "pass",
+        "Elapsed": 1.055
+      },
+      {
+        "Package": "scanplatform/internal/agent",
+        "Action": "pass",
+        "Elapsed": 100.744
+      },
+      {
+        "Package": "scanplatform/internal/cloud",
+        "Action": "pass",
+        "Elapsed": 20.286
+      },
+      {
+        "Package": "scanplatform/internal/control",
+        "Action": "pass",
+        "Elapsed": 141.688
+      },
+      {
+        "Package": "scanplatform/internal/fingerprintbundle",
+        "Action": "pass",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/internal/httpadmission",
+        "Action": "pass",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/internal/httpcredit",
+        "Action": "pass",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/internal/pocpolicy",
+        "Action": "pass",
+        "Elapsed": 0.001
+      },
+      {
+        "Package": "scanplatform/internal/rulelib",
+        "Action": "pass",
+        "Elapsed": 0.001
+      },
+      {
+        "Package": "scanplatform/internal/rulesource",
+        "Action": "pass",
+        "Elapsed": 0
+      },
+      {
+        "Package": "scanplatform/internal/webevidence",
+        "Action": "pass",
+        "Elapsed": 0
+      }
+    ],
+    "tests": {
+      "pass": 903,
+      "fail": 0,
+      "skip": 42
+    },
+    "skipped": [
+      "TestFrozenNucleiRealHelperSwitches",
+      "TestFingerprintHelperManifestAndErrorIsolation",
+      "TestHelperMemoryPressureRealWarmCycles",
+      "TestWebProbeSharedIPContention",
+      "TestRealHTTPXCFFDiscovery",
+      "TestNmapLoopbackHTTP",
+      "TestNmapRealSilentDeadline",
+      "TestRealNucleiBatchSingleResponseAndCancelResume",
+      "TestRealNucleiBatchProxy502CannotBecomeTargetEvidence",
+      "TestRealNucleiPoC",
+      "TestRealNucleiRootPoC",
+      "TestNucleiOriginalExecutionStates",
+      "TestFastPathRealNmapMicro",
+      "TestServiceThroughputRealNmapCoverage",
+      "TestP2AgentEnrichmentRealHelper",
+      "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+      "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability",
+      "TestP2RealEightRequestAndCrossOriginBoundary",
+      "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+      "TestFullWebRealNavigationEvidence",
+      "TestWebProbePoolParallelReuseAndCancelIsolation",
+      "TestRealWebProbeHelpers",
+      "TestWebProbeProcessReuseCancellationAndIdentity",
+      "TestWebProbePermitsTLSPageAndIcons",
+      "TestFingerprintCheckerBuildsAndValidates",
+      "TestFingerprintExportFrozenNuclei",
+      "TestFingerprintReimportBaselineManifest",
+      "TestFingerprintReimportChangedPublicSemantics",
+      "TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest",
+      "TestFingerprintTaskSnapshotAndLeaseDownload",
+      "TestFullHTTPRealNavigationEvidence",
+      "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+      "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+      "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+      "TestIntegrationBrowserAPI",
+      "TestIntegrationRendererAgentControl",
+      "TestServiceThroughputAcceptRealNmap",
+      "TestLiveRuleSourcesAndClaimCapacity",
+      "TestAuditOfficialNucleiArchive",
+      "TestConvertOfficialNucleiArchive",
+      "TestFetchOfficialNuclei",
+      "TestConvertWappalyzerCorpus"
+    ],
+    "failed": []
+  },
+  "fingerprint": {
+    "packages": [
+      {
+        "Package": "scanplatform/fingerprintworker",
+        "Action": "pass",
+        "Elapsed": 206.375
+      }
+    ],
+    "tests": {
+      "pass": 126,
+      "fail": 0,
+      "skip": 2
+    },
+    "skipped": [
+      "TestNucleiCorpusInventory",
+      "TestPerformanceRealBundle"
+    ],
+    "failed": []
+  },
+  "web": {
+    "packages": [
+      {
+        "Package": "scanplatform/webprobe",
+        "Action": "fail",
+        "Elapsed": 78.982
+      },
+      {
+        "Package": "scanplatform/webprobe/browserfp",
+        "Action": "pass",
+        "Elapsed": 3.534
+      }
+    ],
+    "tests": {
+      "pass": 131,
+      "fail": 20,
+      "skip": 10
+    },
+    "skipped": [
+      "TestBrowserScriptExceptionLifecycle",
+      "TestIntegrationBrowserIPC",
+      "TestObscuraModuleGate",
+      "TestScreenshotRevisionComparison",
+      "TestObscuraLocalScreenshot",
+      "TestScreenshotEngineComparison",
+      "TestObscuraLocalRequestBoundary",
+      "TestObscuraResourceConcurrency",
+      "TestObscuraProductionProxyBoundary",
+      "TestObscuraLocalScreenshotProtocol"
+    ],
+    "failed": [
+      "TestBrowserScreenshotOtherFavicon",
+      "TestBrowserScreenshotModes/screenshot-only",
+      "TestBrowserScreenshotModes/js-dom-only",
+      "TestBrowserScreenshotModes/both-enabled",
+      "TestBrowserScreenshotModes/png-byte-limit-keeps-js",
+      "TestBrowserScreenshotModes/tall-page-first-screen",
+      "TestBrowserScreenshotModes/bad-js-library-still-screenshot",
+      "TestBrowserScreenshotModes",
+      "TestBrowserControlledExecution",
+      "TestBrowserDenyProxyWithoutFetch",
+      "TestBrowserProtocolRecollection",
+      "TestBrowserWholeSelectedCFF",
+      "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt:80",
+      "TestBrowserCanonicalNavigationURL/https://FiXtUrE.TeSt:443",
+      "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt",
+      "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt:80/sub?q=1",
+      "TestBrowserCanonicalNavigationURL",
+      "TestFullRunnerTruncationAndCancellation/encoded",
+      "TestFullRunnerTruncationAndCancellation/decoded",
+      "TestFullRunnerTruncationAndCancellation"
+    ]
+  },
+  "web_truncation_recheck": {
+    "packages": [
+      {
+        "Package": "scanplatform/webprobe",
+        "Action": "fail",
+        "Elapsed": 13.205
+      },
+      {
+        "Package": "scanplatform/webprobe/browserfp",
+        "Action": "pass",
+        "Elapsed": 1.022
+      }
+    ],
+    "tests": {
+      "pass": 1,
+      "fail": 3,
+      "skip": 0
+    },
+    "skipped": [],
+    "failed": [
+      "TestFullRunnerTruncationAndCancellation/encoded",
+      "TestFullRunnerTruncationAndCancellation/decoded",
+      "TestFullRunnerTruncationAndCancellation"
+    ]
+  }
+}

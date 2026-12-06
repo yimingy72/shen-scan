@@ -92,7 +92,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 			obs.Error = "service HTTP permit expired"
 			return obs, false
 		}
-		probe = []byte("HEAD / HTTP/1.0\r\nHost: " + serviceHost(ep) + "\r\n\r\n")
+		probe = []byte("HEAD / HTTP/1.0\r\nHost: " + serviceHost(ep) + "\r\nUser-Agent: " + a.cfg.ServiceProbeUserAgent + "\r\n\r\n")
 	}
 	if _, err = conn.Write(probe); err != nil {
 		obs.Error = err.Error()
@@ -158,7 +158,7 @@ func (a *Agent) fastTLS(ctx context.Context, ep Endpoint, obs Observation) (Obse
 	permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 	deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
 	if permitErr == nil && time.Now().Before(deadline) {
-		_, err = io.WriteString(tlsConn, "HEAD / HTTP/1.0\r\nHost: "+serviceHost(ep)+"\r\n\r\n")
+		_, err = io.WriteString(tlsConn, "HEAD / HTTP/1.0\r\nHost: "+serviceHost(ep)+"\r\nUser-Agent: "+a.cfg.ServiceProbeUserAgent+"\r\n\r\n")
 		if err == nil {
 			banner := readServiceFrame(tlsConn)
 			if confirmFastBanner(&obs, banner) {

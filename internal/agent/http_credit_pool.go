@@ -37,8 +37,12 @@ func plainHTTPTask(task Task) bool {
 
 // The pool owns rate slots only. Each consumer must still be an authorized,
 // live task execution with its own helper origin/address guard. Tasks with
-// cumulative browser/full-profile budgets keep execution-scoped reservations.
+// Browser/active budgets keep execution-scoped credit. Passive full tasks share
+// rate slots while spending only their own pre-reserved claim segment.
 func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wait bool) (*httpPermitSlot, time.Duration, error) {
+	if b.reservation != nil && (key.segment != b.reservation.Segment || b.grants.Load() >= int64(b.reservation.Remaining) || !time.Now().Before(b.reservationDeadline)) {
+		return nil, 0, fmt.Errorf("passive segment reservation exhausted or expired")
+	}
 	if err := b.bindCreditEndpoint(key); err != nil {
 		return nil, 0, err
 	}
@@ -52,9 +56,19 @@ func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wa
 	if ctx.Err() != nil {
 		return nil, 0, context.Cause(ctx)
 	}
+	demand := httpcredit.MaxCount
+	if b.reservation != nil {
+		demand = 4
+	}
 	if credit, ok := p.ips[key.ip]; ok {
 		if slot, err := credit.local.take(wait); slot != nil || err != nil {
+			if slot != nil {
+				b.grants.Add(1)
+			}
 			return slot, 0, err
+		}
+		if b.reservation != nil && credit.local.consumed == credit.local.lease.Count {
+			demand = min(httpcredit.MaxCount, credit.local.lease.Count*4)
 		}
 		credit.owner.closeCredit(ctx, credit.key, credit.local)
 		delete(credit.owner.credits, credit.key)
@@ -69,8 +83,11 @@ func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wa
 	}
 	// Session rate credit is independent of this entry's logical request count.
 	// No cumulative budget is reserved/refunded for an ordinary HTTP task.
-	leaseCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: httpcredit.MaxCount, multi: true})
+	leaseCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: demand, multi: true})
 	slot, retry, err := b.creditPermit(leaseCtx, key, wait)
+	if slot != nil {
+		b.grants.Add(1)
+	}
 	if local := b.credits[key]; local != nil {
 		p.ips[key.ip] = pooledHTTPCredit{b, key, local}
 	}
