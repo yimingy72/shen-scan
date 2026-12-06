@@ -1,0 +1,68 @@
+package main
+
+import (
+ "context"
+ "encoding/json"
+ "os"
+ "os/exec"
+ "strings"
+ "testing"
+ "time"
+
+ "github.com/go-rod/rod"
+ "github.com/go-rod/rod/lib/launcher"
+ "github.com/go-rod/rod/lib/proto"
+)
+
+// Compiled ONLY into an opt-in Go TEST binary using -overlay. Production helper
+// source, capability discovery and root/UID/firewall preflight are untouched.
+func TestMain(m *testing.M) {
+ if os.Getenv("SHEN_BENCH_OWNED_LOCAL")=="1" && os.Getenv("SHEN_BENCH_HELPER_MODE")!="" {
+  // Run before m.Run so Go's test runner never appends PASS to JSONL and its
+  // os.Exit interception is not enabled. This binary is not a production tool.
+  TestBenchHelper(&testing.T{})
+ }
+ os.Exit(m.Run())
+}
+
+func TestBenchHelper(t *testing.T) {
+ if os.Getenv("SHEN_BENCH_OWNED_LOCAL")!="1" {t.Fatal("owned local benchmark switch required")}
+ chrome:=os.Getenv("SHEN_CHROME_BIN")
+ if chrome=="" {t.Fatal("Chrome must be discovered by the benchmark launcher")}
+ switch os.Getenv("SHEN_BENCH_HELPER_MODE") {
+ case "capabilities":
+  raw,err:=exec.Command(chrome,"--version").Output();if err!=nil{t.Fatal(err)}
+  c:=webProbeCapabilities(context.Background())
+  v:=strings.TrimSpace(string(raw))
+  c["browser_ready"],c["browser_version"],c["browser_unavailable_reason"]=true,v,""
+  c["js_dom_runtime"]=map[string]any{"engine":"chrome","ready":true,"version":v}
+  c["screenshot_runtime"]=map[string]any{"engine":"chrome","ready":true,"version":v}
+  if err:=json.NewEncoder(os.Stdout).Encode(c);err!=nil{t.Fatal(err)}
+ case "browser":
+  observeScreenshot=func(page *rod.Page,elapsed time.Duration){
+   // Only observation: no navigation, network request, DOM mutation or IPC
+   // contract change. A sidecar is outside timed capture and never committed.
+   info,err:=page.Info();if err!=nil{return}
+   text,err:=page.Eval(`() => document.querySelector('#bench-key')?.textContent || ''`);if err!=nil{return}
+   f,err:=os.OpenFile(os.Getenv("SHEN_BENCH_METRICS_FILE"),os.O_CREATE|os.O_WRONLY|os.O_APPEND,0600);if err!=nil{return};defer f.Close()
+   json.NewEncoder(f).Encode(map[string]any{"url":info.URL,"dom":text.Value.Str(),"capture_seconds":elapsed.Seconds()})
+  }
+  profile,err:=os.MkdirTemp("","shen-bench-chrome-");if err!=nil{t.Fatal(err)}
+  l:=launcher.New().Bin(chrome).UserDataDir(profile).Headless(true).NoSandbox(true).
+    Set("js-flags","--max-old-space-size=128").Set("disable-background-networking").
+    Set("disable-component-update").Set("disable-default-apps").Set("disable-sync")
+  u,err:=l.Launch();if err!=nil{t.Fatal(err)}
+  client,err:=connectBrowserCDP(context.Background(),u);if err!=nil{t.Fatal(err)}
+  b:=rod.New().Client(client).NoDefaultDevice();if err=b.Connect();err!=nil{t.Fatal(err)}
+  controlledBrowser.engine,controlledBrowser.launcher=b,l
+  controlledBrowser.profile,controlledBrowser.backend=profile,"chrome"
+  version,err:=(proto.BrowserGetVersion{}).Call(b);if err!=nil{t.Fatal(err)}
+  controlledBrowser.version=version.Product
+  err=serveBrowser(os.Stdin,os.Stdout)
+  closeBrowserRuntime()
+  if err!=nil{t.Fatal(err)}
+ default:t.Fatal("unknown benchmark helper mode")
+ }
+ // Keep Go testing's PASS line out of the production JSONL protocol.
+ os.Exit(0)
+}
