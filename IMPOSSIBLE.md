@@ -222,3 +222,34 @@ KILL范围：废弃“模板worker已join且CloseIdleConnections返回即所有s
 复现：配置运行时Go工具链和真实helper/CLI测试变量；Fingerprint module内GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=3 ./... -run 'TestActive(TLSCancellationJoinsPhysicalCloseBeforeNextIPRequest|LifetimeBarrierKeepsSameIPAndAllowsIndependentIP|PlanClosureProofOnPartialTLS|WorkersSerializeActualIP|KeepAliveAndSeededPath|TrackedTLSNegotiationAndKeepAlive|PoolRedialJoinsPreviousPhysicalClose)$'，根模块配置新建私有PG及race测试helper后以相同参数运行TestPostgresFingerprintTLSClosureCertificateAndHandoff，再分别全包-count=1。后续仅凭物理关闭及完整Wait证据追加推翻，不能删原失败。
 
 P5-P1 最终验证（追加）：实际设置真实CLI变量后Fingerprint全包fresh race为170通过（66顶层/104子项）、4具名可选skip、0失败/0race，1包201.437s；全新私有PG根模块15包PASS、1103通过（488顶层/615子项）、18具名可选skip、0失败/0race/0缺PGskip，Agent206.032s、Control155.743s。新增PG证书回归既在-count=3中9事件通过，也在根全包实际执行；四worker八URL仍8请求/8命中/peak1，HTTP/1.1与h2保持2请求/1连接的正常复用。首次FP全包因未传真实CLI变量多出一个可选skip的167/5结果也保留在测试JSON；最终结果没有将该skip充作通过。独立Round-2需按验证报告构建race测试helper并设置TEST_FINGERPRINT_LIFETIME_BINARY，重新审核及统一运行Stage 2；本轮不宣称已独立通过性能Kill Gate。
+
+## P6-RAW-CONNECT — 非阻塞 RawSyscall 微测不能替代全链路收益（KILL）
+
+日期：2026-12-06。分支：`exp/10x-phase6-arch`，起点 `f90eb11b0031f5c22e8baedeb00ec1c8d0a66356`。
+事前目标：完整端口阶段不超过 2.5 秒、全场景不超过 10.8 秒；仅保留端口微测至少 1.25 倍的候选进入全链路验证。
+背景：Linux 非阻塞 TCP socket 的 connect、SO_ERROR 和无 linger close 频繁进出 Go 的 syscall 调度器；尝试对 amd64/arm64 直接使用 RawSyscall，并每 32 次拨号让出 Go P。仍扫描完整区间、完成真实 TCP 握手，不推断开放端口。
+
+实测：固定单核、65,535 端口、槽宽 1/16，原样分别 `1.614821248s / 1.313504889s`，候选 `0.972235443s / 1.022862544s`，开放端口召回和停止回归 PASS。
+但进入官方全链路的开发样本为 `15.39527224s`、port `9.429s`，远未满足端口目标；此前样本 port `7.997s`。该轮同时启用了三个 slow service 槽，不能把全部差值归因于 RawSyscall；微测也没有包含 namespace、服务、PG、多个 helper 与 Chrome 的 CPU 竞争。因此没有可审核的全链路端口加速证明，不以微测宣传系统加速。
+
+KILL 原因：没有兑现端口事前目标，额外 ABI/unsafe 与非阻塞假设的维护成本缺乏足够收益支撑；编译路径已撤回到标准 syscall，只保留有界让出调度。被否定候选保存在 `experiments/phase6-arch/raw-syscall-kill.patch`，不是生产实现。
+复现：在干净隔离分支执行 `git apply --unidiff-zero experiments/phase6-arch/raw-syscall-kill.patch`，再执行 `GOMAXPROCS=1 GOFLAGS=-p=1 STAGE_B_CONNECT_MICRO=1 go test -p 1 -count=1 -v ./internal/agent -run '^TestConnectSweep(Micro|PositiveRecallAndStoppedExecutor)$'`，以及环境发现工具后的 `GOFLAGS=-p=1 bench/run_benchmark.sh`。补丁在本次最终源码上的 apply 检查通过；重跑已包含后续调度修复，不能冒充原开发版本的逐位重建。
+重跑/推翻条件：在相同冻结版本对照，双配置官方裁判、完整端口覆盖和生命周期 race 全部通过，并同时证明端口阶段改善及主线程/Control 不被 syscall burst 饥饿；保留本条失败。
+
+## P6-BATCH-DEVELOPMENT — 批量协议与共享锁升级的失败版本（KILL）
+
+日期：2026-12-06。目标：批量控制面仍须保持完整端口、HTTP、Nuclei、DOM 召回和 maintenance/attempt/session 围栏，不能只看总时长或写事务。
+失败用例一：旧 benchmark adapter 只解析单项 `task`，批量 `tasks` 中五项端口任务未收到完整 `test_ports`，官方开发样本 `13.918s`、port 0、core 2，明确 FAIL。修复仅对每项应用原有完整区间转换，并观察冷信用的真实 lease schedule；未改靶场、内容、延迟或裁判。该样本不提供性能证明。
+失败用例二：合并信用结算后，同一 worker 的多事务持有 SHARE 锁再升级诊断汇总 UPDATE，存在互等结构；开发样本 `24.673s`、PG 501、core 18/22、HTTP 222，裁判 FAIL。原样日志还出现 completion 500 重试和 service deadline，未保存具体 PG deadlock PID，不能把每个 500 的唯一原因都写成已证实。诊断汇总改为 `FOR UPDATE SKIP LOCKED`；它只影响显示摘要，task/quota/epoch 围栏仍独立持锁，新增真实 PG 双 SHARE 持有者回归。
+失败用例三：开发期全包 race 中 `TestAgentPoolPauseControlResume` 超时，批量空响应没有转发 `worker_maintenance` 原因字段；已补齐原因，并让测试的响应闸门识别 `tasks`，保留旧 `task` 兼容。该开发期运行中源码仍在变化，不计最终冻结代码验收；结果和失败名称单独保留。
+复现命令：配置真实私有 `CONTROL_TEST_DATABASE_URL` 后执行 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./internal/control ./internal/agent -run 'Test(Postgres(BatchClaimReplayAndColdOwnership|AtomicFinalBatchAndHTTPRelease|CompletionWaveAtomicReplayAndSharedWorkerSummary)|AgentPoolPauseControlResume)$'`，再运行官方双配置基准。具体样本指标及输入哈希见 `docs/validation/phase6-arch-10x-metrics.json`；最终验证见同名前缀报告。
+KILL 范围：淘汰遗漏批量适配、遗漏 maintenance 原因和阻塞式诊断锁升级的版本；不能将 errors 数组为空、安全计数零或某一阶段为零冒充完整召回 PASS。后续只追加真实复验，不删除这些失败。
+
+## P6-EPOCH-ACK-GAP — 领取的新 epoch 不能因旧释放确认延迟而失去跟踪（KILL）
+
+日期：2026-12-06。目标：批量领取、初始所有权和合并释放必须在丢包、取消及重放下保持每个已授 epoch 可排空，不能牺牲状态机隔离以减少 RPC。
+具体失败：`TestInitialGrantDuringReleaseAcknowledgementRemainsTracked` 模拟旧 epoch 的数据库释放已提交、但本地 HTTP ACK 尚未递送，此间领取到同 IP 的新 epoch；`installInitialHTTP` 因旧池项仍为 `releasing` 而跳过新项，旧 ACK 到达后删除旧项，新领取任务也没有 `releaseInitial`。取消发生在拨号前时便没有已登记的新 epoch 可用于显式排空。
+实际回归：`GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./internal/agent -run '^TestInitialGrantDuringReleaseAcknowledgementRemainsTracked$'` 退出 1、包耗时 `0.033s`，输出 `new committed epoch was discarded while old release acknowledgement was pending`，无 data race。该用例是确定性的内存状态机交错，不冒充真实 PG 丢包注入、wire 重叠或云实例泄漏实测。
+协议边界：数据库释放提交与本地确认并非同一个时刻；一个以 IP 为唯一键、只保存一个本地 epoch 的池，不能随意丢弃确认间隙中的新授予。普通成功基准的五类违规为零也不能覆盖这个反例。
+KILL 原因及处理：组合方案同时未达到 5.0/10.8 秒、PG 少于 200、permit P95 低于 20ms 等预定门槛，又增加了上述正确性缺口；停止扩建该方案，全部生产代码回退基线，完整失败候选和回归保存在 `experiments/phase6-arch/architecture-kill.patch`，没有删除失败。
+复现：在基线独立实验分支执行 `python3 experiments/phase6-arch/materialize.py`、`git apply --unidiff-zero bench/.cache/phase6-architecture-kill.patch`，再运行上述命令。素材化只复用固定基线已有的 metadata 拒绝值，公开模板不新增非回环地址字面量。后续重跑必须显式跟踪已授但尚未可安装的 epoch，证明 ACK/领取/取消交错、迟到帧、FIFO、会话轮换和真实 PG 交接全部通过，再附双配置官方性能输出；不以延长 TTL 或确认进程未停时提前释放补洞。
