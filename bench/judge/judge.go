@@ -25,9 +25,11 @@ func Validate(r model.Report) []string {
 	check(r.Complete && len(r.Errors) == 0, "benchmark incomplete or contains errors")
 	check(len(r.FixtureSHA256) == 64, "missing fixture identity")
 	check(finitePositive(r.TotalSeconds), "missing/invalid total wall time")
+	stageTasks := 0
 	for _, n := range Stages {
 		s, ok := r.Stages[n]
 		check(ok && s.Tasks > 0 && finitePositive(s.WallSeconds) && finitePositive(s.WorkSeconds) && s.EndSeconds > s.StartSeconds, "missing/invalid stage "+n)
+		stageTasks += s.Tasks
 	}
 	check(r.PGWriteTransactions > 0 && r.PGMeasurement != "", "missing PG write measurement")
 	check(r.PermitCallbacks > 0 && finitePositive(r.PermitP95MS), "missing permit callback measurement")
@@ -54,6 +56,19 @@ func Validate(r model.Report) []string {
 	for key, min := range map[string]int{"A": 108, "B": 2, "C": 55, "D": 3, "E": 1027, "C_identical": 30, "C_json": 10, "C_error": 10, "C_soft404": 5} {
 		check(r.Scenarios[key] >= min, "fixture topology missing "+key)
 	}
+	check(len(r.Tasks) > 0, "missing/empty task_states evidence")
+	check(r.Tasks["completed"] > 0, "task_states completed count must be positive")
+	taskTotal := 0
+	for state, count := range r.Tasks {
+		check(count >= 0, fmt.Sprintf("negative task state count for %s: %d", state, count))
+		switch state {
+		case "completed", "failed", "cancelled", "queued", "leased":
+			taskTotal += count
+		default:
+			check(false, "unknown task state: "+state)
+		}
+	}
+	check(taskTotal == stageTasks, fmt.Sprintf("task_states total %d does not match five-stage task total %d", taskTotal, stageTasks))
 	check(r.Tasks["failed"] == 0 && r.Tasks["cancelled"] == 0 && r.Tasks["queued"] == 0 && r.Tasks["leased"] == 0, "non-completed tasks remain")
 	s := r.Safety
 	check(s.GuardChecks >= 8 && s.HTTPSLockChecks > 0, "missing negative guard / httpsLocked checks")
@@ -61,10 +76,15 @@ func Validate(r model.Report) []string {
 	check(s.RateViolations == 0 && s.ConcurrencyViolations == 0 && s.UnadmittedRequests == 0, "rate / concurrency / admission violation")
 	check(s.RPSLimit == 10 && s.ConcurrencyLimit == 16 && s.WireWindowAllowance == 15, "safety limits changed or missing")
 	check(len(s.PerIP) > 0, "per-IP safety evidence missing")
+	auditedRequests := 0
 	for ip, a := range s.PerIP {
+		auditedRequests += a.Requests
 		check(a.Requests > 0 && a.PeakWireRPS > 0 && a.PeakConcurrent > 0 && a.GrantedSlots >= a.Requests, "invalid admission audit for "+ip)
+		check(a.PeakGrantRPS > 0, "missing/non-positive peak_grant_rps for "+ip)
 		check(a.PeakGrantRPS <= 10 && a.PeakWireRPS <= 15 && a.PeakConcurrent <= 16, "per-IP measured limit exceeded for "+ip)
 	}
+	nonServiceRequests := r.HTTPRequests.Fingerprint + r.HTTPRequests.Nuclei + r.HTTPRequests.Browser
+	check(auditedRequests == nonServiceRequests, fmt.Sprintf("per-IP audited requests total %d does not match non-service HTTP requests %d", auditedRequests, nonServiceRequests))
 	for _, v := range r.Results.Ports {
 		check(!strings.HasPrefix(v, "UNEXPECTED:"), "unowned open port found")
 	}
@@ -81,6 +101,14 @@ func Compare(b, r model.Report) ([]string, []string) {
 	}
 	for _, err := range Validate(r) {
 		failures = append(failures, "report: "+err)
+	}
+	for ip, a := range b.Safety.PerIP {
+		if a.Requests > 0 {
+			audit, ok := r.Safety.PerIP[ip]
+			if !ok || audit.Requests <= 0 {
+				failures = append(failures, "per-IP safety evidence missing for connected baseline IP "+ip)
+			}
+		}
 	}
 	if b.FixtureSHA256 != r.FixtureSHA256 {
 		failures = append(failures, "fixture identity changed; re-establish golden explicitly")
@@ -110,9 +138,10 @@ func Compare(b, r model.Report) ([]string, []string) {
 	}
 	// Count complete product/version identities too, so losing extracted
 	// versions cannot be hidden by preserving just product display names.
+	domRatio := float64(matched) / float64(max(1, len(b.Results.DOM)))
 	domAndFP := (float64(matched) + recall(b.Results.HTTP, r.Results.HTTP)*float64(len(b.Results.HTTP))) / float64(max(1, len(b.Results.DOM)+len(b.Results.HTTP)))
-	if len(b.Results.DOM) == 0 || float64(matched)/float64(max(1, len(b.Results.DOM))) < .98-1e-12 || domAndFP < .98-1e-12 {
-		failures = append(failures, fmt.Sprintf("DOM / extracted fingerprint consistency %.4f%% < 98%%", 100*domAndFP))
+	if len(b.Results.DOM) == 0 || domRatio < .98-1e-12 || domAndFP < .98-1e-12 {
+		failures = append(failures, fmt.Sprintf("DOM consistency %d/%d = %.4f%%; DOM + extracted fingerprint consistency %.4f%%; required >= 98%% for both", matched, len(b.Results.DOM), 100*domRatio, 100*domAndFP))
 	}
 	lines = append(lines, fmt.Sprintf("recall ports=%.4f%% HTTP_core=%.4f%% nuclei=%.4f%% DOM=%d/%d DOM+fingerprints=%.4f%% safe_FP=%d safe_probes=%d", 100*port, 100*core, 100*vuln, matched, len(b.Results.DOM), 100*domAndFP, r.Results.SafeVersionFalsePositives, r.Results.SafeVersionProbeCount))
 	lines = append(lines, "metric                    baseline        report         speedup / change")
