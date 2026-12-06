@@ -29,8 +29,12 @@ during the coordinator's CPU reservation. This report replaces its pending table
   attempt, worker/session, accepted/live renderer lease and frozen HTTP parent.
   Failed or network-dependent renders are never cached.
 - Layer 2 omits capture and intentionally aborts images/fonts for JS/DOM-only
-  work. CSS remains enabled. The CSS-disable experiment was slower and was
-  removed from production code and the helper environment allowlist.
+  work. Any omitted Image/Font/Other request now explicitly marks blocked/partial
+  JS/DOM coverage: resource callbacks or layout can initialize selected evidence.
+  This corrects the silent-complete defect in the measured Stage A revision;
+  [Round-2 regression evidence](10x-round-2.md) records the fix. CSS remains
+  enabled. The slower CSS-disable experiment was removed from production code
+  and the helper environment allowlist.
 - One resident process serves fresh bounded incognito contexts: memory-based
   concurrency 1–4 plus an explicit ceiling; Obscura stays serial. Cleanup closes
   page before context. Cancellable queues, generation fencing and a joined hard

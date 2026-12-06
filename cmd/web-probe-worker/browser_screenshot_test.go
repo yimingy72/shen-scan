@@ -197,6 +197,9 @@ func TestBrowserScreenshotModes(t *testing.T) {
 				if result.Screenshot != nil || images.Load() != beforeImages || fonts.Load() != beforeFonts {
 					t.Fatal("JS-only captured screenshot/downloaded image/font")
 				}
+				if result.Complete || result.JSDOM.State != "partial" || result.BlockedCount == 0 {
+					t.Fatal("omitted image/font resources were reported as complete JS/DOM coverage")
+				}
 				return
 			}
 			if result.Screenshot == nil {

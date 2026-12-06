@@ -142,8 +142,12 @@ Chrome remains the default and failed engines never fall back implicitly.
 Static clone WebP75 is 5,128 versus 12,110 PNG bytes, only 57.655% lower: the
 universal per-image 70% gate is not claimed. Matrix CSS/SPA images shrink about
 94%, and the official three images shrink 93.84% in aggregate. DOM-only Chrome
-omits capture/images/fonts while retaining CSS. The slower CSS-disable experiment
-is removed and now recorded in [IMPOSSIBLE.md](../../IMPOSSIBLE.md).
+omits capture/images/fonts while retaining CSS. Round-1 review subsequently found
+that resource omissions could falsely claim complete JS/DOM coverage; the
+[Round-2 fix and real-browser regressions](10x-round-2.md) restore blocked/partial
+semantics. These benchmark numbers describe the earlier source identified above,
+not a fresh acceptance run of the fix. The slower CSS-disable experiment remains
+removed and recorded in [IMPOSSIBLE.md](../../IMPOSSIBLE.md).
 
 Full corpus, P95, per-image, protocol and provenance details are in the
 [Stage A report](10x-stage-a.md). Effective filtering, bounded fresh contexts,
