@@ -1,0 +1,410 @@
+{
+  "phase0_merge_commit": "7faf74e71c30faa7b22cd39c99ff3daaf576de38",
+  "baseline": {
+    "total_seconds": 53.289029854,
+    "setup_seconds": 1.66422295,
+    "stages": {
+      "browser_screenshot": {
+        "start_seconds": 19.745043534,
+        "end_seconds": 31.695843534,
+        "wall_seconds": 11.950800000000001,
+        "work_seconds": 5.986163000000001,
+        "share_percent": 22.426379374408796,
+        "tasks": 3
+      },
+      "http": {
+        "start_seconds": 5.257557534,
+        "end_seconds": 53.273184534,
+        "wall_seconds": 48.015627,
+        "work_seconds": 64.93952600000001,
+        "share_percent": 90.10414926215032,
+        "tasks": 83
+      },
+      "nuclei": {
+        "start_seconds": 19.281148534,
+        "end_seconds": 20.691983534,
+        "wall_seconds": 1.4108349999999987,
+        "work_seconds": 1.3567189999999982,
+        "share_percent": 2.6475148897725678,
+        "tasks": 2
+      },
+      "port": {
+        "start_seconds": 5.206036534,
+        "end_seconds": 34.573345534,
+        "wall_seconds": 29.367309,
+        "work_seconds": 20.633818999999995,
+        "share_percent": 55.10948328475832,
+        "tasks": 5
+      },
+      "service": {
+        "start_seconds": 19.518401534,
+        "end_seconds": 39.685264534,
+        "wall_seconds": 20.166863,
+        "work_seconds": 7.836523000000014,
+        "share_percent": 37.84430501972486,
+        "tasks": 44
+      }
+    },
+    "http_requests": {
+      "total": 234,
+      "fingerprint": 210,
+      "nuclei": 2,
+      "browser": 6,
+      "service": 16
+    },
+    "pg_write_transactions": 1268,
+    "http_permit_callbacks": 282,
+    "http_permit_p95_ms": 20.000688999999998,
+    "render_peak_rss_kib": 906648,
+    "screenshot_seconds": 0.57698452,
+    "screenshot_bytes": 255805,
+    "task_states": {
+      "completed": 137
+    },
+    "raw_report_sha256": "84a54b46c34439a3969304f073637e75396d41d2f491e7b108d50bf256134adf",
+    "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+    "complete": true,
+    "tools": {
+      "chrome": "Google Chrome 158.0.8127.107",
+      "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+      "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+      "go": "go version go1.27.4 linux/amd64",
+      "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+      "port": "connect_test_seam",
+      "renderer_boundary": "owned-local-test-ipc",
+      "service": "owned-loopback-native-banner-v1",
+      "web_go": "go version go1.26.0 linux/amd64"
+    },
+    "boundaries": {
+      "port_executor": "connect_test_seam",
+      "masscan_pcap_benchmarked": false,
+      "network_namespace_isolated": true,
+      "version_pruning_supported": false,
+      "os_firewall_isolation_verified": false
+    },
+    "results": {
+      "ports": 1133,
+      "services": 172,
+      "http": 75,
+      "core_http": 22,
+      "nuclei": 1,
+      "dom": 3,
+      "screenshots": 3,
+      "safe_version_probe_count": 1,
+      "safe_version_false_positives": 0,
+      "open_flood": true
+    },
+    "identical_to_golden": {
+      "ports": true,
+      "services": true,
+      "http": true,
+      "core_http": true,
+      "nuclei": true,
+      "dom": true,
+      "screenshots": true
+    },
+    "safety": {
+      "rps_limit": 10,
+      "concurrency_limit": 16,
+      "wire_window_allowance": 15,
+      "guard_checks": 8,
+      "guard_violations": 0,
+      "https_lock_checks": 1,
+      "https_lock_violations": 0,
+      "rate_violations": 0,
+      "concurrency_violations": 0,
+      "unadmitted_requests": 0,
+      "max_peak_grant_rps": 10,
+      "max_peak_wire_rps": 11,
+      "max_peak_concurrent": 1
+    },
+    "errors": []
+  },
+  "first_official_before_http_only": {
+    "total_seconds": 48.162713801,
+    "setup_seconds": 1.776995047,
+    "stages": {
+      "browser_screenshot": {
+        "start_seconds": 16.513067446,
+        "end_seconds": 28.425825446,
+        "wall_seconds": 11.912758,
+        "work_seconds": 5.494007999999997,
+        "share_percent": 24.73439941366563,
+        "tasks": 3
+      },
+      "http": {
+        "start_seconds": 1.249192446,
+        "end_seconds": 48.146344446,
+        "wall_seconds": 46.897152,
+        "work_seconds": 65.73498400000003,
+        "share_percent": 97.3723204090428,
+        "tasks": 83
+      },
+      "nuclei": {
+        "start_seconds": 14.229009446,
+        "end_seconds": 15.501493446,
+        "wall_seconds": 1.2724840000000004,
+        "work_seconds": 1.255954000000001,
+        "share_percent": 2.642052117863798,
+        "tasks": 2
+      },
+      "port": {
+        "start_seconds": 1.139546446,
+        "end_seconds": 33.402432446,
+        "wall_seconds": 32.262886,
+        "work_seconds": 23.910396999999993,
+        "share_percent": 66.98726764713605,
+        "tasks": 5
+      },
+      "service": {
+        "start_seconds": 14.279075446,
+        "end_seconds": 37.062505446,
+        "wall_seconds": 22.783430000000003,
+        "work_seconds": 6.159381000000005,
+        "share_percent": 47.30512091602062,
+        "tasks": 44
+      }
+    },
+    "http_requests": {
+      "total": 234,
+      "fingerprint": 210,
+      "nuclei": 2,
+      "browser": 6,
+      "service": 16
+    },
+    "pg_write_transactions": 1156,
+    "http_permit_callbacks": 281,
+    "http_permit_p95_ms": 26.149969,
+    "render_peak_rss_kib": 925304,
+    "screenshot_seconds": 0.54629828,
+    "screenshot_bytes": 255805,
+    "task_states": {
+      "completed": 137
+    },
+    "raw_report_sha256": "57a34c99f32f6ce60ec920d9c644d95184bd729c39a52c2a48ed93cb863c3b39",
+    "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+    "complete": true,
+    "tools": {
+      "chrome": "Google Chrome 158.0.8127.107",
+      "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+      "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+      "go": "go version go1.25.3 linux/amd64",
+      "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+      "port": "connect_test_seam",
+      "renderer_boundary": "owned-local-test-ipc",
+      "service": "owned-loopback-native-banner-v1",
+      "web_go": "go version go1.26.0 linux/amd64"
+    },
+    "boundaries": {
+      "port_executor": "connect_test_seam",
+      "masscan_pcap_benchmarked": false,
+      "network_namespace_isolated": true,
+      "version_pruning_supported": false,
+      "os_firewall_isolation_verified": false
+    },
+    "results": {
+      "ports": 1133,
+      "services": 172,
+      "http": 75,
+      "core_http": 22,
+      "nuclei": 1,
+      "dom": 3,
+      "screenshots": 3,
+      "safe_version_probe_count": 1,
+      "safe_version_false_positives": 0,
+      "open_flood": true
+    },
+    "identical_to_golden": {
+      "ports": true,
+      "services": true,
+      "http": true,
+      "core_http": true,
+      "nuclei": true,
+      "dom": true,
+      "screenshots": true
+    },
+    "safety": {
+      "rps_limit": 10,
+      "concurrency_limit": 16,
+      "wire_window_allowance": 15,
+      "guard_checks": 8,
+      "guard_violations": 0,
+      "https_lock_checks": 1,
+      "https_lock_violations": 0,
+      "rate_violations": 0,
+      "concurrency_violations": 0,
+      "unadmitted_requests": 0,
+      "max_peak_grant_rps": 10,
+      "max_peak_wire_rps": 11,
+      "max_peak_concurrent": 1
+    },
+    "errors": []
+  },
+  "final_official": {
+    "total_seconds": 34.641707712,
+    "setup_seconds": 1.929497166,
+    "stages": {
+      "browser_screenshot": {
+        "start_seconds": 12.34946221,
+        "end_seconds": 27.06340221,
+        "wall_seconds": 14.71394,
+        "work_seconds": 5.357357999999996,
+        "share_percent": 42.474638151002715,
+        "tasks": 3
+      },
+      "http": {
+        "start_seconds": 1.3511102099999999,
+        "end_seconds": 34.58736121,
+        "wall_seconds": 33.236250999999996,
+        "work_seconds": 49.660075000000035,
+        "share_percent": 95.94287693988842,
+        "tasks": 83
+      },
+      "nuclei": {
+        "start_seconds": 10.20580621,
+        "end_seconds": 11.17442221,
+        "wall_seconds": 0.968615999999999,
+        "work_seconds": 0.9455270000000002,
+        "share_percent": 2.796097721430942,
+        "tasks": 2
+      },
+      "port": {
+        "start_seconds": 1.26214121,
+        "end_seconds": 27.38594821,
+        "wall_seconds": 26.123807,
+        "work_seconds": 21.712109999999996,
+        "share_percent": 75.41142953224164,
+        "tasks": 5
+      },
+      "service": {
+        "start_seconds": 10.26551621,
+        "end_seconds": 30.08372721,
+        "wall_seconds": 19.818210999999998,
+        "work_seconds": 3.8342790000000075,
+        "share_percent": 57.20910517680659,
+        "tasks": 44
+      }
+    },
+    "http_requests": {
+      "total": 234,
+      "fingerprint": 210,
+      "nuclei": 2,
+      "browser": 6,
+      "service": 16
+    },
+    "pg_write_transactions": 1125,
+    "http_permit_callbacks": 281,
+    "http_permit_p95_ms": 22.078765,
+    "render_peak_rss_kib": 923584,
+    "screenshot_seconds": 0.5199369380000001,
+    "screenshot_bytes": 255805,
+    "task_states": {
+      "completed": 137
+    },
+    "raw_report_sha256": "30f98eedca73d676b2a635982c5b61d3aa8dc62ed35b7bc7287b562d69987927",
+    "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+    "complete": true,
+    "tools": {
+      "chrome": "Google Chrome 158.0.8127.107",
+      "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+      "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+      "go": "go version go1.25.3 linux/amd64",
+      "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+      "port": "connect_test_seam",
+      "renderer_boundary": "owned-local-test-ipc",
+      "service": "owned-loopback-native-banner-v1",
+      "web_go": "go version go1.26.0 linux/amd64"
+    },
+    "boundaries": {
+      "port_executor": "connect_test_seam",
+      "masscan_pcap_benchmarked": false,
+      "network_namespace_isolated": true,
+      "version_pruning_supported": false,
+      "os_firewall_isolation_verified": false
+    },
+    "results": {
+      "ports": 1133,
+      "services": 172,
+      "http": 75,
+      "core_http": 22,
+      "nuclei": 1,
+      "dom": 3,
+      "screenshots": 3,
+      "safe_version_probe_count": 1,
+      "safe_version_false_positives": 0,
+      "open_flood": true
+    },
+    "identical_to_golden": {
+      "ports": true,
+      "services": true,
+      "http": true,
+      "core_http": true,
+      "nuclei": true,
+      "dom": true,
+      "screenshots": true
+    },
+    "safety": {
+      "rps_limit": 10,
+      "concurrency_limit": 16,
+      "wire_window_allowance": 15,
+      "guard_checks": 8,
+      "guard_violations": 0,
+      "https_lock_checks": 1,
+      "https_lock_violations": 0,
+      "rate_violations": 0,
+      "concurrency_violations": 0,
+      "unadmitted_requests": 0,
+      "max_peak_grant_rps": 10,
+      "max_peak_wire_rps": 10,
+      "max_peak_concurrent": 1
+    },
+    "errors": []
+  },
+  "official_runner_exit_code": 0,
+  "independent_diff_exit_code": 0,
+  "diff_output": "recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=100.0000% safe_FP=0 safe_probes=1\nmetric                    baseline        report         speedup / change\nend_to_end_seconds            53.289        34.642         1.538x\nport                          29.367        26.124         1.124x\nservice                       20.167        19.818         1.018x\nhttp                          48.016        33.236         1.445x\nbrowser_screenshot            11.951        14.714         0.812x\nnuclei                         1.411         0.969         1.457x\nPG_write_transactions           1268          1125    reduction=+11.28%\nHTTP_requests                    234           234    reduction=+0.00%\nfingerprint_requests             210           210    reduction=+0.00%\nnuclei_requests                    2             2    reduction=+0.00%\nrender_RSS_KiB                906648        923584    reduction=-1.87%\nscreenshot_bytes              255805        255805    reduction=+0.00%\nscreenshot hashes identical=3/3 (exact pixels are diagnostic; DOM gate remains mandatory)\nPASS: all Slop Meter gates satisfied\n",
+  "keep_10x_met": false,
+  "request_floor": {
+    "independent_entries": 83,
+    "fingerprint_baseline": 210,
+    "requests_allowed_for_70_percent_reduction": 63,
+    "max_reduction_without_existing_same_request_evidence_percent": 60.47619047619048
+  },
+  "passive_profile": [
+    {
+      "variant": "original",
+      "initialization_ms": 6057.585416,
+      "matching_80_ms": 3864.572172,
+      "heap_sample_mib": 390,
+      "hits": 240
+    },
+    {
+      "variant": "http_only",
+      "initialization_ms": 1623.667346,
+      "matching_80_ms": 2167.76122,
+      "heap_sample_mib": 217,
+      "hits": 240
+    },
+    {
+      "variant": "http_only_fphub_index",
+      "initialization_ms": 1537.571101,
+      "matching_80_ms": 1530.631371,
+      "heap_sample_mib": 215,
+      "hits": 240
+    },
+    {
+      "variant": "rejected_goby_dense",
+      "initialization_ms": 1955.522174,
+      "matching_80_ms": 723.848279,
+      "heap_sample_mib": 448,
+      "hits": 240
+    },
+    {
+      "variant": "http_only_fphub_goby_prefix",
+      "initialization_ms": 1607.45668,
+      "matching_80_ms": 1007.45176,
+      "heap_sample_mib": 216,
+      "hits": 240
+    }
+  ]
+}

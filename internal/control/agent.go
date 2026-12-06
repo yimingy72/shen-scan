@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
@@ -309,6 +308,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		UseRuleSets                bool     `json:"use_rule_sets"`
 		SupportsHTTPXCFF           bool     `json:"supports_httpx_cff"`
 		SupportsNucleiHTTPOriginal bool     `json:"supports_nuclei_http_original"`
+		NucleiClusterProfile       string   `json:"nuclei_cluster_profile"`
 		SupportsNucleiHTTPBatch    bool     `json:"supports_nuclei_http_batch"`
 		SupportsPortRanges         bool     `json:"supports_port_ranges"`
 		SupportsConfirmedStop      bool     `json:"supports_confirmed_stop"`
@@ -455,6 +455,14 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 				}
 				expired = needsBatch
 			}
+			if !expired && request.NucleiClusterProfile != rulelib.NucleiClusteredBatchProfile {
+				var requiresCluster bool
+				if err := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->>'nuclei_batch_profile','')=$2 FROM tasks WHERE id=$1`, *previousTaskID, rulelib.NucleiClusteredBatchProfile).Scan(&requiresCluster); err != nil {
+					writeError(w, 500, "load cluster compatibility failed")
+					return
+				}
+				expired = requiresCluster
+			}
 			if !expired && !originalNucleiCapable {
 				var requiresOriginal bool
 				checkErr := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->'rules'->0->'nuclei'->>'execution_profile','')='http-basic-v1'
@@ -553,6 +561,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
  AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$13)
 			AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $5)
  AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $11)
+ AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $17='nuclei-3.11.1-clustered-http-batch-v1')
 			AND ((t.type='port' AND NOT EXISTS (SELECT 1 FROM tasks active_port
 				WHERE active_port.worker_id=$2 AND active_port.session_id=$3 AND active_port.type='port'
 				AND active_port.state='leased' AND active_port.lease_until > now()))
@@ -564,7 +573,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
 				AND active_target.state='leased' AND active_target.lease_until > now()))))
 		ORDER BY r.last_claim_at,r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`,
-			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
+			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, request.NucleiClusterProfile).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := tx.Commit(r.Context()); err != nil {
@@ -618,6 +627,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
  AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$18)
 			AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $10)
  AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $16)
+ AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $24='nuclei-3.11.1-clustered-http-batch-v1')
 			AND ((t.type='port' AND NOT EXISTS (SELECT 1 FROM tasks active_port
 				WHERE active_port.worker_id=$3 AND active_port.session_id=$4 AND active_port.type='port'
 				AND active_port.state='leased' AND active_port.lease_until > now()))
@@ -635,7 +645,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
             WHERE NOT $5 OR lane.service
             ORDER BY next.reserved DESC NULLS LAST,next.created_at,next.id LIMIT 1`,
 			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
-			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets).Scan(
+			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, request.NucleiClusterProfile).Scan(
 			&taskID, &runID, &typeName, &payload, &targetKey)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if retry {
@@ -1575,195 +1585,7 @@ func deriveLegacyPOCTasks(ctx context.Context, tx pgx.Tx, parentID, runID string
 	sort.Strings(keys)
 	for _, endpointKey := range keys {
 		for _, rule := range rules {
-			if err := insertPOCTask(ctx, tx, runID, parentID, attempt, endpointKey, sourceTarget, endpoints[endpointKey], rule, nil, "legacy_all_enabled", false); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-type pocEndpointCandidate struct {
-	ParentID     string
-	Attempt      int
-	TargetKey    string
-	Origin       string
-	IP           string
-	Port         int
-	Endpoint     taskEndpoint
-	HTTPProducts []string
-}
-
-func productEndpointKey(targetKey, ip string, port int) string {
-	return targetKey + "\x00" + canonicalTarget(ip) + "\x00" + strconv.Itoa(port)
-}
-
-func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, runID string, triggerAttempt int, triggerType, sourceTarget string, snapshot ruleSnapshot) error {
-	serviceProducts := make(map[string][]string)
-	serviceRows, err := tx.Query(ctx, `SELECT a.target_key,a.observation->>'ip',(a.observation->>'port')::int,a.observation->>'product'
-		FROM assets a JOIN tasks t ON t.id=a.task_id AND t.attempt_no=a.attempt_no
-		WHERE a.run_id=$1 AND a.target_key=$2 AND a.observation->>'kind'='service'
-		AND COALESCE(a.observation->>'product','')<>'' AND COALESCE(a.observation->>'error','')='' AND
-		(t.state='completed' OR ($3='service' AND t.id=$4 AND t.attempt_no=$5))`,
-		runID, sourceTarget, triggerType, triggerTaskID, triggerAttempt)
-	if err != nil {
-		return fmt.Errorf("load service fingerprints: %w", err)
-	}
-	for serviceRows.Next() {
-		var targetKey, ip, product string
-		var port int
-		if err = serviceRows.Scan(&targetKey, &ip, &port, &product); err != nil {
-			serviceRows.Close()
-			return fmt.Errorf("load service fingerprints: %w", err)
-		}
-		key := productEndpointKey(targetKey, ip, port)
-		serviceProducts[key] = appendUniqueString(serviceProducts[key], product)
-	}
-	serviceRows.Close()
-	if err = serviceRows.Err(); err != nil {
-		return fmt.Errorf("load service fingerprints: %w", err)
-	}
-
-	httpRows, err := tx.Query(ctx, `SELECT a.task_id,a.attempt_no,a.target_key,a.observation,t.payload
-		FROM assets a JOIN tasks t ON t.id=a.task_id AND t.attempt_no=a.attempt_no
-		WHERE a.run_id=$1 AND a.observation->>'kind'='http' AND COALESCE((a.observation->>'status_code')::int,0)>0
-        AND COALESCE(a.observation->>'error','')='' AND COALESCE(a.observation->>'coverage','') NOT IN('partial','incomplete','missing','unconfirmed')
-		AND (($2='http' AND t.id=$3 AND t.attempt_no=$4) OR ($2='service' AND a.target_key=$5 AND t.state='completed'))
-		ORDER BY a.task_id,a.attempt_no,a.batch_seq,a.item_index`, runID, triggerType, triggerTaskID, triggerAttempt, sourceTarget)
-	if err != nil {
-		return fmt.Errorf("load HTTP fingerprints: %w", err)
-	}
-	candidates := make(map[string]*pocEndpointCandidate)
-	for httpRows.Next() {
-		var parentID, targetKey string
-		var attempt int
-		var raw, taskPayload []byte
-		if err = httpRows.Scan(&parentID, &attempt, &targetKey, &raw, &taskPayload); err != nil {
-			httpRows.Close()
-			return fmt.Errorf("load HTTP fingerprints: %w", err)
-		}
-		var observation Observation
-		var config struct {
-			Endpoints            []taskEndpoint `json:"endpoints"`
-			WebEnrichmentProfile string         `json:"web_enrichment_profile"`
-		}
-		if json.Unmarshal(raw, &observation) != nil || json.Unmarshal(taskPayload, &config) != nil {
-			httpRows.Close()
-			return errors.New("invalid persisted HTTP fingerprint")
-		}
-		for _, endpoint := range config.Endpoints {
-			if observation.WorkKey != "" && endpoint.WorkKey != "" && observation.WorkKey != endpoint.WorkKey {
-				continue
-			}
-			observedURL, ok := observedEndpoint(endpoint, observation.URL)
-			if !ok {
-				continue
-			}
-			endpointTarget := endpoint.URL
-			if endpointTarget == "" {
-				endpointTarget = endpoint.Host
-			}
-			if endpointTarget == "" {
-				endpointTarget = endpoint.IP
-			}
-			if observation.Target != "" && canonicalTarget(observation.Target) != canonicalTarget(endpointTarget) {
-				continue
-			}
-			observedURL.Path, observedURL.RawPath, observedURL.RawQuery, observedURL.Fragment = "/", "", "", ""
-			derivedEndpoint := endpoint
-			derivedEndpoint.URL = observedURL.String()
-			if config.WebEnrichmentProfile != "" && endpoint.URL != "" {
-				// New enrichment never promotes a redirect/collection path into a
-				// PoC entry. Explicit PoC policy still uses the original assignment.
-				input, err := endpointBaseURL(endpoint)
-				if err != nil {
-					return err
-				}
-				input.Path, input.RawPath = strings.TrimRight(input.Path, "/"), strings.TrimRight(input.RawPath, "/")
-				if input.Path == "" {
-					input.Path, input.RawPath = "/", ""
-				}
-				input.RawQuery, input.Fragment, input.ForceQuery = "", "", false
-				derivedEndpoint.URL = input.String()
-			}
-			ip := observation.IP
-			if ip == "" {
-				ip = endpoint.IP
-			}
-			port := observation.Port
-			if port == 0 {
-				port = urlPortNumber(observedURL)
-			}
-			key := fmt.Sprintf("%s\x00%d\x00%s", parentID, attempt, origin(observedURL))
-			candidate := candidates[key]
-			if candidate == nil {
-				candidate = &pocEndpointCandidate{ParentID: parentID, Attempt: attempt, TargetKey: targetKey,
-					Origin: origin(observedURL), IP: ip, Port: port, Endpoint: derivedEndpoint}
-				candidates[key] = candidate
-			}
-			for _, technology := range observation.Technologies {
-				if !technology.Candidate && strings.TrimSpace(technology.Name) != "" {
-					candidate.HTTPProducts = appendUniqueString(candidate.HTTPProducts, technology.Name)
-				}
-			}
-			break
-		}
-	}
-	httpRows.Close()
-	if err = httpRows.Err(); err != nil {
-		return fmt.Errorf("load HTTP fingerprints: %w", err)
-	}
-
-	explicit := make(map[string]bool, len(snapshot.ExplicitPOCRuleIDs))
-	for _, id := range snapshot.ExplicitPOCRuleIDs {
-		explicit[id] = true
-	}
-	keys := make([]string, 0, len(candidates))
-	for key := range candidates {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		candidate := candidates[key]
-		service := serviceProducts[productEndpointKey(candidate.TargetKey, candidate.IP, candidate.Port)]
-		for _, rule := range snapshot.POC {
-			// Defense in depth for snapshots written before purpose evidence was
-			// persisted: fingerprints and catalog-only entries never become PoCs.
-			if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" || rule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
-				continue
-			}
-			matchedProducts := make([]string, 0)
-			httpMatched, serviceMatched := false, false
-			for _, product := range candidate.HTTPProducts {
-				if rulelib.MatchesProducts(rule, []string{product}) {
-					matchedProducts = appendUniqueString(matchedProducts, product)
-					httpMatched = true
-				}
-			}
-			for _, product := range service {
-				if rulelib.MatchesProducts(rule, []string{product}) {
-					matchedProducts = appendUniqueString(matchedProducts, product)
-					serviceMatched = true
-				}
-			}
-			reasons := make([]string, 0, 2)
-			if httpMatched {
-				reasons = append(reasons, "http_technology")
-			}
-			if serviceMatched {
-				reasons = append(reasons, "service_product")
-			}
-			if len(rule.AppliesTo) == 0 {
-				if !explicit[rule.ID] {
-					continue
-				}
-				reasons = append(reasons, "explicit_unbound_rule")
-			} else if len(matchedProducts) == 0 {
-				continue
-			}
-			sort.Strings(matchedProducts)
-			if err := insertPOCTask(ctx, tx, runID, candidate.ParentID, candidate.Attempt, candidate.Origin,
-				candidate.TargetKey, candidate.Endpoint, rule, matchedProducts, strings.Join(reasons, "+"), true); err != nil {
+			if err := insertPOCTask(ctx, tx, runID, parentID, attempt, endpointKey, sourceTarget, endpoints[endpointKey], rule, nil, "legacy_all_enabled", false, false); err != nil {
 				return err
 			}
 		}
@@ -1780,9 +1602,9 @@ func appendUniqueString(values []string, value string) []string {
 	return append(values, value)
 }
 
-func insertPOCTask(ctx context.Context, tx pgx.Tx, runID, parentID string, attempt int, endpointKey, targetKey string, endpoint taskEndpoint, rule rulelib.Rule, matchedProducts []string, triggerReason string, fingerprintPolicy bool) error {
+func insertPOCTask(ctx context.Context, tx pgx.Tx, runID, parentID string, attempt int, endpointKey, targetKey string, endpoint taskEndpoint, rule rulelib.Rule, matchedProducts []string, triggerReason string, fingerprintPolicy bool, cluster ...bool) error {
 	payload, _ := json.Marshal(map[string]any{"endpoint": endpoint, "rules": []rulelib.Rule{rule}, "execution_timeout_seconds": 90,
-		"matched_products": matchedProducts, "trigger_reason": triggerReason, "source_task_id": parentID, "source_attempt_no": attempt})
+		"matched_products": matchedProducts, "trigger_reason": triggerReason, "source_task_id": parentID, "source_attempt_no": attempt, "nuclei_cluster": len(cluster) > 0 && cluster[0]})
 	taskID := newID()
 	derivedKey := fmt.Sprintf("poc:%s:%d:%s:%s", parentID, attempt, endpointKey, rule.ID)
 	if fingerprintPolicy {

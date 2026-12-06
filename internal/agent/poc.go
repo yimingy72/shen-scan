@@ -23,9 +23,11 @@ const (
 )
 
 type pocPayload struct {
-	Endpoint     Endpoint       `json:"endpoint"`
-	Rules        []rulelib.Rule `json:"rules"`
-	BatchProfile string         `json:"nuclei_batch_profile,omitempty"`
+	SourceTaskID    string         `json:"source_task_id,omitempty"`
+	SourceAttemptNo int            `json:"source_attempt_no,omitempty"`
+	Endpoint        Endpoint       `json:"endpoint"`
+	Rules           []rulelib.Rule `json:"rules"`
+	BatchProfile    string         `json:"nuclei_batch_profile,omitempty"`
 }
 
 func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) error) error {
@@ -34,13 +36,16 @@ func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) er
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
 		return &TaskError{Reason: "invalid poc payload: " + err.Error(), Retryable: false}
 	}
+	// This scope can only read the original HTTP evidence. Fresh PoC responses
+	// remain within this execution's proxy and never enter the source cache.
+	ctx = context.WithValue(ctx, nucleiCacheScopeKey{}, nucleiCacheScope{task.RunID, payload.SourceTaskID, a.workerID, a.cfg.SessionID, payload.SourceAttemptNo})
 	if payload.BatchProfile != "" {
-		if payload.BatchProfile != rulelib.NucleiSingleResponseBatchProfile {
+		if rulelib.NucleiBatchLimit(payload.BatchProfile) == 0 {
 			return &TaskError{Reason: "unknown Nuclei batch profile"}
 		}
 		pocCtx, cancel := context.WithTimeout(ctx, maxNucleiPoCExecution)
 		defer cancel()
-		return a.runNucleiBatch(pocCtx, payload.Endpoint, payload.Rules, emit)
+		return a.runNucleiBatchProfile(pocCtx, payload.Endpoint, payload.Rules, payload.BatchProfile, emit)
 	}
 	if len(payload.Rules) != 1 {
 		return &TaskError{Reason: "poc task must contain exactly one rule", Retryable: false}

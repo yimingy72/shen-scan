@@ -46,10 +46,21 @@ var (
 )
 
 func NewEngine(engines ...string) (*Engine, error) {
+	return newEngine(false, engines...)
+}
+
+// NewHTTPEngine retains the same HTTP rules, identities and aliases without
+// loading service-only rules. HTTP workers never call the socket matcher.
+func NewHTTPEngine(engines ...string) (*Engine, error) {
+	return newEngine(true, engines...)
+}
+
+func newEngine(httpOnly bool, engines ...string) (*Engine, error) {
 	if engines == nil {
 		engines = DefaultEnableEngines
 	}
 	engine := &Engine{
+		httpOnly:     httpOnly,
 		EnginesImpl:  make(map[string]EngineImpl),
 		Enabled:      make(map[string]bool),
 		Capabilities: make(map[string]common.EngineCapability),
@@ -88,6 +99,7 @@ type EngineImpl interface {
 }
 
 type Engine struct {
+	httpOnly    bool
 	EnginesImpl map[string]EngineImpl
 	*alias.Aliases
 	Enabled      map[string]bool
@@ -166,15 +178,23 @@ func (engine *Engine) InitEngine(name string) error {
 	if _, ok := engine.EnginesImpl[name]; !ok {
 		switch name {
 		case FingersEngine:
+			socketData := resources.FingersSocketData
+			if engine.httpOnly {
+				socketData = []byte("[]")
+			}
 			impl, err = fingers.NewFingersEngine(
 				resources.FingersHTTPData,
-				resources.FingersSocketData,
+				socketData,
 				resources.PortData,
 			)
 		case FingerPrintEngine:
+			serviceData := resources.FingerprinthubServiceData
+			if engine.httpOnly {
+				serviceData = []byte("[]")
+			}
 			impl, err = fingerprinthub.NewFingerPrintHubEngine(
 				resources.FingerprinthubWebData,
-				resources.FingerprinthubServiceData,
+				serviceData,
 			)
 		case WappalyzerEngine:
 			impl, err = wappalyzer.NewWappalyzeEngine(resources.WappalyzerData)

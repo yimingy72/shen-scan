@@ -1,0 +1,151 @@
+{
+  "reviewed_commit": "cfc4adc7fe82044d92fee4e8bd4e85e4decf0939",
+  "blocker": "B1: body-only Soft-404 equivalence and chain-wide taint",
+  "go": "1.25.3",
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOFLAGS": "-p=1",
+    "GOMEMLIMIT": "512MiB",
+    "GOTOOLCHAIN": "local"
+  },
+  "commands": {
+    "fingerprint": "go test -race -p 1 -count=1 -json ./... github.com/chainreactors/fingers/fingerprinthub",
+    "affected-root": "go test -race -p 1 -count=1 -json ./internal/control/... ./internal/agent/... ./bench/...",
+    "targeted": "go test -race -p 1 -count=1 -json ./internal/control -run ^TestPostgresSoft404ProductEvidenceToNuclei$"
+  },
+  "actual_external_fixture_tools": [
+    "isolated PostgreSQL",
+    "fingerprint helper and frozen package compiler",
+    "Nuclei 3.11.1 for existing Agent regressions"
+  ],
+  "results": {
+    "targeted": {
+      "exit_code": 0,
+      "pass": 19,
+      "fail": 0,
+      "skip": 0,
+      "packages": [
+        {
+          "Package": "scanplatform/internal/control",
+          "Action": "pass",
+          "Elapsed": 3.104
+        }
+      ],
+      "skipped_tests": [],
+      "failed_tests": [],
+      "race_warnings": 0
+    },
+    "fingerprint": {
+      "exit_code": 0,
+      "pass": 157,
+      "fail": 0,
+      "skip": 4,
+      "packages": [
+        {
+          "Package": "scanplatform/fingerprintworker",
+          "Action": "pass",
+          "Elapsed": 218.566
+        },
+        {
+          "Package": "github.com/chainreactors/fingers/fingerprinthub",
+          "Action": "pass",
+          "Elapsed": 7.061
+        }
+      ],
+      "skipped_tests": [
+        "TestNucleiCorpusInventory",
+        "TestPassivePipelineProfile",
+        "TestPerformanceRealBundle",
+        "TestStageAFingerprintMicrobenchmark"
+      ],
+      "failed_tests": [],
+      "race_warnings": 0
+    },
+    "affected-root": {
+      "exit_code": 0,
+      "pass": 682,
+      "fail": 0,
+      "skip": 26,
+      "packages": [
+        {
+          "Package": "scanplatform/internal/control",
+          "Action": "pass",
+          "Elapsed": 122.07
+        },
+        {
+          "Package": "scanplatform/internal/agent",
+          "Action": "pass",
+          "Elapsed": 81.921
+        },
+        {
+          "Package": "scanplatform/bench",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/amdahl",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/harness",
+          "Action": "pass",
+          "Elapsed": 1.299
+        },
+        {
+          "Package": "scanplatform/bench/judge",
+          "Action": "pass",
+          "Elapsed": 1.457
+        },
+        {
+          "Package": "scanplatform/bench/model",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/native-tool",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/prepare",
+          "Action": "skip",
+          "Elapsed": 0
+        }
+      ],
+      "skipped_tests": [
+        "TestFingerprintExportFrozenNuclei",
+        "TestFingerprintReimportChangedPublicSemantics",
+        "TestFullHTTPRealNavigationEvidence",
+        "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+        "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+        "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+        "TestIntegrationBrowserAPI",
+        "TestIntegrationRendererAgentControl",
+        "TestServiceThroughputAcceptRealNmap",
+        "TestLiveRuleSourcesAndClaimCapacity",
+        "TestFrozenNucleiRealHelperSwitches",
+        "TestHelperMemoryPressureRealWarmCycles",
+        "TestWebProbeSharedIPContention",
+        "TestRealHTTPXCFFDiscovery",
+        "TestNmapLoopbackHTTP",
+        "TestNmapRealSilentDeadline",
+        "TestServiceThroughputRealNmapCoverage",
+        "TestP2AgentEnrichmentRealHelper",
+        "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+        "TestP2RealEightRequestAndCrossOriginBoundary",
+        "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+        "TestFullWebRealNavigationEvidence",
+        "TestWebProbePoolParallelReuseAndCancelIsolation",
+        "TestRealWebProbeHelpers",
+        "TestWebProbeProcessReuseCancellationAndIdentity",
+        "TestWebProbePermitsTLSPageAndIcons"
+      ],
+      "failed_tests": [],
+      "race_warnings": 0
+    }
+  },
+  "official_benchmark_run": false,
+  "web_module_run": false,
+  "root_whole_module_run": false
+}

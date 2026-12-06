@@ -134,6 +134,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 		"worker_id": workerID, "session_id": sessionID, "request_id": requestID,
 		"types": types, "use_rule_sets": true, "supports_httpx_cff": true,
 		"supports_nuclei_http_original": supportsNucleiOriginal,
+		"nuclei_cluster_profile":        nucleiClusterCapability(len(portStartReserved) > 1 && portStartReserved[1]),
 		"supports_nuclei_http_batch":    len(portStartReserved) > 1 && portStartReserved[1],
 		"supports_confirmed_stop":       true,
 		"supports_http_request_budget":  true,

@@ -33,13 +33,17 @@ const (
 // A nil options pointer preserves historical frozen execution. New runs always
 // carry an explicit object, including the valid collection-only all-false case.
 type WebScanOptions struct {
-	Passive    bool `json:"passive"`
-	Active     bool `json:"active"`
-	JSDOM      bool `json:"js_dom"`
-	Screenshot bool `json:"screenshot"`
+	// Empty preserves historical snapshots; new defaults freeze fast-v1.
+	FingerprintMode string `json:"fingerprint_mode,omitempty"`
+	Passive         bool   `json:"passive"`
+	Active          bool   `json:"active"`
+	JSDOM           bool   `json:"js_dom"`
+	Screenshot      bool   `json:"screenshot"`
 }
 
-func DefaultWebScanOptions() WebScanOptions { return WebScanOptions{Passive: true, Active: true} }
+func DefaultWebScanOptions() WebScanOptions {
+	return WebScanOptions{Passive: true, Active: true, FingerprintMode: "fast-v1"}
+}
 
 type WebStage struct {
 	State      string `json:"state"`

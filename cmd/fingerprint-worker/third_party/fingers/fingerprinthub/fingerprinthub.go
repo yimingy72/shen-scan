@@ -311,7 +311,20 @@ func (engine *FingerPrintHubEngine) WebMatchWithIconsAtURL(content []byte, icons
 	if !ok {
 		return frames
 	}
-	for _, tmpl := range engine.webTemplates {
+	// The index is only a necessary-condition filter. The original evaluator
+	// still checks URL scope, matcher conditions, case, negatives and favicon.
+	body, _ := event["body"].(string)
+	header, _ := event["all_headers"].(string)
+	candidates := engine.webTemplateIndex.Match(strings.ToLower(header), strings.ToLower(body))
+	for i := range candidates.Matched {
+		candidates.NeedsCheck[i] = true
+	}
+	hashes := []string{""}
+	for _, icon := range icons {
+		hashes = append(hashes, encode.Mmh3Hash32(icon)+" "+encode.Md5Hash(icon))
+	}
+	for _, i := range sortedIndices(candidates.NeedsCheck) {
+		tmpl := engine.webTemplates[i]
 		if len(tmpl.requests) != 1 {
 			continue
 		}
@@ -319,12 +332,8 @@ func (engine *FingerPrintHubEngine) WebMatchWithIconsAtURL(content []byte, icons
 			if !req.matchesURL(entryURL, responseURL) {
 				continue
 			}
-			events := []string{""}
-			for _, icon := range icons {
-				events = append(events, encode.Mmh3Hash32(icon)+" "+encode.Md5Hash(icon))
-			}
 			matched := false
-			for _, hash := range events {
+			for _, hash := range hashes {
 				delete(event, "favicon_hash")
 				if hash != "" {
 					event["favicon_hash"] = hash

@@ -101,7 +101,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 	}
 	t.permitClient = &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, e := range a.Responses {
-		if !completeActiveGET(e) || varyStar(e.Headers) {
+		if !completeActiveGET(e) || !t.cacheableHeaders(e.Headers) {
 			continue
 		}
 		u, err := url.Parse(e.URL)
@@ -275,7 +275,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				if existing.err != nil {
 					return nil, existing.err
 				}
-				if varyStar(existing.response.response.Header) {
+				if !t.cacheableHeaders(existing.response.response.Header) {
 					return t.roundTrip(request, u)
 				}
 				return existing.response.replay(request), nil
@@ -352,9 +352,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				t.stopErr = errTargetUnreachable
 			}
 		}
-		if err == nil && key != "" && !varyStar(retained.response.Header) && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
-			// Cache only evidence actually retained in this segment. Cookie,
-			// private and no-store directives do not change stateless reuse.
+		if err == nil && key != "" && t.cacheableHeaders(retained.response.Header) && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
+			// Cache only evidence retained in this segment. Historical snapshots
+			// retain their original policy; new policies reject response state.
 			t.cache[key] = retained
 			t.cacheBytes += len(retained.body)
 		}
@@ -432,6 +432,9 @@ func varyStar(h http.Header) bool {
 	return false
 }
 func (t *activeTransport) cacheKey(r *http.Request, enabled bool) string {
+	if t.input.WebScanOptions != nil && t.input.WebScanOptions.FingerprintMode != "" && !webevidence.ReadOnlyGET(r) {
+		return ""
+	}
 	if !enabled || (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 		return ""
 	}
@@ -492,7 +495,7 @@ func rawSimpleRootResponse(response *http.Response) ([]byte, error) {
 	return append(header, body...), nil
 }
 
-func (t *activeTransport) retainedRootEvent(request *http.Request) []byte {
+func (t *activeTransport) retainedResponseEvent(request *http.Request) []byte {
 	request = request.Clone(request.Context())
 	if t.input.Active.Host != "" {
 		request.Host = t.input.Active.Host
@@ -601,4 +604,11 @@ func (t *activeTransport) permit(ctx context.Context, requestURL string, seq int
 		return time.Time{}, fmt.Errorf("active HTTP admission permit expired")
 	}
 	return time.Now().Add(time.Duration(p.ValidForMS)*time.Millisecond - overhead), nil
+}
+
+func (t *activeTransport) cacheableHeaders(h http.Header) bool {
+	if t.input.WebScanOptions != nil && t.input.WebScanOptions.FingerprintMode != "" {
+		return webevidence.ReadOnlyResponse(h)
+	}
+	return !varyStar(h)
 }

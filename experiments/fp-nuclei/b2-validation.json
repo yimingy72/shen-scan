@@ -1,0 +1,219 @@
+{
+  "reviewed_commit": "a3bc2e8ccd245fcdcd6006d4c11afbdcf22f02b4",
+  "blocker": "B2: fresh PoC responses written into source HTTP provenance cache",
+  "go": "1.25.3",
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOTOOLCHAIN": "local",
+    "GOMEMLIMIT": "512MiB",
+    "GOFLAGS": "-p=1"
+  },
+  "actual_external_fixture_tools": [
+    "Nuclei 3.11.1",
+    "isolated PostgreSQL",
+    "current fingerprint helper and frozen package checker"
+  ],
+  "commands": {
+    "defect_reproduction": "go test -race -p 1 -count=1 -json ./internal/agent -run '^TestRealRunPoCFreshResponsesDoNotCrossExecutions$'",
+    "targeted": "go test -race -p 1 -count=1 -json ./internal/agent -run '^Test(RealRunPoCFreshResponsesDoNotCrossExecutions|NucleiMicrocache|NucleiCache)'",
+    "related_packages": "go test -race -p 1 -count=1 -json ./internal/agent/... ./internal/control/..."
+  },
+  "defect_reproduction": {
+    "boundary": "Original production writer, six fresh-response cases before adding source-reuse scenarios; all second executions inherited old with only one total upstream request",
+    "exit_code": 1,
+    "pass": 0,
+    "fail": 7,
+    "skip": 0,
+    "packages": [
+      {
+        "Package": "scanplatform/internal/agent",
+        "Action": "fail",
+        "Elapsed": 5.506
+      }
+    ],
+    "package_output": [
+      "FAIL\tscanplatform/internal/agent\t5.506s"
+    ],
+    "skipped_tests": [],
+    "skip_reasons": {},
+    "failed_tests": [
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions/single/different-task",
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions/single/retry",
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions/batch/different-task",
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions/batch/retry",
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions/clustered/different-task",
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions/clustered/retry",
+      "TestRealRunPoCFreshResponsesDoNotCrossExecutions"
+    ],
+    "race_warnings": 0
+  },
+  "targeted": {
+    "boundary": "Twelve execution scenarios plus existing cache guards; final whole-scenario TTL assertion was tightened afterward and verified in the complete related-package run",
+    "exit_code": 0,
+    "pass": 17,
+    "fail": 0,
+    "skip": 0,
+    "packages": [
+      {
+        "Package": "scanplatform/internal/agent",
+        "Action": "pass",
+        "Elapsed": 11.108
+      }
+    ],
+    "package_output": [
+      "ok  \tscanplatform/internal/agent\t11.107s"
+    ],
+    "skipped_tests": [],
+    "skip_reasons": {},
+    "failed_tests": [],
+    "race_warnings": 0
+  },
+  "related_packages": {
+    "exit_code": 0,
+    "pass": 653,
+    "fail": 0,
+    "skip": 26,
+    "packages": [
+      {
+        "Package": "scanplatform/internal/agent",
+        "Action": "pass",
+        "Elapsed": 94.529
+      },
+      {
+        "Package": "scanplatform/internal/control",
+        "Action": "pass",
+        "Elapsed": 107.29
+      }
+    ],
+    "package_output": [
+      "ok  \tscanplatform/internal/agent\t94.528s",
+      "ok  \tscanplatform/internal/control\t107.290s"
+    ],
+    "skipped_tests": [
+      "TestFrozenNucleiRealHelperSwitches",
+      "TestHelperMemoryPressureRealWarmCycles",
+      "TestWebProbeSharedIPContention",
+      "TestRealHTTPXCFFDiscovery",
+      "TestNmapLoopbackHTTP",
+      "TestNmapRealSilentDeadline",
+      "TestServiceThroughputRealNmapCoverage",
+      "TestP2AgentEnrichmentRealHelper",
+      "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+      "TestP2RealEightRequestAndCrossOriginBoundary",
+      "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+      "TestFullWebRealNavigationEvidence",
+      "TestWebProbePoolParallelReuseAndCancelIsolation",
+      "TestRealWebProbeHelpers",
+      "TestWebProbeProcessReuseCancellationAndIdentity",
+      "TestWebProbePermitsTLSPageAndIcons",
+      "TestFingerprintExportFrozenNuclei",
+      "TestFingerprintReimportChangedPublicSemantics",
+      "TestFullHTTPRealNavigationEvidence",
+      "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+      "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+      "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+      "TestIntegrationBrowserAPI",
+      "TestIntegrationRendererAgentControl",
+      "TestServiceThroughputAcceptRealNmap",
+      "TestLiveRuleSourcesAndClaimCapacity"
+    ],
+    "skip_reasons": {
+      "TestFrozenNucleiRealHelperSwitches": [
+        "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+      ],
+      "TestHelperMemoryPressureRealWarmCycles": [
+        "helper_idle_memory_test.go:85: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+      ],
+      "TestWebProbeSharedIPContention": [
+        "http_budget_contention_test.go:30: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestRealHTTPXCFFDiscovery": [
+        "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+      ],
+      "TestNmapLoopbackHTTP": [
+        "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+      ],
+      "TestNmapRealSilentDeadline": [
+        "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+      ],
+      "TestServiceThroughputRealNmapCoverage": [
+        "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+      ],
+      "TestP2AgentEnrichmentRealHelper": [
+        "web_enrichment_test.go:40: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestP2SlowTLSSupplementRefreshesOneLogicalRequest": [
+        "web_enrichment_test.go:304: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestP2RealEightRequestAndCrossOriginBoundary": [
+        "web_enrichment_test.go:385: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestFullWebInlinePNGUsesVerifiedNavigationSource": [
+        "web_navigation_test.go:63: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestFullWebRealNavigationEvidence": [
+        "web_navigation_test.go:119: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestWebProbePoolParallelReuseAndCancelIsolation": [
+        "web_probe_pool_test.go:25: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestRealWebProbeHelpers": [
+        "web_probe_test.go:28: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+      ],
+      "TestWebProbeProcessReuseCancellationAndIdentity": [
+        "web_probe_test.go:92: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestWebProbePermitsTLSPageAndIcons": [
+        "web_probe_test.go:168: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestFingerprintExportFrozenNuclei": [
+        "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+      ],
+      "TestFingerprintReimportChangedPublicSemantics": [
+        "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+      ],
+      "TestFullHTTPRealNavigationEvidence": [
+        "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+      ],
+      "TestIntegrationHTTPToNucleiClosure/explicit_unknown": [
+        "http_nuclei_integration_test.go:42: real binary required"
+      ],
+      "TestIntegrationHTTPToNucleiClosure/automatic_exposure": [
+        "http_nuclei_integration_test.go:42: real binary required"
+      ],
+      "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch": [
+        "http_nuclei_integration_test.go:42: real binary required"
+      ],
+      "TestIntegrationBrowserAPI": [
+        "http_nuclei_integration_test.go:557: set INTEGRATION_UI_NODE after building web/dist"
+      ],
+      "TestIntegrationRendererAgentControl": [
+        "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+      ],
+      "TestServiceThroughputAcceptRealNmap": [
+        "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+      ],
+      "TestLiveRuleSourcesAndClaimCapacity": [
+        "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+      ]
+    },
+    "failed_tests": [],
+    "race_warnings": 0
+  },
+  "final_regression_events": {
+    "TestRealRunPoCFreshResponsesDoNotCrossExecutions": {
+      "pass": 13,
+      "fail": 0,
+      "skip": 0
+    },
+    "TestPostgresSoft404ProductEvidenceToNuclei": {
+      "pass": 19,
+      "fail": 0,
+      "skip": 0
+    }
+  },
+  "official_benchmark_run": false,
+  "root_whole_module_run": false,
+  "fingerprint_module_race_run": false,
+  "web_module_run": false
+}

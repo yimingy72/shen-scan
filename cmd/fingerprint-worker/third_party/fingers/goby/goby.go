@@ -34,6 +34,7 @@ func NewGobyEngine(data []byte) (*GobyEngine, error) {
 
 type GobyEngine struct {
 	Fingers []*GobyFinger
+	index   *candidateIndex
 	// MatchDetailEnabled records on each hit the feature it matched.
 	MatchDetailEnabled bool
 }
@@ -53,6 +54,7 @@ func (engine *GobyEngine) Compile() error {
 			return err
 		}
 	}
+	engine.index = newCandidateIndex(engine.Fingers)
 	return nil
 }
 

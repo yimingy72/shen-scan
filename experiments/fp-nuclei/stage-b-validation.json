@@ -1,0 +1,812 @@
+{
+  "commands": {
+    "root": "GOMAXPROCS=1 go test -race -p 1 -json -count=1 ./...",
+    "fingerprint": "GOMAXPROCS=1 go test -race -p 1 -json ./... github.com/chainreactors/fingers/fingerprinthub",
+    "web": "GOMAXPROCS=1 go test -race -p 1 -json ./..."
+  },
+  "toolchains": {
+    "root": "Go 1.25.3",
+    "fingerprint": "Go 1.25.3",
+    "web": "Go 1.26.0"
+  },
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOMEMLIMIT": "512MiB",
+    "GOTOOLCHAIN": "local",
+    "GOFLAGS": "-p=1",
+    "real_tools": [
+      "ephemeral PostgreSQL",
+      "web helper",
+      "fingerprint helper",
+      "fingerprint checker",
+      "Nuclei 3.11.1"
+    ]
+  },
+  "root_fresh_final": {
+    "pass": 913,
+    "fail": 0,
+    "skip": 16,
+    "exit_code": 0,
+    "packages": [
+      {
+        "package": "scanplatform/bench",
+        "action": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "scanplatform/bench/amdahl",
+        "action": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "scanplatform/bench/harness",
+        "action": "pass",
+        "elapsed": 1.312
+      },
+      {
+        "package": "scanplatform/bench/judge",
+        "action": "pass",
+        "elapsed": 1.441
+      },
+      {
+        "package": "scanplatform/bench/model",
+        "action": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "scanplatform/bench/native-tool",
+        "action": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "scanplatform/bench/prepare",
+        "action": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "scanplatform/cmd/agent",
+        "action": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "scanplatform/cmd/server",
+        "action": "pass",
+        "elapsed": 1.051
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "action": "pass",
+        "elapsed": 134.414
+      },
+      {
+        "package": "scanplatform/internal/cloud",
+        "action": "pass",
+        "elapsed": 18.919
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "action": "pass",
+        "elapsed": 132.059
+      },
+      {
+        "package": "scanplatform/internal/fingerprintbundle",
+        "action": "pass",
+        "elapsed": 1.028
+      },
+      {
+        "package": "scanplatform/internal/httpadmission",
+        "action": "pass",
+        "elapsed": 3.191
+      },
+      {
+        "package": "scanplatform/internal/pocpolicy",
+        "action": "pass",
+        "elapsed": 1.541
+      },
+      {
+        "package": "scanplatform/internal/productcatalog",
+        "action": "pass",
+        "elapsed": 1.019
+      },
+      {
+        "package": "scanplatform/internal/rulelib",
+        "action": "pass",
+        "elapsed": 1.2770000000000001
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "action": "pass",
+        "elapsed": 1.338
+      },
+      {
+        "package": "scanplatform/internal/webevidence",
+        "action": "pass",
+        "elapsed": 1.017
+      }
+    ],
+    "skips": [
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestFrozenNucleiRealHelperSwitches"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealHTTPXCFFDiscovery"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestNmapLoopbackHTTP"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestNmapRealSilentDeadline"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestServiceThroughputRealNmapCoverage"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintExportFrozenNuclei"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintReimportChangedPublicSemantics"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFullHTTPRealNavigationEvidence"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationBrowserAPI"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationRendererAgentControl"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestServiceThroughputAcceptRealNmap"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestLiveRuleSourcesAndClaimCapacity"
+      },
+      {
+        "package": "scanplatform/internal/pocpolicy",
+        "test": "TestAuditOfficialNucleiArchive"
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "test": "TestConvertOfficialNucleiArchive"
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "test": "TestFetchOfficialNuclei"
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "test": "TestConvertWappalyzerCorpus"
+      }
+    ]
+  },
+  "fingerprint_final": {
+    "pass": 135,
+    "fail": 0,
+    "skip": 4,
+    "exit_code": 0,
+    "packages": [
+      {
+        "package": "scanplatform/fingerprintworker",
+        "action": "pass",
+        "elapsed": 208.655
+      },
+      {
+        "package": "github.com/chainreactors/fingers/fingerprinthub",
+        "action": "pass",
+        "elapsed": 6.6850000000000005
+      }
+    ],
+    "skips": [
+      {
+        "package": "scanplatform/fingerprintworker",
+        "test": "TestNucleiCorpusInventory"
+      },
+      {
+        "package": "scanplatform/fingerprintworker",
+        "test": "TestPassivePipelineProfile"
+      },
+      {
+        "package": "scanplatform/fingerprintworker",
+        "test": "TestPerformanceRealBundle"
+      },
+      {
+        "package": "scanplatform/fingerprintworker",
+        "test": "TestStageAFingerprintMicrobenchmark"
+      }
+    ]
+  },
+  "web_full_existing_host_failure": {
+    "pass": 134,
+    "fail": 17,
+    "skip": 10,
+    "exit_code": 1,
+    "packages": [
+      {
+        "package": "scanplatform/webprobe",
+        "action": "fail",
+        "elapsed": 74.744
+      },
+      {
+        "package": "scanplatform/webprobe/browserfp",
+        "action": "pass",
+        "elapsed": 3.15
+      }
+    ],
+    "skips": [
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestBrowserScriptExceptionLifecycle"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestIntegrationBrowserIPC"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestObscuraModuleGate"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestScreenshotRevisionComparison"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestObscuraLocalScreenshot"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestScreenshotEngineComparison"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestObscuraLocalRequestBoundary"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestObscuraResourceConcurrency"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestObscuraProductionProxyBoundary"
+      },
+      {
+        "package": "scanplatform/webprobe",
+        "test": "TestObscuraLocalScreenshotProtocol"
+      }
+    ]
+  },
+  "root_prior_runs": [
+    {
+      "reason": "missing fingerprint checker environment configuration; corrected before rerun",
+      "summary": {
+        "pass": 909,
+        "fail": 4,
+        "skip": 16,
+        "exit_code": 1,
+        "packages": [
+          {
+            "package": "scanplatform/bench",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/amdahl",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/harness",
+            "action": "pass",
+            "elapsed": 1.322
+          },
+          {
+            "package": "scanplatform/bench/judge",
+            "action": "pass",
+            "elapsed": 1.479
+          },
+          {
+            "package": "scanplatform/bench/model",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/native-tool",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/prepare",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/cmd/agent",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/cmd/server",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "action": "pass",
+            "elapsed": 131.122
+          },
+          {
+            "package": "scanplatform/internal/cloud",
+            "action": "pass",
+            "elapsed": 18.717
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "action": "fail",
+            "elapsed": 120.647
+          },
+          {
+            "package": "scanplatform/internal/fingerprintbundle",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/httpadmission",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/pocpolicy",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/internal/productcatalog",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/rulelib",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/internal/webevidence",
+            "action": "pass",
+            "elapsed": 0
+          }
+        ],
+        "skips": [
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestFrozenNucleiRealHelperSwitches"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestRealHTTPXCFFDiscovery"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestNmapLoopbackHTTP"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestNmapRealSilentDeadline"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestServiceThroughputRealNmapCoverage"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFingerprintExportFrozenNuclei"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFingerprintReimportChangedPublicSemantics"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFullHTTPRealNavigationEvidence"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestIntegrationBrowserAPI"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestIntegrationRendererAgentControl"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestServiceThroughputAcceptRealNmap"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestLiveRuleSourcesAndClaimCapacity"
+          },
+          {
+            "package": "scanplatform/internal/pocpolicy",
+            "test": "TestAuditOfficialNucleiArchive"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestConvertOfficialNucleiArchive"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestFetchOfficialNuclei"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestConvertWappalyzerCorpus"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "unchanged optional real navigation finite_revisit_302 returned connection closed; passed in final fresh full run",
+      "summary": {
+        "pass": 911,
+        "fail": 2,
+        "skip": 16,
+        "exit_code": 1,
+        "packages": [
+          {
+            "package": "scanplatform/bench",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/amdahl",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/harness",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/judge",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/bench/model",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/native-tool",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/prepare",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/cmd/agent",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/cmd/server",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "action": "fail",
+            "elapsed": 135.987
+          },
+          {
+            "package": "scanplatform/internal/cloud",
+            "action": "pass",
+            "elapsed": 19.439
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "action": "pass",
+            "elapsed": 151.656
+          },
+          {
+            "package": "scanplatform/internal/fingerprintbundle",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/httpadmission",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/pocpolicy",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/internal/productcatalog",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/rulelib",
+            "action": "pass",
+            "elapsed": 0.002
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/webevidence",
+            "action": "pass",
+            "elapsed": 0
+          }
+        ],
+        "skips": [
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestFrozenNucleiRealHelperSwitches"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestRealHTTPXCFFDiscovery"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestNmapLoopbackHTTP"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestNmapRealSilentDeadline"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestServiceThroughputRealNmapCoverage"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFingerprintExportFrozenNuclei"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFingerprintReimportChangedPublicSemantics"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFullHTTPRealNavigationEvidence"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestIntegrationBrowserAPI"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestIntegrationRendererAgentControl"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestServiceThroughputAcceptRealNmap"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestLiveRuleSourcesAndClaimCapacity"
+          },
+          {
+            "package": "scanplatform/internal/pocpolicy",
+            "test": "TestAuditOfficialNucleiArchive"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestConvertOfficialNucleiArchive"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestFetchOfficialNuclei"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestConvertWappalyzerCorpus"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "known shared-IP 100ms assertion under host contention: 2 legal paced grants rather than 1; unchanged assertion passed in final quiet fresh run",
+      "summary": {
+        "pass": 912,
+        "fail": 1,
+        "skip": 16,
+        "exit_code": 1,
+        "packages": [
+          {
+            "package": "scanplatform/bench",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/amdahl",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/harness",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/judge",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/bench/model",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/native-tool",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/bench/prepare",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/cmd/agent",
+            "action": "skip",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/cmd/server",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "action": "pass",
+            "elapsed": 169.689
+          },
+          {
+            "package": "scanplatform/internal/cloud",
+            "action": "pass",
+            "elapsed": 24.074
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "action": "fail",
+            "elapsed": 248.498
+          },
+          {
+            "package": "scanplatform/internal/fingerprintbundle",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/httpadmission",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/pocpolicy",
+            "action": "pass",
+            "elapsed": 0.001
+          },
+          {
+            "package": "scanplatform/internal/productcatalog",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/rulelib",
+            "action": "pass",
+            "elapsed": 0.005
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "action": "pass",
+            "elapsed": 0
+          },
+          {
+            "package": "scanplatform/internal/webevidence",
+            "action": "pass",
+            "elapsed": 0
+          }
+        ],
+        "skips": [
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestFrozenNucleiRealHelperSwitches"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestRealHTTPXCFFDiscovery"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestNmapLoopbackHTTP"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestNmapRealSilentDeadline"
+          },
+          {
+            "package": "scanplatform/internal/agent",
+            "test": "TestServiceThroughputRealNmapCoverage"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFingerprintExportFrozenNuclei"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFingerprintReimportChangedPublicSemantics"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestFullHTTPRealNavigationEvidence"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestIntegrationBrowserAPI"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestIntegrationRendererAgentControl"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestServiceThroughputAcceptRealNmap"
+          },
+          {
+            "package": "scanplatform/internal/control",
+            "test": "TestLiveRuleSourcesAndClaimCapacity"
+          },
+          {
+            "package": "scanplatform/internal/pocpolicy",
+            "test": "TestAuditOfficialNucleiArchive"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestConvertOfficialNucleiArchive"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestFetchOfficialNuclei"
+          },
+          {
+            "package": "scanplatform/internal/rulesource",
+            "test": "TestConvertWappalyzerCorpus"
+          }
+        ]
+      }
+    }
+  ],
+  "web_host_boundary": "non-privileged host without production UID/firewall browser launcher; same boundary as bench/VALIDATION.md; no test or safety guard weakened",
+  "all_modules_green": false,
+  "requires_privileged_web_rerun": true,
+  "race_reports_found": false
+}
