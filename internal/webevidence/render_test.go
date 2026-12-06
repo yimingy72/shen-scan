@@ -1,6 +1,7 @@
 package webevidence
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -26,5 +27,34 @@ func TestRenderSkipConservative(t *testing.T) {
 	}
 	if got := RenderSkipReason(Response{StatusCode: 200, Completeness: "full", Headers: http.Header{"Content-Type": {"text/html"}}}); got != "" {
 		t.Fatal("missing body metadata was treated as proof of an empty response")
+	}
+}
+
+func TestRenderSkipRefreshRemainsEligible(t *testing.T) {
+	for _, name := range []string{"Refresh", "refresh", "rEfReSh"} {
+		for _, tc := range []struct {
+			status      int
+			media, body string
+		}{
+			{200, "text/html", ""},
+			{403, "text/html", "Forbidden"},
+			{404, "text/html", "Not found"},
+			{200, "text/plain", "plain content"},
+			{200, "application/json", `{"ok":true}`},
+		} {
+			t.Run(fmt.Sprintf("%s/%d/%s", name, tc.status, tc.media), func(t *testing.T) {
+				body := []byte(tc.body)
+				r := Response{StatusCode: tc.status, Headers: http.Header{"Content-Type": {tc.media}, name: {"", " 0; url=/ready "}}, Body: body, DecodedBytes: len(body), Completeness: "full", BodySHA256: SHA256(body)}
+				if reason := RenderSkipReason(r); reason != "" {
+					t.Fatalf("Refresh navigation was skipped: %s", reason)
+				}
+			})
+		}
+	}
+	for _, values := range [][]string{nil, {""}, {" \t"}} {
+		r := Response{StatusCode: 200, Headers: http.Header{"Refresh": values}, Completeness: "full", BodySHA256: SHA256(nil)}
+		if reason := RenderSkipReason(r); reason != "empty-response" {
+			t.Fatalf("empty Refresh changed the proven empty-response skip: %q", reason)
+		}
 	}
 }

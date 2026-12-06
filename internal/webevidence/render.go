@@ -21,6 +21,17 @@ type RenderSource struct {
 // RenderSkipReason only acts on a complete response. Unknown or truncated HTML
 // must remain eligible; no negative JS/DOM evidence is invented by this filter.
 func RenderSkipReason(r Response) string {
+	// Even an empty or non-HTML response can navigate through HTTP Refresh.
+	// Leave navigation and destination admission to the guarded browser path.
+	for name, values := range r.Headers {
+		if strings.EqualFold(name, "Refresh") {
+			for _, value := range values {
+				if strings.TrimSpace(value) != "" {
+					return ""
+				}
+			}
+		}
+	}
 	if r.Completeness != "full" || r.StatusCode < 200 || r.StatusCode >= 600 || r.StatusCode >= 300 && r.StatusCode < 400 {
 		return ""
 	}
