@@ -57,6 +57,14 @@ func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) e
 		return a.runBrowserTask(ctx, task, emit)
 	}
 	ctx = a.withHTTPBudget(ctx, task)
+	defer settleHTTPBudget(ctx)
+	originalEmit := emit
+	emit = func(obs Observation) error {
+		if obs.HTTPProgress != nil {
+			settleHTTPBudget(ctx)
+		}
+		return originalEmit(obs)
+	}
 	var payload httpPayload
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
 		return &TaskError{Reason: "invalid http payload: " + err.Error()}

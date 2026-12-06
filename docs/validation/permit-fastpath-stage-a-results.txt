@@ -1,0 +1,92 @@
+Stage A local validation evidence
+Go 1.25.3, linux/amd64, GOMAXPROCS=1.
+CONTROL_TEST_DATABASE_URL selected a disposable real PostgreSQL instance.
+Credentials, DSNs and runtime paths are intentionally not recorded.
+
+Root race: go test -race -p 1 ./... -count=1
+?   	scanplatform/cmd/agent	[no test files]
+ok  	scanplatform/cmd/server	1.061s
+ok  	scanplatform/internal/agent	99.808s
+ok  	scanplatform/internal/cloud	21.316s
+ok  	scanplatform/internal/control	135.327s
+ok  	scanplatform/internal/fingerprintbundle	1.042s
+ok  	scanplatform/internal/httpadmission	3.187s
+?   	scanplatform/internal/httpcredit	[no test files]
+ok  	scanplatform/internal/pocpolicy	1.752s
+ok  	scanplatform/internal/rulelib	1.266s
+ok  	scanplatform/internal/rulesource	1.393s
+ok  	scanplatform/internal/webevidence	1.034s
+
+Fault/protocol/real HTTP micros: go test -race -p 1 ./internal/control ./internal/agent -run Credit/Streaming/Protocol selections -count=1 -v
+=== RUN   TestPostgresHTTPCreditConcurrentAgentsAndLostAck
+    http_credit_test.go:123: agents=16 credits=128 write_transactions_per_grant=1 bounded_window=90ms ttl<=15s
+--- PASS: TestPostgresHTTPCreditConcurrentAgentsAndLostAck (0.63s)
+=== RUN   TestPostgresSessionCreditSettlementAfterAnchorCompletion
+--- PASS: TestPostgresSessionCreditSettlementAfterAnchorCompletion (0.42s)
+=== RUN   TestPostgresHTTPCreditDisconnectAfterCommit
+--- PASS: TestPostgresHTTPCreditDisconnectAfterCommit (0.39s)
+=== RUN   TestPostgresHTTPCreditClusterLanes
+--- PASS: TestPostgresHTTPCreditClusterLanes (0.69s)
+=== RUN   TestPostgresHTTPCreditSettlementFencesAndStop
+--- PASS: TestPostgresHTTPCreditSettlementFencesAndStop (0.43s)
+=== RUN   TestPostgresHTTPCreditExpiryAndAuthorizationLimit
+--- PASS: TestPostgresHTTPCreditExpiryAndAuthorizationLimit (0.40s)
+=== RUN   TestPostgresHTTPCreditMicroWriteTransactions
+    http_credit_test.go:358: logical_grants=128 legacy_write_tx=128 credit_write_tx=2 reduction=64.0x legacy_elapsed=733.878047ms credit_elapsed=13.319553ms (pacing reset writes excluded from tx count; included in elapsed)
+--- PASS: TestPostgresHTTPCreditMicroWriteTransactions (1.17s)
+=== RUN   TestStreamingNonstandardPortsReserveLatePriorityOnFlood
+    port_stream_test.go:60: discovery_still_leased=true early_nonstandard=16 positive_evidence=1110 fingerprint_work=64 late_priority_recall=48/48
+--- PASS: TestStreamingNonstandardPortsReserveLatePriorityOnFlood (1.28s)
+PASS
+ok  	scanplatform/internal/control	6.440s
+=== RUN   TestPostgresSessionCreditHTTPArrivals
+    http_credit_pg_test.go:136: short_http_tasks=128 actual_arrivals=128 control_callbacks=2 permit_write_tx=2 reduction=64.0x zero_overspeed=true elapsed=14.027177175s
+--- PASS: TestPostgresSessionCreditHTTPArrivals (14.44s)
+=== RUN   TestHTTPCreditLocalConcurrentCallbacks
+    http_credit_test.go:96: callbacks=24 controller_requests=2 zero_overspeed=true
+--- PASS: TestHTTPCreditLocalConcurrentCallbacks (2.55s)
+=== RUN   TestHTTPCreditControlDisconnectAndProcessRestart
+--- PASS: TestHTTPCreditControlDisconnectAndProcessRestart (0.35s)
+=== RUN   TestHTTPCreditDNSBindingCanonicalHost
+--- PASS: TestHTTPCreditDNSBindingCanonicalHost (0.00s)
+=== RUN   TestFastServiceProtocolFixtures
+=== RUN   TestFastServiceProtocolFixtures/SSH
+=== RUN   TestFastServiceProtocolFixtures/MySQL
+=== RUN   TestFastServiceProtocolFixtures/FTP
+=== RUN   TestFastServiceProtocolFixtures/SMTP
+=== RUN   TestFastServiceProtocolFixtures/Redis
+=== RUN   TestFastServiceProtocolFixtures/PostgreSQL
+=== RUN   TestFastServiceProtocolFixtures/RDP
+=== RUN   TestFastServiceProtocolFixtures/HTTP
+=== RUN   TestFastServiceProtocolFixtures/common_banner
+--- PASS: TestFastServiceProtocolFixtures (0.17s)
+    --- PASS: TestFastServiceProtocolFixtures/SSH (0.00s)
+    --- PASS: TestFastServiceProtocolFixtures/MySQL (0.00s)
+    --- PASS: TestFastServiceProtocolFixtures/FTP (0.00s)
+    --- PASS: TestFastServiceProtocolFixtures/SMTP (0.00s)
+    --- PASS: TestFastServiceProtocolFixtures/Redis (0.04s)
+    --- PASS: TestFastServiceProtocolFixtures/PostgreSQL (0.04s)
+    --- PASS: TestFastServiceProtocolFixtures/RDP (0.04s)
+    --- PASS: TestFastServiceProtocolFixtures/HTTP (0.04s)
+    --- PASS: TestFastServiceProtocolFixtures/common_banner (0.00s)
+=== RUN   TestFastTLSALPNSNIAndHTTPS
+--- PASS: TestFastTLSALPNSNIAndHTTPS (0.05s)
+PASS
+ok  	scanplatform/internal/agent	18.591s
+
+Streaming parser + real Nmap micro: go test -p 1 ./internal/agent -run ^TestFastPathRealNmapMicro$ -count=1 -v; STAGE_A_NMAP_BINARY configured
+=== RUN   TestFastPathRealNmapMicro
+    service_fast_test.go:365: streamed_ports=20 discovery=20x25ms real_nmap=true native_identified=16 eligible_unknown=4 actual_nmap_ports=1 fallback_reduction=80.0% barrier_baseline=50.511176582s streamed_fast=3.81877951s joint_speedup=13.23x
+--- PASS: TestFastPathRealNmapMicro (54.33s)
+PASS
+ok  	scanplatform/internal/agent	54.340s
+
+Local dispatch: go test -p 1 ./internal/agent -run ^$ -bench ^BenchmarkHTTPCreditLocalDispatch$ -benchmem -benchtime=200ms -count=3
+goos: linux
+goarch: amd64
+pkg: scanplatform/internal/agent
+BenchmarkHTTPCreditLocalDispatch 	  831006	       335.8 ns/op	      48 B/op	       1 allocs/op
+BenchmarkHTTPCreditLocalDispatch 	  590528	       339.3 ns/op	      48 B/op	       1 allocs/op
+BenchmarkHTTPCreditLocalDispatch 	  804465	       354.1 ns/op	      48 B/op	       1 allocs/op
+PASS
+ok  	scanplatform/internal/agent	0.986s

@@ -1,6 +1,6 @@
 package control
 
-const httpPermitReceiptUpgrade = `ALTER TABLE http_permit_receipts ADD COLUMN IF NOT EXISTS grant_count integer NOT NULL DEFAULT 1;`
+const httpPermitReceiptUpgrade = httpCreditSchema + `ALTER TABLE http_permit_receipts ADD COLUMN IF NOT EXISTS grant_count integer NOT NULL DEFAULT 1; ALTER TABLE http_permit_receipts ADD COLUMN IF NOT EXISTS credit_lease boolean NOT NULL DEFAULT false;`
 
 const schema = `
 CREATE TABLE IF NOT EXISTS runs (

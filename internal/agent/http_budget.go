@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -38,13 +39,23 @@ type httpTaskBudget struct {
 	seq    int64
 	grants atomic.Int64
 	// Single grants retain the old wire format until Control advertises batching.
-	batchSupported bool
-	key            httpPermitKey
-	slots          []httpPermitSlot
+	shared          *httpSessionCredits
+	sessionPool     bool
+	bindings        map[httpPermitKey]string
+	creditSupported bool
+	credits         map[httpPermitKey]*localHTTPCredit
+	batchSupported  bool
+	key             httpPermitKey
+	slots           []httpPermitSlot
 }
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
-	return context.WithValue(ctx, httpBudgetKey{}, &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1)})
+	budget := &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1), creditSupported: task.HTTPCreditVersion == 1}
+	if plainHTTPTask(task) && a.httpCredits != nil {
+		budget.shared = a.httpCredits
+		budget.sessionPool = true
+	}
+	return context.WithValue(ctx, httpBudgetKey{}, budget)
 }
 
 func admitHTTPRequest(ctx context.Context, ip, host, port string) error {
@@ -63,6 +74,8 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 	if err != nil || net.ParseIP(ip) == nil || number < 1 || number > 65535 {
 		return time.Time{}, fmt.Errorf("invalid HTTP admission target")
 	}
+	parsedIP, _ := netip.ParseAddr(ip)
+	ip = parsedIP.Unmap().String()
 	segment, _ := ctx.Value(httpFullSegmentKey{}).(int)
 	key := httpPermitKey{ip, host, port, segment}
 	for {
@@ -74,6 +87,12 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 		slot, retry, err := func() (*httpPermitSlot, time.Duration, error) {
 			if ctx.Err() != nil {
 				return nil, 0, context.Cause(ctx)
+			}
+			if budget.creditSupported {
+				if budget.shared != nil {
+					return budget.pooledPermit(ctx, key, wait)
+				}
+				return budget.creditPermit(ctx, key, wait)
 			}
 			if budget.key != key {
 				budget.key, budget.slots = key, nil
@@ -107,18 +126,23 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 				request["segment"] = segment
 			}
 			var response struct {
-				Granted      bool      `json:"granted"`
-				GrantCount   int       `json:"grant_count"`
-				IntervalMS   int64     `json:"interval_ms"`
-				ServerTime   time.Time `json:"server_time"`
-				ValidUntil   time.Time `json:"valid_until"`
-				RetryAfterMS int64     `json:"retry_after_ms"`
+				CreditVersion int       `json:"credit_lease_version"`
+				Granted       bool      `json:"granted"`
+				GrantCount    int       `json:"grant_count"`
+				IntervalMS    int64     `json:"interval_ms"`
+				ServerTime    time.Time `json:"server_time"`
+				ValidUntil    time.Time `json:"valid_until"`
+				RetryAfterMS  int64     `json:"retry_after_ms"`
 			}
 			sentAt, err := budget.agent.client.do(ctx, budget.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(budget.task.ID)+"/http-permit", budget.agent.client.workerToken, request, &response)
 			if err != nil {
 				return nil, 0, fmt.Errorf("HTTP permit: %w", err)
 			}
+			budget.creditSupported = response.CreditVersion == 1
 			if !response.Granted {
+				if budget.creditSupported {
+					return nil, 0, nil
+				}
 				if response.RetryAfterMS < 1 || response.RetryAfterMS > 5000 {
 					return nil, 0, fmt.Errorf("invalid HTTP permit retry interval")
 				}
@@ -168,7 +192,7 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 			if err := waitHTTPPermit(ctx, time.Until(slot.notBefore)); err != nil {
 				return time.Time{}, err
 			}
-			if !time.Now().Before(slot.validUntil) {
+			if !validHTTPPermitDeadline(slot.validUntil) {
 				return time.Time{}, fmt.Errorf("HTTP permit expired before request start")
 			}
 			return slot.validUntil, nil

@@ -120,6 +120,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(probeCtx, binary, "--version")
+		cmd.Env = scanToolEnvironment()
 		setProcessGroup(cmd)
 		output, err := cmd.CombinedOutput()
 		if err == nil && strings.Contains(string(output), "Nmap version ") {

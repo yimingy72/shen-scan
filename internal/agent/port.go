@@ -103,6 +103,7 @@ func (a *Agent) runMasscan(ctx context.Context, payload portPayload, emit func(O
 	}
 	args = append(args, payload.Targets...)
 	cmd := exec.CommandContext(runCtx, path, args...)
+	cmd.Env = scanToolEnvironment()
 	setProcessGroup(cmd)
 	spool, err := os.CreateTemp("", "scanplatform-masscan-*.list")
 	if err != nil {

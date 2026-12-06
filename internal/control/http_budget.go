@@ -2,7 +2,6 @@ package control
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/webevidence"
 )
 
@@ -58,27 +58,31 @@ CREATE TABLE IF NOT EXISTS http_endpoint_bindings (
 );` + pocReceiptSchema
 
 type httpPermitRequest struct {
-	Count     int    `json:"count,omitempty"`
-	Segment   int    `json:"segment,omitempty"`
-	WorkerID  string `json:"worker_id"`
-	SessionID string `json:"session_id"`
-	AttemptNo int    `json:"attempt_no"`
-	RequestID string `json:"request_id"`
-	ConnectIP string `json:"connect_ip"`
-	Host      string `json:"host"`
-	Port      int    `json:"port"`
+	Credit    *httpcredit.Request `json:"credit,omitempty"`
+	Count     int                 `json:"count,omitempty"`
+	Segment   int                 `json:"segment,omitempty"`
+	WorkerID  string              `json:"worker_id"`
+	SessionID string              `json:"session_id"`
+	AttemptNo int                 `json:"attempt_no"`
+	RequestID string              `json:"request_id"`
+	ConnectIP string              `json:"connect_ip"`
+	Host      string              `json:"host"`
+	Port      int                 `json:"port"`
 }
 
 type httpPermitResponse struct {
-	GrantCount   int       `json:"grant_count,omitempty"`
-	IntervalMS   int64     `json:"interval_ms,omitempty"`
-	Granted      bool      `json:"granted"`
-	ServerTime   time.Time `json:"server_time"`
-	ValidUntil   time.Time `json:"valid_until,omitempty"`
-	RetryAfterMS int64     `json:"retry_after_ms,omitempty"`
-	RateRPS      int       `json:"rate_rps"`
-	ClusterRPS   int       `json:"cluster_rps"`
-	Burst        int       `json:"burst"`
+	CreditVersion int               `json:"credit_lease_version,omitempty"`
+	Credit        *httpcredit.Lease `json:"credit,omitempty"`
+	Settled       bool              `json:"settled,omitempty"`
+	GrantCount    int               `json:"grant_count,omitempty"`
+	IntervalMS    int64             `json:"interval_ms,omitempty"`
+	Granted       bool              `json:"granted"`
+	ServerTime    time.Time         `json:"server_time"`
+	ValidUntil    time.Time         `json:"valid_until,omitempty"`
+	RetryAfterMS  int64             `json:"retry_after_ms,omitempty"`
+	RateRPS       int               `json:"rate_rps"`
+	ClusterRPS    int               `json:"cluster_rps"`
+	Burst         int               `json:"burst"`
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -107,7 +111,7 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 	ip = ip.Unmap()
 	req.ConnectIP = ip.String()
 	req.Host = canonicalTarget(req.Host)
-	if !allowedAddress(ip, s.allowLocal) {
+	if !allowedAddress(ip, s.allowLocal) || ip == netip.MustParseAddr("100.100.100.200") {
 		writeError(w, 400, "connect IP is not authorized")
 		return
 	}
@@ -119,7 +123,7 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 	// Unpinned domain IPs rely on authenticated Agents' address-policy validation;
 	// the first IP binding is then fixed for this execution/origin below.
 	var payload []byte
-	err = s.db.QueryRow(r.Context(), `SELECT payload FROM tasks WHERE id=$1 AND type IN('http','poc') AND worker_id=$2 AND session_id=$3 AND attempt_no=$4 AND state='leased' AND lease_until>clock_timestamp()`, r.PathValue("id"), req.WorkerID, req.SessionID, req.AttemptNo).Scan(&payload)
+	err = s.db.QueryRow(r.Context(), `SELECT payload FROM tasks WHERE id=$1 AND type IN('http','poc','service') AND worker_id=$2 AND session_id=$3 AND attempt_no=$4 AND (state='leased' AND lease_until>clock_timestamp() OR $5 AND state='completed')`, r.PathValue("id"), req.WorkerID, req.SessionID, req.AttemptNo, req.Credit != nil && req.Credit.LeaseID != "" && req.Credit.SessionPool).Scan(&payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 409, "HTTP execution is stale")
 		return
@@ -132,7 +136,13 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "connect IP, host and port do not match an authorized task endpoint")
 		return
 	}
-	out, status, err := s.admitHTTP(r.Context(), r.PathValue("id"), req, seq)
+	var out httpPermitResponse
+	var status int
+	if req.Credit != nil {
+		out, status, err = s.admitHTTPCredit(r.Context(), r.PathValue("id"), req, seq)
+	} else {
+		out, status, err = s.admitHTTP(r.Context(), r.PathValue("id"), req, seq)
+	}
 	if err != nil {
 		if status < 400 {
 			status = http.StatusServiceUnavailable
@@ -179,7 +189,7 @@ func httpPermitEndpoint(payload []byte, req httpPermitRequest, ip netip.Addr) bo
 }
 
 func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitRequest, seq int64) (httpPermitResponse, int, error) {
-	out := httpPermitResponse{RateRPS: httpBudgetRPS, ClusterRPS: httpClusterRPS, Burst: 1}
+	out := httpPermitResponse{RateRPS: httpBudgetRPS, ClusterRPS: httpClusterRPS, Burst: 1, CreditVersion: httpcredit.Version}
 	if req.Count < 0 || req.Count > 10 {
 		return out, 400, errors.New("count must be between 0 and 10")
 	}
@@ -190,64 +200,9 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		return out, 503, errors.New("HTTP admission unavailable")
 	}
 	defer tx.Rollback(ctx)
-	// Match cancellation/renewal's run-before-task lock order. Otherwise a
-	// cancellation holding the run row could deadlock a reader holding the task.
-	var runID string
-	err = tx.QueryRow(ctx, `SELECT r.id FROM runs r WHERE r.id=(SELECT run_id FROM tasks WHERE id=$1) FOR SHARE`, taskID).Scan(&runID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return out, 409, errors.New("HTTP execution is stale")
-	}
+	lease, rate, _, err := lockHTTPExecution(ctx, tx, taskID, req)
 	if err != nil {
-		return out, 503, errors.New("lock HTTP run failed")
-	}
-	var token []byte
-	var lease, rate time.Time
-	// Share locks serialize with task completion/cancel, run pause/cancel and worker
-	// registration. Revalidate the token inside this transaction to fence rotation.
-	err = tx.QueryRow(ctx, `SELECT w.token_hash,t.lease_until,t.rate_until FROM tasks t JOIN runs r ON r.id=t.run_id JOIN workers w ON w.id=t.worker_id
- WHERE t.id=$1 AND t.worker_id=$2 AND t.session_id=$3 AND w.session_id=$3 AND t.attempt_no=$4
- AND t.type IN('http','poc') AND t.state='leased' AND t.lease_until>clock_timestamp() AND t.rate_until>clock_timestamp()
- AND r.status IN('pending','running') AND w.status IN('ready','running','draining')
- AND EXISTS(SELECT 1 FROM worker_pool WHERE enabled)
- AND EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.worker_id=w.id AND q.session_id=t.session_id AND q.dimension='web_jobs' AND q.state='active' AND q.valid_until>clock_timestamp())
- AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state IN('suspect','revoking'))
- FOR UPDATE OF t FOR SHARE OF r,w`, taskID, req.WorkerID, req.SessionID, req.AttemptNo).Scan(&token, &lease, &rate)
-	hash, ok := ctx.Value(workerTokenKey{}).([32]byte)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (!ok || subtle.ConstantTimeCompare(token, hash[:]) != 1) {
-		return out, 409, errors.New("HTTP execution is stale or stopped")
-	}
-	if err != nil {
-		return out, 503, errors.New("check HTTP execution failed")
-	}
-	// Lock the occupied allocations as well: unknown-stop freezes must fence
-	// admission, and a quota may expire while awaiting the shared IP lock.
-	rows, quotaErr := tx.Query(ctx, `SELECT state,valid_until FROM target_quotas WHERE task_id=$1 AND attempt_no=$2 AND worker_id=$3 AND session_id=$4 AND dimension='web_jobs' AND state<>'released' FOR SHARE`, taskID, req.AttemptNo, req.WorkerID, req.SessionID)
-	if quotaErr != nil {
-		return out, 503, errors.New("lock HTTP quota failed")
-	}
-	quotaCount := 0
-	for rows.Next() {
-		var state string
-		var until time.Time
-		if err = rows.Scan(&state, &until); err != nil {
-			rows.Close()
-			return out, 503, err
-		}
-		if state != "active" {
-			rows.Close()
-			return out, 409, errors.New("HTTP quota is frozen")
-		}
-		if until.Before(rate) {
-			rate = until
-		}
-		quotaCount++
-	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
-		return out, 503, err
-	}
-	if quotaCount == 0 {
-		return out, 409, errors.New("HTTP quota is unavailable")
+		return out, 409, err
 	}
 	// Different IP requests within one task still share one monotonic ID stream.
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1935894901,hashtext($1))`, taskID); err != nil {
@@ -266,8 +221,9 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	}
 	var old httpPermitRequest
 	var oldSeq int64
+	var oldCredit bool
 	var grantedAt, validUntil time.Time
-	err = tx.QueryRow(ctx, `SELECT attempt_no,worker_id,session_id,request_seq,host(connect_ip),host,port,granted_at,valid_until,grant_count FROM http_permit_receipts WHERE task_id=$1`, taskID).Scan(&old.AttemptNo, &old.WorkerID, &old.SessionID, &oldSeq, &old.ConnectIP, &old.Host, &old.Port, &grantedAt, &validUntil, &old.Count)
+	err = tx.QueryRow(ctx, `SELECT attempt_no,worker_id,session_id,request_seq,host(connect_ip),host,port,granted_at,valid_until,grant_count,credit_lease FROM http_permit_receipts WHERE task_id=$1`, taskID).Scan(&old.AttemptNo, &old.WorkerID, &old.SessionID, &oldSeq, &old.ConnectIP, &old.Host, &old.Port, &grantedAt, &validUntil, &old.Count, &oldCredit)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, 503, errors.New("read HTTP receipt failed")
 	}
@@ -278,7 +234,7 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		return out, 409, errors.New("HTTP execution expired while awaiting admission")
 	}
 	if old.AttemptNo == req.AttemptNo && old.WorkerID == req.WorkerID && old.SessionID == req.SessionID && seq <= oldSeq {
-		if seq != oldSeq || old.ConnectIP != req.ConnectIP || old.Host != req.Host || old.Port != req.Port || !validUntil.After(out.ServerTime) || validUntil.After(lease) || validUntil.After(rate) {
+		if oldCredit || old.Count > 10 || seq != oldSeq || old.ConnectIP != req.ConnectIP || old.Host != req.Host || old.Port != req.Port || !validUntil.After(out.ServerTime) || validUntil.After(lease) || validUntil.After(rate) {
 			return out, 409, errors.New("HTTP request_id is superseded, changed or expired")
 		}
 		out.Granted = true
@@ -322,6 +278,15 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	if err = tx.QueryRow(ctx, `SELECT next_at FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&clusterNext); err != nil {
 		return out, 503, err
 	}
+	// Legacy admissions wait out credit lanes; existing single-grant semantics
+	// cannot share their short validity windows with a leased lane.
+	var creditNext time.Time
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(max(next_at),'epoch'::timestamptz) FROM http_credit_lanes`).Scan(&creditNext); err != nil {
+		return out, 503, err
+	}
+	if creditNext.After(next) {
+		next = creditNext
+	}
 	if clusterNext.After(next) {
 		next = clusterNext
 	}
@@ -330,7 +295,7 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		return out, 503, err
 	}
 	if next.After(out.ServerTime) {
-		out.RetryAfterMS = max(int64(1), (next.Sub(out.ServerTime).Microseconds()+999)/1000)
+		out.RetryAfterMS = min(int64(5000), max(int64(1), (next.Sub(out.ServerTime).Microseconds()+999)/1000))
 		return out, 200, tx.Commit(ctx)
 	}
 	if !lease.After(out.ServerTime) || !rate.After(out.ServerTime) {
@@ -373,8 +338,8 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	if _, err = tx.Exec(ctx, `UPDATE http_cluster_budget SET next_at=$1 WHERE singleton`, out.ServerTime.Add(time.Duration(grantCount)*(time.Second/httpClusterRPS))); err != nil {
 		return out, 503, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO http_permit_receipts(task_id,attempt_no,worker_id,session_id,request_seq,connect_ip,host,port,granted_at,valid_until,grant_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
- ON CONFLICT(task_id) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,request_seq=EXCLUDED.request_seq,connect_ip=EXCLUDED.connect_ip,host=EXCLUDED.host,port=EXCLUDED.port,granted_at=EXCLUDED.granted_at,valid_until=EXCLUDED.valid_until,grant_count=EXCLUDED.grant_count`, taskID, req.AttemptNo, req.WorkerID, req.SessionID, seq, req.ConnectIP, req.Host, req.Port, out.ServerTime, out.ValidUntil, grantCount)
+	_, err = tx.Exec(ctx, `INSERT INTO http_permit_receipts(task_id,attempt_no,worker_id,session_id,request_seq,connect_ip,host,port,granted_at,valid_until,grant_count,credit_lease) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false)
+ ON CONFLICT(task_id) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,request_seq=EXCLUDED.request_seq,connect_ip=EXCLUDED.connect_ip,host=EXCLUDED.host,port=EXCLUDED.port,granted_at=EXCLUDED.granted_at,valid_until=EXCLUDED.valid_until,grant_count=EXCLUDED.grant_count,credit_lease=false`, taskID, req.AttemptNo, req.WorkerID, req.SessionID, seq, req.ConnectIP, req.Host, req.Port, out.ServerTime, out.ValidUntil, grantCount)
 	if err != nil {
 		return out, 503, err
 	}

@@ -78,8 +78,10 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	}
 	result := webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser"}
 	ctx = a.withHTTPBudget(ctx, task)
+	defer settleHTTPBudget(ctx)
 	permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
 	finish := func(reason string, stopReason ...string) error {
+		settleHTTPBudget(ctx)
 		// The helper reports logical requests. Only this Agent owns central
 		// permit accounting; never accept a helper-supplied grant attestation.
 		grants := p.BrowserRequestsUsed + int(permits.grants.Load())

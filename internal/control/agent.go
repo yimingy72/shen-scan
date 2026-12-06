@@ -741,7 +741,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		payload, err = remainingPOCRules(r.Context(), tx, taskID, payload)
 	}
 	task := Task{ID: taskID, RunID: runID, Type: typeName, AttemptNo: attempt, Payload: payload,
-		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation}
+		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation, HTTPCreditVersion: 1}
 	if err == nil {
 		response, _ := json.Marshal(task)
 		_, err = tx.Exec(r.Context(), `UPDATE claim_requests SET task_id=$4,attempt_no=$5,response=$6

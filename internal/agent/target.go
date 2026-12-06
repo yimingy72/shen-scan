@@ -30,6 +30,10 @@ func newTargetPolicy(controlURL string, allowPrivate bool) targetPolicy {
 }
 
 func (p targetPolicy) validateIP(ip netip.Addr) error {
+	if ip.Zone() != "" || documentationAddress(ip) {
+		return fmt.Errorf("documentation or scoped address %s is blocked", ip)
+	}
+	ip = ip.Unmap()
 	if !ip.IsValid() {
 		return fmt.Errorf("invalid IP address")
 	}

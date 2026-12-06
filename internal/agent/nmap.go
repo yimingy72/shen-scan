@@ -126,6 +126,7 @@ func (a *Agent) runNmapBatch(ctx context.Context, path string, endpoints []Endpo
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, path, nmapArgs(endpoints, timeout)...)
+	cmd.Env = scanToolEnvironment()
 	setProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

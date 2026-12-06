@@ -30,7 +30,9 @@ func (a *Agent) runService(ctx context.Context, task Task, emit func(Observation
 		return &TaskError{Reason: "service task has no endpoints"}
 	}
 	if payload.Executor == "" || payload.Executor == "nmap" {
-		return a.runNmapService(ctx, payload, emit)
+		ctx = a.withHTTPBudget(ctx, task)
+		defer settleHTTPBudget(ctx)
+		return a.runFastService(ctx, payload, emit)
 	}
 	if payload.Executor != "builtin" {
 		return &TaskError{Reason: "unsupported service executor", Retryable: false}

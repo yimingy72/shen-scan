@@ -87,6 +87,10 @@ type Agent struct {
 	log                   *slog.Logger
 	portExecutor          string
 	endpointSlots         chan struct{}
+	httpCredits           *httpSessionCredits
+	creditNonce           string
+	serviceFastSlots      chan struct{}
+	serviceSlowSlots      chan struct{}
 	httpxSlots            chan struct{}
 	browser               browserProcess
 	browserCapabilityOnce sync.Once
@@ -187,6 +191,10 @@ func New(cfg Config) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	creditNonce, err := RandomID()
+	if err != nil {
+		return nil, err
+	}
 	client.nmapBinary = cfg.NmapBinary
 	resources := newResourceSampler()
 	webProbes := make(chan *webProbeProcess, cfg.HTTPXMaxProcesses)
@@ -196,6 +204,7 @@ func New(cfg Config) (*Agent, error) {
 	return &Agent{
 		cfg: cfg, client: client, policy: newTargetPolicy(cfg.ControlURL, cfg.AllowPrivateTargets),
 		log: cfg.Logger, portExecutor: cfg.PortExecutor,
+		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(), serviceFastSlots: make(chan struct{}, max(1, 2*cfg.MaxServiceTasks-1)), serviceSlowSlots: make(chan struct{}, 1),
 		webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
 		resources: resources, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
 	}, nil
@@ -223,6 +232,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			a.cancelAll(context.Cause(ctx))
 			a.wg.Wait()
+			a.closeSharedHTTPCredits()
 			a.stopWebProbes()
 			a.browser.stop()
 			a.fingerprints.stop()
@@ -697,7 +707,11 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 		execDone <- err
 	}()
 
-	ticker := time.NewTicker(time.Second)
+	flushInterval := time.Second
+	if task.Type == "port" {
+		flushInterval = 100 * time.Millisecond
+	}
+	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
 	batch := make([]Observation, 0, maxBatchItems)
 	batchBytes := 2 // JSON array brackets.
