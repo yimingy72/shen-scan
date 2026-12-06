@@ -10,6 +10,7 @@
 | FP-HTTP-REQUEST-FLOOR | 2026-12-06 | exp/10x-fp-nuclei：官方指纹请求下降至少 70% | 83 个独立入口，无同请求身份的已有响应可复用，保持逐入口验证 | 原样 bench/run_benchmark.sh 与 diff_baseline.go：指纹 210→210、核心召回 100%；70% 降幅要求至多 63 次，但逐入口最少 83 次 | 仅消除额外请求最多下降 60.48%；相似页面不证明不同目标相同，不能以省略未知入口或放宽缓存身份达标 | 上游能提供相同请求身份的可信响应，或由独立裁判改变用例/指标；保持全部召回与安全门槛后重测 | KILL |
 | FP-SOFT404-BODY-ONLY | 2026-12-06 | exp/10x-fp-nuclei：Soft-404 降误报且真实产品 PoC 零漏派 | R1 仅比较 body SHA，并以执行链中任意弱响应标记整个结果 | 独立审查 B1：同 body 的独有产品头被误降为 Candidate；本次真实 helper→PG→PoC 派生 18 场景全通过；命令与完整数据见 experiments/fp-nuclei/b1-fix.md | body 相同不能证明 header/extractor 等价；aggregate frame 不提供真实命中响应归因，原降级策略已移除 | 仅逐模板完整相关字段在两个控制中等价时降级；未知/多请求结果保守保留，后续仍需独立复验 | KILL |
 | FP-POC-SOURCE-WRITEBACK | 2026-12-06 | exp/10x-fp-nuclei：来源响应复用与 PoC task/attempt 隔离 | PoC miss 后将新响应写入来源 HTTP 证据域并重算 15 s TTL | B2 真实 runPoC：三种 CLI 执行入口的跨 task/重试六场景均继承 old，累计仅 1 次上游请求；复现命令及修复验证见 experiments/fp-nuclei/b2-fix.md | 来源身份不能约束新的 PoC 执行，已删除网络回写；来源缓存仅接收经过验证的原始 HTTP 观察 | 如需执行内缓存，必须绑定当前 task/attempt 及执行生命周期，重验来源只读与跨执行隔离 | KILL |
+| FP-NUCLEI-RELATIVE-PROBE | 2026-12-06 | exp/10x-fp-nuclei：相对工具路径保持领取资格且凭据隔离 | LookPath 可返回含目录相对路径，随后 Cmd.Dir 切到私有目录 | B3 旧源码 overlay：绝对路径通过，./nuclei-probe 的 original/batch 均 false；复现与验证见 experiments/fp-nuclei/b3-fix.md | exec 相对路径依赖子进程工作目录，旧探测方式已删除；先 Abs 再切换目录，保留净化环境 | 相对与绝对路径、私有目录和凭据 sentinel 同时通过；错误仍保守返回 false | KILL |
 
 ## 单条记录模板（未执行）
 

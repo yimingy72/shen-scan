@@ -37,6 +37,10 @@ func (a *Agent) supportsNucleiOriginal() bool {
 		if err != nil {
 			return
 		}
+		binary, err = filepath.Abs(binary)
+		if err != nil {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		work, err := os.MkdirTemp("", "scanplatform-nuclei-capabilities-")
