@@ -37,7 +37,6 @@ type activeTransport struct {
 	permitClient     *http.Client
 	timeout          time.Duration
 	retained         map[string]webevidence.Response
-	soft404          soft404Circuit
 
 	mu                                                sync.Mutex
 	used, cacheBytes, evidenceBytes, reservedEvidence int
@@ -59,7 +58,6 @@ type activeUnitTransport struct {
 	mu           sync.Mutex
 	lastErr      error
 	requests     int
-	wildcard     bool
 }
 
 type cachedActiveResponse struct {
@@ -266,7 +264,6 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 		cached, ok := t.cache[key]
 		if ok {
 			t.mu.Unlock()
-			u.observeWildcard(request, cached)
 			return cached.replay(request), nil
 		}
 		if existing := t.inFlight[key]; existing != nil {
@@ -281,7 +278,6 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				if !t.cacheableHeaders(existing.response.response.Header) {
 					return t.roundTrip(request, u)
 				}
-				u.observeWildcard(request, existing.response)
 				return existing.response.replay(request), nil
 			}
 		}
@@ -395,7 +391,6 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	evidence.EncodedBytes = int64(len(body))
 	evidence.Completeness = "full"
 	retained = storeActiveResponse(response, body)
-	u.observeWildcard(request, retained)
 	return response, nil
 }
 
@@ -616,16 +611,4 @@ func (t *activeTransport) cacheableHeaders(h http.Header) bool {
 		return webevidence.ReadOnlyResponse(h)
 	}
 	return !varyStar(h)
-}
-
-func (u *activeUnitTransport) observeWildcard(request *http.Request, response cachedActiveResponse) {
-	if u.soft404.signature == "" || request.URL.Path == u.target.Path {
-		return
-	}
-	body, err := neutronhttp.DecodeBoundedResponseBody(response.body, response.response.Header.Get("Content-Encoding"), webevidence.MaxBody)
-	if err == nil && u.soft404.matches(append([]byte(fmt.Sprintf("HTTP/1.1 %d OK\r\n\r\n", response.response.StatusCode)), body...), request.URL.Path) {
-		u.mu.Lock()
-		u.wildcard = true
-		u.mu.Unlock()
-	}
 }

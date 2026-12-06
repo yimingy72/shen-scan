@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
+	"github.com/chainreactors/fingers/fingerprinthub"
 	"scanplatform/internal/webevidence"
 )
 
@@ -25,15 +27,20 @@ func fingerprintMode(input webevidence.MatchRequest) (string, error) {
 	return "", fmt.Errorf("unsupported frozen fingerprint mode %q", mode)
 }
 
-type soft404Circuit struct{ signature string }
+type soft404Circuit struct {
+	signature string
+	controls  []fingerprinthub.ResponseEvidence
+}
 
 // Two independent, unguessable paths avoid mistaking a single real page for a
-// wildcard. Exact decoded bodies only; no fuzzy text or size-only comparison.
+// wildcard. The body signature only selects possible collisions. Downgrading
+// also requires per-template proof over both complete control responses.
 func detectSoft404(ctx context.Context, t *activeTransport, paths int) soft404Circuit {
 	if paths < 4 || t.input.WebScanOptions == nil || t.input.WebScanOptions.FingerprintMode == "" || min(t.input.Active.MaxRequests-t.input.Active.RequestsUsed, t.input.Active.SegmentMaxRequests) < 6 {
 		return soft404Circuit{}
 	}
 	var signature string
+	var controls []fingerprinthub.ResponseEvidence
 	for i := 0; i < 2; i++ {
 		var nonce [16]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
@@ -56,8 +63,9 @@ func detectSoft404(ctx context.Context, t *activeTransport, paths int) soft404Ci
 			return soft404Circuit{}
 		}
 		signature = sig
+		controls = append(controls, fingerprinthub.ResponseEvidence{URL: u.String(), Raw: raw})
 	}
-	return soft404Circuit{signature}
+	return soft404Circuit{signature: signature, controls: controls}
 }
 
 func soft404Signature(raw []byte, path string) string {
@@ -71,10 +79,12 @@ func soft404Signature(raw []byte, path string) string {
 	return webevidence.SHA256([]byte(body))
 }
 
-// Used for non-indexed native/template results too. Only a response at a
-// non-entry path can be downgraded; a genuine homepage remains passive evidence.
-func (c soft404Circuit) matches(raw []byte, path string) bool {
-	return c.signature != "" && path != "" && path != "/" && soft404Signature(raw, path) == c.signature
+// Entry responses, including non-root entries, are never wildcard candidates.
+// This is a prefilter, not proof of equivalent product evidence.
+func (c soft404Circuit) possible(raw []byte, responseURL, entryURL string) bool {
+	response, err := url.Parse(responseURL)
+	entry, entryErr := url.Parse(entryURL)
+	return err == nil && entryErr == nil && len(c.controls) == 2 && c.signature != "" && response.Path != "" && response.Path != "/" && response.Path != entry.Path && soft404Signature(raw, response.Path) == c.signature
 }
 
 func soft404Reason(matched bool) string {

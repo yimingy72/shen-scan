@@ -4,8 +4,6 @@
 package fingerprinthub
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,7 +18,6 @@ import (
 	neutronhttp "github.com/chainreactors/neutron/protocols/http"
 	"github.com/chainreactors/neutron/templates"
 	"github.com/chainreactors/utils/encode"
-	"github.com/chainreactors/utils/httputils"
 	"gopkg.in/yaml.v3"
 )
 
@@ -362,29 +359,13 @@ func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, has
 	if engine.active == nil {
 		return nil, fmt.Errorf("active HTTP templates unavailable")
 	}
-	reader := bufio.NewReader(bytes.NewReader(content))
-	response, err := http.ReadResponse(reader, nil)
+	event, err := simpleResponseEvent(content, hashes, entryURL, responseURL)
 	if err != nil {
 		return nil, err
 	}
-	// The envelope contains decoded bytes even when the original wire headers
-	// describe compression/chunking. Read the remaining bytes without a second
-	// wire decoder or the encoded Content-Length limiting the replay body.
-	body, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, err
-	}
-	body = httputils.DecodeCharset(body, response.Header.Get("Content-Type"))
 	request, err := http.NewRequest(http.MethodGet, responseURL, nil)
 	if err != nil {
 		return nil, err
-	}
-	event := neutronhttp.ResponseMatchEvent(request, response, entryURL, responseURL, body)
-	if !strings.HasPrefix(strings.ToLower(response.Header.Get("Content-Type")), "image/") && !strings.HasSuffix(strings.ToLower(request.URL.Path), ".ico") {
-		delete(event, "favicon_hash")
-		if hashes != "" {
-			event["favicon_hash"] = hashes
-		}
 	}
 	mr := engine.webTemplateIndex.Match(strings.ToLower(event["all_headers"].(string)), strings.ToLower(event["body"].(string)))
 	expectedURLs := make(map[string]*url.URL, 2)

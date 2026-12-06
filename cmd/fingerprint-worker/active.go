@@ -167,7 +167,6 @@ func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, c
 		responseGroups[key] = append(responseGroups[key], u)
 	}
 	circuit := detectSoft404(ctx, transport, len(groupURLs))
-	transport.soft404 = circuit
 	var resultMu sync.Mutex
 	runGroup := func(key string) {
 		if ctx.Err() != nil {
@@ -193,6 +192,10 @@ func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, c
 		if e == nil {
 			frames, e = engine.FingerPrintHub().MatchSimpleRootTemplates(raw, validActiveIcons(input), a.EntryURL, request.URL.String(), wanted)
 		}
+		var equivalent map[string]bool
+		if e == nil && circuit.possible(raw, request.URL.String(), a.EntryURL) {
+			equivalent = engine.FingerPrintHub().EquivalentSimpleResponseTemplates(raw, circuit.controls, a.EntryURL, request.URL.String(), wanted)
+		}
 		resultMu.Lock()
 		defer resultMu.Unlock()
 		for i, u := range group {
@@ -200,7 +203,7 @@ func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, c
 			if i == 0 {
 				n = unitTransport.requests
 			}
-			results[u.id] = unitResult{frame: frames[u.id], err: e, requests: n, soft404: circuit.matches(raw, request.URL.Path)}
+			results[u.id] = unitResult{frame: frames[u.id], err: e, requests: n, soft404: equivalent[u.id]}
 		}
 	}
 
@@ -238,7 +241,10 @@ func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, c
 		if e == nil {
 			e = t.lastError()
 		}
-		return unitResult{frame: frame, err: e, requests: t.requests, soft404: t.wildcard}
+		// These engines return an aggregate template/finger result, without a
+		// reliable link to the exact response that matched. An unrelated weak
+		// response in the chain cannot prove this product is a wildcard.
+		return unitResult{frame: frame, err: e, requests: t.requests}
 	}
 	// Group identical source records before dispatch so a duplicate is never
 	// evaluated concurrently or assigned a different result after a budget stop.
