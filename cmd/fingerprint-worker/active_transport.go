@@ -37,6 +37,7 @@ type activeTransport struct {
 	permitClient     *http.Client
 	timeout          time.Duration
 	retained         map[string]webevidence.Response
+	soft404          soft404Circuit
 
 	mu                                                sync.Mutex
 	used, cacheBytes, evidenceBytes, reservedEvidence int
@@ -58,6 +59,7 @@ type activeUnitTransport struct {
 	mu           sync.Mutex
 	lastErr      error
 	requests     int
+	wildcard     bool
 }
 
 type cachedActiveResponse struct {
@@ -101,7 +103,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 	}
 	t.permitClient = &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, e := range a.Responses {
-		if !completeActiveGET(e) || varyStar(e.Headers) {
+		if !completeActiveGET(e) || !t.cacheableHeaders(e.Headers) {
 			continue
 		}
 		u, err := url.Parse(e.URL)
@@ -264,6 +266,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 		cached, ok := t.cache[key]
 		if ok {
 			t.mu.Unlock()
+			u.observeWildcard(request, cached)
 			return cached.replay(request), nil
 		}
 		if existing := t.inFlight[key]; existing != nil {
@@ -275,9 +278,10 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				if existing.err != nil {
 					return nil, existing.err
 				}
-				if varyStar(existing.response.response.Header) {
+				if !t.cacheableHeaders(existing.response.response.Header) {
 					return t.roundTrip(request, u)
 				}
+				u.observeWildcard(request, existing.response)
 				return existing.response.replay(request), nil
 			}
 		}
@@ -352,9 +356,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				t.stopErr = errTargetUnreachable
 			}
 		}
-		if err == nil && key != "" && !varyStar(retained.response.Header) && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
-			// Cache only evidence actually retained in this segment. Cookie,
-			// private and no-store directives do not change stateless reuse.
+		if err == nil && key != "" && t.cacheableHeaders(retained.response.Header) && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
+			// Cache only evidence retained in this segment. Historical snapshots
+			// retain their original policy; new policies reject response state.
 			t.cache[key] = retained
 			t.cacheBytes += len(retained.body)
 		}
@@ -391,6 +395,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	evidence.EncodedBytes = int64(len(body))
 	evidence.Completeness = "full"
 	retained = storeActiveResponse(response, body)
+	u.observeWildcard(request, retained)
 	return response, nil
 }
 
@@ -492,7 +497,7 @@ func rawSimpleRootResponse(response *http.Response) ([]byte, error) {
 	return append(header, body...), nil
 }
 
-func (t *activeTransport) retainedRootEvent(request *http.Request) []byte {
+func (t *activeTransport) retainedResponseEvent(request *http.Request) []byte {
 	request = request.Clone(request.Context())
 	if t.input.Active.Host != "" {
 		request.Host = t.input.Active.Host
@@ -601,4 +606,23 @@ func (t *activeTransport) permit(ctx context.Context, requestURL string, seq int
 		return time.Time{}, fmt.Errorf("active HTTP admission permit expired")
 	}
 	return time.Now().Add(time.Duration(p.ValidForMS)*time.Millisecond - overhead), nil
+}
+
+func (t *activeTransport) cacheableHeaders(h http.Header) bool {
+	if t.input.WebScanOptions != nil && t.input.WebScanOptions.FingerprintMode != "" {
+		return webevidence.ReadOnlyResponse(h)
+	}
+	return !varyStar(h)
+}
+
+func (u *activeUnitTransport) observeWildcard(request *http.Request, response cachedActiveResponse) {
+	if u.soft404.signature == "" || request.URL.Path == u.target.Path {
+		return
+	}
+	body, err := neutronhttp.DecodeBoundedResponseBody(response.body, response.response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+	if err == nil && u.soft404.matches(append([]byte(fmt.Sprintf("HTTP/1.1 %d OK\r\n\r\n", response.response.StatusCode)), body...), request.URL.Path) {
+		u.mu.Lock()
+		u.wildcard = true
+		u.mu.Unlock()
+	}
 }

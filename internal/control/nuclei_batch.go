@@ -35,7 +35,7 @@ type pocBatchPayload struct {
 }
 
 func validPOCBatch(p pocBatchPayload) bool {
-	if p.Profile != rulelib.NucleiSingleResponseBatchProfile || len(p.Rules) > rulelib.MaxNucleiBatchTemplates {
+	if rulelib.NucleiBatchLimit(p.Profile) == 0 || len(p.Rules) > rulelib.NucleiBatchLimit(p.Profile) {
 		return false
 	}
 	seen := map[string]bool{}
@@ -160,7 +160,10 @@ func groupDerivedPOCBatches(ctx context.Context, tx pgx.Tx, runID string) error 
 		}
 		_ = json.Unmarshal(payload, &v.raw)
 		ep, _ := json.Marshal(v.p.Endpoint)
-		key := v.target + "\x00" + string(ep)
+		key := v.target + "\x00" + string(ep) + "\x00" + string(v.raw["nuclei_cluster"])
+		if string(v.raw["nuclei_cluster"]) == "true" {
+			key += "\x00" + nucleiProductBucket(v.p.Rules)
+		}
 		groups[key] = append(groups[key], v)
 	}
 	rows.Close()
@@ -169,12 +172,16 @@ func groupDerivedPOCBatches(ctx context.Context, tx pgx.Tx, runID string) error 
 	}
 	for _, items := range groups {
 		for len(items) > 0 {
+			profile := rulelib.NucleiSingleResponseBatchProfile
+			if string(items[0].raw["nuclei_cluster"]) == "true" {
+				profile = rulelib.NucleiClusteredBatchProfile
+			}
 			batch := items[:1]
 			used := map[string]bool{items[0].p.Rules[0].Nuclei.TemplateID: true}
 			remaining := items[1:]
 			rest := make([]item, 0, len(remaining))
 			for _, v := range remaining {
-				if len(batch) < rulelib.MaxNucleiBatchTemplates && !used[v.p.Rules[0].Nuclei.TemplateID] {
+				if len(batch) < rulelib.NucleiBatchLimit(profile) && !used[v.p.Rules[0].Nuclei.TemplateID] {
 					batch = append(batch, v)
 					used[v.p.Rules[0].Nuclei.TemplateID] = true
 				} else {
@@ -196,7 +203,7 @@ func groupDerivedPOCBatches(ctx context.Context, tx pgx.Tx, runID string) error 
 			}
 			owner.raw["rule_triggers"], _ = json.Marshal(triggers)
 			owner.raw["rules"], _ = json.Marshal(rules)
-			owner.raw["nuclei_batch_profile"], _ = json.Marshal(rulelib.NucleiSingleResponseBatchProfile)
+			owner.raw["nuclei_batch_profile"], _ = json.Marshal(profile)
 			payload, _ := json.Marshal(owner.raw)
 			if _, err = tx.Exec(ctx, `UPDATE tasks SET payload=$2 WHERE id=$1`, owner.id, payload); err != nil {
 				return err

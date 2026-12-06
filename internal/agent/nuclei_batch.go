@@ -20,8 +20,13 @@ import (
 // A batch shares only process startup. Every original template keeps its own
 // manifest identity, one planned request, matcher event and completion evidence.
 func (a *Agent) runNucleiBatch(ctx context.Context, ep Endpoint, rules []rulelib.Rule, emit func(Observation) error) error {
-	if len(rules) > rulelib.MaxNucleiBatchTemplates {
-		return &TaskError{Reason: "Nuclei batch exceeds four templates"}
+	return a.runNucleiBatchProfile(ctx, ep, rules, rulelib.NucleiSingleResponseBatchProfile, emit)
+}
+
+func (a *Agent) runNucleiBatchProfile(ctx context.Context, ep Endpoint, rules []rulelib.Rule, profile string, emit func(Observation) error) error {
+	clustered := profile == rulelib.NucleiClusteredBatchProfile
+	if rulelib.NucleiBatchLimit(profile) == 0 || len(rules) > rulelib.NucleiBatchLimit(profile) {
+		return &TaskError{Reason: "Nuclei batch exceeds its frozen request budget"}
 	}
 	if len(rules) == 0 {
 		return nil
@@ -95,6 +100,15 @@ func (a *Agent) runNucleiBatch(ctx context.Context, ep Endpoint, rules []rulelib
 	args := []string{"-target", base.String(), "-templates", strings.Join(files, ","), "-type", "http", "-jsonl", "-silent", "-no-color", "-matcher-status", "-include-rr", "-disable-clustering",
 		"-disable-update-check", "-no-interactsh", "-disable-redirects", "-no-httpx", "-no-stdin", "-proxy", proxy.URL(), "-proxy-internal", "-auth=false",
 		"-rate-limit", "3", "-bulk-size", "1", "-concurrency", "1", "-payload-concurrency", "1", "-retries", "0", "-timeout", "90", "-response-size-read", "1048576", "-response-size-save", "196608"}
+	if clustered {
+		for i, arg := range args {
+			if arg == "-disable-clustering" {
+				args = append(args[:i], args[i+1:]...)
+				break
+			}
+		}
+		args = append(args, "-scan-strategy", "host-spray")
+	}
 	cmd := exec.Command(binary, args...)
 	setProcessGroup(cmd)
 	cmd.Dir = work
@@ -157,7 +171,7 @@ func (a *Agent) runNucleiBatch(ctx context.Context, ep Endpoint, rules []rulelib
 		if event.Error != "" || event.MatcherStatus == nil || !view.ResultAllowed("", event.Request) || !nucleiBatchRequestMatches(event.Request, plan.request, base) || !completeNucleiResponse(event.nucleiEvent, view) {
 			continue
 		}
-		if !proxy.consumeUpstreamExchange(event.Request, event.Response) {
+		if clustered && !proxy.hasUpstreamExchange(event.Request, event.Response) || !clustered && !proxy.consumeUpstreamExchange(event.Request, event.Response) {
 			continue
 		}
 		obs := newPoCObservation(ep, base, plan.rule)

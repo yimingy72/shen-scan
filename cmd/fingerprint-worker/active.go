@@ -17,6 +17,7 @@ import (
 	native "github.com/chainreactors/fingers/fingers"
 	"github.com/chainreactors/neutron/templates"
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/productcatalog"
 	"scanplatform/internal/webevidence"
 )
 
@@ -45,7 +46,14 @@ func activeUnits(engine *fingers.Engine) []activeUnit {
 }
 
 func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]webevidence.Match, *webevidence.ActiveResult, error) {
+	return executeActivePlan(engine, input, activeUnits(engine))
+}
+
+func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, compiled []activeUnit) ([]webevidence.Match, *webevidence.ActiveResult, error) {
 	a := input.Active
+	if _, err := fingerprintMode(input); err != nil {
+		return nil, nil, err
+	}
 	out := &webevidence.ActiveResult{}
 	if input.WebScanOptions != nil && !input.WebScanOptions.Active {
 		out.Complete = true
@@ -76,7 +84,7 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
-	units := activeUnits(engine)
+	units := append([]activeUnit(nil), compiled...)
 	nuclei, err := nucleiUnits(input)
 	if err != nil {
 		return nil, out, err
@@ -108,10 +116,10 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 	}
 	priority := map[string]bool{}
 	for _, p := range a.CandidateProducts {
-		priority[strings.ToLower(p)] = true
+		priority[productcatalog.ID(p)] = true
 	}
 	sort.SliceStable(pending, func(i, j int) bool {
-		return priority[strings.ToLower(pending[i].name)] && !priority[strings.ToLower(pending[j].name)]
+		return priority[productcatalog.ID(pending[i].name)] && !priority[productcatalog.ID(pending[j].name)]
 	})
 	transport, err := newActiveTransport(ctx, input, target)
 	if err != nil {
@@ -124,11 +132,12 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 		frame    *common.Framework
 		err      error
 		requests int
+		soft404  bool
 	}
 	results := make(map[string]unitResult, len(pending))
 	var simple, independent, stateful []activeUnit
 	for _, u := range pending {
-		if engine.FingerPrintHub().IsSimpleRootTemplate(u.id) {
+		if engine.FingerPrintHub().IsSharedResponseTemplate(u.id) {
 			simple = append(simple, u)
 		} else if u.independent {
 			independent = append(independent, u)
@@ -139,8 +148,8 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 
 	// Only templates expanding to the same request URL share an HTTP event.
 	var groupURLs []string
-	rootGroups := make(map[string][]activeUnit)
-	rootRequests := make(map[string]*http.Request)
+	responseGroups := make(map[string][]activeUnit)
+	requestsByURL := make(map[string]*http.Request)
 	for _, u := range simple {
 		request, e := engine.FingerPrintHub().SimpleRootRequest(ctx, u.id, a.EntryURL)
 		if e != nil {
@@ -148,23 +157,26 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 			continue
 		}
 		key := normalizedResponseURL(request.URL.String())
-		if rootRequests[key] == nil {
+		if requestsByURL[key] == nil {
 			groupURLs = append(groupURLs, key)
-			rootRequests[key] = request
+			requestsByURL[key] = request
 		}
-		rootGroups[key] = append(rootGroups[key], u)
+		responseGroups[key] = append(responseGroups[key], u)
 	}
-	for _, key := range groupURLs {
+	circuit := detectSoft404(ctx, transport, len(groupURLs))
+	transport.soft404 = circuit
+	var resultMu sync.Mutex
+	runGroup := func(key string) {
 		if ctx.Err() != nil {
-			break
+			return
 		}
-		group, request := rootGroups[key], rootRequests[key]
+		group, request := responseGroups[key], requestsByURL[key]
 		wanted := make(map[string]bool, len(group))
 		for _, u := range group {
 			wanted[u.id] = true
 		}
 		unitTransport := &activeUnitTransport{activeTransport: transport, cacheEnabled: true}
-		raw := transport.retainedRootEvent(request)
+		raw := transport.retainedResponseEvent(request)
 		var e error
 		if raw == nil {
 			var response *http.Response
@@ -178,14 +190,36 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 		if e == nil {
 			frames, e = engine.FingerPrintHub().MatchSimpleRootTemplates(raw, validActiveIcons(input), a.EntryURL, request.URL.String(), wanted)
 		}
+		resultMu.Lock()
+		defer resultMu.Unlock()
 		for i, u := range group {
 			n := 0
 			if i == 0 {
 				n = unitTransport.requests
 			}
-			results[u.id] = unitResult{frame: frames[u.id], err: e, requests: n}
+			results[u.id] = unitResult{frame: frames[u.id], err: e, requests: n, soft404: circuit.matches(raw, request.URL.Path)}
 		}
 	}
+
+	pathJobs := make(chan string)
+	var pathWorkers sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		pathWorkers.Add(1)
+		go func() {
+			defer pathWorkers.Done()
+			for key := range pathJobs {
+				runGroup(key)
+			}
+		}()
+	}
+	for _, key := range groupURLs {
+		if ctx.Err() != nil || transport.stopError() != nil {
+			break
+		}
+		pathJobs <- key
+	}
+	close(pathJobs)
+	pathWorkers.Wait()
 
 	execute := func(u activeUnit) unitResult {
 		t := &activeUnitTransport{activeTransport: transport, cacheEnabled: u.independent}
@@ -201,7 +235,7 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 		if e == nil {
 			e = t.lastError()
 		}
-		return unitResult{frame: frame, err: e, requests: t.requests}
+		return unitResult{frame: frame, err: e, requests: t.requests, soft404: t.wildcard}
 	}
 	// Group identical source records before dispatch so a duplicate is never
 	// evaluated concurrently or assigned a different result after a budget stop.
@@ -216,7 +250,6 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 			groups = append(groups, []activeUnit{u})
 		}
 	}
-	var resultMu sync.Mutex
 	jobs := make(chan []activeUnit)
 	var workers sync.WaitGroup
 	for i := 0; i < 4; i++ {
@@ -301,7 +334,7 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 					ruleID = fb.StableRecordID(name, resource, u.hash)
 					source = fb.Repository
 				}
-				matches = append(matches, webevidence.Match{RuleID: ruleID, Source: source, Name: f.Name, Version: version, Engine: name, Evidence: detail})
+				matches = append(matches, webevidence.Match{RuleID: ruleID, Source: source, Name: f.Name, Version: version, Engine: name, Evidence: detail, Candidate: r.soft404, CandidateReason: soft404Reason(r.soft404)})
 			}
 		}
 	}

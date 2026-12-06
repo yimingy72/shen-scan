@@ -31,6 +31,7 @@ type scopeProxy struct {
 	allowedPaths map[string]bool
 
 	mu                sync.Mutex
+	requestLimit      int
 	requestCount      int
 	firstErr          error
 	truncated         bool
@@ -50,7 +51,7 @@ func (a *Agent) startScopeProxy(ctx context.Context, ep Endpoint, rawBase string
 		return nil, err
 	}
 	proxy := &scopeProxy{
-		ctx: ctx, listener: listener, agent: a, endpoint: ep, base: base,
+		ctx: ctx, listener: listener, agent: a, endpoint: ep, base: base, requestLimit: len(requests),
 		allowed: make(map[string]bool, len(requests)), allowedPaths: make(map[string]bool, len(requests)), connections: make(map[net.Conn]struct{}),
 	}
 	for _, request := range requests {
@@ -96,9 +97,14 @@ func (proxy *scopeProxy) ServeHTTP(w http.ResponseWriter, request *http.Request)
 	outbound.Header.Del("Proxy-Authorization")
 	requestRaw := string(rawHTTPRequest(outbound))
 	proxy.mu.Lock()
+	if proxy.requestLimit > 0 && proxy.requestCount >= proxy.requestLimit {
+		proxy.mu.Unlock()
+		proxy.reject(w, fmt.Errorf("frozen PoC request budget exhausted"))
+		return
+	}
 	proxy.requestCount++
 	proxy.mu.Unlock()
-	response, err := (budgetHTTPTransport{transport: proxy.transport, timeout: 8 * time.Second}).RoundTrip(outbound)
+	response, err := proxy.agent.nucleiCachedRoundTrip(outbound.Context(), proxy.endpoint, outbound, budgetHTTPTransport{transport: proxy.transport, timeout: 8 * time.Second})
 	if err != nil {
 		proxy.reject(w, err)
 		return
@@ -177,7 +183,7 @@ func (proxy *scopeProxy) reject(w http.ResponseWriter, err error) {
 func (proxy *scopeProxy) recordExchange(requestRaw, responseRaw string, truncated bool) {
 	proxy.mu.Lock()
 	defer proxy.mu.Unlock()
-	if !truncated && len(proxy.upstreamExchanges) < 16 {
+	if !truncated && len(proxy.upstreamExchanges) < 64 {
 		if digest, ok := upstreamExchangeDigest(requestRaw, responseRaw); ok {
 			proxy.upstreamExchanges = append(proxy.upstreamExchanges, digest)
 		}

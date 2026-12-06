@@ -176,6 +176,7 @@ func main() {
 		os.Exit(1)
 	}
 	engine.EnableMatchDetail()
+	compiledActive := activeUnits(engine)
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetGCPercent(50)
 		debug.SetMemoryLimit(256 << 20)
@@ -234,7 +235,7 @@ func main() {
 				}
 				if err == nil && result.Error == "" && input.Active != nil && (input.WebScanOptions == nil || input.WebScanOptions.Active) {
 					var activeMatches []webevidence.Match
-					activeMatches, result.Active, err = executeActive(engine, input)
+					activeMatches, result.Active, err = executeActivePlan(engine, input, compiledActive)
 					result.Matches = append(result.Matches, activeMatches...)
 				}
 				if err != nil {

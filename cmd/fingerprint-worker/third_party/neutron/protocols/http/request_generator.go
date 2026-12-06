@@ -33,6 +33,24 @@ func NewSimpleRootRequest(ctx context.Context, baseURL, path string) (*http.Requ
 	return request, err
 }
 
+// NewStaticGETRequest preserves the full generator’s variables and default headers.
+func NewStaticGETRequest(ctx context.Context, baseURL, path string) (*http.Request, error) {
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	variables := generateVariables(parsed, strings.HasSuffix(parsed.Path, "/") && strings.Contains(path, "{{BaseURL}}/"))
+	expanded, err := common.Evaluate(path, variables)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, expanded, nil)
+	if err == nil {
+		request.Header.Set("User-Agent", ua)
+	}
+	return request, err
+}
+
 type requestGenerator struct {
 	currentIndex     int
 	currentPayloads  map[string]interface{}

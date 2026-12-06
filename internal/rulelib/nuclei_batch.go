@@ -4,6 +4,18 @@ import "gopkg.in/yaml.v3"
 
 const NucleiSingleResponseBatchProfile = "nuclei-3.11.1-single-http-batch-v1"
 const MaxNucleiBatchTemplates = 4
+const NucleiClusteredBatchProfile = "nuclei-3.11.1-clustered-http-batch-v1"
+const MaxNucleiClusteredTemplates = 32
+
+func NucleiBatchLimit(profile string) int {
+	switch profile {
+	case NucleiSingleResponseBatchProfile:
+		return MaxNucleiBatchTemplates
+	case NucleiClusteredBatchProfile:
+		return MaxNucleiClusteredTemplates
+	}
+	return 0
+}
 
 // NucleiBatchEligible is deliberately narrower than http-basic-v1: one planned
 // request only, original byte identity intact, and no change to matcher scope.

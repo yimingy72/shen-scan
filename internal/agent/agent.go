@@ -111,6 +111,7 @@ type Agent struct {
 	preferServiceUntil    time.Time
 	taskFinished          chan struct{}
 	terminationAt         *time.Time
+	nucleiResponses       nucleiResponseCache
 	nucleiOriginalOnce    sync.Once
 	nucleiOriginalOK      bool
 	nucleiEngineVersion   string
@@ -649,6 +650,7 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 	go func() {
 		defer close(executorStopped)
 		emit := func(obs Observation) error {
+			a.retainFingerprintObservation(ctx, task, &obs)
 			encoded, err := json.Marshal(obs)
 			if err != nil {
 				return err

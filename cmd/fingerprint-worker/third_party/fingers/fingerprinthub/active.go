@@ -52,7 +52,7 @@ func init() {
 				pt = engine.webTemplates[pi]
 			}
 			entry := &activeHTTPTemplate{passiveIndex: -1}
-			if pt != nil && simpleRootTemplate(raw, pt) {
+			if pt != nil && simpleResponseTemplate(raw, pt) {
 				entry.passiveIndex = pi
 				entry.originalID = pt.id
 				entry.HTTPTemplate = HTTPTemplate{Name: pt.name, ContentHash: pt.sourceHash, Requests: 1}
@@ -271,7 +271,7 @@ type activeHTTPTemplate struct {
 	compiled     *templates.Template
 }
 
-func simpleRootTemplate(raw map[string]interface{}, pt *passiveTemplate) bool {
+func simpleResponseTemplate(raw map[string]interface{}, pt *passiveTemplate) bool {
 	// Template variables, alternate protocols and flow also change execution.
 	for key := range raw {
 		switch key {
@@ -305,19 +305,27 @@ func simpleRootTemplate(raw map[string]interface{}, pt *passiveTemplate) bool {
 			}
 		}
 	}
-	return r.independent && (r.Method == "" || strings.EqualFold(r.Method, "GET")) && len(r.Path) == 1 && (r.Path[0] == "{{BaseURL}}" || r.Path[0] == "{{BaseURL}}/")
+	return r.independent && (r.Method == "" || strings.EqualFold(r.Method, "GET")) && len(r.Path) == 1 && staticResponsePath(r.Path[0])
 }
 
 func (engine *FingerPrintHubEngine) SimpleRootRequest(ctx context.Context, id, baseURL string) (*http.Request, error) {
-	if !engine.IsSimpleRootTemplate(id) {
+	if !engine.IsSharedResponseTemplate(id) {
 		return nil, fmt.Errorf("not a simple root template: %s", id)
 	}
 	entry := engine.active.byID[id]
-	return neutronhttp.NewSimpleRootRequest(ctx, baseURL, engine.webTemplates[entry.passiveIndex].requests[0].Path[0])
+	return neutronhttp.NewStaticGETRequest(ctx, baseURL, engine.webTemplates[entry.passiveIndex].requests[0].Path[0])
+}
+
+func (engine *FingerPrintHubEngine) IsSharedResponseTemplate(id string) bool {
+	return engine.active != nil && engine.active.byID[id] != nil && engine.active.byID[id].passiveIndex >= 0
 }
 
 func (engine *FingerPrintHubEngine) IsSimpleRootTemplate(id string) bool {
-	return engine.active != nil && engine.active.byID[id] != nil && engine.active.byID[id].passiveIndex >= 0
+	if !engine.IsSharedResponseTemplate(id) {
+		return false
+	}
+	p := engine.webTemplates[engine.active.byID[id].passiveIndex].requests[0].Path[0]
+	return p == "{{BaseURL}}" || p == "{{BaseURL}}/"
 }
 
 func (engine *FingerPrintHubEngine) IsIndependentHTTPTemplate(id string) bool {
@@ -426,4 +434,15 @@ func sameRootURL(a, b *url.URL) bool {
 		right.Path = "/"
 	}
 	return left.String() == right.String()
+}
+
+// Only literal same-origin paths are eligible; expressions/chains retain Neutron.
+func staticResponsePath(path string) bool {
+	for _, prefix := range []string{"{{BaseURL}}", "{{RootURL}}"} {
+		if strings.HasPrefix(path, prefix) {
+			suffix := strings.TrimPrefix(path, prefix)
+			return (suffix == "" || strings.HasPrefix(suffix, "/")) && !strings.ContainsAny(suffix, "{}§\r\n")
+		}
+	}
+	return false
 }
