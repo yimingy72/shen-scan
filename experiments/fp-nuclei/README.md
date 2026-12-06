@@ -2,7 +2,7 @@
 
 保留 **1B：按产品绑定分桶的隔离 CLI 聚类批处理**，已删除 1A SDK worker、独立 module、依赖清单及驱动器中的 SDK 执行路径。下文分别保留 Stage A 微基准与合入 Phase 0 后的官方验证，微基准收益不等于官方端到端收益；10× Keep 结论须经独立 Kill Gate。
 
-**最新退修：** Prompt 4 Round-1 对固定提交 `cfc4adc` 提出 B1 响应头证据误降级阻塞，本次已改为逐模板完整相关字段等价证明，删除无法关联具体命中响应的整链标记；详见 [B1 修复与真实派生验证](b1-fix.md)。下文官方性能及 Stage B 全模块记录属于 R1 固定提交，本次未重跑官方基准或 web 模块，须由 Round-2 独立复验。
+**最新退修：** Prompt 4 Round-2 确认 B1 源码修复，并对固定提交 `a3bc2e8` 提出 B2：PoC 网络响应污染来源 HTTP 缓存。本次删除 PoC 写回，保留来源证据只读复用，新增真实 `runPoC` 跨任务/重试回归；详见 [B2 修复与验证](b2-fix.md)。此前的逐模板 Soft-404 证据证明及链隔离见 [B1 修复与真实派生验证](b1-fix.md)。下文官方性能及 Stage B 全模块记录属于 R1 固定提交，本轮未重跑官方基准或 web 模块，须由 Round-3 独立复验。
 
 ## Stage B：官方瓶颈定位
 
@@ -124,7 +124,7 @@ PoC 阶段 **22.19×**，请求下降 **96.875%**。指纹 matcher 阶段 **3.10
 - helper 初始化后保留活动单元计划。模式通过冻结的 `web_scan_options.fingerprint_mode` 传递，支持 `fast-v1`/`exhaustive-v1`；默认选项为 fast，历史缺省字段保持旧策略。已有被动产品线索用于排序，未凭被动缺失删除规则。
 - Soft-404 保留两个独立随机控制的完整响应，body 签名只做预筛；共享单响应模板只有全部相关字段在两个控制中等价时才降为 candidate。未归因的非共享/多请求链、extractor 或未知上下文保守保留命中；真正的非根入口也受保护。受控通配符用例的 64 个弱碰撞仍为 candidate，独有响应头与独立真实命中保留并可派生产品 PoC，详见 B1 回归。
 - 标准产品目录采用 CPE 风格 ID、显式别名及规范数字版本。冻结规则倒排索引支持显式 `info.metadata.affected-versions` OR 区间；未知、后缀版本、矛盾证据和非法范围保留模板。既有用途/执行能力策略继续默认排除 headless/code/fuzz 等高成本能力。
-- Agent 只读微缓存为 15 秒、64 条、4 MiB 载荷与响应头、64 KiB 单体。源任务/attempt、run、worker/session、连接 IP、URL、Host 和请求头身份必须匹配；排除 Cookie、认证、未知状态头、条件请求、请求体、私有/no-store 响应、截断和无法重放的压缩证据。命中前重验目标守卫，命中不发包、不消费 HTTP permit。不同请求头会 miss，未声称所有相同 URL 均可零重复。
+- Agent 只读微缓存为 15 秒、64 条、4 MiB 载荷与响应头、64 KiB 单体。仅经验证的源 HTTP 观察可写入；PoC miss 的网络响应不入缓存，也不刷新来源 TTL。源任务/attempt、run、worker/session、连接 IP、URL、Host 和请求头身份必须匹配；排除 Cookie、认证、未知状态头、条件请求、请求体、私有/no-store 响应、截断和无法重放的压缩证据。命中前重验目标守卫，命中不发包、不消费 HTTP permit。不同请求头会 miss，未声称所有相同 URL 均可零重复。
 - 新 CLI profile 最多 32 个原始单响应模板，按产品绑定与相同 endpoint 分桶，复用 Nuclei 原生聚类。每个模板继续核对 ID/SHA/path、完整响应及代理真实交换回执；代理错误页和省略事件保持 unknown。新的请求上限仅施加于新 profile，旧四模板批次和旧代理语义保留。
 - 新能力门槛阻止旧 Agent 领取聚类任务；PG 实验验证过期 attempt 不能写回执。全局 HTTP permit、实际连接 IP 校验、目标守卫、HTTPS 防降级、配额表和停止确认协议未改。Nuclei 能力探测也改用私有目录和净化环境，测试确认不会继承控制面凭据。
 

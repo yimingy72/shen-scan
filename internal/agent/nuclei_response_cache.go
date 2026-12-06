@@ -112,8 +112,8 @@ func (cache *nucleiResponseCache) get(key string, request *http.Request) *http.R
 }
 
 // The existing emission boundary supplies validated complete probe evidence.
-// Source task/attempt/run and worker/session bind reuse to exactly the PoC's
-// frozen provenance, so a later attempt can never consume an earlier response.
+// Source task/attempt/run and worker/session bind reuse to frozen HTTP
+// provenance. This is the only production writer; PoC execution is read-only.
 func (a *Agent) retainFingerprintObservation(ctx context.Context, task Task, obs *Observation) {
 	// Stay within the HTTP observation's existing reserved upload margin.
 	metadataBudget := 4096
@@ -194,20 +194,9 @@ func (a *Agent) nucleiCachedRoundTrip(ctx context.Context, ep Endpoint, request 
 			}
 		}
 	}
-	response, err := base.RoundTrip(request)
-	if err != nil || key == "" || !statelessNucleiResponse(response.Header) {
-		return response, err
-	}
-	body, readErr := io.ReadAll(io.LimitReader(response.Body, maxHTTPBody+1))
-	response.Body.Close()
-	if readErr != nil {
-		return nil, readErr
-	}
-	response.Body = io.NopCloser(bytes.NewReader(body))
-	if len(body) <= nucleiCacheBody {
-		a.nucleiResponses.put(key, nucleiCachedResponse{time.Now(), response.StatusCode, response.Header, body})
-	}
-	return response, nil
+	// A miss belongs to this PoC execution, not the source HTTP task/attempt.
+	// Never publish that response or refresh the source observation's TTL.
+	return base.RoundTrip(request)
 }
 
 func nucleiCachedSize(value nucleiCachedResponse) int {

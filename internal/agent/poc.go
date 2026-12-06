@@ -36,6 +36,8 @@ func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) er
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
 		return &TaskError{Reason: "invalid poc payload: " + err.Error(), Retryable: false}
 	}
+	// This scope can only read the original HTTP evidence. Fresh PoC responses
+	// remain within this execution's proxy and never enter the source cache.
 	ctx = context.WithValue(ctx, nucleiCacheScopeKey{}, nucleiCacheScope{task.RunID, payload.SourceTaskID, a.workerID, a.cfg.SessionID, payload.SourceAttemptNo})
 	if payload.BatchProfile != "" {
 		if rulelib.NucleiBatchLimit(payload.BatchProfile) == 0 {
