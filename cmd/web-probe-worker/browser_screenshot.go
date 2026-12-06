@@ -45,7 +45,15 @@ func selectedScreenshotEngine() string {
 const screenshotWidth = 1280
 const screenshotHeight = 720
 
+// Optional read-only test observation. Production leaves this nil; the owned
+// benchmark test binary records capture latency and the page's rendered text.
+var observeScreenshot func(*rod.Page, time.Duration)
+
 func browserCaptureScreenshot(page *rod.Page) *webevidence.BrowserScreenshot {
+	if observeScreenshot != nil {
+		started := time.Now()
+		defer func() { observeScreenshot(page, time.Since(started)) }()
+	}
 	output := &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed"}}
 	// The caller sets a fixed device viewport. Capture only the first screen,
 	// so long documents cannot expand the screenshot allocation.
