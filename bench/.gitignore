@@ -1,0 +1,4 @@
+.cache/
+report.json
+report-*.json
+*.log

@@ -1,0 +1,20 @@
+id: shen-bench-jenkins-local-exposure
+info:
+  name: Owned benchmark Jenkins versioned exposure
+  author: shen-scan
+  severity: medium
+  description: Synthetic local response fixture, never a claim about a real Jenkins CVE.
+  tags: exposure,jenkins,bench
+  metadata:
+    product: Jenkins
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/__bench/vulnerable"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words: ["owned-benchmark-exposure Jenkins/2.440.1"]

@@ -1,0 +1,429 @@
+[
+  {
+    "product": "gitlab",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "ba65fb1502ff875d901ea0bda88b76a8338087702805a056489584742731fc17",
+    "record": {
+      "focus": true,
+      "name": "gitlab",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "f7e3d97f404e71d302b3239eef48d5f2",
+              "85c754581e1d4b628be5b7712c042224"
+            ],
+            "mmh3": [
+              "516963061",
+              "1278323681"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "gon.default_issues_tracker",
+              "GitLab"
+            ],
+            "header": [
+              "_gitlab_session"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "grafana",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "ff315ec14014cc151f82839c2a789a92105b497c05c7bea0a3ea2da585b50c51",
+    "record": {
+      "default_port": [
+        "3000"
+      ],
+      "focus": true,
+      "name": "grafana",
+      "rule": [
+        {
+          "regexps": {
+            "body": [
+              "Grafana</title>"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "jenkins",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "e9c73ad63681d5ee8335718da50f27ec9b1d9a835765da3804e24c9c5438a679",
+    "record": {
+      "focus": true,
+      "name": "jenkins",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "23e8c7bd78e8cd826c5a6073b15068b1"
+            ],
+            "mmh3": [
+              "81586312"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "Jenkins"
+            ],
+            "header": [
+              "X-Jenkins"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "kibana",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "57c2fba1a8a25662cf13f22be650ba4cd8d928390a2879fde96cf2ec3346d824",
+    "record": {
+      "default_port": [
+        "5601"
+      ],
+      "focus": true,
+      "name": "kibana",
+      "rule": [
+        {
+          "favicon": {
+            "mmh3": [
+              "75230260",
+              "1668183286",
+              "-267431135",
+              "-759754862",
+              "-1200737715"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "Kibana",
+              "<title>Elastic"
+            ],
+            "header": [
+              "kbn-name"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "sonarqube",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "c81b250d2787fe8b31f63d69d68f9851d9811ce637935ff6a5c45c2ebaf1a266",
+    "record": {
+      "focus": true,
+      "name": "sonarqube",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "b4e4785d5852c563b9ae47cbb7af06fe"
+            ],
+            "mmh3": [
+              "1485257654"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "SonarQube"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "zabbix",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "d9aa9f17c9e20e15dccf5f290d60782bbf2dd569016cb0faad6577c73e3331ed",
+    "record": {
+      "focus": true,
+      "name": "zabbix",
+      "rule": [
+        {
+          "favicon": {
+            "mmh3": [
+              "892542951"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "images/general/zabbix.ico",
+              "meta name=\"Author\" content=\"Zabbix SIA\""
+            ],
+            "header": [
+              "zbx_sessionid"
+            ]
+          },
+          "send_data": "/zabbix"
+        }
+      ]
+    }
+  },
+  {
+    "product": "discuz",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "133c60cd4384572307aff870dde93b5aa85c3e2384fe70feafcad7ba2bbeb743",
+    "record": {
+      "name": "discuz",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "c028c4822428e83a358c60a93ef65381"
+            ],
+            "mmh3": [
+              "-505448917"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "Discuz"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "joomla",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "36d145766e2cc9b809b7101108da8ba095abf73ae890421734faa099848bfbaf",
+    "record": {
+      "name": "joomla",
+      "rule": [
+        {
+          "favicon": {
+            "mmh3": [
+              "366524387",
+              "1627330242",
+              "-1950415971"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "mootools-core.js",
+              "Joomla"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "thinkphp",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "cf6de1a908c7bd6b2b2ba93021cfac2175be157964ff377f7b76b45eee8df3f0",
+    "record": {
+      "focus": true,
+      "name": "thinkphp",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "f49c4a4bde1eec6c0b80c2277c76e3db"
+            ]
+          },
+          "info": "thinkphp-debug",
+          "regexps": {
+            "body": [
+              "/Public/static/js/",
+              "think\\exception\\HttpException"
+            ],
+            "header": [
+              "ThinkPHP"
+            ],
+            "version": [
+              "<span>V(.*)</span>"
+            ],
+            "vuln": [
+              "<title>系统发生错误</title>",
+              "模块不存在:"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "nginx",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "dbb28a70be48419e16e1f0d314cbc94d20c1a84a215393a112044dd21cd206da",
+    "record": {
+      "name": "nginx",
+      "rule": [
+        {
+          "regexps": {
+            "header": [
+              "nginx"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "spring",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "e368d403544fb8379e04d7a3672edc728859952075f4505d44bd7cafec3af113",
+    "record": {
+      "focus": true,
+      "name": "spring",
+      "rule": [
+        {
+          "regexps": {
+            "header": [
+              "springframework"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "tomcat",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "87e29d79db98e6da4f0980031df328d9ed5027e3c0283fb50033f6979c92f31b",
+    "record": {
+      "name": "tomcat",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "4644f2d45601037b8423d45e13194c93"
+            ]
+          },
+          "regexps": {
+            "header": [
+              "Apache-Coyote"
+            ],
+            "regexp": [
+              "<h3>Apache Tomcat/(.*)</h3>",
+              "<title>Apache Tomcat/(.*)</title>"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "confluence",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "ebdccd462bc6bc6fc05a77d272c212f522a39dddab2409550f3fb194fb1de53d",
+    "record": {
+      "focus": true,
+      "name": "confluence",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "966e60f8eb85b7ea43a7b0095f3e2336"
+            ],
+            "mmh3": [
+              "-305179312",
+              "-1642532491"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "build/framework/js/download.js"
+            ],
+            "header": [
+              "x-confluence"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "phpmyadmin",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "fc5763d69c5e5d89b2c8bd4048acb6ae63a48509606a05468c79ba579f02f9bb",
+    "record": {
+      "name": "phpmyadmin",
+      "rule": [
+        {
+          "favicon": {
+            "md5": [
+              "531b63a51234bb06c9d77f219eb25553"
+            ],
+            "mmh3": [
+              "-1010568750",
+              "-476231906"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "/themes/pmahomme/img/logo_right.png"
+            ],
+            "header": [
+              "pma_lang",
+              "phpMyAdmin"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "drupal",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "fa629038ae07a51e30efbe6fed6eb8de9fcef0e67a0d3cb20ddf501edcd806ae",
+    "record": {
+      "name": "drupal",
+      "rule": [
+        {
+          "favicon": {
+            "mmh3": [
+              "1174841451",
+              "-167656799"
+            ]
+          },
+          "regexps": {
+            "body": [
+              "content=\"Drupal",
+              "jQuery.extend(Drupal.settings",
+              "/sites/default/files/",
+              "/sites/all/modules/",
+              "/sites/all/themes/"
+            ],
+            "header": [
+              "X-Generator: Drupal"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "product": "wordpress",
+    "source": "cmd/fingerprint-worker/third_party/fingers/resources/fingers_http.json.gz",
+    "source_record_sha256": "7aebe65b4ee040eff2547e448a446a80947fa1acb439848edabc368d9e63b27e",
+    "record": {
+      "name": "wordpress",
+      "rule": [
+        {
+          "regexps": {
+            "body": [
+              "content=\"WordPress",
+              "/wp-includes/"
+            ],
+            "header": [
+              "/xmlrpc.php"
+            ]
+          }
+        }
+      ]
+    }
+  }
+]
