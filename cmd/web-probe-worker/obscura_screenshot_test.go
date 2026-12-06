@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/shirou/gopsutil/v4/process"
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
@@ -31,7 +33,7 @@ func localScreenshotRuntime(t *testing.T, backend string) {
 	t.Helper()
 	closeBrowserRuntime()
 	t.Cleanup(closeBrowserRuntime)
-	profile, err := os.MkdirTemp("/tmp", "shen-browser-test-*")
+	profile, err := os.MkdirTemp("", "shen-browser-test-*")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,8 +42,18 @@ func localScreenshotRuntime(t *testing.T, backend string) {
 	if backend == "obscura" {
 		l = l.Bin(os.Getenv("OBSCURA_TEST_LAUNCHER")).NoSandbox(false).
 			Set("remote-debugging-address", "127.0.0.1").Set("remote-debugging-port", "19222")
+	} else if backend == "headless-shell" {
+		bin, err := exec.LookPath("chrome-headless-shell")
+		if err != nil {
+			t.Fatal(err)
+		}
+		l = browserShellMemoryFlags(l.Bin(bin))
 	} else {
-		l = l.Bin("/usr/bin/google-chrome")
+		bin, err := exec.LookPath("google-chrome")
+		if err != nil {
+			t.Fatal(err)
+		}
+		l = l.Bin(bin)
 		l = browserMemoryFlags(l)
 	}
 	u, err := l.Launch()
@@ -62,6 +74,13 @@ func localScreenshotRuntime(t *testing.T, backend string) {
 		l.Cleanup()
 		t.Fatal(err)
 	}
+	if backend == "headless-shell" {
+		if err := closeBrowserStartupPages(b); err != nil {
+			l.Kill()
+			l.Cleanup()
+			t.Fatal(err)
+		}
+	}
 	controlledBrowser.engine, controlledBrowser.launcher = b, l
 	controlledBrowser.profile, controlledBrowser.backend = profile, backend
 	version, err := (proto.BrowserGetVersion{}).Call(b)
@@ -70,7 +89,13 @@ func localScreenshotRuntime(t *testing.T, backend string) {
 	}
 	controlledBrowser.version = version.Product
 	if backend == "obscura" {
-		controlledBrowser.version = obscuraVersion
+		bin := filepath.Join(filepath.Dir(os.Getenv("OBSCURA_TEST_LAUNCHER")), "obscura")
+		raw, err := exec.Command(bin, "--version").Output()
+		if err != nil {
+			controlledBrowser.version = "unverified local Obscura fixture"
+		} else {
+			controlledBrowser.version = string(bytes.TrimSpace(raw))
+		}
 	}
 }
 
@@ -213,7 +238,7 @@ func checkFixturePNG(t *testing.T, path string, result webevidence.BrowserResult
 	if !result.Complete || s == nil || s.State != "complete" || s.Width != 1280 || s.Height != 720 || len(s.PNG) == 0 || len(s.PNG) > webevidence.MaxScreenshot || s.SHA256 != webevidence.SHA256(s.PNG) {
 		t.Fatalf("invalid screenshot path=%s complete=%v error=%s stage=%+v", path, result.Complete, result.Error, s)
 	}
-	img, err := webevidence.DecodeScreenshot(s)
+	img, err := renderimage.DecodeScreenshot(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +453,7 @@ func TestScreenshotEngineComparison(t *testing.T) {
 				row.Error = out.Screenshot.Error
 			}
 			if row.PNGBytes > 0 {
-				img, e := webevidence.DecodeScreenshot(out.Screenshot)
+				img, e := renderimage.DecodeScreenshot(out.Screenshot)
 				row.PixelOK = e == nil && img.Bounds().Dx() == 1280 && img.Bounds().Dy() == 720
 				if row.PixelOK && row.Complete {
 					r, g, b, _ := img.At(20, 20).RGBA()

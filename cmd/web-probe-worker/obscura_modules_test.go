@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
@@ -118,7 +119,7 @@ func checkModuleReady(t *testing.T, out webevidence.BrowserResult) {
 	if !found {
 		t.Fatal("module initialization was not observed by JS/DOM matcher")
 	}
-	img, err := webevidence.DecodeScreenshot(out.Screenshot)
+	img, err := renderimage.DecodeScreenshot(out.Screenshot)
 	if err != nil {
 		t.Fatal(err)
 	}

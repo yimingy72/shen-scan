@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/proto"
 	"github.com/shirou/gopsutil/v4/mem"
 )
 
@@ -37,6 +38,25 @@ func browserMemoryFlags(l *launcher.Launcher) *launcher.Launcher {
 	return l.Set("disable-gpu").Set("disable-dev-shm-usage").Set("renderer-process-limit", strconv.Itoa(browserContextLimit())).Set("js-flags", "--max-old-space-size=128")
 }
 
+func browserShellMemoryFlags(l *launcher.Launcher) *launcher.Launcher {
+	return browserMemoryFlags(l).Set("in-process-gpu").Set("enable-features", "NetworkServiceInProcess2").Set("num-raster-threads", "1").Set("enable-low-end-device-mode")
+}
+
+func closeBrowserStartupPages(engine *rod.Browser) error {
+	targets, err := (proto.TargetGetTargets{}).Call(engine)
+	if err != nil {
+		return err
+	}
+	for _, target := range targets.TargetInfos {
+		if target.Type == "page" && (target.URL == "about:blank" || target.URL == "") {
+			if _, err := (proto.TargetCloseTarget{TargetID: target.TargetID}).Call(engine); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (b *browserRuntime) signalLocked() {
 	if b.changed != nil {
 		close(b.changed)
@@ -57,7 +77,18 @@ func (b *browserRuntime) acquire(ctx context.Context, backend string) (*browserL
 		if err := ctx.Err(); err != nil {
 			return nil, context.Cause(ctx)
 		}
-		b.mu.Lock()
+		if !b.mu.TryLock() {
+			select {
+			case <-ctx.Done():
+				return nil, context.Cause(ctx)
+			case <-time.After(5 * time.Millisecond):
+				continue
+			}
+		}
+		if ctx.Err() != nil {
+			b.mu.Unlock()
+			return nil, context.Cause(ctx)
+		}
 		b.stopIdleLocked()
 		if b.changed == nil {
 			b.changed = make(chan struct{})

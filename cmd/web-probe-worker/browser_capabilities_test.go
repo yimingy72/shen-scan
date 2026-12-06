@@ -48,6 +48,18 @@ func TestRendererCapabilityMatrix(t *testing.T) {
 	}
 }
 
+func TestHeadlessShellExplicitCapabilitySelection(t *testing.T) {
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "headless-shell")
+	calls := map[string]int{}
+	status := browserCapabilityStatusWith(context.Background(), func(_ context.Context, engine string) webevidence.RendererCapability {
+		calls[engine]++
+		return webevidence.RendererCapability{Engine: engine, Ready: engine == "headless-shell"}
+	})
+	if status.Ready || status.JSDOM.Ready || !status.Screenshot.Ready || calls["chrome"] != 1 || calls["headless-shell"] != 1 || selectedScreenshotEngine() != headlessShellScreenshotEngine {
+		t.Fatal("headless shell fell back or changed JS-only selection", status, calls)
+	}
+}
+
 func TestWebProbeCapabilitiesWithoutBrowser(t *testing.T) {
 	t.Setenv("WEB_BROWSER_EXECUTABLE", filepath.Join(t.TempDir(), "not-installed"))
 	capabilities := webProbeCapabilities(context.Background())

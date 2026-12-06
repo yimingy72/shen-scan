@@ -134,7 +134,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 			jsEnabled = false
 		}
 		if jsEnabled {
-			staticPlan = len(matcher.Plan().JS) == 0
+			staticPlan = staticBrowserPlan(matcher.Plan())
 			result.PlanSHA256 = executionPlan.planSHA256
 			result.SampleWindow = "DOMContentLoaded and settled load/in-flight window (up to 2.5s); later asynchronous mutations outside sampled coverage"
 			if !executionPlan.hasRules {
@@ -164,7 +164,9 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 			if !owner {
 				return reusedRender(entry, input), nil
 			}
-			defer func() { renderedPages.finish(key, signature, entry, result, err, input.Seed.BodySHA256) }()
+			defer func() {
+				renderedPages.finish(key, signature, entry, result, err, input.Seed.BodySHA256, input.RenderScope)
+			}()
 		}
 	}
 	observed, runErr := runBrowser(ctx, runtimeInput)

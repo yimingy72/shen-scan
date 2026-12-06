@@ -103,6 +103,8 @@ func browserTaskEngine(screenshot bool) string {
 		return "chrome"
 	case "obscura":
 		return "obscura"
+	case "headless-shell":
+		return "headless-shell"
 	default:
 		return "invalid"
 	}

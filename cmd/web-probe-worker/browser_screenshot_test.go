@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
@@ -213,7 +214,7 @@ func TestBrowserScreenshotModes(t *testing.T) {
 					if images.Load()-beforeImages != 1 || fonts.Load()-beforeFonts != 1 || result.Requests != 5 {
 						t.Fatalf("screenshot did not fetch image/font once: image=%d font=%d requests=%d", images.Load()-beforeImages, fonts.Load()-beforeFonts, result.Requests)
 					}
-					decoded, decodeErr := webevidence.DecodeScreenshot(result.Screenshot)
+					decoded, decodeErr := renderimage.DecodeScreenshot(result.Screenshot)
 					if decodeErr != nil {
 						t.Fatal(decodeErr)
 					}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"scanplatform/internal/webevidence"
+	"scanplatform/webprobe/browserfp"
 )
 
 func clusterFixture() webevidence.BrowserRequest {
@@ -39,7 +40,12 @@ func TestRenderClusterProofAndIsolation(t *testing.T) {
 	if k, _ := renderClusterKey(input, false); k != "" {
 		t.Fatal("location-dependent JS globals eligible for reuse")
 	}
-	for _, unsafe := range []string{`<script>1</script>`, `<link rel="stylesheet" href="/a.css">`, `<form action="/login">`, `<img src="/logo">`, `<style>@import '/a.css';</style>`, `<p style="background:image-set('/a.png' 1x)">`, `<p style="background:u\72l('/a.png')">`, `<p onclick="x()">`, `<meta http-equiv="refresh" content="0">`, `<svg></svg>`} {
+	retry := input
+	retry.Identity.AttemptNo++
+	if k, _ := renderClusterKey(retry, true); k == key {
+		t.Fatal("reused evidence across child lease attempts")
+	}
+	for _, unsafe := range []string{`<script>1</script>`, `<link rel="stylesheet" href="/a.css">`, `<form action="/login">`, `<img src="/logo">`, `<style>@import '/a.css';</style>`, `<p style="background:image-set('/a.png' 1x)">`, `<p style="background:u\72l('/a.png')">`, `<p onclick="x()">`, `<meta http-equiv="refresh" content="0">`, `<svg></svg>`, `<img srcset="data:, 1x, /external.png 2x">`, `<input autofocus>`, `<style>a:visited{color:red}</style>`, `<link rel="stylesheet" href="data:text/css,body{}">`} {
 		if _, ok := staticStructure([]byte(unsafe)); ok {
 			t.Fatalf("unsafe template eligible: %s", unsafe)
 		}
@@ -52,6 +58,39 @@ func TestRenderClusterProofAndIsolation(t *testing.T) {
 	changedSeed.BodySHA256 = webevidence.SHA256(changedSeed.Body)
 	if k, s := renderClusterKey(changed, true); s != sig || k == key {
 		t.Fatal("same SimHash incorrectly proves equal content")
+	}
+}
+
+func TestStaticDefaultPageStyleAndNavigation(t *testing.T) {
+	for _, plan := range []browserfp.Plan{
+		{JS: []browserfp.JSPath{{Key: "location.href"}}},
+		{DOM: []browserfp.DOMSelector{{Selector: "a", Properties: []string{"href"}}}},
+		{DOM: []browserfp.DOMSelector{{Selector: "input:focus"}}},
+	} {
+		if staticBrowserPlan(plan) {
+			t.Fatal("origin or interaction dependent plan eligible for reuse")
+		}
+	}
+	if !staticBrowserPlan(browserfp.Plan{DOM: []browserfp.DOMSelector{{Selector: "#ready", Text: true}}}) {
+		t.Fatal("static text plan rejected")
+	}
+	body := []byte(`<html><head><style>body{width:35em;margin:0 auto;font-family:Tahoma,Verdana,Arial,sans-serif}</style></head><body><h1>Welcome to nginx!</h1><a href="http://nginx.org/">nginx.org</a></body></html>`)
+	if _, ok := staticStructureAt(body, "http://cluster.test/a"); !ok {
+		t.Fatal("self-contained default page rejected")
+	}
+	if _, ok := staticStructureAt(body, "http://nginx.org/a"); ok {
+		t.Fatal("origin-dependent visited navigation accepted")
+	}
+	input := clusterFixture()
+	input.Seed.Headers.Set("Refresh", "1;url=/next")
+	if key, _ := renderClusterKey(input, true); key != "" {
+		t.Fatal("HTTP refresh page eligible")
+	}
+	var cache renderCache
+	e, _, _ := cache.borrow(context.Background(), "network")
+	cache.finish("network", "sig", e, webevidence.BrowserResult{Complete: true, Requests: 1}, nil, "body")
+	if len(e.raw) != 0 {
+		t.Fatal("network-dependent render was cached")
 	}
 }
 

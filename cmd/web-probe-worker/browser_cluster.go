@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/idna"
 	"scanplatform/internal/webevidence"
+	"scanplatform/webprobe/browserfp"
 )
 
 func validateBrowserTarget(input webevidence.ProbeRequest) (*url.URL, error) {
@@ -47,11 +49,31 @@ func browserFixedIdentity(input webevidence.ProbeRequest, target *url.URL) (host
 
 // SimHash is a candidate index, never proof of interchangeable evidence. Reuse
 // additionally requires byte-identical self-contained static HTML and headers,
-// the same parent completion, plan, mode and explicit engine. Dynamic SPA/WAF
+// an accepted run scope (legacy: parent completion), plan, mode and engine. Dynamic SPA/WAF
 // challenges and pages loading any external resource are always rendered.
 func staticStructure(body []byte) (string, bool) {
+	return staticStructureAt(body, "")
+}
+
+func staticCSS(value string) bool {
+	value = strings.ToLower(value)
+	for _, dynamic := range []string{"\\", "@", "url(", "image(", "image-set(", "animation", "transition", ":visited", ":hover", ":focus", ":active", ":target", ":checked", ":autofill"} {
+		if strings.Contains(value, dynamic) {
+			return false
+		}
+	}
+	return true
+}
+
+func staticStructureAt(body []byte, target string) (string, bool) {
 	z := html.NewTokenizer(bytes.NewReader(body))
 	var weights [64]int
+	style := false
+	targetURL, _ := url.Parse(target)
+	canonicalHost := func(host string) string {
+		host, _ = idna.Lookup.ToASCII(strings.TrimSuffix(strings.ToLower(host), "."))
+		return host
+	}
 	for {
 		switch z.Next() {
 		case html.ErrorToken:
@@ -68,18 +90,30 @@ func staticStructure(body []byte) (string, bool) {
 		case html.StartTagToken, html.SelfClosingTagToken:
 			t := z.Token()
 			switch t.Data {
-			case "script", "style", "iframe", "frame", "object", "embed", "form", "base", "video", "audio", "canvas", "svg":
+			case "script", "iframe", "frame", "object", "embed", "form", "base", "video", "audio", "canvas", "svg", "marquee", "applet":
 				return "", false
 			}
+			style = t.Data == "style"
 			for _, a := range t.Attr {
 				value := strings.ToLower(a.Val)
 				// Refuse escaped CSS and string-valued image-set sources as
 				// well; a substring URL check alone cannot prove no dependency.
-				if strings.HasPrefix(a.Key, "on") || a.Key == "http-equiv" || a.Key == "srcdoc" || strings.ContainsAny(value, "\\") || strings.Contains(value, "image-set(") || strings.Contains(value, "url(") || strings.Contains(value, "@import") {
+				if strings.HasPrefix(a.Key, "on") || a.Key == "http-equiv" || a.Key == "srcdoc" || a.Key == "autofocus" || a.Key == "srcset" || a.Key == "background" || a.Key == "manifest" || strings.ContainsAny(value, "\\") || strings.Contains(value, "image-set(") || strings.Contains(value, "url(") || strings.Contains(value, "@import") || (a.Key == "style" && !staticCSS(value)) {
 					return "", false
 				}
 				switch a.Key {
-				case "src", "href", "action", "poster", "srcset":
+				case "href":
+					if t.Data == "a" || t.Data == "area" {
+						link, err := url.Parse(a.Val)
+						// Fresh contexts have no browsing history, except their own
+						// navigation. Same-origin links could acquire :visited state.
+						if err != nil || targetURL == nil || targetURL.Hostname() == "" || link.Hostname() == "" || (link.Scheme != "https" && link.Scheme != "http") || canonicalHost(link.Hostname()) == canonicalHost(targetURL.Hostname()) {
+							return "", false
+						}
+					} else if !strings.HasPrefix(value, "data:") || t.Data != "link" || !hasIconRel(t.Attr) {
+						return "", false
+					}
+				case "src", "action", "poster":
 					if !strings.HasPrefix(value, "data:") {
 						return "", false
 					}
@@ -97,11 +131,22 @@ func staticStructure(body []byte) (string, bool) {
 			}
 		case html.TextToken:
 			text := strings.ToLower(string(z.Text()))
-			if strings.Contains(text, "url(") || strings.Contains(text, "@import") {
+			if (style && !staticCSS(text)) || strings.Contains(text, "url(") || strings.Contains(text, "@import") {
 				return "", false
 			}
+		case html.EndTagToken:
+			style = false
 		}
 	}
+}
+
+func hasIconRel(attrs []html.Attribute) bool {
+	for _, a := range attrs {
+		if a.Key == "rel" && strings.EqualFold(a.Val, "icon") {
+			return true
+		}
+	}
+	return false
 }
 
 type renderCacheEntry struct {
@@ -118,12 +163,31 @@ type renderCache struct {
 
 var renderedPages renderCache
 
+func staticBrowserPlan(plan browserfp.Plan) bool {
+	if len(plan.JS) != 0 {
+		return false
+	}
+	for _, selector := range plan.DOM {
+		// DOM properties such as href/baseURI resolve against this asset's
+		// origin. Pseudo-classes may observe focus/history/interaction state.
+		if len(selector.Properties) != 0 || strings.ContainsAny(selector.Selector, ":\\") {
+			return false
+		}
+	}
+	return true
+}
+
 func renderClusterKey(input webevidence.BrowserRequest, jsStatic bool) (string, string) {
 	s := input.Seed
 	if s == nil || !jsStatic || s.Completeness != "full" || s.URL != input.URL || s.DecodedBytes != len(s.Body) || s.BodySHA256 != webevidence.SHA256(s.Body) || s.StatusCode < 200 || s.StatusCode >= 300 || input.Parent.TaskID == "" || input.Parent.CompletionID == "" || s.Headers.Get("Set-Cookie") != "" || webevidence.RenderSkipReason(*s) != "" {
 		return "", ""
 	}
-	signature, ok := staticStructure(s.Body)
+	for _, header := range []string{"Refresh", "Link", "Content-Location", "Origin-Trial"} {
+		if s.Headers.Get(header) != "" {
+			return "", ""
+		}
+	}
+	signature, ok := staticStructureAt(s.Body, input.URL)
 	if !ok {
 		return "", ""
 	}
@@ -131,7 +195,11 @@ func renderClusterKey(input webevidence.BrowserRequest, jsStatic bool) (string, 
 	// Ignore Date only; it cannot change a self-contained static document.
 	headers := s.Headers.Clone()
 	headers.Del("Date")
-	raw, _ := json.Marshal([]any{input.Parent.TaskID, input.Parent.AttemptNo, input.Parent.CompletionID, input.CFFSHA256, webevidence.SHA256(input.CFF), input.WebScanOptions, s.StatusCode, signature, s.BodySHA256, headers, selectedScreenshotEngine()})
+	scope := []any{input.RenderScope, input.Identity.SelectionProfileHash, input.Identity.ManifestHash, input.Identity.RulesRef}
+	if input.RenderScope == "" {
+		scope = []any{input.Parent.TaskID, input.Parent.AttemptNo, input.Parent.CompletionID}
+	}
+	raw, _ := json.Marshal([]any{scope, input.Identity.AttemptNo, input.CFFSHA256, webevidence.SHA256(input.CFF), input.WebScanOptions, s.StatusCode, signature, s.BodySHA256, headers, selectedScreenshotEngine()})
 	return webevidence.SHA256(raw), signature
 }
 
@@ -177,14 +245,17 @@ func (c *renderCache) borrow(ctx context.Context, key string) (*renderCacheEntry
 	}
 }
 
-func (c *renderCache) finish(key, signature string, e *renderCacheEntry, result webevidence.BrowserResult, err error, bodySHA string) {
+func (c *renderCache) finish(key, signature string, e *renderCacheEntry, result webevidence.BrowserResult, err error, bodySHA string, scope ...string) {
 	c.Lock()
 	defer c.Unlock()
-	if err == nil && result.Complete && result.Error == "" && result.RenderSource == nil {
+	if err == nil && result.Complete && result.Error == "" && result.RenderSource == nil && result.Requests == 0 && len(result.Attempts) == 0 {
 		raw, _ := json.Marshal(result)
 		if len(raw) <= 1<<20 && c.bytes+len(raw) <= 8<<20 {
 			e.raw = raw
 			e.source = webevidence.RenderSource{ID: result.ID, Identity: result.Identity, Parent: result.Parent, BodySHA256: bodySHA, StructureSimHash: signature}
+			if len(scope) > 0 {
+				e.source.Scope = scope[0]
+			}
 			c.bytes += len(raw)
 		}
 	}

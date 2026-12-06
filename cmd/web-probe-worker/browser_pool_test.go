@@ -8,11 +8,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/process"
 	"scanplatform/internal/webevidence"
 )
 
@@ -21,6 +23,44 @@ import (
 func pixelNear(value uint32, want int) bool {
 	difference := int(value>>8) - want
 	return difference >= -5 && difference <= 5
+}
+
+func browserOwnedPIDs(t *testing.T, pid int) []int32 {
+	t.Helper()
+	root, err := process.NewProcess(int32(pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := []*process.Process{root}
+	var ids []int32
+	for len(pending) > 0 {
+		p := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		ids = append(ids, p.Pid)
+		children, _ := p.Children()
+		pending = append(pending, children...)
+	}
+	return ids
+}
+
+func assertBrowserPIDsReaped(t *testing.T, ids []int32) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for {
+		var live []int32
+		for _, pid := range ids {
+			if exists, _ := process.PidExists(pid); exists {
+				live = append(live, pid)
+			}
+		}
+		if len(live) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("owned browser PIDs remain (including zombies): %v", live)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestRenderPoolOwnedLocalIsolationAndTimeout(t *testing.T) {
@@ -34,13 +74,28 @@ func TestRenderPoolOwnedLocalIsolationAndTimeout(t *testing.T) {
 	profile := controlledBrowser.profile
 	allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"valid_for_ms":475}`) }))
 	defer allow.Close()
+	spinStarted := make(chan struct{})
+	var spinOnce sync.Once
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != "shen-scan/3" {
+			t.Error("spin fixture bypassed controlled Go transport")
+		}
+		if r.URL.Path == "/spin-start" {
+			spinOnce.Do(func() { close(spinStarted) })
+			fmt.Fprint(w, "ok")
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer target.Close()
+	base := strings.Replace(target.URL, "127.0.0.1", "pool.fixture", 1)
 	request := func(i int, spin bool) browserRunInput {
-		u := fmt.Sprintf("http://pool.fixture/%d", i)
+		u := fmt.Sprintf("%s/%d", base, i)
 		body := []byte(`<!doctype html><link rel="icon" href="data:,"><div id="ready">Ready</div>`)
 		if spin {
-			body = []byte(`<!doctype html><script>while(true){}</script>`)
+			body = []byte(`<!doctype html><link rel="icon" href="data:,"><script>fetch('/spin-start').then(()=>{while(true){}})</script>`)
 		}
-		return browserRunInput{Request: webevidence.ProbeRequest{URL: u, ConnectIP: "127.0.0.1", MaxRequests: 1, AdmissionURL: allow.URL, AdmissionToken: "pool-fixture", EntryTimeoutMillis: 5000}, Seed: webevidence.Response{URL: u, Completeness: "full", StatusCode: 200, Headers: http.Header{"Content-Type": {"text/html"}}, Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body)}, Eval: fmt.Sprintf(`()=>{const before=localStorage.getItem('owner');localStorage.setItem('owner','%d');return {before,cookie:document.cookie}}`, i)}
+		return browserRunInput{Request: webevidence.ProbeRequest{URL: u, ConnectIP: "127.0.0.1", MaxRequests: 1, AdmissionURL: allow.URL, AdmissionToken: "pool-fixture", EntryTimeoutMillis: 5000}, Seed: webevidence.Response{URL: u, Completeness: "full", StatusCode: 200, Headers: http.Header{"Content-Type": {"text/html"}}, Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body)}, Eval: fmt.Sprintf(`()=>{const before=localStorage.getItem('owner'),cookie=document.cookie;localStorage.setItem('owner','%d');document.cookie='owner=%d;path=/';return {before,cookie}}`, i, i)}
 	}
 	var wg sync.WaitGroup
 	var peak atomic.Int32
@@ -94,16 +149,36 @@ func TestRenderPoolOwnedLocalIsolationAndTimeout(t *testing.T) {
 		t.Fatal("pool lease accounting", active, uses)
 	}
 	in := request(99, true)
-	in.Request.EntryTimeoutMillis = 750
+	in.Request.EntryTimeoutMillis = 1500
 	started := time.Now()
-	_, err := runBrowser(context.Background(), in)
-	if err == nil || time.Since(started) > 5*time.Second {
+	done := make(chan error, 1)
+	go func() { _, err := runBrowser(context.Background(), in); done <- err }()
+	select {
+	case <-spinStarted:
+	case err := <-done:
+		t.Fatal("spin fixture never reached its loop", err)
+	case <-time.After(4 * time.Second):
+		t.Fatal("spin fixture did not start")
+	}
+	controlledBrowser.mu.Lock()
+	launcher := controlledBrowser.launcher
+	if launcher == nil {
+		controlledBrowser.mu.Unlock()
+		t.Fatal("renderer exited before the spin PID snapshot")
+	}
+	pid := launcher.PID()
+	controlledBrowser.mu.Unlock()
+	ids := browserOwnedPIDs(t, pid)
+	err := <-done
+	if err == nil || time.Since(started) > 6*time.Second {
 		t.Fatal("infinite JS did not hit bounded process kill", err, time.Since(started))
 	}
 	assertNoBrowserProfileProcesses(t, profile)
+	assertBrowserPIDsReaped(t, ids)
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {
 		t.Fatal("timed-out browser profile remained")
 	}
+	t.Logf("contexts_peak=%d jobs=8 canceled_loop=%s reaped_pids=%d", peak.Load(), time.Since(started), len(ids))
 	// Relaunch is still the existing finite test harness. Production restart
 	// cannot skip its root-owned UID/firewall preflight on this non-root host.
 	localScreenshotRuntime(t, "chrome")
@@ -133,16 +208,38 @@ func TestRenderPoolOwnedLocalRecycleAndCanceledQueue(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			localScreenshotRuntime(t, "chrome")
 			profile := controlledBrowser.profile
+			lease, err := controlledBrowser.acquire(context.Background(), "chrome")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := browserOwnedPIDs(t, controlledBrowser.launcher.PID())
+			released := false
+			defer func() {
+				if !released {
+					lease.release(false)
+				}
+			}()
 			if reason == "page-count" {
 				t.Setenv("WEB_BROWSER_MAX_PAGES", "1")
 				controlledBrowser.uses = 1
 			} else {
 				t.Setenv("WEB_BROWSER_RSS_MIB", "128")
 			}
+			queued, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+			defer cancel()
+			if _, err := controlledBrowser.acquire(queued, "chrome"); err != context.DeadlineExceeded {
+				t.Fatal("retirement did not wait for the active context", err)
+			}
+			if exists, _ := process.PidExists(int32(controlledBrowser.launcher.PID())); !exists {
+				t.Fatal("retirement killed an active lease")
+			}
+			lease.release(false)
+			released = true
+			assertBrowserPIDsReaped(t, ids)
 			// Force the next start to fail through the real production preflight;
 			// retiring an old process may never silently keep it or change engine.
 			t.Setenv("WEB_BROWSER_EXECUTABLE", filepath.Join(t.TempDir(), "missing-isolation-wrapper"))
-			_, err := controlledBrowser.acquire(context.Background(), "chrome")
+			_, err = controlledBrowser.acquire(context.Background(), "chrome")
 			if err == nil {
 				t.Fatal("recycle bypassed mandatory production preflight")
 			}

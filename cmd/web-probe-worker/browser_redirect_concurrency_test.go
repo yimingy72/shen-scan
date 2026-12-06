@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	wapp "github.com/projectdiscovery/wappalyzergo"
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
@@ -142,12 +141,12 @@ func TestChromeConcurrencyQueueNoDroppedResources(t *testing.T) {
 	if result.Screenshot == nil || result.Screenshot.State != "complete" || len(result.Screenshot.PNG) == 0 {
 		t.Fatalf("screenshot incomplete: %+v", result.Screenshot)
 	}
-	img, err := png.Decode(bytes.NewReader(result.Screenshot.PNG))
+	img, err := renderimage.DecodeScreenshot(result.Screenshot)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, g, b, _ := img.At(640, 360).RGBA()
-	if r>>8 != 20 || g>>8 != 60 || b>>8 != 120 {
+	if !pixelNear(r, 20) || !pixelNear(g, 60) || !pixelNear(b, 120) {
 		t.Fatalf("CSS not rendered (blank screenshot?): rgb=%d,%d,%d", r>>8, g>>8, b>>8)
 	}
 }
@@ -244,12 +243,12 @@ func TestChromeSameOriginRedirectsAndSPARouting(t *testing.T) {
 			if result.Screenshot == nil || result.Screenshot.State != "complete" || len(result.Screenshot.PNG) == 0 {
 				t.Fatalf("%s missing screenshot: %+v", tc.name, result.Screenshot)
 			}
-			img, err := png.Decode(bytes.NewReader(result.Screenshot.PNG))
+			img, err := renderimage.DecodeScreenshot(result.Screenshot)
 			if err != nil {
 				t.Fatal(err)
 			}
 			r, g, b, _ := img.At(900, 500).RGBA()
-			if uint8(r>>8) != tc.wantR || uint8(g>>8) != tc.wantG || uint8(b>>8) != tc.wantB {
+			if !pixelNear(r, int(tc.wantR)) || !pixelNear(g, int(tc.wantG)) || !pixelNear(b, int(tc.wantB)) {
 				t.Fatalf("%s wrong rendered background pixel: got=%d,%d,%d want=%d,%d,%d", tc.name, r>>8, g>>8, b>>8, tc.wantR, tc.wantG, tc.wantB)
 			}
 		})

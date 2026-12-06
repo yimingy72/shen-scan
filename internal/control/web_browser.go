@@ -306,6 +306,9 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if err := validateRenderSource(ctx, tx, p, b); err != nil {
 		return err
 	}
+	if b.Screenshot != nil && b.Screenshot.ReferenceOnly && (b.RenderSource == nil || len(b.Screenshot.PNG) > 0) {
+		return errors.New("invalid screenshot reference envelope")
+	}
 	jsSelected := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
 	jsRequired := jsSelected && (p.BrowserJSDOMRequired == nil || *p.BrowserJSDOMRequired)
 	screenshotSelected := p.WebScanOptions != nil && p.WebScanOptions.Screenshot

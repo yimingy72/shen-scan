@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"strconv"
+	"time"
 
 	"scanplatform/internal/webevidence"
 )
@@ -28,7 +30,7 @@ func browserConcurrency(availableMiB float64) int {
 // cloud credentials and unrelated inherited environment never enter the helper.
 func browserEnvironment() []string {
 	var values []string
-	for _, key := range []string{"WEB_SCREENSHOT_ENGINE", "WEB_BROWSER_CONTEXTS", "WEB_BROWSER_MAX_PAGES", "WEB_BROWSER_RSS_MIB", "WEB_DOM_DISABLE_STYLES", "BROWSER_IDLE_SECONDS"} {
+	for _, key := range []string{"WEB_SCREENSHOT_ENGINE", "WEB_BROWSER_CONTEXTS", "WEB_BROWSER_MAX_PAGES", "WEB_BROWSER_RSS_MIB", "BROWSER_IDLE_SECONDS"} {
 		if value := os.Getenv(key); value != "" {
 			values = append(values, key+"="+value)
 		}
@@ -36,11 +38,7 @@ func browserEnvironment() []string {
 	return values
 }
 
-func (p *browserProcess) readReplies(scanner interface {
-	Scan() bool
-	Bytes() []byte
-	Err() error
-}, generation uint64) {
+func (p *browserProcess) readReplies(scanner *bufio.Scanner, generation uint64) {
 	for scanner.Scan() {
 		raw := append([]byte(nil), scanner.Bytes()...)
 		var header struct {
@@ -97,9 +95,19 @@ func (p *browserProcess) runMultiplexed(ctx context.Context, binary string, inpu
 	if err := ctx.Err(); err != nil {
 		return nil, context.Cause(ctx)
 	}
-	p.mu.Lock()
+	for !p.mu.TryLock() {
+		select {
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if ctx.Err() != nil {
+		p.mu.Unlock()
+		return nil, context.Cause(ctx)
+	}
 	if p.cmd == nil {
-		if err := p.start(binary, resources); err != nil {
+		if err := p.startLocked(binary, resources); err != nil {
 			p.mu.Unlock()
 			return nil, err
 		}

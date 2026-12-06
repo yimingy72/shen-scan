@@ -69,3 +69,16 @@ for line in sys.stdin: threading.Thread(target=reply,args=(json.loads(line),),da
 		t.Fatal("could not restart helper", err, string(raw))
 	}
 }
+
+func TestBrowserIPCQueuedCancellation(t *testing.T) {
+	var p browserProcess
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	_, err := p.run(ctx, "unused-helper", webevidence.BrowserRequest{}, nil)
+	if err != context.DeadlineExceeded || time.Since(started) > time.Second {
+		t.Fatal("IPC startup queue ignored cancellation", err)
+	}
+}

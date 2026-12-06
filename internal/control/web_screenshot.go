@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
@@ -32,10 +33,11 @@ CREATE TABLE IF NOT EXISTS http_screenshots (
 );
 ALTER TABLE http_screenshots ADD COLUMN IF NOT EXISTS media_type text NOT NULL DEFAULT 'image/png';
 ALTER TABLE http_screenshots ADD COLUMN IF NOT EXISTS dhash text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS http_screenshots_run_sha256_idx ON http_screenshots(run_id,sha256);
 `
 
 func validateScreenshotPNG(s *webevidence.BrowserScreenshot) (image.Image, error) {
-	return webevidence.DecodeScreenshot(s)
+	return renderimage.DecodeScreenshot(s)
 }
 
 func screenshotThumbnail(source image.Image) ([]byte, error) {
@@ -61,6 +63,19 @@ func storeBrowserScreenshot(ctx context.Context, tx pgx.Tx, taskID string, attem
 		return metadata, nil
 	}
 	metadata.WebStage = s.WebStage
+	if s.ReferenceOnly && len(s.PNG) == 0 {
+		found, err := loadScreenshotReference(ctx, tx, taskID, s)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			s.State = "partial"
+			s.StopReason = "screenshot-reference-missing"
+			s.Error = "durable screenshot reference is unavailable"
+			metadata.WebStage = s.WebStage
+			return metadata, nil
+		}
+	}
 	if len(s.PNG) == 0 {
 		metadata.State = "partial"
 		if metadata.StopReason == "" {

@@ -174,6 +174,9 @@ func (b *browserRuntime) startBackend(ctx context.Context, backend string) error
 		Set("block-new-web-contents").Set("js-flags", "--max-old-space-size=128").
 		Delete("disable-popup-blocking").Delete("disable-site-isolation-trials").Delete("disable-ipc-flooding-protection")
 	b.launcher = browserMemoryFlags(b.launcher)
+	if backend == "headless-shell" {
+		b.launcher = browserShellMemoryFlags(b.launcher)
+	}
 	// Launcher lifetime is independent from entries; startup itself remains bounded.
 	launchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -195,6 +198,12 @@ func (b *browserRuntime) startBackend(ctx context.Context, backend string) error
 		return err
 	}
 	b.engine = engine
+	if backend == "headless-shell" {
+		if err = closeBrowserStartupPages(b.engine.Context(launchCtx)); err != nil {
+			b.close()
+			return err
+		}
+	}
 	version, err := (proto.BrowserGetVersion{}).Call(b.engine.Context(launchCtx))
 	if err != nil {
 		b.close()
@@ -271,7 +280,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		return output, fmt.Errorf("%w: %w", errBrowserRuntimeUnavailable, err)
 	}
 	b := &controlledBrowser
-	defer func() { lease.release(err != nil || ctx.Err() != nil) }()
+	defer func() { lease.release(ctx.Err() != nil) }()
 	output.BrowserVersion = lease.version
 	deniedBefore := b.proxyDenied.Load()
 	abortDone := make(chan struct{})
@@ -517,10 +526,6 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				switch e.ResourceType {
 				case proto.NetworkResourceTypeScript, proto.NetworkResourceTypeXHR, proto.NetworkResourceTypeFetch:
 				case proto.NetworkResourceTypeStylesheet:
-					if !input.Screenshot && os.Getenv("WEB_DOM_DISABLE_STYLES") == "1" {
-						_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
-						return
-					}
 				case proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont, proto.NetworkResourceTypeOther:
 					if !input.Screenshot {
 						// Intentionally omitted visual resources do not invalidate
@@ -728,7 +733,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			if href != "" {
 				output.FinalURL = href
 			}
-			output.Screenshot = browserCaptureScreenshot(page)
+			output.Screenshot = browserCaptureScreenshot(page, backend)
 		}
 	}
 	if output.JSDOMError != "" && !input.Screenshot {
@@ -930,6 +935,9 @@ func browserFulfill(page *rod.Page, e *proto.FetchRequestPaused, status int, hea
 // Sum the isolated process tree before reuse; recycle at a bounded aggregate RSS.
 // Chromium's per-renderer JS heap is also capped to 128 MiB at launch.
 func browserTreeRSS(pid int) (uint64, error) {
+	if runtime.GOOS == "linux" {
+		return browserProcTreeRSS(pid)
+	}
 	root, err := process.NewProcess(int32(pid))
 	if err != nil {
 		return 0, err

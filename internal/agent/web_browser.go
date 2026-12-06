@@ -169,6 +169,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	}
 	result.JSDOMEnabled = &jsEnabled
 	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, AdmissionURL: admission, AdmissionToken: token, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
+	input.RenderScope = task.RunID
 	binary, ok := webProbeBinary()
 	if !ok {
 		return finish("web browser helper is not installed", "browser-unavailable")
@@ -201,21 +202,25 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		result = webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser", Requests: budget.count()}
 		return finish("browser helper identity or request count mismatch", "browser-protocol-error")
 	}
+	a.browser.referenceScreenshot(task, &result)
+	a.browser.noteScreenshot(task, result)
 	return finish("")
 }
 
 // One reusable helper per Agent, separate from ordinary httpx helper processes.
 // Only the random loopback admission token crosses IPC, never Control credentials.
 type browserProcess struct {
-	mu         sync.Mutex
-	writeMu    sync.Mutex
-	cmd        *exec.Cmd
-	stdin      io.WriteCloser
-	scanner    *bufio.Scanner
-	done       chan error
-	dir        string
-	pending    map[string]chan browserReply
-	generation uint64
+	mu                   sync.Mutex
+	writeMu              sync.Mutex
+	cmd                  *exec.Cmd
+	stdin                io.WriteCloser
+	scanner              *bufio.Scanner
+	done                 chan error
+	dir                  string
+	pending              map[string]chan browserReply
+	generation           uint64
+	screenshotCandidates map[browserScreenshotTask]browserScreenshotUpload
+	uploadedScreenshots  map[string]time.Time
 }
 
 func browserCommand(binary string) (*exec.Cmd, error) {
@@ -227,6 +232,12 @@ func browserCommand(binary string) (*exec.Cmd, error) {
 }
 
 func (p *browserProcess) start(binary string, resources *resourceSampler) (err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.startLocked(binary, resources)
+}
+
+func (p *browserProcess) startLocked(binary string, resources *resourceSampler) (err error) {
 	cmd, err := browserCommand(binary)
 	if err != nil {
 		return err

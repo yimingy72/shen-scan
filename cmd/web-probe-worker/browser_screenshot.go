@@ -8,10 +8,12 @@ import (
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
 const screenshotEngine = "rod-v0.116.2/screenshot/system-chrome"
+const headlessShellScreenshotEngine = "rod-v0.116.2/screenshot/chrome-headless-shell"
 const obscuraVersion = "Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)"
 const obscuraScreenshotEngine = "obscura-v0.2.8-shen.2/screenshot/native-render"
 
@@ -26,12 +28,17 @@ func screenshotBackend(selected bool) (string, error) {
 		return "chrome", nil
 	case "obscura":
 		return "obscura", nil
+	case "headless-shell":
+		return "headless-shell", nil
 	default:
-		return "", fmt.Errorf("invalid WEB_SCREENSHOT_ENGINE %q (want chrome or obscura)", value)
+		return "", fmt.Errorf("invalid WEB_SCREENSHOT_ENGINE %q (want chrome, headless-shell or obscura)", value)
 	}
 }
 
 func selectedScreenshotEngine() string {
+	if os.Getenv("WEB_SCREENSHOT_ENGINE") == "headless-shell" {
+		return headlessShellScreenshotEngine
+	}
 	if os.Getenv("WEB_SCREENSHOT_ENGINE") == "obscura" {
 		return obscuraScreenshotEngine
 	}
@@ -41,7 +48,7 @@ func selectedScreenshotEngine() string {
 const screenshotWidth = 1280
 const screenshotHeight = 720
 
-func browserCaptureScreenshot(page *rod.Page) *webevidence.BrowserScreenshot {
+func browserCaptureScreenshot(page *rod.Page, backend string) *webevidence.BrowserScreenshot {
 	output := &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed"}}
 	// The caller sets a fixed device viewport. Capture only the first screen,
 	// so long documents cannot expand the screenshot allocation.
@@ -77,7 +84,13 @@ func browserCaptureScreenshot(page *rod.Page) *webevidence.BrowserScreenshot {
 			return nil, err
 		}
 		quality := 75
-		return page.Screenshot(false, &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatWebp, Quality: &quality})
+		options := &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatWebp, Quality: &quality}
+		// Pinned Obscura exposes a lossless WebP encoder and rejects a quality
+		// parameter. Keep that explicit backend native; never change renderer.
+		if backend == "obscura" {
+			options.Quality = nil
+		}
+		return page.Screenshot(false, options)
 	}()
 	if err != nil {
 		output.Error = err.Error()
@@ -100,7 +113,7 @@ func validateCapturedImage(data []byte, mediaType string) *webevidence.BrowserSc
 		return output
 	}
 	output.PNG, output.MediaType = data, mediaType
-	_, err := webevidence.DecodeScreenshot(output)
+	_, err := renderimage.DecodeScreenshot(output)
 	if err != nil || output.Width != screenshotWidth || output.Height != screenshotHeight {
 		output.State = "partial"
 		output.PNG = nil
