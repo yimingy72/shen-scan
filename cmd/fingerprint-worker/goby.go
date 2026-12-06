@@ -21,7 +21,7 @@ func gobyMatches(engine *fingers.Engine, raw string, callbacks ...func(string, *
 	var hits []hit
 	seen := map[string]bool{}
 	reasons := map[string]string{}
-	for _, finger := range engine.Goby().Fingers {
+	for _, finger := range engine.Goby().Candidates(raw) {
 		if seen[finger.SourceHash] {
 			continue
 		}

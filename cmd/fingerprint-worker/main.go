@@ -169,7 +169,7 @@ func main() {
 				bundleFatal(err)
 			}
 		}
-		engine, err = fingers.NewEngine(names...)
+		engine, err = fingers.NewHTTPEngine(names...)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
