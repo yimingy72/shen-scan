@@ -77,6 +77,9 @@ func TestScopeProxyEnforcesFrozenRequestBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer proxy.Close()
+	proxy.mu.Lock()
+	proxy.requestLimit = 1
+	proxy.mu.Unlock()
 	for i := 0; i < 2; i++ {
 		request := httptest.NewRequest("GET", fixture.URL+"/health", nil)
 		writer := httptest.NewRecorder()

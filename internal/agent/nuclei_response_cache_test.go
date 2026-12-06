@@ -160,3 +160,20 @@ func TestClusterReceiptCanBroadcastButCannotInventExchange(t *testing.T) {
 		t.Fatal("accepted changed body")
 	}
 }
+
+func TestNucleiCacheCannotBypassCancellationOrControlEndpointGuard(t *testing.T) {
+	scope := nucleiCacheScope{"run", "source", "worker", "session", 1}
+	ctx := context.WithValue(context.Background(), nucleiCacheScopeKey{}, scope)
+	request, _ := http.NewRequest("GET", "http://control.test:8080/health", nil)
+	a := &Agent{policy: targetPolicy{allowPrivate: true, controlHost: "control.test", controlPort: "8080"}}
+	a.nucleiResponses.put(nucleiResponseKey(scope, "127.0.0.1", request), nucleiCachedResponse{time.Now(), 200, http.Header{}, []byte("ready")})
+	base := &nucleiCacheTestTransport{}
+	if response, err := a.nucleiCachedRoundTrip(ctx, Endpoint{IP: "127.0.0.1"}, request, base); err == nil || response != nil || base.calls.Load() != 0 {
+		t.Fatal("cached control-plane endpoint bypassed target guard")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if response, err := a.nucleiCachedRoundTrip(cancelled, Endpoint{IP: "127.0.0.1"}, request, base); err == nil || response != nil || base.calls.Load() != 0 {
+		t.Fatal("cancelled execution reused evidence or reached transport")
+	}
+}

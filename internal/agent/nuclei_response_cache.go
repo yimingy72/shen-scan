@@ -40,24 +40,7 @@ type nucleiResponseCache struct {
 	bytes   int
 }
 
-func statelessNucleiGET(r *http.Request) bool {
-	if r == nil || r.URL == nil || r.Method != "GET" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.Body != nil && r.Body != http.NoBody || r.URL.User != nil {
-		return false
-	}
-	for _, h := range []string{"Cookie", "Authorization", "Proxy-Authorization", "Range", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since", "X-Api-Key"} {
-		if r.Header.Get(h) != "" {
-			return false
-		}
-	}
-	for name := range r.Header {
-		switch http.CanonicalHeaderKey(name) {
-		case "Host", "User-Agent", "Accept", "Accept-Encoding", "Accept-Language", "Connection":
-		default:
-			return false
-		}
-	}
-	return true
-}
+func statelessNucleiGET(r *http.Request) bool { return webevidence.ReadOnlyGET(r) }
 
 func statelessNucleiResponse(h http.Header) bool { return webevidence.ReadOnlyResponse(h) }
 
@@ -132,9 +115,16 @@ func (cache *nucleiResponseCache) get(key string, request *http.Request) *http.R
 // Source task/attempt/run and worker/session bind reuse to exactly the PoC's
 // frozen provenance, so a later attempt can never consume an earlier response.
 func (a *Agent) retainFingerprintObservation(ctx context.Context, task Task, obs *Observation) {
+	// Stay within the HTTP observation's existing reserved upload margin.
+	metadataBudget := 4096
 	for i := range obs.Technologies {
 		tech := &obs.Technologies[i]
 		product := productcatalog.Resolve(tech.Name, tech.Version)
+		cost := 64 + 6*(len(product.ID)+len(product.Version))
+		if cost > metadataBudget {
+			break
+		}
+		metadataBudget -= cost
 		tech.CanonicalProductID, tech.DetectedVersion = product.ID, product.Version
 	}
 	if ctx.Err() != nil || obs.Kind != "http" || obs.Truncated || obs.WebScanOptions == nil || obs.WebScanOptions.FingerprintMode == "" || obs.Error != "" {
@@ -185,6 +175,9 @@ func (a *Agent) retainFingerprintObservation(ctx context.Context, task Task, obs
 }
 
 func (a *Agent) nucleiCachedRoundTrip(ctx context.Context, ep Endpoint, request *http.Request, base http.RoundTripper) (*http.Response, error) {
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
 	scope, _ := ctx.Value(nucleiCacheScopeKey{}).(nucleiCacheScope)
 	key := nucleiResponseKey(scope, ep.IP, request)
 	if key != "" && ctx.Err() == nil {

@@ -1,6 +1,6 @@
 """Controlled local experiment; never scans an external target.
 
-Run with NUCLEI_BINARY and POC_WORKER_BINARY set. All files and runtime homes
+Run with NUCLEI_BINARY set. All files and runtime homes
 live under the supplied output directory; the parent reaps each process group.
 """
 import argparse
@@ -107,7 +107,7 @@ def environment(name):
     home.mkdir(exist_ok=True)
     for sub in ("config", "cache", "tmp"):
         (home / sub).mkdir(exist_ok=True)
-    return {"PATH": os.environ["PATH"], "HOME": str(home.resolve()), "XDG_CONFIG_HOME": str((home / "config").resolve()), "XDG_CACHE_HOME": str((home / "cache").resolve()), "TMPDIR": str((home / "tmp").resolve()), "GOMAXPROCS": "2", "GOMEMLIMIT": "256MiB", "NO_COLOR": "1", "DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD": "true"}
+    return {"PATH": os.environ["PATH"], "HOME": str(home.resolve()), "XDG_CONFIG_HOME": str((home / "config").resolve()), "XDG_CACHE_HOME": str((home / "cache").resolve()), "TMPDIR": str((home / "tmp").resolve()), "GOMAXPROCS": "1", "GOMEMLIMIT": "256MiB", "NO_COLOR": "1", "DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD": "true"}
 
 
 def cli_command(selected, clustered):
@@ -121,9 +121,10 @@ def measured_cli(name, groups, epochs):
     env = environment(name)
     before = state["requests"]
     times = []
-    events = matches = peak = 0
+    events = matches = peak = mismatches = 0
     for epoch in range(epochs):
         started = time.monotonic()
+        seen = set()
         for group_index, group in enumerate(groups):
             rss = args.out / f"{name}-rss.txt"
             command = [os.environ.get("TIME_BINARY") or shutil.which("time"), "-f", "%M", "-o", str(rss)] + cli_command(group, name != "baseline")
@@ -140,41 +141,22 @@ def measured_cli(name, groups, epochs):
             peak = max(peak, int(rss.read_text().strip()))
             for line in output.splitlines():
                 event = json.loads(line)
+                request_line = event.get("request", "").splitlines()[0] if event.get("request") else ""
+                key = (event.get("template-id"), request_line)
+                if key in seen or not event.get("response") or bool(event.get("matcher-status")) != ("/vulnerable/health " in request_line):
+                    mismatches += 1
+                seen.add(key)
                 events += 1
                 matches += bool(event.get("matcher-status"))
         times.append((time.monotonic() - started) * 1000)
-    return {"epoch_ms": times, "total_ms": sum(times), "peak_rss_kib": peak, "requests": state["requests"] - before, "events": events, "matches": matches}
+    return {"epoch_ms": times, "total_ms": sum(times), "peak_rss_kib": peak, "requests": state["requests"] - before, "events": events, "matches": matches, "mismatches": mismatches}
 
 
 results = {"templates": args.templates, "targets": len(targets), "epochs": args.epochs, "rate_per_ip": 10}
 results["baseline"] = measured_cli("baseline", [files[i:i+4] for i in range(0, len(files), 4)], 1)
 results["1B"] = measured_cli("1B", [files], args.epochs)
-before = state["requests"]
-rss = args.out / "1A-rss.txt"
-with (args.out / "1A.stderr").open("wb") as errors:
-    child = subprocess.Popen([os.environ.get("TIME_BINARY") or shutil.which("time"), "-f", "%M", "-o", str(rss), os.environ["POC_WORKER_BINARY"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, env=environment("1A"), start_new_session=True)
-    epochs = []
-    try:
-        for epoch in range(args.epochs):
-            started = time.monotonic()
-            child.stdin.write(json.dumps({"Templates": files, "Targets": targets, "Proxy": proxy_url}) + "\n")
-            child.stdin.flush()
-            while True:
-                line = child.stdout.readline()
-                if not line:
-                    raise RuntimeError("SDK worker omitted a result")
-                if line.startswith("{\"events\""):
-                    result = json.loads(line)
-                    break
-            result["wall_ms"] = (time.monotonic() - started) * 1000
-            epochs.append(result)
-        child.stdin.close()
-        child.wait(timeout=20)
-    finally:
-        if child.poll() is None:
-            os.killpg(child.pid, signal.SIGKILL)
-            child.wait()
-results["1A"] = {"epochs": epochs, "total_ms": sum(epoch["wall_ms"] for epoch in epochs), "peak_rss_kib": int(rss.read_text().strip()), "requests": state["requests"] - before}
+(args.out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+results["1B_after"] = measured_cli("1B_after", [files], args.epochs)
 (args.out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
 print(json.dumps(results, indent=2))
 for server in (proxy, fixture):

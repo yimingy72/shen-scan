@@ -97,10 +97,22 @@ func (a *Agent) runNucleiBatchProfile(ctx context.Context, ep Endpoint, rules []
 		return err
 	}
 	defer proxy.Close()
+	if clustered {
+		proxy.mu.Lock()
+		proxy.requestLimit = len(scope)
+		proxy.mu.Unlock()
+	}
 	args := []string{"-target", base.String(), "-templates", strings.Join(files, ","), "-type", "http", "-jsonl", "-silent", "-no-color", "-matcher-status", "-include-rr", "-disable-clustering",
 		"-disable-update-check", "-no-interactsh", "-disable-redirects", "-no-httpx", "-no-stdin", "-proxy", proxy.URL(), "-proxy-internal", "-auth=false",
 		"-rate-limit", "3", "-bulk-size", "1", "-concurrency", "1", "-payload-concurrency", "1", "-retries", "0", "-timeout", "90", "-response-size-read", "1048576", "-response-size-save", "196608"}
 	if clustered {
+		// The scope proxy still obtains one shared IP permit per wire request.
+		// Avoid an additional CLI limiter serializing below that central budget.
+		for i, arg := range args {
+			if arg == "-rate-limit" {
+				args[i+1] = "1000"
+			}
+		}
 		for i, arg := range args {
 			if arg == "-disable-clustering" {
 				args = append(args[:i], args[i+1:]...)

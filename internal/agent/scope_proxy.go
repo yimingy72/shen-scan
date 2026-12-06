@@ -51,7 +51,7 @@ func (a *Agent) startScopeProxy(ctx context.Context, ep Endpoint, rawBase string
 		return nil, err
 	}
 	proxy := &scopeProxy{
-		ctx: ctx, listener: listener, agent: a, endpoint: ep, base: base, requestLimit: len(requests),
+		ctx: ctx, listener: listener, agent: a, endpoint: ep, base: base,
 		allowed: make(map[string]bool, len(requests)), allowedPaths: make(map[string]bool, len(requests)), connections: make(map[net.Conn]struct{}),
 	}
 	for _, request := range requests {

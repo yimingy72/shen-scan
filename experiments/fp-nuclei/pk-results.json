@@ -1,0 +1,86 @@
+{
+  "templates": 32,
+  "targets": 2,
+  "epochs": 3,
+  "rate_per_ip": 10,
+  "baseline": {
+    "epoch_ms": [
+      8174.253325909376
+    ],
+    "total_ms": 8174.253325909376,
+    "peak_rss_kib": 107876,
+    "requests": 64,
+    "events": 64,
+    "matches": 32,
+    "mismatches": 0
+  },
+  "1B": {
+    "epoch_ms": [
+      378.8611930795014,
+      374.95991587638855,
+      363.4600460063666
+    ],
+    "total_ms": 1117.2811549622566,
+    "peak_rss_kib": 106192,
+    "requests": 6,
+    "events": 192,
+    "matches": 96,
+    "mismatches": 0
+  },
+  "1A": {
+    "epochs": [
+      {
+        "events": 64,
+        "matches": 32,
+        "mismatches": 0,
+        "elapsed_ms": 210.483,
+        "wall_ms": 387.03800505027175
+      },
+      {
+        "events": 64,
+        "matches": 32,
+        "mismatches": 0,
+        "elapsed_ms": 201.363,
+        "wall_ms": 201.7216340173036
+      },
+      {
+        "events": 64,
+        "matches": 32,
+        "mismatches": 0,
+        "elapsed_ms": 198.043,
+        "wall_ms": 198.41383211314678
+      }
+    ],
+    "total_ms": 787.1734711807221,
+    "peak_rss_kib": 123988,
+    "requests": 6
+  },
+  "1B_after": {
+    "epoch_ms": [
+      373.29285708256066,
+      357.0703018922359,
+      354.843620210886
+    ],
+    "total_ms": 1085.2067791856825,
+    "peak_rss_kib": 105700,
+    "requests": 6,
+    "events": 192,
+    "matches": 96,
+    "mismatches": 0
+  },
+  "metadata": {
+    "nuclei_version": "3.11.1",
+    "go_version": "1.27.4",
+    "gomaxprocs": 1,
+    "gomemlimit": "256MiB",
+    "sdk_source_sha256": "75ca5b1c747c589f7f75b90ce07036f1f858e5cff3c3926702b8669a6e3a131b",
+    "sdk_binary_sha256": "e3f4f6afeadd727b1581fb80306c043759c4a21abb534eddd62a9829f4d2c783",
+    "cli_binary_sha256": "cdfb21f65b6fde6f1f50224ada82b4dd8b1de006a76629a39ed582e0424a52dc",
+    "sdk_main_lines": 108,
+    "sdk_module_lines": 398,
+    "sdk_checksum_lines": 1634,
+    "winner": "1B",
+    "selection": "Fresh fenced task scopes: SDK cold path has no 20% gain; CLI has lower RSS and uses the existing immutable proxy lifecycle. Same-scope SDK warm advantage is reported separately.",
+    "invalid_initial_trial_excluded": "SDK template auto-install contaminated the first trial; final trial disables updates and refuses the independent metadata checker transport."
+  }
+}

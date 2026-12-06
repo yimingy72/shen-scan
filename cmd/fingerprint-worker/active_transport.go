@@ -437,6 +437,9 @@ func varyStar(h http.Header) bool {
 	return false
 }
 func (t *activeTransport) cacheKey(r *http.Request, enabled bool) string {
+	if t.input.WebScanOptions != nil && t.input.WebScanOptions.FingerprintMode != "" && !webevidence.ReadOnlyGET(r) {
+		return ""
+	}
 	if !enabled || (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 		return ""
 	}

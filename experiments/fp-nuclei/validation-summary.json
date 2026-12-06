@@ -1,0 +1,310 @@
+{
+  "commands": [
+    {
+      "module": "root",
+      "command": "go test -race -p 1 -json ./...",
+      "go": "1.25.3",
+      "environment": [
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=1",
+        "GOMEMLIMIT=512MiB",
+        "CONTROL_TEST_DATABASE_URL",
+        "NUCLEI_TEST_BINARY"
+      ],
+      "exit_code": 0
+    },
+    {
+      "module": "cmd/fingerprint-worker",
+      "command": "go test -race -p 1 -json ./...",
+      "go": "1.25.3",
+      "environment": [
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=1",
+        "GOMEMLIMIT=512MiB"
+      ],
+      "exit_code": 0
+    },
+    {
+      "module": "root supplemental",
+      "command": "go test -race -p 1 -json ./internal/agent -run '^TestRealNuclei(PoC|RootPoC)$'",
+      "go": "1.25.3",
+      "environment": [
+        "GOTOOLCHAIN=local",
+        "GOMAXPROCS=1",
+        "GOMEMLIMIT=512MiB",
+        "TEST_NUCLEI_BINARY"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "modules": {
+    "root": {
+      "packages": [
+        {
+          "package": "scanplatform/cmd/agent",
+          "status": "skip",
+          "elapsed_s": 0
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "status": "pass",
+          "elapsed_s": 0
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "status": "pass",
+          "elapsed_s": 103.754
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "status": "pass",
+          "elapsed_s": 0.004
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "status": "pass",
+          "elapsed_s": 108.078
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "status": "pass",
+          "elapsed_s": 0
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "status": "pass",
+          "elapsed_s": 0
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "status": "pass",
+          "elapsed_s": 0.001
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "status": "pass",
+          "elapsed_s": 0
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "status": "pass",
+          "elapsed_s": 0.001
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "status": "pass",
+          "elapsed_s": 0
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "status": "pass",
+          "elapsed_s": 0
+        }
+      ],
+      "passed_tests_and_subtests": 833,
+      "skipped_tests_and_subtests": [
+        "TestFrozenNucleiRealHelperSwitches",
+        "TestFingerprintHelperManifestAndErrorIsolation",
+        "TestHelperMemoryPressureRealWarmCycles",
+        "TestWebProbeSharedIPContention",
+        "TestRealHTTPXCFFDiscovery",
+        "TestNmapLoopbackHTTP",
+        "TestNmapRealSilentDeadline",
+        "TestRealNucleiPoC",
+        "TestRealNucleiRootPoC",
+        "TestServiceThroughputRealNmapCoverage",
+        "TestP2AgentEnrichmentRealHelper",
+        "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+        "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability",
+        "TestP2RealEightRequestAndCrossOriginBoundary",
+        "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+        "TestFullWebRealNavigationEvidence",
+        "TestWebProbePoolParallelReuseAndCancelIsolation",
+        "TestRealWebProbeHelpers",
+        "TestWebProbeProcessReuseCancellationAndIdentity",
+        "TestWebProbePermitsTLSPageAndIcons",
+        "TestFingerprintCheckerBuildsAndValidates",
+        "TestFingerprintExportFrozenNuclei",
+        "TestFingerprintReimportBaselineManifest",
+        "TestFingerprintReimportChangedPublicSemantics",
+        "TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest",
+        "TestFingerprintTaskSnapshotAndLeaseDownload",
+        "TestFullHTTPRealNavigationEvidence",
+        "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+        "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+        "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+        "TestIntegrationBrowserAPI",
+        "TestIntegrationRendererAgentControl",
+        "TestServiceThroughputAcceptRealNmap",
+        "TestLiveRuleSourcesAndClaimCapacity",
+        "TestAuditOfficialNucleiArchive",
+        "TestConvertOfficialNucleiArchive",
+        "TestFetchOfficialNuclei",
+        "TestConvertWappalyzerCorpus"
+      ],
+      "failed_tests": [],
+      "focused_checks": [
+        {
+          "test": "TestNucleiCapabilityProbesDoNotInheritCredentials",
+          "status": "pass"
+        },
+        {
+          "test": "TestRealNucleiClusterBroadcastsEveryPositiveAndNegative/false",
+          "status": "pass"
+        },
+        {
+          "test": "TestRealNucleiClusterBroadcastsEveryPositiveAndNegative/true",
+          "status": "pass"
+        },
+        {
+          "test": "TestRealNucleiClusterBroadcastsEveryPositiveAndNegative",
+          "status": "pass"
+        },
+        {
+          "test": "TestNucleiMicrocacheIdentityTTLAndMutationIsolation",
+          "status": "pass"
+        },
+        {
+          "test": "TestNucleiMicrocacheRejectsStateAndBounds",
+          "status": "pass"
+        },
+        {
+          "test": "TestNucleiCacheAcceptsOnlyCompleteCurrentFingerprintEvidence",
+          "status": "pass"
+        },
+        {
+          "test": "TestClusterReceiptCanBroadcastButCannotInventExchange",
+          "status": "pass"
+        },
+        {
+          "test": "TestNucleiCacheCannotBypassCancellationOrControlEndpointGuard",
+          "status": "pass"
+        },
+        {
+          "test": "TestPostgresClusteredProfileClaimsAndAttemptFence",
+          "status": "pass"
+        },
+        {
+          "test": "TestOriginalNucleiCapabilityClaim",
+          "status": "pass"
+        },
+        {
+          "test": "TestFrozenProductIndexAndVersionPruning",
+          "status": "pass"
+        },
+        {
+          "test": "TestClusterProfileBoundedAndHistorical",
+          "status": "pass"
+        },
+        {
+          "test": "TestCanonicalProductExactAliases",
+          "status": "pass"
+        },
+        {
+          "test": "TestAffectedVersionBoundariesAndUnknowns",
+          "status": "pass"
+        }
+      ]
+    },
+    "cmd/fingerprint-worker": {
+      "packages": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "status": "pass",
+          "elapsed_s": 230.338
+        }
+      ],
+      "passed_tests_and_subtests": 129,
+      "skipped_tests_and_subtests": [
+        "TestNucleiCorpusInventory",
+        "TestPerformanceRealBundle",
+        "TestStageAFingerprintMicrobenchmark",
+        "TestFrozenBaselinePackagesAndManifestGuard"
+      ],
+      "failed_tests": [],
+      "focused_checks": [
+        {
+          "test": "TestNonRootIndexedFanoutAndWildcard/mode=",
+          "status": "pass"
+        },
+        {
+          "test": "TestNonRootIndexedFanoutAndWildcard/mode=fast-v1",
+          "status": "pass"
+        },
+        {
+          "test": "TestNonRootIndexedFanoutAndWildcard/mode=exhaustive-v1",
+          "status": "pass"
+        },
+        {
+          "test": "TestNonRootIndexedFanoutAndWildcard",
+          "status": "pass"
+        },
+        {
+          "test": "TestSoft404DoesNotSuppressRealPathAndDynamicControl",
+          "status": "pass"
+        },
+        {
+          "test": "TestFingerprintFrozenModeRejectsUnknown",
+          "status": "pass"
+        }
+      ]
+    }
+  },
+  "supplemental_real_poc": [
+    {
+      "test": "TestRealNucleiPoC/http_matched",
+      "status": "pass",
+      "elapsed_s": 1.2
+    },
+    {
+      "test": "TestRealNucleiPoC/http_not_matched",
+      "status": "pass",
+      "elapsed_s": 0.88
+    },
+    {
+      "test": "TestRealNucleiPoC/https_matched",
+      "status": "pass",
+      "elapsed_s": 0.62
+    },
+    {
+      "test": "TestRealNucleiPoC/https_not_matched",
+      "status": "pass",
+      "elapsed_s": 0.59
+    },
+    {
+      "test": "TestRealNucleiPoC",
+      "status": "pass",
+      "elapsed_s": 3.29
+    },
+    {
+      "test": "TestRealNucleiRootPoC/http_matched",
+      "status": "pass",
+      "elapsed_s": 0.57
+    },
+    {
+      "test": "TestRealNucleiRootPoC/http_negative",
+      "status": "pass",
+      "elapsed_s": 0.6
+    },
+    {
+      "test": "TestRealNucleiRootPoC/https_matched",
+      "status": "pass",
+      "elapsed_s": 0.58
+    },
+    {
+      "test": "TestRealNucleiRootPoC/https_negative",
+      "status": "pass",
+      "elapsed_s": 0.55
+    },
+    {
+      "test": "TestRealNucleiRootPoC",
+      "status": "pass",
+      "elapsed_s": 2.3
+    },
+    {
+      "test": null,
+      "status": "pass",
+      "elapsed_s": 6.68
+    }
+  ]
+}

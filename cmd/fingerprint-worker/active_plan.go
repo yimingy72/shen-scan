@@ -30,7 +30,7 @@ type soft404Circuit struct{ signature string }
 // Two independent, unguessable paths avoid mistaking a single real page for a
 // wildcard. Exact decoded bodies only; no fuzzy text or size-only comparison.
 func detectSoft404(ctx context.Context, t *activeTransport, paths int) soft404Circuit {
-	if paths < 4 || t.input.WebScanOptions == nil || t.input.WebScanOptions.FingerprintMode == "" {
+	if paths < 4 || t.input.WebScanOptions == nil || t.input.WebScanOptions.FingerprintMode == "" || min(t.input.Active.MaxRequests-t.input.Active.RequestsUsed, t.input.Active.SegmentMaxRequests) < 6 {
 		return soft404Circuit{}
 	}
 	var signature string

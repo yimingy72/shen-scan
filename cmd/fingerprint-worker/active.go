@@ -46,7 +46,7 @@ func activeUnits(engine *fingers.Engine) []activeUnit {
 }
 
 func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]webevidence.Match, *webevidence.ActiveResult, error) {
-	return executeActivePlan(engine, input, activeUnits(engine))
+	return executeActivePlan(engine, input, nil)
 }
 
 func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, compiled []activeUnit) ([]webevidence.Match, *webevidence.ActiveResult, error) {
@@ -84,6 +84,9 @@ func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, c
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
+	if compiled == nil {
+		compiled = activeUnits(engine)
+	}
 	units := append([]activeUnit(nil), compiled...)
 	nuclei, err := nucleiUnits(input)
 	if err != nil {

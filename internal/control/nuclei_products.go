@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
-	"scanplatform/internal/pocpolicy"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/productcatalog"
 	"scanplatform/internal/rulelib"
 )
