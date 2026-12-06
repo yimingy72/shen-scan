@@ -37,9 +37,28 @@ func (a *Agent) supportsNucleiOriginal() bool {
 		if err != nil {
 			return
 		}
+		binary, err = filepath.Abs(binary)
+		if err != nil {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		output, err := exec.CommandContext(ctx, binary, "-h").CombinedOutput()
+		work, err := os.MkdirTemp("", "scanplatform-nuclei-capabilities-")
+		if err != nil {
+			return
+		}
+		defer os.RemoveAll(work)
+		for _, dir := range []string{"home", "config", "cache", "tmp", "templates"} {
+			if os.Mkdir(filepath.Join(work, dir), 0700) != nil {
+				return
+			}
+		}
+		probe := func(flag string) ([]byte, error) {
+			cmd := exec.CommandContext(ctx, binary, flag)
+			cmd.Dir, cmd.Env = work, nucleiEnvironment(work)
+			return cmd.CombinedOutput()
+		}
+		output, err := probe("-h")
 		if err != nil {
 			return
 		}
@@ -50,7 +69,7 @@ func (a *Agent) supportsNucleiOriginal() bool {
 			}
 		}
 		a.nucleiOriginalOK = true
-		versionOutput, err := exec.CommandContext(ctx, binary, "-version").CombinedOutput()
+		versionOutput, err := probe("-version")
 		if err == nil {
 			if match := nucleiVersionPattern.FindStringSubmatch(string(versionOutput)); len(match) == 2 {
 				a.nucleiEngineVersion = match[1]

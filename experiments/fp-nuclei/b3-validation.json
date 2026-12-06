@@ -1,0 +1,168 @@
+{
+  "reviewed_commit": "433694dbcc5b522a8a2eb5982266ee52c4ef740e",
+  "blocker": "B3: relative capability executable resolved against private working directory",
+  "go": "1.25.3",
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOTOOLCHAIN": "local",
+    "GOMEMLIMIT": "512MiB",
+    "GOFLAGS": "-p=1"
+  },
+  "actual_tools": [
+    "credential and private-directory sentinel for capability paths",
+    "Nuclei 3.11.1 for real B2 regressions"
+  ],
+  "cpu_window_decision": "After code and tests were written, asked coordinator for release; Run manager said coordinator stopped and delegated the decision; read-only process inspection found no build, test, Nuclei, Chrome or official runner, so resumed only requested Agent tests; explicit release arrived after the complete suite passed",
+  "commands": {
+    "counterfactual": "go test -race -p 1 -count=1 -json -overlay=\"$BEFORE_OVERLAY\" ./internal/agent -run '^TestNuclei(RelativeCapabilityProbeKeepsIsolation|CapabilityProbesDoNotInheritCredentials)$'",
+    "final": "go test -race -p 1 -count=1 -json ./internal/agent/..."
+  },
+  "counterfactual": {
+    "source": "reviewed commit original nuclei.go overlaid onto current source; actual source unchanged",
+    "expected_failure": "absolute passes; relative reports original=false batch=false version empty",
+    "exit_code": 1,
+    "pass": 2,
+    "fail": 2,
+    "skip": 0,
+    "packages": [
+      {
+        "Package": "scanplatform/internal/agent",
+        "Action": "fail",
+        "Elapsed": 0.042
+      }
+    ],
+    "package_output": [
+      "FAIL\tscanplatform/internal/agent\t0.041s"
+    ],
+    "skipped_tests": [],
+    "skip_reasons": {},
+    "failed_tests": [
+      "TestNucleiRelativeCapabilityProbeKeepsIsolation/relative",
+      "TestNucleiRelativeCapabilityProbeKeepsIsolation"
+    ],
+    "race_warnings": 0
+  },
+  "final": {
+    "exit_code": 0,
+    "pass": 315,
+    "fail": 0,
+    "skip": 20,
+    "packages": [
+      {
+        "Package": "scanplatform/internal/agent",
+        "Action": "pass",
+        "Elapsed": 85.262
+      }
+    ],
+    "package_output": [
+      "ok  \tscanplatform/internal/agent\t85.261s"
+    ],
+    "skipped_tests": [
+      "TestFrozenNucleiRealHelperSwitches",
+      "TestFingerprintHelperManifestAndErrorIsolation",
+      "TestAgentHeartbeatControlContract",
+      "TestHelperMemoryPressureRealWarmCycles",
+      "TestWebProbeSharedIPContention",
+      "TestRealHTTPXCFFDiscovery",
+      "TestNmapLoopbackHTTP",
+      "TestNmapRealSilentDeadline",
+      "TestAgentPoolPauseControlResume",
+      "TestServiceThroughputRealNmapCoverage",
+      "TestP2AgentEnrichmentRealHelper",
+      "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+      "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability",
+      "TestP2RealEightRequestAndCrossOriginBoundary",
+      "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+      "TestFullWebRealNavigationEvidence",
+      "TestWebProbePoolParallelReuseAndCancelIsolation",
+      "TestRealWebProbeHelpers",
+      "TestWebProbeProcessReuseCancellationAndIdentity",
+      "TestWebProbePermitsTLSPageAndIcons"
+    ],
+    "skip_reasons": {
+      "TestFrozenNucleiRealHelperSwitches": [
+        "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+      ],
+      "TestFingerprintHelperManifestAndErrorIsolation": [
+        "fingerprint_test.go:145: set TEST_FINGERPRINT_BINARY to built helper"
+      ],
+      "TestAgentHeartbeatControlContract": [
+        "heartbeat_control_integration_test.go:32: CONTROL_TEST_DATABASE_URL is not set"
+      ],
+      "TestHelperMemoryPressureRealWarmCycles": [
+        "helper_idle_memory_test.go:85: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+      ],
+      "TestWebProbeSharedIPContention": [
+        "http_budget_contention_test.go:30: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestRealHTTPXCFFDiscovery": [
+        "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+      ],
+      "TestNmapLoopbackHTTP": [
+        "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+      ],
+      "TestNmapRealSilentDeadline": [
+        "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+      ],
+      "TestAgentPoolPauseControlResume": [
+        "pool_pause_control_integration_test.go:25: CONTROL_TEST_DATABASE_URL is not set"
+      ],
+      "TestServiceThroughputRealNmapCoverage": [
+        "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+      ],
+      "TestP2AgentEnrichmentRealHelper": [
+        "web_enrichment_test.go:40: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestP2SlowTLSSupplementRefreshesOneLogicalRequest": [
+        "web_enrichment_test.go:304: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability": [
+        "web_enrichment_test.go:348: actual fingerprint helper required"
+      ],
+      "TestP2RealEightRequestAndCrossOriginBoundary": [
+        "web_enrichment_test.go:385: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestFullWebInlinePNGUsesVerifiedNavigationSource": [
+        "web_navigation_test.go:63: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestFullWebRealNavigationEvidence": [
+        "web_navigation_test.go:119: set TEST_WEB_PROBE_BINARY to actual helper"
+      ],
+      "TestWebProbePoolParallelReuseAndCancelIsolation": [
+        "web_probe_pool_test.go:25: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestRealWebProbeHelpers": [
+        "web_probe_test.go:28: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+      ],
+      "TestWebProbeProcessReuseCancellationAndIdentity": [
+        "web_probe_test.go:92: set TEST_WEB_PROBE_BINARY to built helper"
+      ],
+      "TestWebProbePermitsTLSPageAndIcons": [
+        "web_probe_test.go:168: set TEST_WEB_PROBE_BINARY to built helper"
+      ]
+    },
+    "failed_tests": [],
+    "race_warnings": 0
+  },
+  "final_regressions": {
+    "TestNucleiRelativeCapabilityProbeKeepsIsolation": {
+      "pass": 3,
+      "fail": 0,
+      "skip": 0
+    },
+    "TestNucleiCapabilityProbesDoNotInheritCredentials": {
+      "pass": 1,
+      "fail": 0,
+      "skip": 0
+    },
+    "TestRealRunPoCFreshResponsesDoNotCrossExecutions": {
+      "pass": 13,
+      "fail": 0,
+      "skip": 0
+    }
+  },
+  "official_benchmark_run": false,
+  "root_whole_module_run": false,
+  "fingerprint_module_race_run": false,
+  "web_module_run": false
+}

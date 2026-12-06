@@ -53,14 +53,16 @@ type Task struct {
 }
 
 type Technology struct {
-	RuleIDs         []string `json:"rule_ids,omitempty"`
-	Candidate       bool     `json:"candidate,omitempty"`
-	CandidateReason string   `json:"candidate_reason,omitempty"`
-	Name            string   `json:"name"`
-	Version         string   `json:"version,omitempty"`
-	Evidence        string   `json:"evidence,omitempty"`
-	RuleID          string   `json:"rule_id,omitempty"`
-	RuleRevision    int      `json:"rule_revision,omitempty"`
+	CanonicalProductID string   `json:"canonical_product_id,omitempty"`
+	DetectedVersion    string   `json:"detected_version,omitempty"`
+	RuleIDs            []string `json:"rule_ids,omitempty"`
+	Candidate          bool     `json:"candidate,omitempty"`
+	CandidateReason    string   `json:"candidate_reason,omitempty"`
+	Name               string   `json:"name"`
+	Version            string   `json:"version,omitempty"`
+	Evidence           string   `json:"evidence,omitempty"`
+	RuleID             string   `json:"rule_id,omitempty"`
+	RuleRevision       int      `json:"rule_revision,omitempty"`
 }
 
 type Observation struct {

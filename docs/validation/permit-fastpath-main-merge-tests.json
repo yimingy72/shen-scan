@@ -1,0 +1,411 @@
+{
+  "date": "2026-12-06",
+  "parents": [
+    "9988a77be896cc602b0498d1a0d85db09cc663d1",
+    "ccfcc2f47c7e2b9d49ac653d784f81e534eab741"
+  ],
+  "source_manifest": {
+    "algorithm": "sha256",
+    "format": "git ls-tree -r rows for Go sources and module files; newline-terminated",
+    "sha256": "5e19a5bcfd0e5db1ec6063bd62d9562da382cda52b5f881dae06658161a725e1",
+    "entries": 635
+  },
+  "conflicts": [
+    "IMPOSSIBLE.md",
+    "internal/control/agent.go"
+  ],
+  "configuration": {
+    "GOMAXPROCS": 1,
+    "GOFLAGS": "-p=1",
+    "go_root_and_fingerprint": "go1.25.3",
+    "go_web_helper": "go1.26.0",
+    "platform": "linux/amd64",
+    "private_postgresql": true
+  },
+  "build_vet": [
+    {
+      "module": ".",
+      "action": "build",
+      "exit_code": 0,
+      "elapsed_seconds": 111.366
+    },
+    {
+      "module": ".",
+      "action": "vet",
+      "exit_code": 0,
+      "elapsed_seconds": 18.649
+    },
+    {
+      "module": "cmd/fingerprint-worker",
+      "action": "build",
+      "exit_code": 0,
+      "elapsed_seconds": 3.728
+    },
+    {
+      "module": "cmd/fingerprint-worker",
+      "action": "vet",
+      "exit_code": 0,
+      "elapsed_seconds": 4.528
+    },
+    {
+      "module": "cmd/web-probe-worker",
+      "action": "build",
+      "exit_code": 0,
+      "elapsed_seconds": 12.516
+    },
+    {
+      "module": "cmd/web-probe-worker",
+      "action": "vet",
+      "exit_code": 0,
+      "elapsed_seconds": 29.696
+    }
+  ],
+  "root_race_command": "go test -race -p 1 -count=1 -json ./...",
+  "root_race": {
+    "exit_code": 0,
+    "elapsed_seconds": 348.246,
+    "test_counts": {
+      "pass": 1014,
+      "skip": 46,
+      "fail": 0
+    },
+    "package_counts": {
+      "skip": 6,
+      "pass": 15,
+      "fail": 0
+    },
+    "top_level_pass": 457,
+    "subtest_pass": 557,
+    "data_race_warnings": 0,
+    "missing_pg_skips": 0,
+    "by_package": {
+      "scanplatform/bench/harness": {
+        "pass": 3,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/bench/judge": {
+        "pass": 40,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/cmd/server": {
+        "pass": 2,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/agent": {
+        "pass": 358,
+        "fail": 0,
+        "skip": 27
+      },
+      "scanplatform/internal/cloud": {
+        "pass": 136,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/control": {
+        "pass": 337,
+        "fail": 0,
+        "skip": 15
+      },
+      "scanplatform/internal/fingerprintbundle": {
+        "pass": 2,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/httpadmission": {
+        "pass": 20,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/httpcredit": {
+        "pass": 9,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/pocpolicy": {
+        "pass": 23,
+        "fail": 0,
+        "skip": 1
+      },
+      "scanplatform/internal/productcatalog": {
+        "pass": 2,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/renderimage": {
+        "pass": 4,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/rulelib": {
+        "pass": 50,
+        "fail": 0,
+        "skip": 0
+      },
+      "scanplatform/internal/rulesource": {
+        "pass": 9,
+        "fail": 0,
+        "skip": 3
+      },
+      "scanplatform/internal/webevidence": {
+        "pass": 19,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    "optional_skips": [
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestConnectSweepMicro",
+        "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestFrozenNucleiRealHelperSwitches",
+        "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestFingerprintHelperManifestAndErrorIsolation",
+        "reason": "fingerprint_test.go:145: set TEST_FINGERPRINT_BINARY to built helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestHelperMemoryPressureRealWarmCycles",
+        "reason": "helper_idle_memory_test.go:85: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestWebProbeSharedIPContention",
+        "reason": "http_budget_contention_test.go:30: set TEST_WEB_PROBE_BINARY to built helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealHTTPXCFFDiscovery",
+        "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestNmapLoopbackHTTP",
+        "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestNmapRealSilentDeadline",
+        "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealNucleiBatchSingleResponseAndCancelResume",
+        "reason": "nuclei_batch_test.go:58: NUCLEI_TEST_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealNucleiBatchProxy502CannotBecomeTargetEvidence",
+        "reason": "nuclei_batch_test.go:144: NUCLEI_TEST_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealNucleiClusterBroadcastsEveryPositiveAndNegative",
+        "reason": "nuclei_cluster_test.go:20: NUCLEI_TEST_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealRunPoCFreshResponsesDoNotCrossExecutions",
+        "reason": "nuclei_response_cache_poc_test.go:22: NUCLEI_TEST_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealNucleiPoC",
+        "reason": "poc_test.go:336: set TEST_NUCLEI_BINARY to the official Nuclei executable"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealNucleiRootPoC",
+        "reason": "poc_test.go:398: set TEST_NUCLEI_BINARY to the official Nuclei executable"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestNucleiOriginalExecutionStates",
+        "reason": "poc_test.go:520: NUCLEI_TEST_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestFastPathRealNmapMicro",
+        "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestServiceThroughputRealNmapCoverage",
+        "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestP2AgentEnrichmentRealHelper",
+        "reason": "web_enrichment_test.go:40: set TEST_WEB_PROBE_BINARY to actual helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+        "reason": "web_enrichment_test.go:304: set TEST_WEB_PROBE_BINARY to actual helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability",
+        "reason": "web_enrichment_test.go:348: actual fingerprint helper required"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestP2RealEightRequestAndCrossOriginBoundary",
+        "reason": "web_enrichment_test.go:385: set TEST_WEB_PROBE_BINARY to actual helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+        "reason": "web_navigation_test.go:63: set TEST_WEB_PROBE_BINARY to actual helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestFullWebRealNavigationEvidence",
+        "reason": "web_navigation_test.go:119: set TEST_WEB_PROBE_BINARY to actual helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestWebProbePoolParallelReuseAndCancelIsolation",
+        "reason": "web_probe_pool_test.go:25: set TEST_WEB_PROBE_BINARY to built helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestRealWebProbeHelpers",
+        "reason": "web_probe_test.go:28: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestWebProbeProcessReuseCancellationAndIdentity",
+        "reason": "web_probe_test.go:92: set TEST_WEB_PROBE_BINARY to built helper"
+      },
+      {
+        "package": "scanplatform/internal/agent",
+        "test": "TestWebProbePermitsTLSPageAndIcons",
+        "reason": "web_probe_test.go:168: set TEST_WEB_PROBE_BINARY to built helper"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintCheckerBuildsAndValidates",
+        "reason": "fingerprint_bundles_test.go:100: TEST_FINGERPRINT_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintExportFrozenNuclei",
+        "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintReimportBaselineManifest",
+        "reason": "fingerprint_review_test.go:95: set TEST_FINGERPRINT_BINARY to built helper"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintReimportChangedPublicSemantics",
+        "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest",
+        "reason": "fingerprint_review_test.go:289: set TEST_FINGERPRINT_BINARY"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFingerprintTaskSnapshotAndLeaseDownload",
+        "reason": "fingerprint_task_test.go:28: TEST_FINGERPRINT_BINARY is not set"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestFullHTTPRealNavigationEvidence",
+        "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+        "reason": "http_nuclei_integration_test.go:42: real binary required"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+        "reason": "http_nuclei_integration_test.go:42: real binary required"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+        "reason": "http_nuclei_integration_test.go:42: real binary required"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationBrowserAPI",
+        "reason": "http_nuclei_integration_test.go:557: set INTEGRATION_UI_NODE after building web/dist"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestPostgresSoft404ProductEvidenceToNuclei",
+        "reason": "nuclei_soft404_test.go:31: set TEST_FINGERPRINT_BINARY to the built fingerprint helper"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestIntegrationRendererAgentControl",
+        "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestServiceThroughputAcceptRealNmap",
+        "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+      },
+      {
+        "package": "scanplatform/internal/control",
+        "test": "TestLiveRuleSourcesAndClaimCapacity",
+        "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+      },
+      {
+        "package": "scanplatform/internal/pocpolicy",
+        "test": "TestAuditOfficialNucleiArchive",
+        "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "test": "TestConvertOfficialNucleiArchive",
+        "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "test": "TestFetchOfficialNuclei",
+        "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+      },
+      {
+        "package": "scanplatform/internal/rulesource",
+        "test": "TestConvertWappalyzerCorpus",
+        "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+      }
+    ],
+    "failed_tests": []
+  },
+  "raw_output_sha256": {
+    "root-race.jsonl": "ffcdade8cf86c831d3072088b783ef55febdedd1af195eb67cb135454df3145a",
+    "root-race.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "validation_scope": {
+    "official_benchmark_run": false,
+    "independent_helper_race_run": false,
+    "performance_claim_for_merged_tree": false
+  },
+  "hygiene": {
+    "protected_files_equal_main": true,
+    "helper_modules_equal_main": true,
+    "inflight_and_lifetime_equal_track3_parent": true,
+    "all_failure_records_retained": true,
+    "private_pg_stopped": true,
+    "private_pgdata_removed": true,
+    "branch_pushed": false,
+    "pr_created": false
+  }
+}

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"scanplatform/internal/webevidence"
@@ -24,26 +25,38 @@ func serveBrowser(input io.Reader, output io.Writer) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)
+	var workers sync.WaitGroup
+	var writeMu sync.Mutex
+	var writeErr error
+	slots := make(chan struct{}, browserContextLimit())
 	for scanner.Scan() {
-		controlledBrowser.stopIdle()
 		var request webevidence.BrowserRequest
 		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+			workers.Wait()
 			return err
 		}
-		result, err := probeBrowser(context.Background(), request)
-		if err != nil {
-			result.Error = err.Error()
-			result.Complete = false
-			if result.StopReason == "" {
-				result.StopReason = "browser-error"
+		slots <- struct{}{}
+		workers.Add(1)
+		go func(request webevidence.BrowserRequest) {
+			defer workers.Done()
+			defer func() { <-slots }()
+			result, err := probeBrowser(context.Background(), request)
+			if err != nil {
+				result.Error = err.Error()
+				result.Complete = false
+				if result.StopReason == "" {
+					result.StopReason = "browser-error"
+				}
 			}
-		}
-		if err := encoder.Encode(result); err != nil {
-			return err
-		}
-		controlledBrowser.scheduleIdle(browserIdleDelay())
+			writeMu.Lock()
+			defer writeMu.Unlock()
+			if writeErr == nil {
+				writeErr = encoder.Encode(result)
+			}
+		}(request)
 	}
-	return scanner.Err()
+	workers.Wait()
+	return errors.Join(scanner.Err(), writeErr)
 }
 
 func browserIdleDelay() time.Duration {
@@ -81,6 +94,10 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 	if input.Protocol != webevidence.Protocol || input.Profile != webevidence.BrowserProfile {
 		return result, errors.New("unsupported browser IPC protocol/profile")
 	}
+	if _, configErr := screenshotBackend(shotEnabled); configErr != nil {
+		result.StopReason = "browser-configuration-error"
+		return result, configErr
+	}
 	if !jsEnabled && !shotEnabled {
 		result.Complete = true
 		result.StopReason = "not-applicable"
@@ -95,7 +112,15 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 	if input.MaxRequests <= 0 {
 		return result, errors.New("browser request budget exhausted")
 	}
+	target, targetErr := validateBrowserTarget(input.ProbeRequest)
+	if targetErr != nil {
+		return result, targetErr
+	}
+	if _, _, identityErr := browserFixedIdentity(input.ProbeRequest, target); identityErr != nil {
+		return result, identityErr
+	}
 	var matcher *browserfp.Matcher
+	staticPlan := !jsEnabled
 	collector := ""
 	if jsEnabled {
 		executionPlan, planErr := cachedBrowserExecutionPlan(input.CFF, result.CFFSHA256)
@@ -109,6 +134,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 			jsEnabled = false
 		}
 		if jsEnabled {
+			staticPlan = staticBrowserPlan(matcher.Plan())
 			result.PlanSHA256 = executionPlan.planSHA256
 			result.SampleWindow = "DOMContentLoaded and settled load/in-flight window (up to 2.5s); later asynchronous mutations outside sampled coverage"
 			if !executionPlan.hasRules {
@@ -128,6 +154,20 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 	runtimeInput := browserRunInput{Request: input.ProbeRequest, Eval: collector, Screenshot: shotEnabled}
 	if input.Seed != nil {
 		runtimeInput.Seed = *input.Seed
+	}
+	if key, signature := renderClusterKey(input, staticPlan); key != "" {
+		entry, owner, cacheErr := renderedPages.borrow(ctx, key)
+		if cacheErr != nil {
+			return result, cacheErr
+		}
+		if entry != nil {
+			if !owner {
+				return reusedRender(entry, input), nil
+			}
+			defer func() {
+				renderedPages.finish(key, signature, entry, result, err, input.Seed.BodySHA256, input.RenderScope)
+			}()
+		}
 	}
 	observed, runErr := runBrowser(ctx, runtimeInput)
 	// A failed startup cannot refresh a different renderer's cached readiness.

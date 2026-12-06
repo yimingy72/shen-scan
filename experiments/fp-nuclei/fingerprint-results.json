@@ -1,0 +1,81 @@
+{
+  "fp-baseline": {
+    "allocated_bytes": [
+      22795088,
+      22729760,
+      22716816,
+      22657264,
+      22739208
+    ],
+    "compile_ms": 146.246,
+    "epoch_ms": [
+      87.09,
+      77.104,
+      79.005,
+      85.567,
+      77.528
+    ],
+    "epochs": 5,
+    "recall": 1,
+    "requests": 20,
+    "rules": 512,
+    "peak_rss_kib": 45144,
+    "median_epoch_ms": 79.005
+  },
+  "fp-current": {
+    "allocated_bytes": [
+      10523552,
+      10378704,
+      10435256,
+      10427416,
+      10426872
+    ],
+    "compile_ms": 114.454,
+    "epoch_ms": [
+      31.694,
+      25.775,
+      23.811,
+      25.464,
+      24.726
+    ],
+    "epochs": 5,
+    "recall": 1,
+    "requests": 25,
+    "rules": 512,
+    "peak_rss_kib": 32400,
+    "median_epoch_ms": 25.464
+  },
+  "fp-baseline-after": {
+    "allocated_bytes": [
+      22816544,
+      22719608,
+      22716720,
+      22657808,
+      22738280
+    ],
+    "compile_ms": 145.143,
+    "epoch_ms": [
+      74.876,
+      80.926,
+      89.322,
+      71.512,
+      78.961
+    ],
+    "epochs": 5,
+    "recall": 1,
+    "requests": 20,
+    "rules": 512,
+    "peak_rss_kib": 45832,
+    "median_epoch_ms": 78.961
+  },
+  "metadata": {
+    "go": "1.25.3",
+    "gomaxprocs": 1,
+    "gomemlimit": "512MiB",
+    "baseline_commit": "d6e0c76e0ee0aff3c233464bccf566c703364a32",
+    "fixture": "512 original non-root GET matcher records sharing four distinct paths; identical test source on both trees",
+    "admission": "immediate loopback permit fixture: matcher microbenchmark, not the official 10-RPS full pipeline",
+    "body": "fixture genuine portal",
+    "note": "Baseline already deduplicates non-root transport requests; new policy adds a missing-path control. No 70% fingerprint request reduction is claimed."
+  }
+}

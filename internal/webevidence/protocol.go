@@ -33,13 +33,17 @@ const (
 // A nil options pointer preserves historical frozen execution. New runs always
 // carry an explicit object, including the valid collection-only all-false case.
 type WebScanOptions struct {
-	Passive    bool `json:"passive"`
-	Active     bool `json:"active"`
-	JSDOM      bool `json:"js_dom"`
-	Screenshot bool `json:"screenshot"`
+	// Empty preserves historical snapshots; new defaults freeze fast-v1.
+	FingerprintMode string `json:"fingerprint_mode,omitempty"`
+	Passive         bool   `json:"passive"`
+	Active          bool   `json:"active"`
+	JSDOM           bool   `json:"js_dom"`
+	Screenshot      bool   `json:"screenshot"`
 }
 
-func DefaultWebScanOptions() WebScanOptions { return WebScanOptions{Passive: true, Active: true} }
+func DefaultWebScanOptions() WebScanOptions {
+	return WebScanOptions{Passive: true, Active: true, FingerprintMode: "fast-v1"}
+}
 
 type WebStage struct {
 	State      string `json:"state"`
@@ -62,24 +66,29 @@ type RendererCapability struct {
 	UnavailableReason string `json:"unavailable_reason,omitempty"`
 }
 
-// PNG is IPC/upload only; Control removes it from indexed evidence and stores
+// PNG (legacy field name, PNG or explicit WebP) is IPC/upload only; Control removes it from indexed evidence and stores
 // validated bytes separately. No worker-supplied local filesystem path is used.
 type BrowserScreenshot struct {
 	WebStage
-	PNG    []byte `json:"png,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
-	SHA256 string `json:"sha256,omitempty"`
+	PNG           []byte `json:"png,omitempty"`
+	Width         int    `json:"width,omitempty"`
+	Height        int    `json:"height,omitempty"`
+	SHA256        string `json:"sha256,omitempty"`
+	MediaType     string `json:"media_type,omitempty"`
+	DHash         string `json:"dhash,omitempty"`
+	ReferenceOnly bool   `json:"reference_only,omitempty"`
 }
 
 type ScreenshotMetadata struct {
 	WebStage
-	ID     string `json:"id,omitempty"`
-	URL    string `json:"url,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
-	SHA256 string `json:"sha256,omitempty"`
-	Bytes  int    `json:"bytes,omitempty"`
+	ID        string `json:"id,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+	Bytes     int    `json:"bytes,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
+	DHash     string `json:"dhash,omitempty"`
 }
 
 type ProbeRequest struct {
@@ -170,8 +179,9 @@ type BrowserParentIdentity struct {
 
 type BrowserRequest struct {
 	ProbeRequest
-	Parent BrowserParentIdentity `json:"parent"`
-	Seed   *Response             `json:"seed,omitempty"`
+	RenderScope string                `json:"render_scope,omitempty"`
+	Parent      BrowserParentIdentity `json:"parent"`
+	Seed        *Response             `json:"seed,omitempty"`
 }
 
 type BrowserBlockedRequest struct {
@@ -181,6 +191,7 @@ type BrowserBlockedRequest struct {
 }
 
 type BrowserResult struct {
+	RenderSource           *RenderSource           `json:"render_source,omitempty"`
 	JSDOMEnabled           *bool                   `json:"js_dom_enabled,omitempty"`
 	JSDOM                  *WebStage               `json:"js_dom,omitempty"`
 	Screenshot             *BrowserScreenshot      `json:"screenshot,omitempty"`

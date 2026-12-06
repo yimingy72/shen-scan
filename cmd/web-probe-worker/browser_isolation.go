@@ -28,8 +28,8 @@ func browserIsolatedLauncher(ctx context.Context, profile string) (string, error
 }
 
 func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (string, error) {
-	if backend == "obscura" && runtime.GOOS != "linux" {
-		return "", errors.New("Obscura isolation is available on Linux only")
+	if (backend == "obscura" || backend == "headless-shell") && runtime.GOOS != "linux" {
+		return "", errors.New("selected renderer isolation is available on Linux only")
 	}
 	switch runtime.GOOS {
 	case "linux":
@@ -42,6 +42,9 @@ func browserIsolatedLauncherFor(ctx context.Context, profile, backend string) (s
 		}
 		if backend == "obscura" {
 			wrapper = "/usr/local/libexec/shen-obscura"
+		}
+		if backend == "headless-shell" {
+			wrapper = "/usr/local/libexec/shen-browser-headless-shell"
 		}
 		if !filepath.IsAbs(wrapper) {
 			return "", errors.New("browser isolation launcher must have an absolute path")

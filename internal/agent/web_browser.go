@@ -34,10 +34,10 @@ func (a *Agent) canAdmitBrowser() bool {
 	}
 	a.mu.Lock()
 	count := len(a.active)
+	activeBrowsers := 0
 	for _, t := range a.active {
 		if t.browser {
-			a.mu.Unlock()
-			return false
+			activeBrowsers++
 		}
 	}
 	a.mu.Unlock()
@@ -45,6 +45,10 @@ func (a *Agent) canAdmitBrowser() bool {
 		return false
 	}
 	metrics := a.resources.metrics()
+	availableMiB, _ := metrics["mem_available_mib"].(float64)
+	if activeBrowsers >= browserConcurrency(availableMiB) {
+		return false
+	}
 	if available, ok := metrics["mem_available_mib"].(float64); ok && available < browserMinAvailableMiB {
 		return false
 	}
@@ -173,6 +177,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	}
 	result.JSDOMEnabled = &jsEnabled
 	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, AdmissionURL: admission, AdmissionToken: token, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
+	input.RenderScope = task.RunID
 	binary, ok := webProbeBinary()
 	if !ok {
 		return finish("web browser helper is not installed", "browser-unavailable")
@@ -210,18 +215,25 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		result = webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser", Requests: budget.count()}
 		return finish("browser helper identity or request count mismatch", "browser-protocol-error")
 	}
+	a.browser.referenceScreenshot(task, &result)
+	a.browser.noteScreenshot(task, result)
 	return finish("")
 }
 
 // One reusable helper per Agent, separate from ordinary httpx helper processes.
 // Only the random loopback admission token crosses IPC, never Control credentials.
 type browserProcess struct {
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	scanner *bufio.Scanner
-	done    chan error
-	dir     string
+	mu                   sync.Mutex
+	writeMu              sync.Mutex
+	cmd                  *exec.Cmd
+	stdin                io.WriteCloser
+	scanner              *bufio.Scanner
+	done                 chan error
+	dir                  string
+	pending              map[string]chan browserReply
+	generation           uint64
+	screenshotCandidates map[browserScreenshotTask]browserScreenshotUpload
+	uploadedScreenshots  map[string]time.Time
 }
 
 func browserCommand(binary string) (*exec.Cmd, error) {
@@ -233,6 +245,12 @@ func browserCommand(binary string) (*exec.Cmd, error) {
 }
 
 func (p *browserProcess) start(binary string, resources *resourceSampler) (err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.startLocked(binary, resources)
+}
+
+func (p *browserProcess) startLocked(binary string, resources *resourceSampler) (err error) {
 	cmd, err := browserCommand(binary)
 	if err != nil {
 		return err
@@ -253,7 +271,7 @@ func (p *browserProcess) start(binary string, resources *resourceSampler) (err e
 	}
 	setProcessGroup(cmd)
 	cmd.Env = append(httpxEnvironment(dir), "PATH=/usr/local/bin:/usr/bin:/bin")
-	cmd.Env = append(cmd.Env, "WEB_SCREENSHOT_ENGINE="+os.Getenv("WEB_SCREENSHOT_ENGINE"))
+	cmd.Env = append(cmd.Env, browserEnvironment()...)
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 		cmd.Env = append(cmd.Env, "WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome")
 	}
@@ -277,57 +295,28 @@ func (p *browserProcess) start(binary string, resources *resourceSampler) (err e
 	p.scanner = bufio.NewScanner(stdout)
 	p.scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	p.done = make(chan error, 1)
+	p.pending = map[string]chan browserReply{}
+	p.generation++
 	release := resources.trackTool(toolBrowser, cmd.Process.Pid)
-	go func() { err := cmd.Wait(); release(); p.done <- err }()
+	done := p.done
+	go func() { err := cmd.Wait(); release(); done <- err }()
+	go p.readReplies(p.scanner, p.generation)
 	return nil
 }
 
 func (p *browserProcess) run(ctx context.Context, binary string, input webevidence.BrowserRequest, resources *resourceSampler) ([]byte, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.cmd == nil {
-		if err := p.start(binary, resources); err != nil {
-			return nil, err
-		}
-	}
-	type reply struct {
-		raw []byte
-		err error
-	}
-	done := make(chan reply, 1)
-	stdin, scanner := p.stdin, p.scanner
-	go func() {
-		if err := json.NewEncoder(stdin).Encode(input); err != nil {
-			done <- reply{err: err}
-			return
-		}
-		if !scanner.Scan() {
-			err := scanner.Err()
-			if err == nil {
-				err = io.ErrUnexpectedEOF
-			}
-			done <- reply{err: err}
-			return
-		}
-		done <- reply{raw: append([]byte(nil), scanner.Bytes()...)}
-	}()
-	select {
-	case <-ctx.Done():
-		p.stopLocked()
-		<-done
-		return nil, context.Cause(ctx)
-	case r := <-done:
-		if r.err != nil {
-			p.stopLocked()
-		}
-		return r.raw, r.err
-	}
+	return p.runMultiplexed(ctx, binary, input, resources)
 }
 func (p *browserProcess) stop() { p.mu.Lock(); defer p.mu.Unlock(); p.stopLocked() }
 func (p *browserProcess) stopLocked() {
 	if p.cmd == nil {
 		return
 	}
+	for id, ch := range p.pending {
+		ch <- browserReply{err: errors.New("browser helper stopped")}
+		delete(p.pending, id)
+	}
+	p.generation++
 	killProcessGroup(p.cmd.Process)
 	p.stdin.Close()
 	<-p.done

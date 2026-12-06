@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
@@ -196,12 +197,15 @@ func TestBrowserScreenshotModes(t *testing.T) {
 				if result.Screenshot != nil || images.Load() != beforeImages || fonts.Load() != beforeFonts {
 					t.Fatal("JS-only captured screenshot/downloaded image/font")
 				}
+				if result.Complete || result.JSDOM.State != "partial" || result.BlockedCount == 0 {
+					t.Fatal("omitted image/font resources were reported as complete JS/DOM coverage")
+				}
 				return
 			}
 			if result.Screenshot == nil {
 				t.Fatal("screenshot result omitted")
 			}
-			if test.noise {
+			if test.noise && result.Screenshot.State != "complete" {
 				if result.Screenshot.State != "partial" || len(result.Screenshot.PNG) != 0 || result.JSDOM.State != "complete" || result.Complete {
 					t.Fatalf("PNG limit poisoned JS coverage: %+v", result)
 				}
@@ -213,7 +217,7 @@ func TestBrowserScreenshotModes(t *testing.T) {
 					if images.Load()-beforeImages != 1 || fonts.Load()-beforeFonts != 1 || result.Requests != 5 {
 						t.Fatalf("screenshot did not fetch image/font once: image=%d font=%d requests=%d", images.Load()-beforeImages, fonts.Load()-beforeFonts, result.Requests)
 					}
-					decoded, decodeErr := png.Decode(bytes.NewReader(result.Screenshot.PNG))
+					decoded, decodeErr := renderimage.DecodeScreenshot(result.Screenshot)
 					if decodeErr != nil {
 						t.Fatal(decodeErr)
 					}

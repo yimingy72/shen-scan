@@ -173,6 +173,17 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 			continue
 		}
 		probe := evidence.Probe
+		filterResponse := probe.Response
+		filterBody := []byte(base.BodyExcerpt)
+		if len(filterBody) == filterResponse.DecodedBytes && webevidence.SHA256(filterBody) == filterResponse.BodySHA256 {
+			filterResponse.Body = filterBody
+		}
+		if reason := webevidence.RenderSkipReason(filterResponse); reason != "" {
+			if err := markBrowserNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, reason, ""); err != nil {
+				return err
+			}
+			continue
+		}
 		jsRequired := wantJS && needed && webevidence.BrowserApplicable(probe.Response)
 		if probe.Response.StatusCode <= 0 || (!jsRequired && !wantScreenshot) || seen[base.WorkKey+"\x00"+base.URL] {
 			continue
@@ -291,6 +302,12 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	}
 	if b.ID == "" || b.Protocol != webevidence.Protocol || b.Profile != webevidence.BrowserProfile || b.Identity != expected || b.Parent != p.BrowserParent || b.CFFSHA256 != p.BrowserCFFSHA256 || b.Requests < 0 || b.Requests > browserMaxRequests || !grantsValid {
 		return errors.New("browser result identity or request count mismatch")
+	}
+	if err := validateRenderSource(ctx, tx, p, b); err != nil {
+		return err
+	}
+	if b.Screenshot != nil && b.Screenshot.ReferenceOnly && (b.RenderSource == nil || len(b.Screenshot.PNG) > 0) {
+		return errors.New("invalid screenshot reference envelope")
 	}
 	jsSelected := p.WebScanOptions == nil || p.WebScanOptions.JSDOM
 	jsRequired := jsSelected && (p.BrowserJSDOMRequired == nil || *p.BrowserJSDOMRequired)
@@ -469,7 +486,10 @@ func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (s
 }
 
 func markBrowserCrossOriginNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, base Observation, wantJS, wantScreenshot bool, redirectTo string) error {
-	stopReason := "cross-origin-redirect"
+	return markBrowserNotApplicable(ctx, tx, assetID, base, wantJS, wantScreenshot, "cross-origin-redirect", redirectTo)
+}
+
+func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, base Observation, wantJS, wantScreenshot bool, stopReason, redirectTo string) error {
 	if wantScreenshot {
 		base.Screenshot = &webevidence.ScreenshotMetadata{
 			WebStage: webevidence.WebStage{State: "not_applicable", StopReason: stopReason},

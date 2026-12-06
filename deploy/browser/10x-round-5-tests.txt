@@ -1,0 +1,380 @@
+Reviewed source: npm test (expected failure)
+============================================
+
+> scan-platform-web@0.1.0 test
+> tsc src/api.ts --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --outDir ../.cache/platform-auth-api && node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: verification requires the protected API response, not an HTML 200 or empty body
+ok 1 - verification requires the protected API response, not an HTML 200 or empty body
+  ---
+  duration_ms: 40.042955
+  type: 'test'
+  ...
+# Subtest: concurrent JSON/image 401 invalidates once and aborts all requests
+ok 2 - concurrent JSON/image 401 invalidates once and aborts all requests
+  ---
+  duration_ms: 2.025685
+  type: 'test'
+  ...
+# Subtest: request: old session response cannot affect a new login with the same token
+ok 3 - request: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 2.901693
+  type: 'test'
+  ...
+# Subtest: request: caller cancellation and delayed body completion cannot return stale data
+ok 4 - request: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.759974
+  type: 'test'
+  ...
+# Subtest: request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 5 - request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 3.418978
+  type: 'test'
+  ...
+# Subtest: blob: old session response cannot affect a new login with the same token
+ok 6 - blob: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 1.750853
+  type: 'test'
+  ...
+# Subtest: blob: caller cancellation and delayed body completion cannot return stale data
+ok 7 - blob: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.620027
+  type: 'test'
+  ...
+# Subtest: blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 8 - blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 1.922893
+  type: 'test'
+  ...
+# Subtest: image-only 401 also invalidates the current session
+ok 9 - image-only 401 also invalidates the current session
+  ---
+  duration_ms: 0.752463
+  type: 'test'
+  ...
+# Subtest: protected screenshot thumbnails and full-size modal
+    # Subtest: WebP full-size modal
+    not ok 1 - WebP full-size modal
+      ---
+      duration_ms: 1.844165
+      type: 'test'
+      location: '<repo>/web/tests/http-screenshot.test.mjs:28:43'
+      failureType: 'testCodeFailure'
+      error: |-
+        full-size modal did not decode the protected raster image
+
+        false !== true
+
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (<repo>/web/tests/http-screenshot.test.mjs:28:74)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Test.start (node:internal/test_runner/test:944:17)
+        TestContext.test (node:internal/test_runner/test:373:20)
+        TestContext.<anonymous> (<repo>/web/tests/http-screenshot.test.mjs:28:43)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    # Subtest: legacy PNG full-size modal
+    ok 2 - legacy PNG full-size modal
+      ---
+      duration_ms: 0.316783
+      type: 'test'
+      ...
+    # Subtest: PNG thumbnail
+    ok 3 - PNG thumbnail
+      ---
+      duration_ms: 0.196122
+      type: 'test'
+      ...
+    # Subtest: WebP MIME parameters
+    not ok 4 - WebP MIME parameters
+      ---
+      duration_ms: 0.281624
+      type: 'test'
+      location: '<repo>/web/tests/http-screenshot.test.mjs:28:43'
+      failureType: 'testCodeFailure'
+      error: |-
+        full-size modal did not decode the protected raster image
+
+        false !== true
+
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (<repo>/web/tests/http-screenshot.test.mjs:28:74)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Test.start (node:internal/test_runner/test:944:17)
+        TestContext.test (node:internal/test_runner/test:373:20)
+        TestContext.<anonymous> (<repo>/web/tests/http-screenshot.test.mjs:28:43)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    # Subtest: reject image/svg+xml
+    ok 5 - reject image/svg+xml
+      ---
+      duration_ms: 0.239239
+      type: 'test'
+      ...
+    # Subtest: reject text/html
+    ok 6 - reject text/html
+      ---
+      duration_ms: 0.159828
+      type: 'test'
+      ...
+    # Subtest: reject application/octet-stream
+    ok 7 - reject application/octet-stream
+      ---
+      duration_ms: 0.166786
+      type: 'test'
+      ...
+    # Subtest: reject empty MIME
+    ok 8 - reject empty MIME
+      ---
+      duration_ms: 0.337462
+      type: 'test'
+      ...
+    # Subtest: reject image/jpeg
+    ok 9 - reject image/jpeg
+      ---
+      duration_ms: 0.418949
+      type: 'test'
+      ...
+    # Subtest: reject image/webp-extra
+    ok 10 - reject image/webp-extra
+      ---
+      duration_ms: 0.430548
+      type: 'test'
+      ...
+    1..10
+not ok 10 - protected screenshot thumbnails and full-size modal
+  ---
+  duration_ms: 12716.768423
+  type: 'test'
+  location: '<repo>/web/tests/http-screenshot.test.mjs:11:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..10
+# tests 20
+# suites 0
+# pass 17
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13623.283443
+
+Fixed source: npm test
+======================
+
+> scan-platform-web@0.1.0 test
+> tsc src/api.ts --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --outDir ../.cache/platform-auth-api && node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: verification requires the protected API response, not an HTML 200 or empty body
+ok 1 - verification requires the protected API response, not an HTML 200 or empty body
+  ---
+  duration_ms: 42.356762
+  type: 'test'
+  ...
+# Subtest: concurrent JSON/image 401 invalidates once and aborts all requests
+ok 2 - concurrent JSON/image 401 invalidates once and aborts all requests
+  ---
+  duration_ms: 2.265635
+  type: 'test'
+  ...
+# Subtest: request: old session response cannot affect a new login with the same token
+ok 3 - request: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 2.876567
+  type: 'test'
+  ...
+# Subtest: request: caller cancellation and delayed body completion cannot return stale data
+ok 4 - request: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.743483
+  type: 'test'
+  ...
+# Subtest: request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 5 - request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 3.494239
+  type: 'test'
+  ...
+# Subtest: blob: old session response cannot affect a new login with the same token
+ok 6 - blob: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 1.918623
+  type: 'test'
+  ...
+# Subtest: blob: caller cancellation and delayed body completion cannot return stale data
+ok 7 - blob: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.864615
+  type: 'test'
+  ...
+# Subtest: blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 8 - blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 1.813156
+  type: 'test'
+  ...
+# Subtest: image-only 401 also invalidates the current session
+ok 9 - image-only 401 also invalidates the current session
+  ---
+  duration_ms: 0.716187
+  type: 'test'
+  ...
+# Subtest: protected screenshot thumbnails and full-size modal
+    # Subtest: WebP full-size modal
+    ok 1 - WebP full-size modal
+      ---
+      duration_ms: 1.041089
+      type: 'test'
+      ...
+    # Subtest: legacy PNG full-size modal
+    ok 2 - legacy PNG full-size modal
+      ---
+      duration_ms: 0.179746
+      type: 'test'
+      ...
+    # Subtest: PNG thumbnail
+    ok 3 - PNG thumbnail
+      ---
+      duration_ms: 0.174022
+      type: 'test'
+      ...
+    # Subtest: WebP MIME parameters
+    ok 4 - WebP MIME parameters
+      ---
+      duration_ms: 0.164236
+      type: 'test'
+      ...
+    # Subtest: reject image/svg+xml
+    ok 5 - reject image/svg+xml
+      ---
+      duration_ms: 0.247127
+      type: 'test'
+      ...
+    # Subtest: reject text/html
+    ok 6 - reject text/html
+      ---
+      duration_ms: 0.149839
+      type: 'test'
+      ...
+    # Subtest: reject application/octet-stream
+    ok 7 - reject application/octet-stream
+      ---
+      duration_ms: 0.177026
+      type: 'test'
+      ...
+    # Subtest: reject empty MIME
+    ok 8 - reject empty MIME
+      ---
+      duration_ms: 0.27739
+      type: 'test'
+      ...
+    # Subtest: reject image/jpeg
+    ok 9 - reject image/jpeg
+      ---
+      duration_ms: 0.38374
+      type: 'test'
+      ...
+    # Subtest: reject image/webp-extra
+    ok 10 - reject image/webp-extra
+      ---
+      duration_ms: 0.445785
+      type: 'test'
+      ...
+    1..10
+ok 10 - protected screenshot thumbnails and full-size modal
+  ---
+  duration_ms: 4726.927947
+  type: 'test'
+  ...
+1..10
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5666.841086
+
+Strict fixture/component typecheck
+==================================
+Exit 0; no diagnostics.
+
+npm run build (application typecheck, production build, gzip)
+=============================================================
+
+> scan-platform-web@0.1.0 build
+> tsc --noEmit -p tsconfig.app.json && vite build && node scripts/compress.mjs
+
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 3106 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.75 kB │ gzip:   0.39 kB
+dist/assets/index-CplSaXyz.css             23.79 kB │ gzip:   5.61 kB
+dist/assets/rolldown-runtime-XKyaHtl9.js    0.72 kB │ gzip:   0.42 kB
+dist/assets/descriptions-BLDxRlaa.js        7.88 kB │ gzip:   2.79 kB
+dist/assets/typography-40SxXraQ.js         19.70 kB │ gzip:   7.85 kB
+dist/assets/Results-BkXBY8qc.js            50.27 kB │ gzip:  16.01 kB
+dist/assets/Workers-CNB-NS7b.js            64.50 kB │ gzip:  21.53 kB
+dist/assets/index-DdiCDszg.js              85.28 kB │ gzip:  30.25 kB
+dist/assets/Library-ChQju9j1.js            91.56 kB │ gzip:  28.12 kB
+dist/assets/react-vendor-DcLrkILy.js      218.76 kB │ gzip:  68.26 kB
+dist/assets/ui-vz8LEp83.js                743.09 kB │ gzip: 240.63 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.69s
+
+Related Go protected-image/static-serving race with private PostgreSQL
+======================================================================
+=== RUN   TestScreenshotRendererArtifacts
+=== RUN   TestScreenshotRendererArtifacts/chrome-static
+=== RUN   TestScreenshotRendererArtifacts/chrome-js
+=== RUN   TestScreenshotRendererArtifacts/obscura-static
+=== RUN   TestScreenshotRendererArtifacts/obscura-js
+--- PASS: TestScreenshotRendererArtifacts (2.27s)
+    --- PASS: TestScreenshotRendererArtifacts/chrome-static (0.57s)
+    --- PASS: TestScreenshotRendererArtifacts/chrome-js (0.56s)
+    --- PASS: TestScreenshotRendererArtifacts/obscura-static (0.57s)
+    --- PASS: TestScreenshotRendererArtifacts/obscura-js (0.57s)
+=== RUN   TestPostgresScreenshotArtifactServing
+=== RUN   TestPostgresScreenshotArtifactServing/png
+=== RUN   TestPostgresScreenshotArtifactServing/webp
+--- PASS: TestPostgresScreenshotArtifactServing (2.79s)
+    --- PASS: TestPostgresScreenshotArtifactServing/png (2.50s)
+    --- PASS: TestPostgresScreenshotArtifactServing/webp (0.28s)
+PASS
+ok  	scanplatform/internal/control	6.121s
+=== RUN   TestSPACompressedAssetsAndRevalidation
+--- PASS: TestSPACompressedAssetsAndRevalidation (0.02s)
+PASS
+ok  	scanplatform/cmd/server	1.051s
