@@ -14,12 +14,77 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/webevidence"
 )
+
+func TestHTTPCreditDeterministicSlotAccounting(t *testing.T) {
+	for _, pause := range []time.Duration{0, 250 * time.Millisecond, 450 * time.Millisecond} {
+		t.Run(pause.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				var local *localHTTPCredit
+				var nextLeaseStart time.Time
+				pauseAt64 := pause
+				leases, expired, consumed := 0, 0, 0
+				var arrivals []time.Time
+				for i := 0; i < 128; i++ {
+					for {
+						if local == nil {
+							now := time.Now()
+							slotStart := now.Add(10 * time.Millisecond)
+							if nextLeaseStart.After(slotStart) {
+								slotStart = nextLeaseStart
+							}
+							local = &localHTTPCredit{sent: now, received: now, server: now, lease: httpcredit.Lease{Count: httpcredit.MaxCount, Start: slotStart, Until: slotStart.Add(127*httpcredit.Interval + httpcredit.Window)}}
+							leases++
+						}
+						if i == 64 && pauseAt64 > 0 {
+							time.Sleep(pauseAt64)
+							pauseAt64 = 0
+						}
+						slot, err := local.take(true)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if slot == nil {
+							expired += local.next - local.consumed
+							nextLeaseStart = local.lease.Until.Add(httpcredit.Interval)
+							local = nil
+							continue
+						}
+						if err = waitHTTPPermit(context.Background(), time.Until(slot.notBefore)); err != nil || !validHTTPPermitDeadline(slot.validUntil) {
+							t.Fatal("controlled clock lost an allocated slot", err)
+						}
+						arrivals = append(arrivals, time.Now())
+						consumed++
+						break
+					}
+				}
+				expired += local.next - local.consumed
+				if consumed != 128 || leases != (128+expired+127)/128 {
+					t.Fatal(leases, expired, consumed)
+				}
+				if pause == 0 && (expired != 0 || leases != 1 || local.next != 128 || local.consumed != 128) {
+					t.Fatal("zero-loss clock did not serve exactly one lease", leases, expired)
+				}
+				if pause > 0 && (expired < 1 || leases != 2) {
+					t.Fatal("pause did not burn slots and require renewal", leases, expired)
+				}
+				for i := 10; i < len(arrivals); i++ {
+					if arrivals[i].Sub(arrivals[i-10]) < time.Second {
+						t.Fatal("controlled clock exceeded 10/s")
+					}
+				}
+				t.Logf("controlled_clock=true actual_allocations=%d expired_slots=%d leases=%d virtual_elapsed=%s", consumed, expired, leases, time.Since(start))
+			})
+		})
+	}
+}
 
 func creditControl(t *testing.T, a *Agent, count int, delay time.Duration) (*atomic.Int32, func()) {
 	t.Helper()

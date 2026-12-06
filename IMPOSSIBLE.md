@@ -74,3 +74,17 @@ T3-B2 / T3-B3 后续证据（追加，保留原始失败）：共享传输层仅
 后续前提：独立http_inflight quota epoch通过实际IP围栏，原生Body与conn关闭后显式释放，helper须真实结束/进程kill并Wait后排空，保留nonce/attempt/session、取消墓碑和FIFO交接；本次不修改裁判或任何helper目录，也不宣称已串行化原指纹helper内部四组主动模板的既有并发，后者由协调者安排Phase 5单独修复。完整测试、升级和未验证边界见 docs/validation/permit-fastpath-inflight-fence.md；本次新修复尚待独立Kill Gate Stage 2，不复用父提交的官方性能样本作为本提交结果。
 
 T3-B4 后续验证（追加）：最终真PG定向race为67个通过事件、零失败/跳过；根模块GOMAXPROCS=1、-p 1、-count=1全量race为13包通过、958个通过事件、43个具名可选跳过、零失败且零缺PG跳过，精确计数和所有skip名称/原因见 docs/validation/permit-fastpath-inflight-tests.json。额外故障回归先复现了“第二次Close返回ErrClosed时第一次物理关闭仍未完成”、无人持有但首位等待者尚未重试时的新到达者插队，以及相同worker/session/nonce的新旧协议错误继承三处边界，再分别以关闭合并等待、完整到达排队和旧式epoch保留命名空间隔离修复后转绿；这些新证据不改写此前任何失败记录，也不构成本修复的官方性能验收或未修改helper内部并发证明。
+
+## T3-B5 — a wall-clock wire loop cannot promise zero slot loss
+
+编号：T3-B5
+日期：2026-12-06
+分支 / 目标：exp/10x-permit-fastpath；消除独立Round-2唯一P2验证阻塞，保持全部安全不变量和已过审P1生产代码。
+首次失败证据：固定提交142fcd051405117e8d01562c9556dca3de84eb87、Tree59809b7259de474a415ee381c8d2db8a635f1019，独立审核的完整真实私有PG根模块fresh race退出1，957个通过事件、1个失败、43个具名可选skip、0 data race、0缺PG skip；唯一失败TestPostgresSessionCreditHTTPArrivals，原始输出为“http_credit_pg_test.go:143: session micro 128 128 4 4”，即128真实请求、consumed128、permit callbacks和写事务均4，被硬编码2/2断言拒绝。
+隔离复核证据：同一固定提交另开全新私有PG，单独fresh复核一次退出0，原始观测actual_arrivals=128 permit_callbacks=2 permit_write_tx=2 inflight_write_tx=2 permit_reduction=64.0x zero_overspeed=true elapsed=14.059306576s；该通过不能覆盖首次完整失败，二者完整保留。
+根因与边界：旧断言把物理时钟128次请求必用一个128时隙租约误当不变量；生产take仅跳过已过期或收发保守界无交集的窗口，fixture未启动后台续租，未发现提前续领。128-slot跨度14.06s，单个本地窗口至多85ms减去递送不确定性，任意一个未使用时隙损失都可能使回调/写事务2变4；旧日志无逐时隙记录，不能据此声称定位了唯一历史GC暂停或其时长。
+处理与重现：仅修改测试，新增标准库synctest受控时钟严格验证零损失128次分配等于1租约，以及250ms/450ms暂停对应1/3个过期时隙；原有真PG事务微测连续三次严格验证128次传统写事务对2次信用grant/settle写事务。真实wire测试保留128 arrivals、consumed128、峰值1和滚动秒<=10/s，逐租约对账、禁止提前续领/NULL结算/不可观测泄漏，按实测E=expired_slots断言leases=ceil((128+E)/128)与callbacks=write_tx=2*leases；新的物理暂停用例已真实复现E=1、leases=2、unused_tail=127、128 arrivals/consumed、peak1、4 callbacks/4写事务，elapsed14.252112593s，零超速。
+复现命令：配置CONTROL_TEST_DATABASE_URL后，GOMAXPROCS=1 go test -race -p 1 -count=3 -run '^TestPostgresSessionCreditHTTPArrivals$' ./internal/agent；GOMAXPROCS=1 go test -race -p 1 -count=1 -run '^Test(PostgresSessionCreditHTTPArrivalsWithExpiredSlot|HTTPCreditDeterministicSlotAccounting)$' ./internal/agent；GOMAXPROCS=1 go test -race -p 1 -count=3 -run '^TestPostgresHTTPCreditMicroWriteTransactions$' ./internal/control；GOMAXPROCS=1 go test -race -p 1 -count=1 -json ./...。
+KILL范围：废弃真实时钟必定2/2的错误验证前提，不废弃有界信用租约；没有扩大90ms窗口或15s TTL，没有隐藏续领或放松安全裁判，未改任何生产Go文件，也未运行官方bench。详细证据和具名skip见 docs/validation/permit-fastpath-credit-micro-stability.md 及同目录credit-micro-tests JSON；旧T3-B1至T3-B4全部保留，官方Stage2结果仍属于固定父提交，由Round-3独立裁判决定复核/复用。
+
+T3-B5 最终验证（追加）：真实私有PG定向原wire用例-count=3连续三次通过，每次128请求/consumed128、peak1、expired_slots0、permit callbacks2/write_tx2；受控时钟+强制wire损耗5个事件通过，实际强制wire损耗已量化为expired_slots1、unused_tail127、grant/settle各2次、真实4/4且零超速；原有DB事务微测-count=3共3次通过，每次严格128对2。最终真实私有PG根全量fresh race为13包通过、963个通过事件（432顶层、531子测试）、0失败、0 data race、43个具名可选skip（Agent25、Control14、PoC policy1、rule source3）及0缺PG skip；全量自身同时记录普通wire的2/2和强制损耗wire的4/4。精确输出、所有skip名称/原因和原独立Round-2输入哈希见 docs/validation/permit-fastpath-credit-micro-tests.json；仅2个测试Go文件及验证文档/本记录变动，生产P1代码完全未改。
