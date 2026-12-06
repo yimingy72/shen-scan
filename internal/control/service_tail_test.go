@@ -307,8 +307,8 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 			var run Run
 			call := earlyEvidenceCaller(t, h)
 			call("POST", "/api/runs", "admin-policy", map[string]any{"name": terminal, "targets": []string{"93.184.216.71"}, "modes": []string{"port"}}, 201, &run)
-			// Two discovery slices for the same target. A failed attempt's
-			// accepted positive remains eligible once the last slice settles.
+			// Two discovery slices for the same target. Accepted nonstandard
+			// positives stream before the last slice settles and survive failure.
 			var source string
 			if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&source); err != nil {
 				t.Fatal(err)
@@ -348,8 +348,8 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 				t.Fatal(err)
 			}
 			var count int
-			if err = tx.QueryRow(ctx, `SELECT count(*) FROM port_service_work WHERE run_id=$1`, run.ID).Scan(&count); err != nil || count != 0 {
-				t.Fatalf("dispatched before sibling settled: %d %v", count, err)
+			if err = tx.QueryRow(ctx, `SELECT count(*) FROM port_service_work WHERE run_id=$1`, run.ID).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("accepted positive did not stream before sibling settled: %d %v", count, err)
 			}
 			if err = tx.Commit(ctx); err != nil {
 				t.Fatal(err)
@@ -379,12 +379,19 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 			if err = tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			want := 1
-			if terminal == "cancelled" {
-				want = 0
+			if err = s.db.QueryRow(ctx, `SELECT count(*) FROM port_service_work WHERE run_id=$1`, run.ID).Scan(&count); err != nil || count != 1 {
+				t.Fatal("terminal path lost or duplicated accepted work", count, err)
 			}
-			if err = s.db.QueryRow(ctx, `SELECT count(*) FROM port_service_work WHERE run_id=$1`, run.ID).Scan(&count); err != nil || count != want {
-				t.Fatal(count, want, err)
+			var positives, runnable int
+			if err = s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM port_positive_receipts WHERE run_id=$1),(SELECT count(*) FROM tasks WHERE run_id=$1 AND type='service' AND state IN('queued','leased'))`, run.ID).Scan(&positives, &runnable); err != nil || positives != 1 {
+				t.Fatal("terminal path lost port evidence", positives, err)
+			}
+			wantRunnable := 1
+			if terminal == "cancelled" {
+				wantRunnable = 0
+			}
+			if runnable != wantRunnable {
+				t.Fatal("cancellation did not stop streamed work, or failure retracted it", runnable, wantRunnable)
 			}
 		})
 	}

@@ -1,0 +1,17 @@
+recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=98.7179% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        47.575         1.120x
+port                          29.367         6.744         4.354x
+service                       20.167         9.538         2.114x
+http                          48.016        44.794         1.072x
+browser_screenshot            11.951        13.570         0.881x
+nuclei                         1.411         1.674         0.843x
+PG_write_transactions           1268           651    reduction=+48.66%
+HTTP_requests                    234           232    reduction=+0.85%
+fingerprint_requests             210           208    reduction=+0.95%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648        981532    reduction=-8.26%
+screenshot_bytes              255805        255805    reduction=+0.00%
+screenshot hashes identical=3/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+FAIL: per-IP safety evidence missing for connected baseline IP 127.88.1.21
+exit status 1

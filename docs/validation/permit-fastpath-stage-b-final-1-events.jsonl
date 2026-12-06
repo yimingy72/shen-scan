@@ -1,0 +1,497 @@
+{"time":"2026-12-06T08:08:00.179548359Z","level":"INFO","msg":"worker registered","worker_id":"0ee7f1d7-0ed2-4655-88ac-8e6cf6d40a78","heartbeat":10000000000}
+{"time":"2026-12-06T08:08:01.133476119Z","level":"INFO","msg":"task started","task_id":"a6efb815-ee78-4780-8c97-3d5b981759c5","type":"port","attempt":1}
+{"time":"2026-12-06T08:08:01.987976339Z","level":"INFO","msg":"task started","task_id":"b48c3ae6-a8a4-413f-ab24-a2e09f29de92","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:02.328353613Z","level":"INFO","msg":"connect sweep finished","targets":1,"ports":65535,"attempts":65535,"timeouts":0,"seconds":1.163625984}
+{"time":"2026-12-06T08:08:02.409318313Z","level":"INFO","msg":"task completed","task_id":"a6efb815-ee78-4780-8c97-3d5b981759c5"}
+{"time":"2026-12-06T08:08:02.456128493Z","level":"INFO","msg":"task started","task_id":"cd4ecd98-f09b-43ec-99f8-448de111617f","type":"port","attempt":1}
+{"time":"2026-12-06T08:08:02.564603605Z","level":"INFO","msg":"task started","task_id":"45b56d90-061e-48f1-8979-426714acb644","type":"port","attempt":1}
+{"time":"2026-12-06T08:08:02.941187377Z","level":"INFO","msg":"task started","task_id":"0eda715d-f992-48e6-bcfa-4a22864d8b77","type":"port","attempt":1}
+{"time":"2026-12-06T08:08:03.949232221Z","level":"INFO","msg":"task started","task_id":"e4a016d3-5273-45b8-abd6-73378ad097d8","type":"port","attempt":1}
+{"time":"2026-12-06T08:08:06.453026889Z","level":"INFO","msg":"connect sweep finished","targets":1,"ports":65535,"attempts":65535,"timeouts":0,"seconds":3.835010915}
+{"time":"2026-12-06T08:08:06.453100461Z","level":"INFO","msg":"connect sweep finished","targets":1,"ports":65535,"attempts":65535,"timeouts":0,"seconds":3.9490179210000003}
+{"time":"2026-12-06T08:08:06.681083583Z","level":"INFO","msg":"connect sweep finished","targets":1,"ports":65535,"attempts":65535,"timeouts":0,"seconds":3.719013112}
+{"time":"2026-12-06T08:08:07.476945784Z","level":"INFO","msg":"connect sweep finished","targets":1,"ports":65535,"attempts":65535,"timeouts":0,"seconds":3.457967966}
+{"time":"2026-12-06T08:08:07.582770077Z","level":"INFO","msg":"task completed","task_id":"cd4ecd98-f09b-43ec-99f8-448de111617f"}
+{"time":"2026-12-06T08:08:07.690367124Z","level":"INFO","msg":"task completed","task_id":"45b56d90-061e-48f1-8979-426714acb644"}
+{"time":"2026-12-06T08:08:07.720565539Z","level":"INFO","msg":"task completed","task_id":"0eda715d-f992-48e6-bcfa-4a22864d8b77"}
+{"time":"2026-12-06T08:08:07.945793905Z","level":"INFO","msg":"full HTTP probe finished","task_id":"b48c3ae6-a8a4-413f-ab24-a2e09f29de92","seconds":5.771075028,"error":null}
+{"time":"2026-12-06T08:08:08.162871945Z","level":"INFO","msg":"task completed","task_id":"e4a016d3-5273-45b8-abd6-73378ad097d8"}
+{"time":"2026-12-06T08:08:08.181676304Z","level":"INFO","msg":"task started","task_id":"7eeaab66-fb16-41e2-85cb-a52d0b32f7f4","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.186603759Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12007,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.187355879Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12008,"error":""}
+{"time":"2026-12-06T08:08:08.188501703Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12009,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.217187349Z","level":"INFO","msg":"task started","task_id":"0405bddd-f584-4cce-8681-4523e127994a","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.224297681Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12003,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.252440701Z","level":"INFO","msg":"task completed","task_id":"7eeaab66-fb16-41e2-85cb-a52d0b32f7f4"}
+{"time":"2026-12-06T08:08:08.299426007Z","level":"INFO","msg":"task started","task_id":"22430e9f-e873-4439-9978-677dda13368a","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.30304009Z","level":"INFO","msg":"task completed","task_id":"0405bddd-f584-4cce-8681-4523e127994a"}
+{"time":"2026-12-06T08:08:08.319553465Z","level":"INFO","msg":"task started","task_id":"0a141838-5817-47e4-8fec-3828dd637ebb","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.347237515Z","level":"INFO","msg":"task started","task_id":"75b73f8a-4e71-48f4-9737-c93e2ce388ec","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.394281562Z","level":"INFO","msg":"task completed","task_id":"75b73f8a-4e71-48f4-9737-c93e2ce388ec"}
+{"time":"2026-12-06T08:08:08.410392746Z","level":"INFO","msg":"task started","task_id":"84eda812-4005-4488-b381-e81a2701c210","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.41795278Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12001,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.419425477Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12002,"error":""}
+{"time":"2026-12-06T08:08:08.497776988Z","level":"INFO","msg":"task completed","task_id":"84eda812-4005-4488-b381-e81a2701c210"}
+{"time":"2026-12-06T08:08:08.532346188Z","level":"INFO","msg":"task started","task_id":"5239ff63-fd46-4cbd-92f7-69c2a38c0ae0","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.537284784Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12008,"error":""}
+{"time":"2026-12-06T08:08:08.540662244Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12007,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.540868366Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12009,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.58483465Z","level":"INFO","msg":"task completed","task_id":"5239ff63-fd46-4cbd-92f7-69c2a38c0ae0"}
+{"time":"2026-12-06T08:08:08.600783676Z","level":"INFO","msg":"task started","task_id":"bf5f5950-6c18-4017-854b-c84ae6e1fa7d","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.637550143Z","level":"INFO","msg":"task completed","task_id":"bf5f5950-6c18-4017-854b-c84ae6e1fa7d"}
+{"time":"2026-12-06T08:08:08.661333484Z","level":"INFO","msg":"task started","task_id":"a80947fb-9bae-44d8-9dd0-e46e0be9b4ca","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.665258941Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12003,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.689960142Z","level":"INFO","msg":"task completed","task_id":"a80947fb-9bae-44d8-9dd0-e46e0be9b4ca"}
+{"time":"2026-12-06T08:08:08.705346967Z","level":"INFO","msg":"task started","task_id":"b79ad32b-ad97-4a91-ba2f-9b28c23aa9fe","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.734565317Z","level":"INFO","msg":"task completed","task_id":"22430e9f-e873-4439-9978-677dda13368a"}
+{"time":"2026-12-06T08:08:08.766081034Z","level":"INFO","msg":"task started","task_id":"af212e2b-bd0d-4004-82fd-f15a0f9522f5","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.770000052Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12007,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.771837471Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12008,"error":""}
+{"time":"2026-12-06T08:08:08.783345006Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12009,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.799794941Z","level":"INFO","msg":"task completed","task_id":"0a141838-5817-47e4-8fec-3828dd637ebb"}
+{"time":"2026-12-06T08:08:08.833078659Z","level":"INFO","msg":"task started","task_id":"2c463b3a-ad86-4143-a8b6-e6ee16108c52","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.83949414Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12013,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:08.839716225Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12014,"error":""}
+{"time":"2026-12-06T08:08:08.872982772Z","level":"INFO","msg":"task completed","task_id":"af212e2b-bd0d-4004-82fd-f15a0f9522f5"}
+{"time":"2026-12-06T08:08:08.891281561Z","level":"INFO","msg":"task started","task_id":"c281cf8c-deac-4dbb-aea1-c6c18691c0ea","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:08.909299198Z","level":"INFO","msg":"task completed","task_id":"2c463b3a-ad86-4143-a8b6-e6ee16108c52"}
+{"time":"2026-12-06T08:08:08.926584075Z","level":"INFO","msg":"task completed","task_id":"c281cf8c-deac-4dbb-aea1-c6c18691c0ea"}
+{"time":"2026-12-06T08:08:08.951137788Z","level":"WARN","msg":"task released","task_id":"ac084296-4305-4cdb-8f02-bd53130a6c89","reason":"worker resource pressure before execution","retryable":true}
+{"time":"2026-12-06T08:08:09.17713152Z","level":"INFO","msg":"task completed","task_id":"b79ad32b-ad97-4a91-ba2f-9b28c23aa9fe"}
+{"time":"2026-12-06T08:08:10.21396989Z","level":"INFO","msg":"task started","task_id":"ac084296-4305-4cdb-8f02-bd53130a6c89","type":"service","attempt":2}
+{"time":"2026-12-06T08:08:10.248707465Z","level":"INFO","msg":"task started","task_id":"d2f94be5-5723-47a0-8f28-71bc64a36b36","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.265184416Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12001,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.291355571Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12002,"error":""}
+{"time":"2026-12-06T08:08:10.313910995Z","level":"INFO","msg":"task started","task_id":"b1e4c0ac-6c16-4515-be1f-c5253aeb6020","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.317991661Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12003,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.340600664Z","level":"INFO","msg":"task completed","task_id":"d2f94be5-5723-47a0-8f28-71bc64a36b36"}
+{"time":"2026-12-06T08:08:10.363504515Z","level":"INFO","msg":"task started","task_id":"43a8f208-319d-43c3-b11d-ff517efdebff","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.369468935Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12003,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.388332254Z","level":"INFO","msg":"task completed","task_id":"b1e4c0ac-6c16-4515-be1f-c5253aeb6020"}
+{"time":"2026-12-06T08:08:10.41940716Z","level":"INFO","msg":"task completed","task_id":"43a8f208-319d-43c3-b11d-ff517efdebff"}
+{"time":"2026-12-06T08:08:10.433449399Z","level":"INFO","msg":"task started","task_id":"d827a586-08a1-475b-9fc1-6f0ea351aea1","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.449885776Z","level":"INFO","msg":"task completed","task_id":"d827a586-08a1-475b-9fc1-6f0ea351aea1"}
+{"time":"2026-12-06T08:08:10.461644303Z","level":"INFO","msg":"task started","task_id":"a5b784ad-2098-4e21-bfbe-0419901d0c9d","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.464253622Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12013,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.465080259Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12014,"error":""}
+{"time":"2026-12-06T08:08:10.483655565Z","level":"INFO","msg":"task started","task_id":"c66f1054-dfc0-4cec-959e-1e5fb98b4fdd","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.509919794Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12002,"error":""}
+{"time":"2026-12-06T08:08:10.517603766Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12001,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.531041034Z","level":"INFO","msg":"task completed","task_id":"a5b784ad-2098-4e21-bfbe-0419901d0c9d"}
+{"time":"2026-12-06T08:08:10.547508991Z","level":"INFO","msg":"task started","task_id":"cccf8139-5be8-49da-a9bd-56b483640154","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.549205931Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12008,"error":""}
+{"time":"2026-12-06T08:08:10.549317017Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12007,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.549570425Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12009,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.575722578Z","level":"INFO","msg":"task completed","task_id":"c66f1054-dfc0-4cec-959e-1e5fb98b4fdd"}
+{"time":"2026-12-06T08:08:10.602675476Z","level":"INFO","msg":"task started","task_id":"0547ae44-6449-4387-9cb1-959dfc48fb13","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.621134276Z","level":"INFO","msg":"task completed","task_id":"0547ae44-6449-4387-9cb1-959dfc48fb13"}
+{"time":"2026-12-06T08:08:10.635106563Z","level":"INFO","msg":"task completed","task_id":"cccf8139-5be8-49da-a9bd-56b483640154"}
+{"time":"2026-12-06T08:08:10.648297898Z","level":"INFO","msg":"task started","task_id":"bbb4c231-68c4-4159-b860-34420d75ffdb","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.655271915Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12015,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.699734931Z","level":"INFO","msg":"task completed","task_id":"ac084296-4305-4cdb-8f02-bd53130a6c89"}
+{"time":"2026-12-06T08:08:10.707953164Z","level":"INFO","msg":"task started","task_id":"0100ef1f-ecea-4021-8c29-45274f95c562","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.720608574Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12013,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.721470749Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12014,"error":""}
+{"time":"2026-12-06T08:08:10.728050529Z","level":"INFO","msg":"task started","task_id":"eecec0d1-dff5-4c29-8c99-856894329988","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.7491836Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12001,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.749267131Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12002,"error":""}
+{"time":"2026-12-06T08:08:10.749379782Z","level":"INFO","msg":"task completed","task_id":"bbb4c231-68c4-4159-b860-34420d75ffdb"}
+{"time":"2026-12-06T08:08:10.766356447Z","level":"INFO","msg":"task started","task_id":"11fa5585-f015-4e18-8bcd-c5a328ab6e27","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.790397456Z","level":"INFO","msg":"task completed","task_id":"11fa5585-f015-4e18-8bcd-c5a328ab6e27"}
+{"time":"2026-12-06T08:08:10.821320333Z","level":"INFO","msg":"task started","task_id":"df44c071-849e-4d30-ba09-b914f0eb6c76","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.823264919Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12013,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.823330846Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12014,"error":""}
+{"time":"2026-12-06T08:08:10.844168552Z","level":"INFO","msg":"task completed","task_id":"0100ef1f-ecea-4021-8c29-45274f95c562"}
+{"time":"2026-12-06T08:08:10.87177872Z","level":"INFO","msg":"task started","task_id":"d41d343c-e7f6-4d8f-b67a-a42d9618461c","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.873499589Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12020,"error":""}
+{"time":"2026-12-06T08:08:10.873610498Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12019,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.873755685Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.11","port":12021,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.887879887Z","level":"INFO","msg":"task completed","task_id":"eecec0d1-dff5-4c29-8c99-856894329988"}
+{"time":"2026-12-06T08:08:10.917644306Z","level":"INFO","msg":"task started","task_id":"83d7b0bf-a3e2-4ac6-9abe-7212f861a43a","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:10.921302637Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12015,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:10.990874922Z","level":"INFO","msg":"task completed","task_id":"df44c071-849e-4d30-ba09-b914f0eb6c76"}
+{"time":"2026-12-06T08:08:11.022963905Z","level":"INFO","msg":"task completed","task_id":"83d7b0bf-a3e2-4ac6-9abe-7212f861a43a"}
+{"time":"2026-12-06T08:08:11.044726619Z","level":"INFO","msg":"task started","task_id":"1ea5c1c1-32f3-4bb2-b9d2-4eb1729459ba","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.046858745Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12015,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.067165333Z","level":"INFO","msg":"task started","task_id":"13bfb3be-880f-4b2f-b919-0df6cdf51988","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.080852435Z","level":"INFO","msg":"task completed","task_id":"d41d343c-e7f6-4d8f-b67a-a42d9618461c"}
+{"time":"2026-12-06T08:08:11.088714884Z","level":"INFO","msg":"task completed","task_id":"13bfb3be-880f-4b2f-b919-0df6cdf51988"}
+{"time":"2026-12-06T08:08:11.111547615Z","level":"INFO","msg":"task completed","task_id":"1ea5c1c1-32f3-4bb2-b9d2-4eb1729459ba"}
+{"time":"2026-12-06T08:08:11.126679149Z","level":"INFO","msg":"task started","task_id":"08721628-9d4c-4ad8-9523-1cae7a4cccec","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.147805046Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12020,"error":""}
+{"time":"2026-12-06T08:08:11.147937032Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12019,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.149112817Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12021,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.153006404Z","level":"INFO","msg":"task started","task_id":"8d318d64-8631-4cc5-8476-d516a95d816a","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.156148311Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12020,"error":""}
+{"time":"2026-12-06T08:08:11.15627081Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12019,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.156410976Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.12","port":12021,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.171194708Z","level":"INFO","msg":"task started","task_id":"9e6d644d-661c-473b-bcaa-2931bd284f8c","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.17280567Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12020,"error":""}
+{"time":"2026-12-06T08:08:11.172948256Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12019,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.173075357Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.13","port":12021,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.246871871Z","level":"INFO","msg":"task completed","task_id":"08721628-9d4c-4ad8-9523-1cae7a4cccec"}
+{"time":"2026-12-06T08:08:11.267022621Z","level":"INFO","msg":"task started","task_id":"30e122db-702f-4026-9d00-0743a77ca2af","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.284460454Z","level":"INFO","msg":"task completed","task_id":"30e122db-702f-4026-9d00-0743a77ca2af"}
+{"time":"2026-12-06T08:08:11.305910714Z","level":"INFO","msg":"task started","task_id":"afee83af-f70e-4b35-a4ce-5e7afe28e581","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.310515942Z","level":"INFO","msg":"native service fallback","ip":"127.88.0.10","port":12015,"error":"incomplete binary protocol greeting"}
+{"time":"2026-12-06T08:08:11.322320863Z","level":"INFO","msg":"task completed","task_id":"8d318d64-8631-4cc5-8476-d516a95d816a"}
+{"time":"2026-12-06T08:08:11.343058804Z","level":"INFO","msg":"task started","task_id":"349159f4-cda6-4c2d-9f27-fc2ce2e0b862","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.378231716Z","level":"INFO","msg":"task completed","task_id":"9e6d644d-661c-473b-bcaa-2931bd284f8c"}
+{"time":"2026-12-06T08:08:11.394359394Z","level":"INFO","msg":"task completed","task_id":"afee83af-f70e-4b35-a4ce-5e7afe28e581"}
+{"time":"2026-12-06T08:08:11.402653772Z","level":"INFO","msg":"task completed","task_id":"349159f4-cda6-4c2d-9f27-fc2ce2e0b862"}
+{"time":"2026-12-06T08:08:11.414284455Z","level":"INFO","msg":"task started","task_id":"9304e843-868c-431d-9c91-c593f11baace","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.425159006Z","level":"INFO","msg":"task completed","task_id":"9304e843-868c-431d-9c91-c593f11baace"}
+{"time":"2026-12-06T08:08:11.458422475Z","level":"INFO","msg":"task started","task_id":"9a107f00-de84-470b-909b-681d7ca0fd7d","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.488166171Z","level":"INFO","msg":"task completed","task_id":"9a107f00-de84-470b-909b-681d7ca0fd7d"}
+{"time":"2026-12-06T08:08:11.499015303Z","level":"INFO","msg":"task started","task_id":"9c10d8e9-8ad4-4a45-9670-3b6d4b3173fe","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.539876949Z","level":"INFO","msg":"task completed","task_id":"9c10d8e9-8ad4-4a45-9670-3b6d4b3173fe"}
+{"time":"2026-12-06T08:08:11.544021248Z","level":"INFO","msg":"task started","task_id":"a58e9fe6-0773-414c-82c9-a2c26d1792c4","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.564859911Z","level":"INFO","msg":"task completed","task_id":"a58e9fe6-0773-414c-82c9-a2c26d1792c4"}
+{"time":"2026-12-06T08:08:11.571199493Z","level":"INFO","msg":"task started","task_id":"c3813655-53bc-4c50-879c-877585d5ad4b","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.605522952Z","level":"INFO","msg":"task completed","task_id":"c3813655-53bc-4c50-879c-877585d5ad4b"}
+{"time":"2026-12-06T08:08:11.617232967Z","level":"INFO","msg":"task started","task_id":"cd6c50ed-4c8c-4023-9465-aff0d70de0ee","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.63951846Z","level":"INFO","msg":"task completed","task_id":"cd6c50ed-4c8c-4023-9465-aff0d70de0ee"}
+{"time":"2026-12-06T08:08:11.643958699Z","level":"INFO","msg":"task started","task_id":"d9e26ef5-796c-417e-a8e3-4a23d2b997bc","type":"service","attempt":1}
+{"time":"2026-12-06T08:08:11.678558345Z","level":"INFO","msg":"task completed","task_id":"d9e26ef5-796c-417e-a8e3-4a23d2b997bc"}
+{"time":"2026-12-06T08:08:19.18512969Z","level":"INFO","msg":"active matcher finished","task_id":"b48c3ae6-a8a4-413f-ab24-a2e09f29de92","seconds":11.238869898,"error":null}
+{"time":"2026-12-06T08:08:19.532936845Z","level":"INFO","msg":"task completed","task_id":"b48c3ae6-a8a4-413f-ab24-a2e09f29de92"}
+{"time":"2026-12-06T08:08:19.551211553Z","level":"INFO","msg":"task started","task_id":"2a2e5410-3c1b-427c-9230-9e152935fdf2","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:20.239775114Z","level":"INFO","msg":"full HTTP probe finished","task_id":"2a2e5410-3c1b-427c-9230-9e152935fdf2","seconds":0.683547653,"error":null}
+{"time":"2026-12-06T08:08:20.289975337Z","level":"INFO","msg":"passive matcher finished","task_id":"2a2e5410-3c1b-427c-9230-9e152935fdf2","seconds":0.049814172,"error":null}
+{"time":"2026-12-06T08:08:20.340321262Z","level":"INFO","msg":"task completed","task_id":"2a2e5410-3c1b-427c-9230-9e152935fdf2"}
+{"time":"2026-12-06T08:08:20.370129218Z","level":"INFO","msg":"task started","task_id":"102b53b7-cd3b-4336-bf3b-eee37af32c4b","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:20.615133332Z","level":"INFO","msg":"full HTTP probe finished","task_id":"102b53b7-cd3b-4336-bf3b-eee37af32c4b","seconds":0.236264295,"error":null}
+{"time":"2026-12-06T08:08:20.663625333Z","level":"INFO","msg":"passive matcher finished","task_id":"102b53b7-cd3b-4336-bf3b-eee37af32c4b","seconds":0.048127272,"error":null}
+{"time":"2026-12-06T08:08:20.679860909Z","level":"INFO","msg":"task completed","task_id":"102b53b7-cd3b-4336-bf3b-eee37af32c4b"}
+{"time":"2026-12-06T08:08:20.703575371Z","level":"INFO","msg":"task started","task_id":"1e1b2b7b-eac4-496b-9f91-39cb320a0cf6","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:20.962801345Z","level":"INFO","msg":"full HTTP probe finished","task_id":"1e1b2b7b-eac4-496b-9f91-39cb320a0cf6","seconds":0.236428534,"error":null}
+{"time":"2026-12-06T08:08:21.009468233Z","level":"INFO","msg":"passive matcher finished","task_id":"1e1b2b7b-eac4-496b-9f91-39cb320a0cf6","seconds":0.046323099,"error":null}
+{"time":"2026-12-06T08:08:21.034111561Z","level":"INFO","msg":"task completed","task_id":"1e1b2b7b-eac4-496b-9f91-39cb320a0cf6"}
+{"time":"2026-12-06T08:08:21.06131495Z","level":"INFO","msg":"task started","task_id":"0ac30d55-8162-4261-bccb-e4378d8b3f0c","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.115727064Z","level":"INFO","msg":"task started","task_id":"bd99c8e7-f742-41f2-b87d-cd5df60ce1e2","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.181908486Z","level":"INFO","msg":"task started","task_id":"0cd0b6d8-c54b-449f-9053-ec6ac599e1ff","type":"poc","attempt":1}
+{"time":"2026-12-06T08:08:21.260680285Z","level":"INFO","msg":"task started","task_id":"889476d8-67fc-4d9a-982e-081432377dde","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.325528671Z","level":"INFO","msg":"task started","task_id":"f69c8094-38d0-4cec-b6f9-096053dca940","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.413804834Z","level":"INFO","msg":"task started","task_id":"286a9698-50eb-4e0b-9d2e-e26c8961d9a6","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.472653937Z","level":"INFO","msg":"task started","task_id":"6b5c7741-da60-4afe-96d0-6cd0daa4d29f","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.513024007Z","level":"INFO","msg":"task started","task_id":"22eaa4e5-6509-4c9d-8b33-f922ca05c164","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.565794339Z","level":"INFO","msg":"task started","task_id":"de1a7737-e753-449d-a942-43f8b79d2647","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.606283004Z","level":"INFO","msg":"task started","task_id":"fc562da2-670d-46e3-ba73-913f08b4c133","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.649928007Z","level":"INFO","msg":"task started","task_id":"1886ca49-5d91-4f9f-8a3a-0429221b7740","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.698985467Z","level":"INFO","msg":"full HTTP probe finished","task_id":"889476d8-67fc-4d9a-982e-081432377dde","seconds":0.43023379,"error":null}
+{"time":"2026-12-06T08:08:21.754343009Z","level":"INFO","msg":"task started","task_id":"eada9796-6557-4da9-a366-cbd7e2c0510f","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:21.860791468Z","level":"INFO","msg":"task started","task_id":"83fa5186-f4eb-4bdd-b180-bae2c15b7ae0","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:22.0054545Z","level":"INFO","msg":"passive matcher finished","task_id":"889476d8-67fc-4d9a-982e-081432377dde","seconds":0.305773059,"error":null}
+{"time":"2026-12-06T08:08:22.063148032Z","level":"WARN","msg":"task released","task_id":"334d1e8f-bbc6-4af1-9e09-8ff9c80179e2","reason":"worker resource pressure before execution","retryable":true}
+{"time":"2026-12-06T08:08:22.114805714Z","level":"INFO","msg":"task completed","task_id":"889476d8-67fc-4d9a-982e-081432377dde"}
+{"time":"2026-12-06T08:08:22.21737285Z","level":"INFO","msg":"task completed","task_id":"0cd0b6d8-c54b-449f-9053-ec6ac599e1ff"}
+{"time":"2026-12-06T08:08:22.22822788Z","level":"INFO","msg":"full HTTP probe finished","task_id":"f69c8094-38d0-4cec-b6f9-096053dca940","seconds":0.52830603,"error":null}
+{"time":"2026-12-06T08:08:22.44527317Z","level":"INFO","msg":"passive matcher finished","task_id":"f69c8094-38d0-4cec-b6f9-096053dca940","seconds":0.216659877,"error":null}
+{"time":"2026-12-06T08:08:22.477087038Z","level":"INFO","msg":"task completed","task_id":"f69c8094-38d0-4cec-b6f9-096053dca940"}
+{"time":"2026-12-06T08:08:22.571219491Z","level":"INFO","msg":"full HTTP probe finished","task_id":"286a9698-50eb-4e0b-9d2e-e26c8961d9a6","seconds":0.342506986,"error":null}
+{"time":"2026-12-06T08:08:22.840652911Z","level":"INFO","msg":"passive matcher finished","task_id":"286a9698-50eb-4e0b-9d2e-e26c8961d9a6","seconds":0.268980074,"error":null}
+{"time":"2026-12-06T08:08:22.875233888Z","level":"INFO","msg":"task completed","task_id":"286a9698-50eb-4e0b-9d2e-e26c8961d9a6"}
+{"time":"2026-12-06T08:08:23.40556929Z","level":"INFO","msg":"task completed","task_id":"0ac30d55-8162-4261-bccb-e4378d8b3f0c"}
+{"time":"2026-12-06T08:08:24.4293207Z","level":"INFO","msg":"task started","task_id":"5da85e82-b693-4651-a2d7-130b2bd83f34","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:24.452049048Z","level":"INFO","msg":"task started","task_id":"f0a31480-5524-42d3-929f-2697d2b61f2d","type":"poc","attempt":1}
+{"time":"2026-12-06T08:08:24.492728417Z","level":"INFO","msg":"task started","task_id":"04af8980-7d34-4861-9937-cf1f2a5caa9e","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:24.529491142Z","level":"INFO","msg":"task started","task_id":"334d1e8f-bbc6-4af1-9e09-8ff9c80179e2","type":"http","attempt":2}
+{"time":"2026-12-06T08:08:24.605259108Z","level":"INFO","msg":"task started","task_id":"47aab721-d108-444b-b9f8-b76e3a7b73d6","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:24.720036413Z","level":"INFO","msg":"task started","task_id":"4121b283-5598-46dd-b40d-eacfcb6a8d80","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:25.152443452Z","level":"INFO","msg":"task completed","task_id":"f0a31480-5524-42d3-929f-2697d2b61f2d"}
+{"time":"2026-12-06T08:08:25.812946447Z","level":"INFO","msg":"task completed","task_id":"5da85e82-b693-4651-a2d7-130b2bd83f34"}
+{"time":"2026-12-06T08:08:27.390419211Z","level":"INFO","msg":"full HTTP probe finished","task_id":"bd99c8e7-f742-41f2-b87d-cd5df60ce1e2","seconds":6.257148355,"error":null}
+{"time":"2026-12-06T08:08:27.486310561Z","level":"INFO","msg":"passive matcher finished","task_id":"bd99c8e7-f742-41f2-b87d-cd5df60ce1e2","seconds":0.09553059,"error":null}
+{"time":"2026-12-06T08:08:27.497976683Z","level":"INFO","msg":"task completed","task_id":"bd99c8e7-f742-41f2-b87d-cd5df60ce1e2"}
+{"time":"2026-12-06T08:08:27.556591403Z","level":"INFO","msg":"task started","task_id":"3508ed1b-c3fd-42c1-a8f7-322f1685b379","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:27.70192483Z","level":"INFO","msg":"full HTTP probe finished","task_id":"22eaa4e5-6509-4c9d-8b33-f922ca05c164","seconds":0.311015391,"error":null}
+{"time":"2026-12-06T08:08:27.791963442Z","level":"INFO","msg":"passive matcher finished","task_id":"22eaa4e5-6509-4c9d-8b33-f922ca05c164","seconds":0.089691864,"error":null}
+{"time":"2026-12-06T08:08:27.811629225Z","level":"INFO","msg":"task completed","task_id":"22eaa4e5-6509-4c9d-8b33-f922ca05c164"}
+{"time":"2026-12-06T08:08:27.874908778Z","level":"INFO","msg":"task started","task_id":"751e878c-b9d3-4676-bc14-8822fb8dd868","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:28.039097776Z","level":"INFO","msg":"full HTTP probe finished","task_id":"de1a7737-e753-449d-a942-43f8b79d2647","seconds":0.336689751,"error":null}
+{"time":"2026-12-06T08:08:28.106534864Z","level":"INFO","msg":"passive matcher finished","task_id":"de1a7737-e753-449d-a942-43f8b79d2647","seconds":0.067098416,"error":null}
+{"time":"2026-12-06T08:08:28.127972759Z","level":"INFO","msg":"task completed","task_id":"de1a7737-e753-449d-a942-43f8b79d2647"}
+{"time":"2026-12-06T08:08:28.174299946Z","level":"INFO","msg":"task started","task_id":"6f1d94f8-0cb1-4d3c-b1a4-903014c05d79","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:28.364954675Z","level":"INFO","msg":"full HTTP probe finished","task_id":"fc562da2-670d-46e3-ba73-913f08b4c133","seconds":0.32530975,"error":null}
+{"time":"2026-12-06T08:08:28.451179838Z","level":"INFO","msg":"passive matcher finished","task_id":"fc562da2-670d-46e3-ba73-913f08b4c133","seconds":0.085888331,"error":null}
+{"time":"2026-12-06T08:08:28.472100151Z","level":"INFO","msg":"task completed","task_id":"fc562da2-670d-46e3-ba73-913f08b4c133"}
+{"time":"2026-12-06T08:08:28.50110124Z","level":"INFO","msg":"task started","task_id":"e5fa46a2-1c0e-4f35-8257-d2708a969515","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:28.557354611Z","level":"INFO","msg":"task started","task_id":"3b2f2257-c4de-4893-9110-7db847544e78","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:28.704243982Z","level":"INFO","msg":"full HTTP probe finished","task_id":"1886ca49-5d91-4f9f-8a3a-0429221b7740","seconds":0.338839962,"error":null}
+{"time":"2026-12-06T08:08:28.97142051Z","level":"INFO","msg":"passive matcher finished","task_id":"1886ca49-5d91-4f9f-8a3a-0429221b7740","seconds":0.266831485,"error":null}
+{"time":"2026-12-06T08:08:29.048795974Z","level":"INFO","msg":"task completed","task_id":"1886ca49-5d91-4f9f-8a3a-0429221b7740"}
+{"time":"2026-12-06T08:08:29.113931671Z","level":"INFO","msg":"task started","task_id":"e451566e-8c01-41e5-b62b-7dd2a4ed6e0b","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:29.1545792Z","level":"INFO","msg":"full HTTP probe finished","task_id":"eada9796-6557-4da9-a366-cbd7e2c0510f","seconds":0.449885151,"error":null}
+{"time":"2026-12-06T08:08:29.269519681Z","level":"INFO","msg":"passive matcher finished","task_id":"eada9796-6557-4da9-a366-cbd7e2c0510f","seconds":0.114603376,"error":null}
+{"time":"2026-12-06T08:08:29.283653155Z","level":"INFO","msg":"task completed","task_id":"eada9796-6557-4da9-a366-cbd7e2c0510f"}
+{"time":"2026-12-06T08:08:29.337534103Z","level":"INFO","msg":"task started","task_id":"622c2278-9d22-4f5d-a484-31ef98f2a53c","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:29.375843053Z","level":"INFO","msg":"full HTTP probe finished","task_id":"83fa5186-f4eb-4bdd-b180-bae2c15b7ae0","seconds":0.220828331,"error":null}
+{"time":"2026-12-06T08:08:29.489353055Z","level":"INFO","msg":"passive matcher finished","task_id":"83fa5186-f4eb-4bdd-b180-bae2c15b7ae0","seconds":0.113193113,"error":null}
+{"time":"2026-12-06T08:08:29.52255251Z","level":"INFO","msg":"task completed","task_id":"83fa5186-f4eb-4bdd-b180-bae2c15b7ae0"}
+{"time":"2026-12-06T08:08:29.571001552Z","level":"INFO","msg":"task started","task_id":"1c9b2d7a-6daf-4d4c-be72-0c2a0037966c","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:29.724823518Z","level":"INFO","msg":"full HTTP probe finished","task_id":"04af8980-7d34-4861-9937-cf1f2a5caa9e","seconds":0.347342345,"error":null}
+{"time":"2026-12-06T08:08:29.797191716Z","level":"INFO","msg":"passive matcher finished","task_id":"04af8980-7d34-4861-9937-cf1f2a5caa9e","seconds":0.072020321,"error":null}
+{"time":"2026-12-06T08:08:29.83778987Z","level":"INFO","msg":"task completed","task_id":"04af8980-7d34-4861-9937-cf1f2a5caa9e"}
+{"time":"2026-12-06T08:08:29.903988294Z","level":"INFO","msg":"task started","task_id":"ab7f9093-31e8-411e-b3a0-a7a8b17c2834","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:30.05299748Z","level":"INFO","msg":"full HTTP probe finished","task_id":"334d1e8f-bbc6-4af1-9e09-8ff9c80179e2","seconds":0.327713953,"error":null}
+{"time":"2026-12-06T08:08:30.227250823Z","level":"INFO","msg":"passive matcher finished","task_id":"334d1e8f-bbc6-4af1-9e09-8ff9c80179e2","seconds":0.173893796,"error":null}
+{"time":"2026-12-06T08:08:30.27077113Z","level":"INFO","msg":"task completed","task_id":"e5fa46a2-1c0e-4f35-8257-d2708a969515"}
+{"time":"2026-12-06T08:08:30.363307815Z","level":"INFO","msg":"task completed","task_id":"334d1e8f-bbc6-4af1-9e09-8ff9c80179e2"}
+{"time":"2026-12-06T08:08:30.402115919Z","level":"INFO","msg":"task started","task_id":"c6e4cc9b-8a1a-4282-b1ab-f8a09ec29217","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:30.412111352Z","level":"INFO","msg":"full HTTP probe finished","task_id":"47aab721-d108-444b-b9f8-b76e3a7b73d6","seconds":0.358641831,"error":null}
+{"time":"2026-12-06T08:08:30.497031256Z","level":"INFO","msg":"passive matcher finished","task_id":"47aab721-d108-444b-b9f8-b76e3a7b73d6","seconds":0.08458211,"error":null}
+{"time":"2026-12-06T08:08:30.532652336Z","level":"INFO","msg":"task completed","task_id":"47aab721-d108-444b-b9f8-b76e3a7b73d6"}
+{"time":"2026-12-06T08:08:30.603666991Z","level":"INFO","msg":"task started","task_id":"765fbd24-cab0-4908-b024-ead75e8c4439","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:30.686580929Z","level":"INFO","msg":"full HTTP probe finished","task_id":"4121b283-5598-46dd-b40d-eacfcb6a8d80","seconds":0.273904942,"error":null}
+{"time":"2026-12-06T08:08:30.777998038Z","level":"INFO","msg":"passive matcher finished","task_id":"4121b283-5598-46dd-b40d-eacfcb6a8d80","seconds":0.091016275,"error":null}
+{"time":"2026-12-06T08:08:30.815795344Z","level":"INFO","msg":"task completed","task_id":"4121b283-5598-46dd-b40d-eacfcb6a8d80"}
+{"time":"2026-12-06T08:08:30.899985224Z","level":"INFO","msg":"task started","task_id":"3d56f206-3b62-4467-866a-f5720bd7e11b","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:30.972555436Z","level":"INFO","msg":"full HTTP probe finished","task_id":"3508ed1b-c3fd-42c1-a8f7-322f1685b379","seconds":0.28547352,"error":null}
+{"time":"2026-12-06T08:08:31.037654352Z","level":"INFO","msg":"passive matcher finished","task_id":"3508ed1b-c3fd-42c1-a8f7-322f1685b379","seconds":0.064663928,"error":null}
+{"time":"2026-12-06T08:08:31.101399953Z","level":"INFO","msg":"task completed","task_id":"3508ed1b-c3fd-42c1-a8f7-322f1685b379"}
+{"time":"2026-12-06T08:08:31.156855412Z","level":"INFO","msg":"task started","task_id":"a4a369bb-8870-4b22-9d9f-790171cef543","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:31.34751103Z","level":"INFO","msg":"full HTTP probe finished","task_id":"751e878c-b9d3-4676-bc14-8822fb8dd868","seconds":0.374378836,"error":null}
+{"time":"2026-12-06T08:08:31.402064227Z","level":"INFO","msg":"passive matcher finished","task_id":"751e878c-b9d3-4676-bc14-8822fb8dd868","seconds":0.054155096,"error":null}
+{"time":"2026-12-06T08:08:31.427967196Z","level":"INFO","msg":"task completed","task_id":"751e878c-b9d3-4676-bc14-8822fb8dd868"}
+{"time":"2026-12-06T08:08:31.486141981Z","level":"INFO","msg":"task started","task_id":"aa670328-8996-42b3-b8f4-7caf40513373","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:31.673581576Z","level":"INFO","msg":"full HTTP probe finished","task_id":"6f1d94f8-0cb1-4d3c-b1a4-903014c05d79","seconds":0.325483595,"error":null}
+{"time":"2026-12-06T08:08:31.732197428Z","level":"INFO","msg":"passive matcher finished","task_id":"6f1d94f8-0cb1-4d3c-b1a4-903014c05d79","seconds":0.058224976,"error":null}
+{"time":"2026-12-06T08:08:31.77063265Z","level":"INFO","msg":"task completed","task_id":"6f1d94f8-0cb1-4d3c-b1a4-903014c05d79"}
+{"time":"2026-12-06T08:08:31.824840855Z","level":"INFO","msg":"task started","task_id":"fd3cff0f-50a5-4866-a44c-1c6d52c6d284","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:31.98892506Z","level":"INFO","msg":"full HTTP probe finished","task_id":"3b2f2257-c4de-4893-9110-7db847544e78","seconds":0.314790315,"error":null}
+{"time":"2026-12-06T08:08:32.0557062Z","level":"INFO","msg":"passive matcher finished","task_id":"3b2f2257-c4de-4893-9110-7db847544e78","seconds":0.066425313,"error":null}
+{"time":"2026-12-06T08:08:32.071150941Z","level":"INFO","msg":"task completed","task_id":"3b2f2257-c4de-4893-9110-7db847544e78"}
+{"time":"2026-12-06T08:08:32.09650323Z","level":"INFO","msg":"task started","task_id":"ca773070-5601-4a8c-a795-8328a67e45af","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:32.315929693Z","level":"INFO","msg":"full HTTP probe finished","task_id":"e451566e-8c01-41e5-b62b-7dd2a4ed6e0b","seconds":0.326425934,"error":null}
+{"time":"2026-12-06T08:08:32.44990443Z","level":"INFO","msg":"passive matcher finished","task_id":"e451566e-8c01-41e5-b62b-7dd2a4ed6e0b","seconds":0.133617784,"error":null}
+{"time":"2026-12-06T08:08:32.501271452Z","level":"INFO","msg":"task completed","task_id":"e451566e-8c01-41e5-b62b-7dd2a4ed6e0b"}
+{"time":"2026-12-06T08:08:32.554874259Z","level":"INFO","msg":"task started","task_id":"cfd19509-d221-4d55-bf4a-b3067462c297","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:32.628606952Z","level":"INFO","msg":"full HTTP probe finished","task_id":"1c9b2d7a-6daf-4d4c-be72-0c2a0037966c","seconds":0.312218668,"error":null}
+{"time":"2026-12-06T08:08:32.67905483Z","level":"INFO","msg":"passive matcher finished","task_id":"1c9b2d7a-6daf-4d4c-be72-0c2a0037966c","seconds":0.050053063,"error":null}
+{"time":"2026-12-06T08:08:32.711926101Z","level":"INFO","msg":"task completed","task_id":"1c9b2d7a-6daf-4d4c-be72-0c2a0037966c"}
+{"time":"2026-12-06T08:08:32.77671047Z","level":"INFO","msg":"task started","task_id":"38e91d5c-2e80-4100-9503-d9bea5540b7b","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:32.952350339Z","level":"INFO","msg":"full HTTP probe finished","task_id":"622c2278-9d22-4f5d-a484-31ef98f2a53c","seconds":0.323194849,"error":null}
+{"time":"2026-12-06T08:08:32.966800918Z","level":"INFO","msg":"full HTTP probe finished","task_id":"6b5c7741-da60-4afe-96d0-6cd0daa4d29f","seconds":10.395015249,"error":null}
+{"time":"2026-12-06T08:08:33.114317216Z","level":"INFO","msg":"passive matcher finished","task_id":"622c2278-9d22-4f5d-a484-31ef98f2a53c","seconds":0.161469371,"error":null}
+{"time":"2026-12-06T08:08:33.131418499Z","level":"INFO","msg":"task completed","task_id":"622c2278-9d22-4f5d-a484-31ef98f2a53c"}
+{"time":"2026-12-06T08:08:33.195071698Z","level":"INFO","msg":"passive matcher finished","task_id":"6b5c7741-da60-4afe-96d0-6cd0daa4d29f","seconds":0.227896888,"error":null}
+{"time":"2026-12-06T08:08:33.246078717Z","level":"INFO","msg":"task started","task_id":"7a215f31-9531-4ed1-b509-69f40f2b77e5","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:33.254978242Z","level":"INFO","msg":"task completed","task_id":"6b5c7741-da60-4afe-96d0-6cd0daa4d29f"}
+{"time":"2026-12-06T08:08:33.283385848Z","level":"INFO","msg":"task started","task_id":"e84432c8-3838-4660-868a-b5a87e90cd73","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:33.306549252Z","level":"INFO","msg":"full HTTP probe finished","task_id":"c6e4cc9b-8a1a-4282-b1ab-f8a09ec29217","seconds":0.353570548,"error":null}
+{"time":"2026-12-06T08:08:33.377084047Z","level":"INFO","msg":"passive matcher finished","task_id":"c6e4cc9b-8a1a-4282-b1ab-f8a09ec29217","seconds":0.069462131,"error":null}
+{"time":"2026-12-06T08:08:33.389507784Z","level":"INFO","msg":"full HTTP probe finished","task_id":"ab7f9093-31e8-411e-b3a0-a7a8b17c2834","seconds":0.422253585,"error":null}
+{"time":"2026-12-06T08:08:33.404174808Z","level":"INFO","msg":"task completed","task_id":"c6e4cc9b-8a1a-4282-b1ab-f8a09ec29217"}
+{"time":"2026-12-06T08:08:33.466393525Z","level":"INFO","msg":"task started","task_id":"a98b8aea-c2e1-4776-8f3b-bd9d1d18a1dc","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:33.592420756Z","level":"INFO","msg":"passive matcher finished","task_id":"ab7f9093-31e8-411e-b3a0-a7a8b17c2834","seconds":0.197375858,"error":null}
+{"time":"2026-12-06T08:08:33.624178805Z","level":"INFO","msg":"task completed","task_id":"ab7f9093-31e8-411e-b3a0-a7a8b17c2834"}
+{"time":"2026-12-06T08:08:33.66109153Z","level":"INFO","msg":"task started","task_id":"97389db0-5304-4749-af27-6e9dc939bb14","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:33.713802769Z","level":"INFO","msg":"full HTTP probe finished","task_id":"3d56f206-3b62-4467-866a-f5720bd7e11b","seconds":0.395790201,"error":null}
+{"time":"2026-12-06T08:08:33.764679026Z","level":"INFO","msg":"full HTTP probe finished","task_id":"765fbd24-cab0-4908-b024-ead75e8c4439","seconds":0.369499429,"error":null}
+{"time":"2026-12-06T08:08:33.816249153Z","level":"INFO","msg":"passive matcher finished","task_id":"3d56f206-3b62-4467-866a-f5720bd7e11b","seconds":0.102097935,"error":null}
+{"time":"2026-12-06T08:08:33.832016605Z","level":"INFO","msg":"task completed","task_id":"3d56f206-3b62-4467-866a-f5720bd7e11b"}
+{"time":"2026-12-06T08:08:33.916147816Z","level":"INFO","msg":"task started","task_id":"fe3c669f-bcb2-4215-8529-2072ed21689e","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:34.002972795Z","level":"INFO","msg":"passive matcher finished","task_id":"765fbd24-cab0-4908-b024-ead75e8c4439","seconds":0.237942065,"error":null}
+{"time":"2026-12-06T08:08:34.025980175Z","level":"INFO","msg":"task completed","task_id":"765fbd24-cab0-4908-b024-ead75e8c4439"}
+{"time":"2026-12-06T08:08:34.123250242Z","level":"INFO","msg":"full HTTP probe finished","task_id":"a4a369bb-8870-4b22-9d9f-790171cef543","seconds":0.358133791,"error":null}
+{"time":"2026-12-06T08:08:34.194445369Z","level":"INFO","msg":"full HTTP probe finished","task_id":"aa670328-8996-42b3-b8f4-7caf40513373","seconds":0.478718061,"error":null}
+{"time":"2026-12-06T08:08:34.304277374Z","level":"INFO","msg":"passive matcher finished","task_id":"a4a369bb-8870-4b22-9d9f-790171cef543","seconds":0.180602763,"error":null}
+{"time":"2026-12-06T08:08:34.330379237Z","level":"INFO","msg":"task completed","task_id":"a4a369bb-8870-4b22-9d9f-790171cef543"}
+{"time":"2026-12-06T08:08:34.450893926Z","level":"INFO","msg":"full HTTP probe finished","task_id":"ca773070-5601-4a8c-a795-8328a67e45af","seconds":0.327115766,"error":null}
+{"time":"2026-12-06T08:08:34.542669957Z","level":"INFO","msg":"passive matcher finished","task_id":"aa670328-8996-42b3-b8f4-7caf40513373","seconds":0.347855284,"error":null}
+{"time":"2026-12-06T08:08:34.561302227Z","level":"INFO","msg":"task completed","task_id":"aa670328-8996-42b3-b8f4-7caf40513373"}
+{"time":"2026-12-06T08:08:34.703712916Z","level":"INFO","msg":"full HTTP probe finished","task_id":"38e91d5c-2e80-4100-9503-d9bea5540b7b","seconds":0.508831371,"error":null}
+{"time":"2026-12-06T08:08:34.851813875Z","level":"INFO","msg":"passive matcher finished","task_id":"ca773070-5601-4a8c-a795-8328a67e45af","seconds":0.400472298,"error":null}
+{"time":"2026-12-06T08:08:34.869106151Z","level":"INFO","msg":"task completed","task_id":"ca773070-5601-4a8c-a795-8328a67e45af"}
+{"time":"2026-12-06T08:08:34.930754462Z","level":"INFO","msg":"passive matcher finished","task_id":"38e91d5c-2e80-4100-9503-d9bea5540b7b","seconds":0.226549407,"error":null}
+{"time":"2026-12-06T08:08:34.939749106Z","level":"INFO","msg":"full HTTP probe finished","task_id":"fd3cff0f-50a5-4866-a44c-1c6d52c6d284","seconds":0.488329733,"error":null}
+{"time":"2026-12-06T08:08:34.980657844Z","level":"INFO","msg":"task completed","task_id":"38e91d5c-2e80-4100-9503-d9bea5540b7b"}
+{"time":"2026-12-06T08:08:35.142083596Z","level":"INFO","msg":"passive matcher finished","task_id":"fd3cff0f-50a5-4866-a44c-1c6d52c6d284","seconds":0.202031135,"error":null}
+{"time":"2026-12-06T08:08:35.177442062Z","level":"INFO","msg":"task completed","task_id":"fd3cff0f-50a5-4866-a44c-1c6d52c6d284"}
+{"time":"2026-12-06T08:08:35.254364161Z","level":"INFO","msg":"full HTTP probe finished","task_id":"cfd19509-d221-4d55-bf4a-b3067462c297","seconds":0.314222065,"error":null}
+{"time":"2026-12-06T08:08:35.432598892Z","level":"INFO","msg":"passive matcher finished","task_id":"cfd19509-d221-4d55-bf4a-b3067462c297","seconds":0.177859411,"error":null}
+{"time":"2026-12-06T08:08:35.48020546Z","level":"INFO","msg":"task completed","task_id":"cfd19509-d221-4d55-bf4a-b3067462c297"}
+{"time":"2026-12-06T08:08:35.596195222Z","level":"INFO","msg":"full HTTP probe finished","task_id":"97389db0-5304-4749-af27-6e9dc939bb14","seconds":0.341382635,"error":null}
+{"time":"2026-12-06T08:08:35.71103272Z","level":"INFO","msg":"passive matcher finished","task_id":"97389db0-5304-4749-af27-6e9dc939bb14","seconds":0.114449936,"error":null}
+{"time":"2026-12-06T08:08:35.726970855Z","level":"INFO","msg":"task completed","task_id":"97389db0-5304-4749-af27-6e9dc939bb14"}
+{"time":"2026-12-06T08:08:35.745144196Z","level":"INFO","msg":"full HTTP probe finished","task_id":"e84432c8-3838-4660-868a-b5a87e90cd73","seconds":1.040853829,"error":null}
+{"time":"2026-12-06T08:08:35.859747277Z","level":"INFO","msg":"passive matcher finished","task_id":"e84432c8-3838-4660-868a-b5a87e90cd73","seconds":0.114241392,"error":null}
+{"time":"2026-12-06T08:08:35.886966521Z","level":"INFO","msg":"task completed","task_id":"e84432c8-3838-4660-868a-b5a87e90cd73"}
+{"time":"2026-12-06T08:08:35.938770602Z","level":"INFO","msg":"full HTTP probe finished","task_id":"7a215f31-9531-4ed1-b509-69f40f2b77e5","seconds":0.342076409,"error":null}
+{"time":"2026-12-06T08:08:36.039272698Z","level":"INFO","msg":"passive matcher finished","task_id":"7a215f31-9531-4ed1-b509-69f40f2b77e5","seconds":0.100112422,"error":null}
+{"time":"2026-12-06T08:08:36.060581287Z","level":"INFO","msg":"task completed","task_id":"7a215f31-9531-4ed1-b509-69f40f2b77e5"}
+{"time":"2026-12-06T08:08:36.120341979Z","level":"INFO","msg":"full HTTP probe finished","task_id":"a98b8aea-c2e1-4776-8f3b-bd9d1d18a1dc","seconds":0.37472635,"error":null}
+{"time":"2026-12-06T08:08:36.171085247Z","level":"INFO","msg":"passive matcher finished","task_id":"a98b8aea-c2e1-4776-8f3b-bd9d1d18a1dc","seconds":0.050302073,"error":null}
+{"time":"2026-12-06T08:08:36.205048028Z","level":"INFO","msg":"task completed","task_id":"a98b8aea-c2e1-4776-8f3b-bd9d1d18a1dc"}
+{"time":"2026-12-06T08:08:36.227758176Z","level":"INFO","msg":"full HTTP probe finished","task_id":"fe3c669f-bcb2-4215-8529-2072ed21689e","seconds":0.288500359,"error":null}
+{"time":"2026-12-06T08:08:36.277845858Z","level":"INFO","msg":"passive matcher finished","task_id":"fe3c669f-bcb2-4215-8529-2072ed21689e","seconds":0.049748702,"error":null}
+{"time":"2026-12-06T08:08:36.292637415Z","level":"INFO","msg":"task completed","task_id":"fe3c669f-bcb2-4215-8529-2072ed21689e"}
+{"time":"2026-12-06T08:08:37.320680241Z","level":"INFO","msg":"task started","task_id":"f3b7bb4b-c795-44f7-8c3b-1bbfa3fd991d","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.362935401Z","level":"INFO","msg":"task started","task_id":"f989f940-5104-4134-8e61-f289843a994e","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.40537019Z","level":"INFO","msg":"task started","task_id":"3c75b217-efdb-4dc6-91fd-fdb17315b767","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.490494056Z","level":"INFO","msg":"task started","task_id":"b0e99191-60f5-4114-8432-c3e62d1ccd0b","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.528277948Z","level":"INFO","msg":"task started","task_id":"0906e8bb-6950-4066-8da1-5a71c18b5be1","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.566035212Z","level":"INFO","msg":"task started","task_id":"c3b7325b-11ee-4f34-a241-8851c170874c","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.594363151Z","level":"INFO","msg":"task started","task_id":"8004bd7a-9c85-4572-aedb-f8d26050e788","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.622241789Z","level":"INFO","msg":"full HTTP probe finished","task_id":"f3b7bb4b-c795-44f7-8c3b-1bbfa3fd991d","seconds":0.298460637,"error":null}
+{"time":"2026-12-06T08:08:37.662217871Z","level":"INFO","msg":"task started","task_id":"30734683-ccba-4b3b-940f-6b9735245130","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.678934591Z","level":"INFO","msg":"full HTTP probe finished","task_id":"f989f940-5104-4134-8e61-f289843a994e","seconds":0.313003132,"error":null}
+{"time":"2026-12-06T08:08:37.765851353Z","level":"INFO","msg":"task started","task_id":"7c559838-735d-468d-919e-af59ecae9bc2","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.790556692Z","level":"INFO","msg":"passive matcher finished","task_id":"f3b7bb4b-c795-44f7-8c3b-1bbfa3fd991d","seconds":0.16786831,"error":null}
+{"time":"2026-12-06T08:08:37.831702641Z","level":"INFO","msg":"task completed","task_id":"f3b7bb4b-c795-44f7-8c3b-1bbfa3fd991d"}
+{"time":"2026-12-06T08:08:37.887158174Z","level":"INFO","msg":"task started","task_id":"f52918b5-1a47-4d91-8aad-bb5b7c6d0a4a","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:37.920168656Z","level":"INFO","msg":"passive matcher finished","task_id":"f989f940-5104-4134-8e61-f289843a994e","seconds":0.24085691,"error":null}
+{"time":"2026-12-06T08:08:37.957535379Z","level":"INFO","msg":"task completed","task_id":"f989f940-5104-4134-8e61-f289843a994e"}
+{"time":"2026-12-06T08:08:37.976961733Z","level":"INFO","msg":"task started","task_id":"55ec7494-195d-44bc-be82-9faa056d6747","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.049480983Z","level":"INFO","msg":"task started","task_id":"03940835-beb3-457a-accc-fef202c1162e","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.077140632Z","level":"INFO","msg":"task started","task_id":"d2dd4608-72dd-4fa2-9809-b92de4e14fdb","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.095728821Z","level":"INFO","msg":"full HTTP probe finished","task_id":"3c75b217-efdb-4dc6-91fd-fdb17315b767","seconds":0.472864376,"error":null}
+{"time":"2026-12-06T08:08:38.096220384Z","level":"INFO","msg":"full HTTP probe finished","task_id":"b0e99191-60f5-4114-8432-c3e62d1ccd0b","seconds":0.416844445,"error":null}
+{"time":"2026-12-06T08:08:38.144153814Z","level":"INFO","msg":"task started","task_id":"944855dd-22b6-4bb3-b493-bd214bb30412","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.210906729Z","level":"INFO","msg":"passive matcher finished","task_id":"3c75b217-efdb-4dc6-91fd-fdb17315b767","seconds":0.114865294,"error":null}
+{"time":"2026-12-06T08:08:38.227166884Z","level":"INFO","msg":"task completed","task_id":"3c75b217-efdb-4dc6-91fd-fdb17315b767"}
+{"time":"2026-12-06T08:08:38.282051435Z","level":"INFO","msg":"task started","task_id":"cc4c4e40-952d-4935-a154-c2fa3fea17a4","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.367334096Z","level":"INFO","msg":"passive matcher finished","task_id":"b0e99191-60f5-4114-8432-c3e62d1ccd0b","seconds":0.263310184,"error":null}
+{"time":"2026-12-06T08:08:38.388002898Z","level":"INFO","msg":"task completed","task_id":"b0e99191-60f5-4114-8432-c3e62d1ccd0b"}
+{"time":"2026-12-06T08:08:38.428138664Z","level":"INFO","msg":"task started","task_id":"09526051-3202-49b2-91d1-36247599bcb6","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.471970583Z","level":"INFO","msg":"full HTTP probe finished","task_id":"c3b7325b-11ee-4f34-a241-8851c170874c","seconds":0.367881252,"error":null}
+{"time":"2026-12-06T08:08:38.513552796Z","level":"INFO","msg":"full HTTP probe finished","task_id":"0906e8bb-6950-4066-8da1-5a71c18b5be1","seconds":0.409390875,"error":null}
+{"time":"2026-12-06T08:08:38.606690512Z","level":"INFO","msg":"passive matcher finished","task_id":"c3b7325b-11ee-4f34-a241-8851c170874c","seconds":0.134293959,"error":null}
+{"time":"2026-12-06T08:08:38.66717106Z","level":"INFO","msg":"task completed","task_id":"c3b7325b-11ee-4f34-a241-8851c170874c"}
+{"time":"2026-12-06T08:08:38.745353183Z","level":"INFO","msg":"passive matcher finished","task_id":"0906e8bb-6950-4066-8da1-5a71c18b5be1","seconds":0.231395386,"error":null}
+{"time":"2026-12-06T08:08:38.796085231Z","level":"INFO","msg":"task completed","task_id":"0906e8bb-6950-4066-8da1-5a71c18b5be1"}
+{"time":"2026-12-06T08:08:38.824561964Z","level":"INFO","msg":"task started","task_id":"c50ccef0-031d-4898-ac54-10fe86009002","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.852174682Z","level":"INFO","msg":"task started","task_id":"e090f8fa-66cb-485b-89eb-26e3b2eaa25d","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:38.913941335Z","level":"INFO","msg":"full HTTP probe finished","task_id":"8004bd7a-9c85-4572-aedb-f8d26050e788","seconds":0.441430865,"error":null}
+{"time":"2026-12-06T08:08:38.974019862Z","level":"INFO","msg":"passive matcher finished","task_id":"8004bd7a-9c85-4572-aedb-f8d26050e788","seconds":0.059720223,"error":null}
+{"time":"2026-12-06T08:08:38.992382436Z","level":"INFO","msg":"task completed","task_id":"8004bd7a-9c85-4572-aedb-f8d26050e788"}
+{"time":"2026-12-06T08:08:39.01704421Z","level":"INFO","msg":"full HTTP probe finished","task_id":"30734683-ccba-4b3b-940f-6b9735245130","seconds":0.503025563,"error":null}
+{"time":"2026-12-06T08:08:39.057024431Z","level":"INFO","msg":"task started","task_id":"4df94cd6-1c6a-48ee-8e55-a605c09ffde3","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:39.160897091Z","level":"INFO","msg":"passive matcher finished","task_id":"30734683-ccba-4b3b-940f-6b9735245130","seconds":0.143445408,"error":null}
+{"time":"2026-12-06T08:08:39.196512798Z","level":"INFO","msg":"task completed","task_id":"30734683-ccba-4b3b-940f-6b9735245130"}
+{"time":"2026-12-06T08:08:39.252352446Z","level":"INFO","msg":"task started","task_id":"28fc5b42-99d0-4581-9261-53779001c89d","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:39.268991043Z","level":"INFO","msg":"full HTTP probe finished","task_id":"7c559838-735d-468d-919e-af59ecae9bc2","seconds":0.354591091,"error":null}
+{"time":"2026-12-06T08:08:39.437240395Z","level":"INFO","msg":"passive matcher finished","task_id":"7c559838-735d-468d-919e-af59ecae9bc2","seconds":0.167908471,"error":null}
+{"time":"2026-12-06T08:08:39.466144082Z","level":"INFO","msg":"task completed","task_id":"7c559838-735d-468d-919e-af59ecae9bc2"}
+{"time":"2026-12-06T08:08:39.519686763Z","level":"INFO","msg":"task started","task_id":"b1bd6cd7-af21-4a34-8f72-27cbdf61bfa2","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:39.55029595Z","level":"INFO","msg":"full HTTP probe finished","task_id":"f52918b5-1a47-4d91-8aad-bb5b7c6d0a4a","seconds":0.532635928,"error":null}
+{"time":"2026-12-06T08:08:39.590426086Z","level":"INFO","msg":"passive matcher finished","task_id":"f52918b5-1a47-4d91-8aad-bb5b7c6d0a4a","seconds":0.039743228,"error":null}
+{"time":"2026-12-06T08:08:39.603878587Z","level":"INFO","msg":"task completed","task_id":"f52918b5-1a47-4d91-8aad-bb5b7c6d0a4a"}
+{"time":"2026-12-06T08:08:39.631184522Z","level":"INFO","msg":"task started","task_id":"491f6f54-a05d-4192-8ae1-f8aaecadbedb","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:39.676114Z","level":"INFO","msg":"full HTTP probe finished","task_id":"55ec7494-195d-44bc-be82-9faa056d6747","seconds":0.405650709,"error":null}
+{"time":"2026-12-06T08:08:39.791741071Z","level":"INFO","msg":"passive matcher finished","task_id":"55ec7494-195d-44bc-be82-9faa056d6747","seconds":0.115298795,"error":null}
+{"time":"2026-12-06T08:08:39.806032724Z","level":"INFO","msg":"task completed","task_id":"55ec7494-195d-44bc-be82-9faa056d6747"}
+{"time":"2026-12-06T08:08:39.846092223Z","level":"INFO","msg":"task started","task_id":"5610bc1d-f021-4be0-a707-d463c9dda40d","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:39.892903027Z","level":"INFO","msg":"full HTTP probe finished","task_id":"03940835-beb3-457a-accc-fef202c1162e","seconds":0.34109875,"error":null}
+{"time":"2026-12-06T08:08:39.991258415Z","level":"INFO","msg":"full HTTP probe finished","task_id":"d2dd4608-72dd-4fa2-9809-b92de4e14fdb","seconds":0.307533048,"error":null}
+{"time":"2026-12-06T08:08:39.997432935Z","level":"INFO","msg":"passive matcher finished","task_id":"03940835-beb3-457a-accc-fef202c1162e","seconds":0.104213234,"error":null}
+{"time":"2026-12-06T08:08:40.014566793Z","level":"INFO","msg":"task completed","task_id":"03940835-beb3-457a-accc-fef202c1162e"}
+{"time":"2026-12-06T08:08:40.092919439Z","level":"INFO","msg":"passive matcher finished","task_id":"d2dd4608-72dd-4fa2-9809-b92de4e14fdb","seconds":0.101291252,"error":null}
+{"time":"2026-12-06T08:08:40.106858518Z","level":"INFO","msg":"task completed","task_id":"d2dd4608-72dd-4fa2-9809-b92de4e14fdb"}
+{"time":"2026-12-06T08:08:40.181676428Z","level":"INFO","msg":"full HTTP probe finished","task_id":"944855dd-22b6-4bb3-b493-bd214bb30412","seconds":0.288361234,"error":null}
+{"time":"2026-12-06T08:08:40.225082827Z","level":"INFO","msg":"passive matcher finished","task_id":"944855dd-22b6-4bb3-b493-bd214bb30412","seconds":0.043079762,"error":null}
+{"time":"2026-12-06T08:08:40.249576215Z","level":"INFO","msg":"task completed","task_id":"944855dd-22b6-4bb3-b493-bd214bb30412"}
+{"time":"2026-12-06T08:08:40.29025071Z","level":"INFO","msg":"full HTTP probe finished","task_id":"cc4c4e40-952d-4935-a154-c2fa3fea17a4","seconds":0.298558248,"error":null}
+{"time":"2026-12-06T08:08:40.407267743Z","level":"INFO","msg":"passive matcher finished","task_id":"cc4c4e40-952d-4935-a154-c2fa3fea17a4","seconds":0.116662043,"error":null}
+{"time":"2026-12-06T08:08:40.422639272Z","level":"INFO","msg":"task completed","task_id":"cc4c4e40-952d-4935-a154-c2fa3fea17a4"}
+{"time":"2026-12-06T08:08:40.513562023Z","level":"INFO","msg":"full HTTP probe finished","task_id":"09526051-3202-49b2-91d1-36247599bcb6","seconds":0.331392551,"error":null}
+{"time":"2026-12-06T08:08:40.607884281Z","level":"INFO","msg":"passive matcher finished","task_id":"09526051-3202-49b2-91d1-36247599bcb6","seconds":0.093875565,"error":null}
+{"time":"2026-12-06T08:08:40.629315632Z","level":"INFO","msg":"task completed","task_id":"09526051-3202-49b2-91d1-36247599bcb6"}
+{"time":"2026-12-06T08:08:40.638823792Z","level":"INFO","msg":"full HTTP probe finished","task_id":"c50ccef0-031d-4898-ac54-10fe86009002","seconds":0.348107601,"error":null}
+{"time":"2026-12-06T08:08:40.715570821Z","level":"INFO","msg":"passive matcher finished","task_id":"c50ccef0-031d-4898-ac54-10fe86009002","seconds":0.07639562,"error":null}
+{"time":"2026-12-06T08:08:40.754939747Z","level":"INFO","msg":"task completed","task_id":"c50ccef0-031d-4898-ac54-10fe86009002"}
+{"time":"2026-12-06T08:08:40.827407444Z","level":"INFO","msg":"full HTTP probe finished","task_id":"e090f8fa-66cb-485b-89eb-26e3b2eaa25d","seconds":0.313149989,"error":null}
+{"time":"2026-12-06T08:08:40.91756761Z","level":"INFO","msg":"passive matcher finished","task_id":"e090f8fa-66cb-485b-89eb-26e3b2eaa25d","seconds":0.089769581,"error":null}
+{"time":"2026-12-06T08:08:40.933284231Z","level":"INFO","msg":"task completed","task_id":"e090f8fa-66cb-485b-89eb-26e3b2eaa25d"}
+{"time":"2026-12-06T08:08:40.977624212Z","level":"INFO","msg":"full HTTP probe finished","task_id":"4df94cd6-1c6a-48ee-8e55-a605c09ffde3","seconds":0.338330961,"error":null}
+{"time":"2026-12-06T08:08:41.068849615Z","level":"INFO","msg":"passive matcher finished","task_id":"4df94cd6-1c6a-48ee-8e55-a605c09ffde3","seconds":0.090912579,"error":null}
+{"time":"2026-12-06T08:08:41.092908551Z","level":"INFO","msg":"task completed","task_id":"4df94cd6-1c6a-48ee-8e55-a605c09ffde3"}
+{"time":"2026-12-06T08:08:41.098838266Z","level":"INFO","msg":"full HTTP probe finished","task_id":"28fc5b42-99d0-4581-9261-53779001c89d","seconds":0.270928482,"error":null}
+{"time":"2026-12-06T08:08:41.191645579Z","level":"INFO","msg":"passive matcher finished","task_id":"28fc5b42-99d0-4581-9261-53779001c89d","seconds":0.092419937,"error":null}
+{"time":"2026-12-06T08:08:41.212600042Z","level":"INFO","msg":"task completed","task_id":"28fc5b42-99d0-4581-9261-53779001c89d"}
+{"time":"2026-12-06T08:08:41.304836105Z","level":"INFO","msg":"full HTTP probe finished","task_id":"b1bd6cd7-af21-4a34-8f72-27cbdf61bfa2","seconds":0.326803458,"error":null}
+{"time":"2026-12-06T08:08:41.352856674Z","level":"INFO","msg":"passive matcher finished","task_id":"b1bd6cd7-af21-4a34-8f72-27cbdf61bfa2","seconds":0.047677502,"error":null}
+{"time":"2026-12-06T08:08:41.376111677Z","level":"INFO","msg":"task completed","task_id":"b1bd6cd7-af21-4a34-8f72-27cbdf61bfa2"}
+{"time":"2026-12-06T08:08:41.391540932Z","level":"INFO","msg":"full HTTP probe finished","task_id":"491f6f54-a05d-4192-8ae1-f8aaecadbedb","seconds":0.292146495,"error":null}
+{"time":"2026-12-06T08:08:41.478672666Z","level":"INFO","msg":"passive matcher finished","task_id":"491f6f54-a05d-4192-8ae1-f8aaecadbedb","seconds":0.086744119,"error":null}
+{"time":"2026-12-06T08:08:41.496128832Z","level":"INFO","msg":"task completed","task_id":"491f6f54-a05d-4192-8ae1-f8aaecadbedb"}
+{"time":"2026-12-06T08:08:41.588989034Z","level":"INFO","msg":"full HTTP probe finished","task_id":"5610bc1d-f021-4be0-a707-d463c9dda40d","seconds":0.283682282,"error":null}
+{"time":"2026-12-06T08:08:41.637430189Z","level":"INFO","msg":"passive matcher finished","task_id":"5610bc1d-f021-4be0-a707-d463c9dda40d","seconds":0.048104128,"error":null}
+{"time":"2026-12-06T08:08:41.663612479Z","level":"INFO","msg":"task completed","task_id":"5610bc1d-f021-4be0-a707-d463c9dda40d"}
+{"time":"2026-12-06T08:08:42.693274614Z","level":"INFO","msg":"task started","task_id":"b7865700-14e1-492e-9573-fe1991c9762d","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:42.739697037Z","level":"INFO","msg":"task started","task_id":"71f720eb-f552-4014-bbf8-32973c8f9938","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:42.806240882Z","level":"INFO","msg":"task started","task_id":"a14d3733-ae15-4e9f-abd5-4b0b01b7ee4a","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:42.854959891Z","level":"INFO","msg":"task started","task_id":"c95e4297-f89b-4e50-aa1d-9842069d16e8","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:42.918086128Z","level":"INFO","msg":"task started","task_id":"ec1bf172-3582-4019-8165-584ccc475e8d","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:42.942056697Z","level":"INFO","msg":"task started","task_id":"64cdf726-6c5d-4bfe-be32-45216688e26f","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:42.955650467Z","level":"INFO","msg":"full HTTP probe finished","task_id":"b7865700-14e1-492e-9573-fe1991c9762d","seconds":0.254241994,"error":null}
+{"time":"2026-12-06T08:08:43.018041744Z","level":"INFO","msg":"task started","task_id":"b12cc2cb-3a44-4d58-bc44-a18421174726","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.027942013Z","level":"INFO","msg":"full HTTP probe finished","task_id":"71f720eb-f552-4014-bbf8-32973c8f9938","seconds":0.271110676,"error":null}
+{"time":"2026-12-06T08:08:43.091095974Z","level":"INFO","msg":"task started","task_id":"dd403b16-3634-4ca9-81c6-1bd4489b6d81","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.155472188Z","level":"INFO","msg":"passive matcher finished","task_id":"b7865700-14e1-492e-9573-fe1991c9762d","seconds":0.199410899,"error":null}
+{"time":"2026-12-06T08:08:43.255476789Z","level":"INFO","msg":"task started","task_id":"09303839-f9d8-4d1d-9cc1-19bd15679b7e","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.287519429Z","level":"INFO","msg":"task completed","task_id":"b7865700-14e1-492e-9573-fe1991c9762d"}
+{"time":"2026-12-06T08:08:43.316369923Z","level":"INFO","msg":"passive matcher finished","task_id":"71f720eb-f552-4014-bbf8-32973c8f9938","seconds":0.28811759,"error":null}
+{"time":"2026-12-06T08:08:43.329737898Z","level":"INFO","msg":"task started","task_id":"25aa9819-5e6b-4021-9ef4-e9077fbea1be","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.362456565Z","level":"INFO","msg":"task completed","task_id":"71f720eb-f552-4014-bbf8-32973c8f9938"}
+{"time":"2026-12-06T08:08:43.380177445Z","level":"INFO","msg":"task started","task_id":"7cfa130f-5cbf-4195-8ad2-8467375a8361","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.406322117Z","level":"INFO","msg":"task started","task_id":"3df40fff-5445-42ab-9a82-c545d04dff4f","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.420942633Z","level":"INFO","msg":"full HTTP probe finished","task_id":"c95e4297-f89b-4e50-aa1d-9842069d16e8","seconds":0.392623747,"error":null}
+{"time":"2026-12-06T08:08:43.421653386Z","level":"INFO","msg":"full HTTP probe finished","task_id":"a14d3733-ae15-4e9f-abd5-4b0b01b7ee4a","seconds":0.465451151,"error":null}
+{"time":"2026-12-06T08:08:43.478211219Z","level":"INFO","msg":"task started","task_id":"76dcece6-cd76-49ec-a56f-ce4e1ac61246","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.574160378Z","level":"INFO","msg":"passive matcher finished","task_id":"c95e4297-f89b-4e50-aa1d-9842069d16e8","seconds":0.152892736,"error":null}
+{"time":"2026-12-06T08:08:43.654026525Z","level":"INFO","msg":"task started","task_id":"5470ba25-83a6-42a8-ab95-f3790748bd22","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.673745178Z","level":"INFO","msg":"task completed","task_id":"c95e4297-f89b-4e50-aa1d-9842069d16e8"}
+{"time":"2026-12-06T08:08:43.696600275Z","level":"INFO","msg":"passive matcher finished","task_id":"a14d3733-ae15-4e9f-abd5-4b0b01b7ee4a","seconds":0.274351161,"error":null}
+{"time":"2026-12-06T08:08:43.710832711Z","level":"INFO","msg":"task started","task_id":"e4deaed6-5cc5-4879-a0b9-6484c8d8e8dd","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.740523449Z","level":"INFO","msg":"task completed","task_id":"a14d3733-ae15-4e9f-abd5-4b0b01b7ee4a"}
+{"time":"2026-12-06T08:08:43.755570336Z","level":"INFO","msg":"full HTTP probe finished","task_id":"64cdf726-6c5d-4bfe-be32-45216688e26f","seconds":0.333235039,"error":null}
+{"time":"2026-12-06T08:08:43.781378421Z","level":"INFO","msg":"task started","task_id":"3c041256-fa58-403d-a216-c59694a1fa7b","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:43.789561844Z","level":"INFO","msg":"full HTTP probe finished","task_id":"ec1bf172-3582-4019-8165-584ccc475e8d","seconds":0.361561129,"error":null}
+{"time":"2026-12-06T08:08:43.875782842Z","level":"INFO","msg":"passive matcher finished","task_id":"64cdf726-6c5d-4bfe-be32-45216688e26f","seconds":0.119813774,"error":null}
+{"time":"2026-12-06T08:08:43.891798261Z","level":"INFO","msg":"task completed","task_id":"64cdf726-6c5d-4bfe-be32-45216688e26f"}
+{"time":"2026-12-06T08:08:43.970208377Z","level":"WARN","msg":"task released","task_id":"b278253d-886a-44e8-a9e5-6f8a6690d86e","reason":"worker resource pressure before execution","retryable":true}
+{"time":"2026-12-06T08:08:44.008269558Z","level":"INFO","msg":"passive matcher finished","task_id":"ec1bf172-3582-4019-8165-584ccc475e8d","seconds":0.218389941,"error":null}
+{"time":"2026-12-06T08:08:44.03949898Z","level":"INFO","msg":"task completed","task_id":"ec1bf172-3582-4019-8165-584ccc475e8d"}
+{"time":"2026-12-06T08:08:44.124717955Z","level":"INFO","msg":"full HTTP probe finished","task_id":"b12cc2cb-3a44-4d58-bc44-a18421174726","seconds":0.368601173,"error":null}
+{"time":"2026-12-06T08:08:44.147357838Z","level":"INFO","msg":"full HTTP probe finished","task_id":"dd403b16-3634-4ca9-81c6-1bd4489b6d81","seconds":0.357413221,"error":null}
+{"time":"2026-12-06T08:08:44.226290213Z","level":"INFO","msg":"passive matcher finished","task_id":"b12cc2cb-3a44-4d58-bc44-a18421174726","seconds":0.101213418,"error":null}
+{"time":"2026-12-06T08:08:44.279315159Z","level":"INFO","msg":"task completed","task_id":"b12cc2cb-3a44-4d58-bc44-a18421174726"}
+{"time":"2026-12-06T08:08:44.350383751Z","level":"INFO","msg":"passive matcher finished","task_id":"dd403b16-3634-4ca9-81c6-1bd4489b6d81","seconds":0.202626135,"error":null}
+{"time":"2026-12-06T08:08:44.383392713Z","level":"INFO","msg":"task completed","task_id":"dd403b16-3634-4ca9-81c6-1bd4489b6d81"}
+{"time":"2026-12-06T08:08:44.468522433Z","level":"INFO","msg":"full HTTP probe finished","task_id":"25aa9819-5e6b-4021-9ef4-e9077fbea1be","seconds":0.320669637,"error":null}
+{"time":"2026-12-06T08:08:44.480806641Z","level":"INFO","msg":"full HTTP probe finished","task_id":"09303839-f9d8-4d1d-9cc1-19bd15679b7e","seconds":0.35559413,"error":null}
+{"time":"2026-12-06T08:08:44.518501056Z","level":"INFO","msg":"passive matcher finished","task_id":"25aa9819-5e6b-4021-9ef4-e9077fbea1be","seconds":0.049574209,"error":null}
+{"time":"2026-12-06T08:08:44.543136466Z","level":"INFO","msg":"task completed","task_id":"25aa9819-5e6b-4021-9ef4-e9077fbea1be"}
+{"time":"2026-12-06T08:08:44.588818064Z","level":"INFO","msg":"passive matcher finished","task_id":"09303839-f9d8-4d1d-9cc1-19bd15679b7e","seconds":0.107675627,"error":null}
+{"time":"2026-12-06T08:08:44.615663557Z","level":"INFO","msg":"task completed","task_id":"09303839-f9d8-4d1d-9cc1-19bd15679b7e"}
+{"time":"2026-12-06T08:08:44.823833376Z","level":"INFO","msg":"full HTTP probe finished","task_id":"3df40fff-5445-42ab-9a82-c545d04dff4f","seconds":0.342611975,"error":null}
+{"time":"2026-12-06T08:08:44.866951182Z","level":"INFO","msg":"full HTTP probe finished","task_id":"7cfa130f-5cbf-4195-8ad2-8467375a8361","seconds":0.397840794,"error":null}
+{"time":"2026-12-06T08:08:44.877486805Z","level":"INFO","msg":"passive matcher finished","task_id":"3df40fff-5445-42ab-9a82-c545d04dff4f","seconds":0.053323665,"error":null}
+{"time":"2026-12-06T08:08:44.891974412Z","level":"INFO","msg":"task completed","task_id":"3df40fff-5445-42ab-9a82-c545d04dff4f"}
+{"time":"2026-12-06T08:08:45.008285495Z","level":"INFO","msg":"passive matcher finished","task_id":"7cfa130f-5cbf-4195-8ad2-8467375a8361","seconds":0.1409975,"error":null}
+{"time":"2026-12-06T08:08:45.041275527Z","level":"INFO","msg":"task completed","task_id":"7cfa130f-5cbf-4195-8ad2-8467375a8361"}
+{"time":"2026-12-06T08:08:45.079763158Z","level":"INFO","msg":"task started","task_id":"b278253d-886a-44e8-a9e5-6f8a6690d86e","type":"http","attempt":2}
+{"time":"2026-12-06T08:08:45.118630358Z","level":"INFO","msg":"task started","task_id":"fca4b8df-f0dc-4c07-8824-53e459c899c9","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:45.176576403Z","level":"INFO","msg":"full HTTP probe finished","task_id":"76dcece6-cd76-49ec-a56f-ce4e1ac61246","seconds":0.352308902,"error":null}
+{"time":"2026-12-06T08:08:45.187764727Z","level":"INFO","msg":"task started","task_id":"72d1a28d-f774-4ab6-9276-1979acf2eb3a","type":"http","attempt":1}
+{"time":"2026-12-06T08:08:45.261722711Z","level":"INFO","msg":"passive matcher finished","task_id":"76dcece6-cd76-49ec-a56f-ce4e1ac61246","seconds":0.084853211,"error":null}
+{"time":"2026-12-06T08:08:45.27433607Z","level":"INFO","msg":"task completed","task_id":"76dcece6-cd76-49ec-a56f-ce4e1ac61246"}
+{"time":"2026-12-06T08:08:45.321573338Z","level":"INFO","msg":"full HTTP probe finished","task_id":"5470ba25-83a6-42a8-ab95-f3790748bd22","seconds":0.454223081,"error":null}
+{"time":"2026-12-06T08:08:45.390889537Z","level":"INFO","msg":"passive matcher finished","task_id":"5470ba25-83a6-42a8-ab95-f3790748bd22","seconds":0.068990242,"error":null}
+{"time":"2026-12-06T08:08:45.402169913Z","level":"INFO","msg":"task completed","task_id":"5470ba25-83a6-42a8-ab95-f3790748bd22"}
+{"time":"2026-12-06T08:08:45.466405282Z","level":"INFO","msg":"full HTTP probe finished","task_id":"e4deaed6-5cc5-4879-a0b9-6484c8d8e8dd","seconds":0.287685646,"error":null}
+{"time":"2026-12-06T08:08:45.55185303Z","level":"INFO","msg":"passive matcher finished","task_id":"e4deaed6-5cc5-4879-a0b9-6484c8d8e8dd","seconds":0.085099207,"error":null}
+{"time":"2026-12-06T08:08:45.5634316Z","level":"INFO","msg":"task completed","task_id":"e4deaed6-5cc5-4879-a0b9-6484c8d8e8dd"}
+{"time":"2026-12-06T08:08:45.61788272Z","level":"INFO","msg":"full HTTP probe finished","task_id":"3c041256-fa58-403d-a216-c59694a1fa7b","seconds":0.295890117,"error":null}
+{"time":"2026-12-06T08:08:45.689339274Z","level":"INFO","msg":"passive matcher finished","task_id":"3c041256-fa58-403d-a216-c59694a1fa7b","seconds":0.071138829,"error":null}
+{"time":"2026-12-06T08:08:45.701902143Z","level":"INFO","msg":"task completed","task_id":"3c041256-fa58-403d-a216-c59694a1fa7b"}
+{"time":"2026-12-06T08:08:45.740922123Z","level":"INFO","msg":"full HTTP probe finished","task_id":"b278253d-886a-44e8-a9e5-6f8a6690d86e","seconds":0.274061049,"error":null}
+{"time":"2026-12-06T08:08:45.911889648Z","level":"INFO","msg":"full HTTP probe finished","task_id":"fca4b8df-f0dc-4c07-8824-53e459c899c9","seconds":0.293570767,"error":null}
+{"time":"2026-12-06T08:08:45.974455756Z","level":"INFO","msg":"passive matcher finished","task_id":"b278253d-886a-44e8-a9e5-6f8a6690d86e","seconds":0.233194903,"error":null}
+{"time":"2026-12-06T08:08:46.001991236Z","level":"INFO","msg":"task completed","task_id":"b278253d-886a-44e8-a9e5-6f8a6690d86e"}
+{"time":"2026-12-06T08:08:46.010252199Z","level":"INFO","msg":"full HTTP probe finished","task_id":"72d1a28d-f774-4ab6-9276-1979acf2eb3a","seconds":0.268895707,"error":null}
+{"time":"2026-12-06T08:08:46.038615238Z","level":"INFO","msg":"passive matcher finished","task_id":"fca4b8df-f0dc-4c07-8824-53e459c899c9","seconds":0.126404513,"error":null}
+{"time":"2026-12-06T08:08:46.051305231Z","level":"INFO","msg":"task completed","task_id":"fca4b8df-f0dc-4c07-8824-53e459c899c9"}
+{"time":"2026-12-06T08:08:46.094570212Z","level":"INFO","msg":"passive matcher finished","task_id":"72d1a28d-f774-4ab6-9276-1979acf2eb3a","seconds":0.083989965,"error":null}
+{"time":"2026-12-06T08:08:46.115828327Z","level":"INFO","msg":"task completed","task_id":"72d1a28d-f774-4ab6-9276-1979acf2eb3a"}

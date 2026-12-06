@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
@@ -86,7 +87,7 @@ func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "register worker failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"worker_id": workerID, "worker_token": workerToken, "heartbeat_seconds": heartbeatInterval})
+	writeJSON(w, http.StatusOK, map[string]any{"worker_id": workerID, "worker_token": workerToken, "heartbeat_seconds": heartbeatInterval, "pipeline_version": 1})
 }
 
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
@@ -304,6 +305,9 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		WorkerID                   string   `json:"worker_id"`
 		SessionID                  string   `json:"session_id"`
 		RequestID                  string   `json:"request_id"`
+		TransientEmptyClaims       bool     `json:"transient_empty_claims"`
+		ConcurrentConnect          bool     `json:"concurrent_connect"`
+		ConcurrentServiceHTTP      bool     `json:"concurrent_service_http"`
 		Types                      []string `json:"types"`
 		UseRuleSets                bool     `json:"use_rule_sets"`
 		SupportsHTTPXCFF           bool     `json:"supports_httpx_cff"`
@@ -392,9 +396,10 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	}
 	var workerStatus string
 	var workerPortCostProfile string
+	var workerSpec []byte
 	var maintenance bool
-	if err = tx.QueryRow(r.Context(), `SELECT status,maintenance,COALESCE(spec->>'port_cost_profile','') FROM workers WHERE id=$1 AND session_id=$2`,
-		request.WorkerID, request.SessionID).Scan(&workerStatus, &maintenance, &workerPortCostProfile); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT status,maintenance,COALESCE(spec->>'port_cost_profile',''),spec FROM workers WHERE id=$1 AND session_id=$2`,
+		request.WorkerID, request.SessionID).Scan(&workerStatus, &maintenance, &workerPortCostProfile, &workerSpec); err != nil {
 		writeError(w, http.StatusUnauthorized, "worker session is invalid")
 		return
 	}
@@ -403,14 +408,13 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "quota reconciliation failed")
 		return
 	}
-	inserted, err := tx.Exec(r.Context(), `INSERT INTO claim_requests(worker_id,session_id,request_id,response)
-		VALUES ($1,$2,$3,'null'::jsonb) ON CONFLICT DO NOTHING`, request.WorkerID, request.SessionID, request.RequestID)
+	newReceipt, err := prepareClaimReceipt(r.Context(), tx, request.WorkerID, request.SessionID, request.RequestID, request.TransientEmptyClaims)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "claim task failed")
 		return
 	}
-	if inserted.RowsAffected() == 1 && (!poolEnabled || workerStatus == "draining" || workerStatus == "offline" || sessionSuspect || maintenance || !request.SupportsConfirmedStop || len(types) == 0) {
-		if err := tx.Commit(r.Context()); err != nil {
+	if newReceipt && (!poolEnabled || workerStatus == "draining" || workerStatus == "offline" || sessionSuspect || maintenance || !request.SupportsConfirmedStop || len(types) == 0) {
+		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
@@ -428,7 +432,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	var previousTaskID *string
 	var previousAttempt *int
 	var previousResponse []byte
-	if inserted.RowsAffected() == 0 {
+	if !newReceipt {
 		err = tx.QueryRow(r.Context(), `SELECT task_id,attempt_no,response FROM claim_requests
 			WHERE worker_id=$1 AND session_id=$2 AND request_id=$3`, request.WorkerID, request.SessionID, request.RequestID).Scan(&previousTaskID, &previousAttempt, &previousResponse)
 		if err != nil {
@@ -529,6 +533,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var runID, lastTargetKey, lastServiceTargetKey string
+	portCapacity := workerPortCapacity(workerSpec, request.ConcurrentConnect)
 	var requiresHTTPXCFF bool
 	// Startup-selected workers wait briefly for their reserved run lock rather
 	// than losing the reserved slot to SKIP LOCKED and a polling delay.
@@ -561,22 +566,23 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
  AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$13)
 			AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $5)
  AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $11)
- AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $17='nuclei-3.11.1-clustered-http-batch-v1')
-			AND ((t.type='port' AND NOT EXISTS (SELECT 1 FROM tasks active_port
+ AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $19='nuclei-3.11.1-clustered-http-batch-v1')
+			AND ((t.type='port' AND (SELECT count(*) FROM tasks active_port
 				WHERE active_port.worker_id=$2 AND active_port.session_id=$3 AND active_port.type='port'
-				AND active_port.state='leased' AND active_port.lease_until > now()))
+				AND active_port.state='leased' AND active_port.lease_until > now())<$17)
 			OR (t.type<>'port' AND NOT EXISTS (SELECT 1 FROM tasks active_target
 				WHERE active_target.worker_id=$2 AND active_target.session_id=$3
 				AND active_target.type IN ('service','http','poc') AND active_target.target_key=t.target_key
+ AND (NOT $18 OR t.type NOT IN('service','http') OR active_target.type NOT IN('service','http') OR active_target.type=t.type)
  AND COALESCE(active_target.payload->>'phase','')=COALESCE(t.payload->>'phase','')
                 AND (t.type<>'http' OR active_target.type<>'http' OR
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
 				AND active_target.state='leased' AND active_target.lease_until > now()))))
 		ORDER BY r.last_claim_at,r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`,
-			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, request.NucleiClusterProfile).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
+			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		if err := tx.Commit(r.Context()); err != nil {
+		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
 			writeError(w, http.StatusInternalServerError, "record empty claim failed")
 			return
 		}
@@ -627,13 +633,14 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
  AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$18)
 			AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $10)
  AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $16)
- AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $24='nuclei-3.11.1-clustered-http-batch-v1')
-			AND ((t.type='port' AND NOT EXISTS (SELECT 1 FROM tasks active_port
+ AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $26='nuclei-3.11.1-clustered-http-batch-v1')
+			AND ((t.type='port' AND (SELECT count(*) FROM tasks active_port
 				WHERE active_port.worker_id=$3 AND active_port.session_id=$4 AND active_port.type='port'
-				AND active_port.state='leased' AND active_port.lease_until > now()))
+				AND active_port.state='leased' AND active_port.lease_until > now())<$24)
 			OR (t.type<>'port' AND NOT EXISTS (SELECT 1 FROM tasks active_target
 				WHERE active_target.worker_id=$3 AND active_target.session_id=$4
 				AND active_target.type IN ('service','http','poc') AND active_target.target_key=t.target_key
+ AND (NOT $25 OR t.type NOT IN('service','http') OR active_target.type NOT IN('service','http') OR active_target.type=t.type)
  AND COALESCE(active_target.payload->>'phase','')=COALESCE(t.payload->>'phase','')
                 AND (t.type<>'http' OR active_target.type<>'http' OR
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
@@ -645,7 +652,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
             WHERE NOT $5 OR lane.service
             ORDER BY next.reserved DESC NULLS LAST,next.created_at,next.id LIMIT 1`,
 			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
-			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, request.NucleiClusterProfile).Scan(
+			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile).Scan(
 			&taskID, &runID, &typeName, &payload, &targetKey)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if retry {
@@ -715,7 +722,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		} else {
 			err = nil
 		}
-		if err != nil || tx.Commit(r.Context()) != nil {
+		if err != nil || finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims && !blocked) != nil {
 			writeError(w, 503, "record empty claim failed")
 			return
 		}
@@ -751,18 +758,30 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		payload, err = remainingPOCRules(r.Context(), tx, taskID, payload)
 	}
 	task := Task{ID: taskID, RunID: runID, Type: typeName, AttemptNo: attempt, Payload: payload,
-		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation}
+		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation, HTTPCreditVersion: 1}
+	task.HTTPPassivePool = typeName == "http" && httpcredit.PassiveReservation(payload) != nil
+	task.HTTPServicePool = typeName == "service"
+	var ownershipSpec struct {
+		Version int `json:"http_ownership_version"`
+	}
+	if json.Unmarshal(workerSpec, &ownershipSpec) == nil && ownershipSpec.Version == 1 {
+		task.HTTPOwnershipVersion = 1
+	}
 	if err == nil {
 		response, _ := json.Marshal(task)
-		_, err = tx.Exec(r.Context(), `UPDATE claim_requests SET task_id=$4,attempt_no=$5,response=$6
-			WHERE worker_id=$1 AND session_id=$2 AND request_id=$3`, request.WorkerID, request.SessionID, request.RequestID, taskID, attempt, response)
+		query := `UPDATE claim_requests SET task_id=$4,attempt_no=$5,response=$6
+			WHERE worker_id=$1 AND session_id=$2 AND request_id=$3`
+		if request.TransientEmptyClaims {
+			query = `INSERT INTO claim_requests(worker_id,session_id,request_id,task_id,attempt_no,response) VALUES($1,$2,$3,$4,$5,$6)`
+		}
+		_, err = tx.Exec(r.Context(), query, request.WorkerID, request.SessionID, request.RequestID, taskID, attempt, response)
 	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		writeError(w, http.StatusInternalServerError, "claim task failed")
 		return
 	}
 	_, _ = s.db.Exec(r.Context(), `UPDATE workers SET status='running',current_task_id=$1
-		WHERE id=$2 AND session_id=$3 AND status NOT IN ('draining','offline')`, taskID, request.WorkerID, request.SessionID)
+		WHERE id=$2 AND session_id=$3 AND status NOT IN ('draining','offline') AND (status<>'running' OR current_task_id IS NULL)`, taskID, request.WorkerID, request.SessionID)
 	writeJSON(w, http.StatusOK, map[string]any{"task": task})
 }
 
@@ -1301,8 +1320,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
       WHERE run_id=$1 AND payload->>'source_task_id'=$2 AND state='queued'`, runID, r.PathValue("id"), completionID)
 	}
 	if err == nil {
-		_, err = tx.Exec(r.Context(), `UPDATE workers SET status=CASE WHEN status='draining' THEN status ELSE 'ready' END,current_task_id=NULL
-			WHERE id=$1 AND session_id=$2`, request.WorkerID, request.SessionID)
+		err = summarizeWorkerTasks(r.Context(), tx, request.WorkerID, request.SessionID)
 	}
 	if err == nil {
 		err = finalizeRun(r.Context(), tx, runID)
@@ -1733,7 +1751,7 @@ func (s *Server) releaseTask(w http.ResponseWriter, r *http.Request) {
 		err = finishTaskQuota(r.Context(), tx, r.PathValue("id"), request.AttemptNo, request.WorkerID, request.SessionID, request.Stopped, request.Reason)
 	}
 	if err == nil {
-		_, err = tx.Exec(r.Context(), `UPDATE workers SET status=CASE WHEN status='draining' THEN status ELSE 'ready' END,current_task_id=NULL WHERE id=$1`, request.WorkerID)
+		err = summarizeWorkerTasks(r.Context(), tx, request.WorkerID, request.SessionID)
 	}
 	if err == nil && finalState == "failed" {
 		err = finalizeRun(r.Context(), tx, runID)

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"scanplatform/internal/rulelib"
@@ -29,8 +30,11 @@ func (a *Agent) runService(ctx context.Context, task Task, emit func(Observation
 	if len(payload.Endpoints) == 0 {
 		return &TaskError{Reason: "service task has no endpoints"}
 	}
+	ctx = a.withHTTPBudget(ctx, task)
+	defer settleHTTPBudget(ctx)
+	defer finishHTTPOwnershipBudget(ctx)
 	if payload.Executor == "" || payload.Executor == "nmap" {
-		return a.runNmapService(ctx, payload, emit)
+		return a.runFastService(ctx, payload, emit)
 	}
 	if payload.Executor != "builtin" {
 		return &TaskError{Reason: "unsupported service executor", Retryable: false}
@@ -94,6 +98,30 @@ func (a *Agent) probeService(ctx context.Context, ep Endpoint, taskTimeout time.
 		return obs
 	}
 	address := net.JoinHostPort(host, port)
+	request := serviceProbe(ep.Port, host)
+	var httpDeadline time.Time
+	actualHTTP := ""
+	if strings.HasPrefix(request, "GET ") || strings.HasPrefix(request, "HEAD ") {
+		actual, err := a.httpDialHost(probeCtx, host, port, ep.IP, host)
+		if err != nil {
+			obs.Error = err.Error()
+			return obs
+		}
+		end, err := a.acquireHTTPTarget(probeCtx, actual)
+		if err != nil {
+			obs.Error = err.Error()
+			return obs
+		}
+		defer end()
+		httpDeadline, err = admitHTTPPermit(probeCtx, actual, serviceHost(ep), port)
+		if err != nil {
+			obs.Error = err.Error()
+			return obs
+		}
+		actualHTTP = actual
+		host = actual
+		address = net.JoinHostPort(actual, port)
+	}
 	if isTLSPort(ep.Port) {
 		rawConn, err := a.safeDialer(ep.IP)(probeCtx, "tcp", address)
 		if err == nil {
@@ -117,8 +145,15 @@ func (a *Agent) probeService(ctx context.Context, ep Endpoint, taskTimeout time.
 		return obs
 	}
 	defer conn.Close()
+	if actualHTTP != "" && !validHTTPPermitDeadline(httpDeadline) {
+		httpDeadline, err = admitHTTPPermit(probeCtx, actualHTTP, serviceHost(ep), port)
+		if err != nil || !validHTTPPermitDeadline(httpDeadline) {
+			obs.Error = "HTTP service admission expired"
+			return obs
+		}
+	}
 	_ = conn.SetDeadline(contextDeadline(probeCtx, minDuration(probeTimeout, 2*time.Second)))
-	if request := serviceProbe(ep.Port, host); request != "" {
+	if request != "" {
 		_, _ = io.WriteString(conn, request)
 	}
 	banner, _ := io.ReadAll(io.LimitReader(conn, 4096))

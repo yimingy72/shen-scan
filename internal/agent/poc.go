@@ -32,6 +32,8 @@ type pocPayload struct {
 
 func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) error) error {
 	ctx = a.withHTTPBudget(ctx, task)
+	defer settleHTTPBudget(ctx)
+	defer finishHTTPOwnershipBudget(ctx)
 	var payload pocPayload
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
 		return &TaskError{Reason: "invalid poc payload: " + err.Error(), Retryable: false}

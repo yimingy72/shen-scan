@@ -1,0 +1,594 @@
+{
+  "parent_commit": "142fcd051405117e8d01562c9556dca3de84eb87",
+  "parent_tree": "59809b7259de474a415ee381c8d2db8a635f1019",
+  "go_version": "go1.25.3",
+  "postgres_version": "16.2",
+  "real_private_postgres": true,
+  "fresh_isolated_schemas": true,
+  "production_go_files_changed": [],
+  "official_benchmark_run": false,
+  "independent_modules_rerun": false,
+  "root_missing_postgres_skips": [],
+  "parent_round2": {
+    "full_root": {
+      "pass_events": 957,
+      "fail_events": 1,
+      "optional_skips": 43,
+      "data_races": 0,
+      "missing_postgres_skips": 0,
+      "failure": "http_credit_pg_test.go:143: session micro 128 128 4 4"
+    },
+    "isolated_recheck": {
+      "arrivals": 128,
+      "consumed": 128,
+      "permit_callbacks": 2,
+      "permit_write_tx": 2,
+      "ownership_write_tx": 2,
+      "elapsed_seconds": 14.059306576
+    },
+    "original_evidence_sha256": {
+      "report.md": "cb01aef30f1f3f7e3ee52195d64363f65f894aaba05f872bc6f024bb7fdc0745",
+      "root-race.jsonl": "71a7c4d792d56f244a76d52f27c5c2252d34d73ad9ea4346d4329960d5227e2d",
+      "root-summary.json": "3b3e7f2bbc910e319804ed6d3574ddbb52b83e59f02cea61b366c08d009ba657",
+      "micro-recheck/micro-race.jsonl": "55c977bc19aa520323b0f03bf19a0dbcede9eb24e87b84286cf08124420a84d5"
+    }
+  },
+  "test_go_sha256": {
+    "internal/agent/http_credit_pg_test.go": "194273d1d3dd64050aae6fa1249c46212509106e9bb2d6910d1eee35e7957383",
+    "internal/agent/http_credit_test.go": "26d6e4218f70333777ecbd3955b08a07443839d7c7bc76591792166ac96a74b5"
+  },
+  "runs": {
+    "wire_count3": {
+      "command": "GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=3 -run '^TestPostgresSessionCreditHTTPArrivals$' ./internal/agent",
+      "event_input_sha256": "bb6e510ab2d8a889173269d4df81aab5bdf59ece87255ed58fcb9b20c27a9879",
+      "exit_code": 0,
+      "data_races": 0,
+      "counts": {
+        "passed_packages": 1,
+        "passed_test_events": 3,
+        "passed_top_level_events": 3,
+        "passed_subtest_events": 0,
+        "failed_test_events": 0,
+        "optional_skipped_test_events": 0
+      },
+      "package_verdicts": [
+        {
+          "Package": "scanplatform/internal/agent",
+          "Action": "pass",
+          "Elapsed": 44.52
+        }
+      ],
+      "named_optional_skips": [],
+      "observations": [
+        {
+          "test": "TestPostgresSessionCreditHTTPArrivals",
+          "output": "http_credit_pg_test.go:30: short_http_tasks=128 actual_arrivals=128 consumed=128 peak_concurrency=1 leases=1 renewals=0 expired_slots=0 unused_slots=0 permit_callbacks=2 permit_write_tx=2 inflight_write_tx=2 zero_overspeed=true elapsed=14.060056691s"
+        },
+        {
+          "test": "TestPostgresSessionCreditHTTPArrivals",
+          "output": "http_credit_pg_test.go:30: short_http_tasks=128 actual_arrivals=128 consumed=128 peak_concurrency=1 leases=1 renewals=0 expired_slots=0 unused_slots=0 permit_callbacks=2 permit_write_tx=2 inflight_write_tx=2 zero_overspeed=true elapsed=14.056075094s"
+        },
+        {
+          "test": "TestPostgresSessionCreditHTTPArrivals",
+          "output": "http_credit_pg_test.go:30: short_http_tasks=128 actual_arrivals=128 consumed=128 peak_concurrency=1 leases=1 renewals=0 expired_slots=0 unused_slots=0 permit_callbacks=2 permit_write_tx=2 inflight_write_tx=2 zero_overspeed=true elapsed=14.057419674s"
+        }
+      ]
+    },
+    "controlled_and_forced": {
+      "command": "GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 -run '^Test(PostgresSessionCreditHTTPArrivalsWithExpiredSlot|HTTPCreditDeterministicSlotAccounting)$' ./internal/agent",
+      "event_input_sha256": "0da397ee155ce8ca906c76a22314cd347abac5b7811f7e1a55a53542cf12c1d2",
+      "exit_code": 0,
+      "data_races": 0,
+      "counts": {
+        "passed_packages": 1,
+        "passed_test_events": 5,
+        "passed_top_level_events": 2,
+        "passed_subtest_events": 3,
+        "failed_test_events": 0,
+        "optional_skipped_test_events": 0
+      },
+      "package_verdicts": [
+        {
+          "Package": "scanplatform/internal/agent",
+          "Action": "pass",
+          "Elapsed": 15.71
+        }
+      ],
+      "named_optional_skips": [],
+      "observations": [
+        {
+          "test": "TestPostgresSessionCreditHTTPArrivalsWithExpiredSlot",
+          "output": "http_credit_pg_test.go:36: short_http_tasks=128 actual_arrivals=128 consumed=128 peak_concurrency=1 leases=2 renewals=1 expired_slots=1 unused_slots=127 permit_callbacks=4 permit_write_tx=4 inflight_write_tx=2 zero_overspeed=true elapsed=14.252112593s"
+        },
+        {
+          "test": "TestHTTPCreditDeterministicSlotAccounting/0s",
+          "output": "http_credit_test.go:83: controlled_clock=true actual_allocations=128 expired_slots=0 leases=1 virtual_elapsed=13.98s"
+        },
+        {
+          "test": "TestHTTPCreditDeterministicSlotAccounting/250ms",
+          "output": "http_credit_test.go:83: controlled_clock=true actual_allocations=128 expired_slots=1 leases=2 virtual_elapsed=14.18s"
+        },
+        {
+          "test": "TestHTTPCreditDeterministicSlotAccounting/450ms",
+          "output": "http_credit_test.go:83: controlled_clock=true actual_allocations=128 expired_slots=3 leases=2 virtual_elapsed=14.4s"
+        }
+      ]
+    },
+    "database_count3": {
+      "command": "GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=3 -run '^TestPostgresHTTPCreditMicroWriteTransactions$' ./internal/control",
+      "event_input_sha256": "00ef2e15f1d2320442fd606ff7f9a2310cc9a920a4885df99ef17c3f501a535e",
+      "exit_code": 0,
+      "data_races": 0,
+      "counts": {
+        "passed_packages": 1,
+        "passed_test_events": 3,
+        "passed_top_level_events": 3,
+        "passed_subtest_events": 0,
+        "failed_test_events": 0,
+        "optional_skipped_test_events": 0
+      },
+      "package_verdicts": [
+        {
+          "Package": "scanplatform/internal/control",
+          "Action": "pass",
+          "Elapsed": 4.5280000000000005
+        }
+      ],
+      "named_optional_skips": [],
+      "observations": [
+        {
+          "test": "TestPostgresHTTPCreditMicroWriteTransactions",
+          "output": "http_credit_test.go:413: logical_grants=128 legacy_write_tx=128 credit_write_tx=2 reduction=64.0x legacy_elapsed=746.39597ms credit_elapsed=11.989379ms (pacing reset writes excluded from tx count; included in elapsed)"
+        },
+        {
+          "test": "TestPostgresHTTPCreditMicroWriteTransactions",
+          "output": "http_credit_test.go:413: logical_grants=128 legacy_write_tx=128 credit_write_tx=2 reduction=64.0x legacy_elapsed=696.333574ms credit_elapsed=11.247048ms (pacing reset writes excluded from tx count; included in elapsed)"
+        },
+        {
+          "test": "TestPostgresHTTPCreditMicroWriteTransactions",
+          "output": "http_credit_test.go:413: logical_grants=128 legacy_write_tx=128 credit_write_tx=2 reduction=64.0x legacy_elapsed=693.828686ms credit_elapsed=10.996809ms (pacing reset writes excluded from tx count; included in elapsed)"
+        }
+      ]
+    },
+    "root": {
+      "command": "GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 -timeout=6m -json ./...",
+      "event_input_sha256": "80a564c263a6256b7dc38fefd8c37ed258a05ac35979aa1fec6209de3a3d27d2",
+      "exit_code": 0,
+      "data_races": 0,
+      "counts": {
+        "passed_packages": 13,
+        "passed_test_events": 963,
+        "passed_top_level_events": 432,
+        "passed_subtest_events": 531,
+        "failed_test_events": 0,
+        "optional_skipped_test_events": 43
+      },
+      "package_verdicts": [
+        {
+          "Package": "scanplatform/bench",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/amdahl",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/harness",
+          "Action": "pass",
+          "Elapsed": 1.375
+        },
+        {
+          "Package": "scanplatform/bench/judge",
+          "Action": "pass",
+          "Elapsed": 1.4689999999999999
+        },
+        {
+          "Package": "scanplatform/bench/model",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/native-tool",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/bench/prepare",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/cmd/agent",
+          "Action": "skip",
+          "Elapsed": 0
+        },
+        {
+          "Package": "scanplatform/cmd/server",
+          "Action": "pass",
+          "Elapsed": 1.053
+        },
+        {
+          "Package": "scanplatform/internal/agent",
+          "Action": "pass",
+          "Elapsed": 121.363
+        },
+        {
+          "Package": "scanplatform/internal/cloud",
+          "Action": "pass",
+          "Elapsed": 19.88
+        },
+        {
+          "Package": "scanplatform/internal/control",
+          "Action": "pass",
+          "Elapsed": 134.82
+        },
+        {
+          "Package": "scanplatform/internal/fingerprintbundle",
+          "Action": "pass",
+          "Elapsed": 1.029
+        },
+        {
+          "Package": "scanplatform/internal/httpadmission",
+          "Action": "pass",
+          "Elapsed": 5.938
+        },
+        {
+          "Package": "scanplatform/internal/httpcredit",
+          "Action": "pass",
+          "Elapsed": 1.025
+        },
+        {
+          "Package": "scanplatform/internal/pocpolicy",
+          "Action": "pass",
+          "Elapsed": 1.549
+        },
+        {
+          "Package": "scanplatform/internal/rulelib",
+          "Action": "pass",
+          "Elapsed": 1.254
+        },
+        {
+          "Package": "scanplatform/internal/rulesource",
+          "Action": "pass",
+          "Elapsed": 1.358
+        },
+        {
+          "Package": "scanplatform/internal/webevidence",
+          "Action": "pass",
+          "Elapsed": 1.018
+        }
+      ],
+      "named_optional_skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": [
+            "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": [
+            "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFingerprintHelperManifestAndErrorIsolation",
+          "reason": [
+            "fingerprint_test.go:145: set TEST_FINGERPRINT_BINARY to built helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestHelperMemoryPressureRealWarmCycles",
+          "reason": [
+            "helper_idle_memory_test.go:85: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestWebProbeSharedIPContention",
+          "reason": [
+            "http_budget_contention_test.go:30: set TEST_WEB_PROBE_BINARY to built helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": [
+            "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": [
+            "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": [
+            "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealNucleiBatchSingleResponseAndCancelResume",
+          "reason": [
+            "nuclei_batch_test.go:58: NUCLEI_TEST_BINARY is not set"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealNucleiBatchProxy502CannotBecomeTargetEvidence",
+          "reason": [
+            "nuclei_batch_test.go:144: NUCLEI_TEST_BINARY is not set"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealNucleiPoC",
+          "reason": [
+            "poc_test.go:336: set TEST_NUCLEI_BINARY to the official Nuclei executable"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealNucleiRootPoC",
+          "reason": [
+            "poc_test.go:398: set TEST_NUCLEI_BINARY to the official Nuclei executable"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNucleiOriginalExecutionStates",
+          "reason": [
+            "poc_test.go:520: NUCLEI_TEST_BINARY is not set"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": [
+            "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": [
+            "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestP2AgentEnrichmentRealHelper",
+          "reason": [
+            "web_enrichment_test.go:40: set TEST_WEB_PROBE_BINARY to actual helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+          "reason": [
+            "web_enrichment_test.go:304: set TEST_WEB_PROBE_BINARY to actual helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability",
+          "reason": [
+            "web_enrichment_test.go:348: actual fingerprint helper required"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestP2RealEightRequestAndCrossOriginBoundary",
+          "reason": [
+            "web_enrichment_test.go:385: set TEST_WEB_PROBE_BINARY to actual helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+          "reason": [
+            "web_navigation_test.go:63: set TEST_WEB_PROBE_BINARY to actual helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFullWebRealNavigationEvidence",
+          "reason": [
+            "web_navigation_test.go:119: set TEST_WEB_PROBE_BINARY to actual helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestWebProbePoolParallelReuseAndCancelIsolation",
+          "reason": [
+            "web_probe_pool_test.go:25: set TEST_WEB_PROBE_BINARY to built helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealWebProbeHelpers",
+          "reason": [
+            "web_probe_test.go:28: set TEST_WEB_PROBE_BINARY and TEST_FINGERPRINT_BINARY to built helpers"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestWebProbeProcessReuseCancellationAndIdentity",
+          "reason": [
+            "web_probe_test.go:92: set TEST_WEB_PROBE_BINARY to built helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestWebProbePermitsTLSPageAndIcons",
+          "reason": [
+            "web_probe_test.go:168: set TEST_WEB_PROBE_BINARY to built helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintCheckerBuildsAndValidates",
+          "reason": [
+            "fingerprint_bundles_test.go:100: TEST_FINGERPRINT_BINARY is not set"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": [
+            "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportBaselineManifest",
+          "reason": [
+            "fingerprint_review_test.go:95: set TEST_FINGERPRINT_BINARY to built helper"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": [
+            "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest",
+          "reason": [
+            "fingerprint_review_test.go:289: set TEST_FINGERPRINT_BINARY"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintTaskSnapshotAndLeaseDownload",
+          "reason": [
+            "fingerprint_task_test.go:28: TEST_FINGERPRINT_BINARY is not set"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": [
+            "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+          "reason": [
+            "http_nuclei_integration_test.go:42: real binary required"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+          "reason": [
+            "http_nuclei_integration_test.go:42: real binary required"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+          "reason": [
+            "http_nuclei_integration_test.go:42: real binary required"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": [
+            "http_nuclei_integration_test.go:557: set INTEGRATION_UI_NODE after building web/dist"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": [
+            "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": [
+            "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": [
+            "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": [
+            "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": [
+            "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": [
+            "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": [
+            "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+          ]
+        }
+      ],
+      "observations": [
+        {
+          "test": "TestPostgresSessionCreditHTTPArrivals",
+          "output": "http_credit_pg_test.go:30: short_http_tasks=128 actual_arrivals=128 consumed=128 peak_concurrency=1 leases=1 renewals=0 expired_slots=0 unused_slots=0 permit_callbacks=2 permit_write_tx=2 inflight_write_tx=2 zero_overspeed=true elapsed=14.06083198s"
+        },
+        {
+          "test": "TestPostgresSessionCreditHTTPArrivalsWithExpiredSlot",
+          "output": "http_credit_pg_test.go:36: short_http_tasks=128 actual_arrivals=128 consumed=128 peak_concurrency=1 leases=2 renewals=1 expired_slots=1 unused_slots=127 permit_callbacks=4 permit_write_tx=4 inflight_write_tx=2 zero_overspeed=true elapsed=14.25906736s"
+        },
+        {
+          "test": "TestHTTPCreditDeterministicSlotAccounting/0s",
+          "output": "http_credit_test.go:83: controlled_clock=true actual_allocations=128 expired_slots=0 leases=1 virtual_elapsed=13.98s"
+        },
+        {
+          "test": "TestHTTPCreditDeterministicSlotAccounting/250ms",
+          "output": "http_credit_test.go:83: controlled_clock=true actual_allocations=128 expired_slots=1 leases=2 virtual_elapsed=14.18s"
+        },
+        {
+          "test": "TestHTTPCreditDeterministicSlotAccounting/450ms",
+          "output": "http_credit_test.go:83: controlled_clock=true actual_allocations=128 expired_slots=3 leases=2 virtual_elapsed=14.4s"
+        },
+        {
+          "test": "TestPostgresHTTPCreditMicroWriteTransactions",
+          "output": "http_credit_test.go:413: logical_grants=128 legacy_write_tx=128 credit_write_tx=2 reduction=64.0x legacy_elapsed=650.267776ms credit_elapsed=10.701898ms (pacing reset writes excluded from tx count; included in elapsed)"
+        }
+      ]
+    }
+  }
+}

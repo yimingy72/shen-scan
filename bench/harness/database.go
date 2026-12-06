@@ -112,10 +112,10 @@ func isolatedDB(ctx context.Context, base string) (*pgxpool.Pool, string, func()
 // together with its real row writes. Read-only transactions never enter here.
 // No scanner code is instrumented. Trigger overhead IS included in all runs.
 func installWriteObserver(ctx context.Context, db *pgxpool.Pool) error {
-	_, err := db.Exec(ctx, `CREATE TABLE bench_write_transactions(xid bigint PRIMARY KEY);
+	_, err := db.Exec(ctx, `CREATE TABLE bench_write_transactions(xid bigint PRIMARY KEY,first_relation text NOT NULL);
  CREATE FUNCTION bench_record_write() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN
- INSERT INTO bench_write_transactions VALUES(txid_current()) ON CONFLICT DO NOTHING;
+ INSERT INTO bench_write_transactions VALUES(txid_current(),TG_TABLE_NAME) ON CONFLICT DO NOTHING;
  RETURN NULL;
  END $$;`)
 	if err != nil {

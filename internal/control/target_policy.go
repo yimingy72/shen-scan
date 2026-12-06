@@ -103,17 +103,10 @@ func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, port
 		// Reserve the early budget for a fixed priority set, so arbitrary ports
 		// cannot consume it before late Web ports or other discovery slices arrive.
 		limit = min(limit, openFloodFingerprintLimit())
-		priority := fingerprintPriorityPorts[:min(limit, len(fingerprintPriorityPorts))]
-		early := make([]int, 0, len(priority))
-		for _, port := range ports {
-			for _, preferred := range priority {
-				if port == preferred {
-					early = append(early, port)
-					break
-				}
-			}
+		ports, err = streamFingerprintPorts(ctx, tx, runID, target, ports, limit)
+		if err != nil {
+			return nil, err
 		}
-		ports = early
 	}
 	remaining := max(0, limit-alreadySelected)
 	selected := []int{}

@@ -31,7 +31,15 @@ func TestHelperStartupAdmission(t *testing.T) {
 	a.browserCapabilityOnce.Do(func() {})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	var matches []<-chan error
+	t.Cleanup(func() {
+		cancel()
+		for _, done := range matches {
+			<-done
+		}
+	})
 	var claims atomic.Int32
+	var heavyClaims atomic.Int32
 	beats := make(chan HeartbeatRequest, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -49,6 +57,12 @@ func TestHelperStartupAdmission(t *testing.T) {
 				Types []string `json:"types"`
 			}
 			json.NewDecoder(r.Body).Decode(&in)
+			for _, kind := range in.Types {
+				if kind == "http" || kind == "poc" {
+					heavyClaims.Add(1)
+					break
+				}
+			}
 			if in.Phase == "" {
 				for _, kind := range in.Types {
 					if kind == "http" {
@@ -71,9 +85,9 @@ func TestHelperStartupAdmission(t *testing.T) {
 	memoryFixtureSample(a, 1100)
 	blocked := func(stage string) {
 		t.Helper()
-		before := claims.Load()
-		if task, err := a.claimAvailable(ctx); task != nil || err != nil || claims.Load() != before {
-			t.Fatalf("%s admitted during helper startup: task=%v err=%v claims=%d", stage, task, err, claims.Load()-before)
+		before := heavyClaims.Load()
+		if task, err := a.claimAvailable(ctx); task != nil || err != nil || heavyClaims.Load() != before {
+			t.Fatalf("%s admitted a heavy task during helper startup: task=%v err=%v claims=%d", stage, task, err, heavyClaims.Load()-before)
 		}
 	}
 	blocked("task registered before helper spawn")
@@ -87,7 +101,9 @@ func TestHelperStartupAdmission(t *testing.T) {
 		go func() {
 			_, err := a.fingerprints.match(ctx, webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: id, ExpectedBundle: fb.EmbeddedBundle})
 			done <- err
+			close(done)
 		}()
+		matches = append(matches, done)
 		return done
 	}
 	done := match(ctx, "busy-cold")
@@ -96,8 +112,8 @@ func TestHelperStartupAdmission(t *testing.T) {
 	blocked("matcher alive but no first reply")
 	oldReadStarted := time.Now()
 	a.sendHeartbeat(ctx, func() { t.Error("unexpected Agent stop") })
-	if beat := <-beats; beat.Metrics["active_tasks"] != float64(1) || beat.Metrics["admission_paused"] != float64(1) {
-		t.Fatalf("startup blocked heartbeat / omitted admission state: %+v", beat)
+	if beat := <-beats; beat.Metrics["active_tasks"] != float64(1) || beat.Metrics["admission_paused"] != float64(0) || a.canAdmitWork() {
+		t.Fatalf("startup blocked native heartbeat or allowed another heavy helper: %+v", beat)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "busy-cold.release"), nil, 0600); err != nil {
 		t.Fatal(err)

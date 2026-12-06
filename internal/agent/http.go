@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -57,6 +58,15 @@ func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) e
 		return a.runBrowserTask(ctx, task, emit)
 	}
 	ctx = a.withHTTPBudget(ctx, task)
+	defer settleHTTPBudget(ctx)
+	defer finishHTTPOwnershipBudget(ctx)
+	originalEmit := emit
+	emit = func(obs Observation) error {
+		if obs.HTTPProgress != nil {
+			settleHTTPBudget(ctx)
+		}
+		return originalEmit(obs)
+	}
 	var payload httpPayload
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
 		return &TaskError{Reason: "invalid http payload: " + err.Error()}
@@ -99,11 +109,6 @@ func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) e
 		return a.runHTTPX(ctx, payload.Endpoints, payload.Rules, cff, timeout, emit)
 	}
 	return runEndpointsWithLimit(ctx, payload.Endpoints, a.endpointSlots, 2, func(ctx context.Context, ep Endpoint) Observation {
-		release, err := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
-		if err != nil {
-			return Observation{Kind: "http", Target: endpointTarget(ep), Error: context.Cause(ctx).Error()}
-		}
-		defer release()
 		obs := a.fetchHTTP(ctx, ep, timeout)
 		if payload.Rules != nil && obs.StatusCode > 0 {
 			obs.Technologies = matchHTTPRules(payload.Rules, obs)
@@ -187,7 +192,7 @@ func (a *Agent) acquireHTTPTarget(ctx context.Context, key string) (func(), erro
 	a.httpTargetMu.Lock()
 	limit := a.httpTargetSlots[key]
 	if limit == nil {
-		limit = &targetSlots{semaphore: make(chan struct{}, 2)}
+		limit = &targetSlots{semaphore: make(chan struct{}, 1)}
 		a.httpTargetSlots[key] = limit
 	}
 	limit.users++
@@ -424,6 +429,9 @@ func rawHTTPRequest(req *http.Request) []byte {
 }
 
 func httpTargetKey(ep Endpoint) string {
+	if ip, err := netip.ParseAddr(ep.IP); err == nil {
+		return ip.Unmap().String()
+	}
 	if ep.Host != "" {
 		return strings.ToLower(ep.Host)
 	}
@@ -842,6 +850,10 @@ func runEndpointsWithLimit(ctx context.Context, endpoints []Endpoint, slots chan
 	for obs := range results {
 		if err := emit(obs); err != nil {
 			cancel()
+			// Joining results also joins all endpoint workers. In particular a
+			// task-level ownership scope cannot close while their sockets live.
+			for range results {
+			}
 			return err
 		}
 	}

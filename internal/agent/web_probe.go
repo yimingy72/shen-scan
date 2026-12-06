@@ -83,11 +83,6 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 		case <-ctx.Done():
 			return webFailure(ep, context.Cause(ctx))
 		}
-		release, err := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
-		if err != nil {
-			return webFailure(ep, err)
-		}
-		defer release()
 		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
 		raw, err := endpointURL(ep)
@@ -108,6 +103,11 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 		if err != nil {
 			return webFailure(ep, err)
 		}
+		release, err := a.acquireHTTPTarget(ctx, ip)
+		if err != nil {
+			return webFailure(ep, err)
+		}
+		defer release()
 		itemID, err := RandomID()
 		if err != nil {
 			return webFailure(ep, err)
@@ -155,7 +155,7 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 					return a.fingerprints.cache.get(ctx, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 				}
 			}
-			match, matchErr := a.fingerprints.matchBundle(ctx, webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: webevidence.SHA256([]byte(raw)) + "/" + result.Response.BodySHA256, ExpectedBundle: payload.FingerprintBundle, Response: result.Response, Icons: result.Icons}, payload.FingerprintBundleSchema, resolve)
+			match, matchErr := a.matchHTTPBundle(ctx, webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: webevidence.SHA256([]byte(raw)) + "/" + result.Response.BodySHA256, ExpectedBundle: payload.FingerprintBundle, Response: result.Response, Icons: result.Icons}, payload.FingerprintBundleSchema, resolve)
 			actualMatch = match
 			if matchErr != nil {
 				obs.Error = joinWebError(obs.Error, "passive fingerprint: "+matchErr.Error())
@@ -331,6 +331,11 @@ func normalizedWebResponse(response webevidence.Response) []byte {
 // The existing httpxSlots admission and this Agent-owned queue have the same
 // bounded capacity. Each borrowed process remains sequential and owns its cache.
 func (a *Agent) runWebHelper(ctx context.Context, binary string, input webevidence.ProbeRequest) ([]byte, error) {
+	end, err := a.helperHTTPExecution(ctx, input.ConnectIP)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
 	select {
 	case process := <-a.webProbes:
 		defer func() { a.webProbes <- process }()
@@ -879,6 +884,7 @@ func allowedWebEntryURL(base, target *url.URL, alternate bool) bool {
 }
 
 func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool, limit *webAdmissionLimit) (string, string, func(), error) {
+	ctx = context.WithValue(ctx, helperHTTPKey{}, true)
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return "", "", nil, err

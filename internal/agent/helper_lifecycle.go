@@ -36,6 +36,8 @@ func (a *Agent) helperStartupPending() bool {
 // requests. The existing claim loop retries after completion / at most one second;
 // admission still uses the sampler's next actual MemAvailable, never RSS arithmetic.
 func (a *Agent) reclaimIdleHelpers() bool {
+	a.httpHelpers.RLock()
+	defer a.httpHelpers.RUnlock()
 	metrics := a.resources.metrics()
 	available, known := metrics["mem_available_mib"].(float64)
 	if !known || available >= browserMinAvailableMiB {

@@ -41,6 +41,8 @@ func invalidReport(err error) bool {
 }
 
 type Client struct {
+	pipelineVersion         int
+	concurrentConnect       bool
 	serviceCapabilityOnce   sync.Once
 	nmapBinary              string
 	serviceProfile          string
@@ -93,6 +95,7 @@ func (c *Client) Register(ctx context.Context, in RegisterRequest) (RegisterResp
 			return out, fmt.Errorf("register returned empty worker credentials")
 		}
 		c.workerToken = out.WorkerToken
+		c.pipelineVersion = out.PipelineVersion
 	}
 	return out, err
 }
@@ -120,6 +123,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(probeCtx, binary, "--version")
+		cmd.Env = scanToolEnvironment()
 		setProcessGroup(cmd)
 		output, err := cmd.CombinedOutput()
 		if err == nil && strings.Contains(string(output), "Nmap version ") {
@@ -145,6 +149,11 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 		"http_phase":            phase, "web_browser_profile": "wapp-browser-v1",
 		"web_evidence_profile": c.webEvidenceProfile, "fingerprint_bundle": c.fingerprintBundle,
 		"fingerprint_bundle_schema": c.fingerprintBundleSchema,
+	}
+	if c.pipelineVersion >= 1 {
+		claim["transient_empty_claims"] = true
+		claim["concurrent_connect"] = c.concurrentConnect
+		claim["concurrent_service_http"] = true
 	}
 	if c.webEnrichmentProfile != "" {
 		claim["web_enrichment_profile"] = c.webEnrichmentProfile

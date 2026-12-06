@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -62,7 +63,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 	tokens := []string{"local-budget-worker-one", "local-budget-worker-two"}
 	for i, token := range tokens {
 		hash := sha256.Sum256([]byte(token))
-		exec(`INSERT INTO workers(id,instance_id,hostname,status,agent_version,session_id,token_hash) VALUES($1,$1,'fixture','running','test','s1',$2)`, fmt.Sprintf("w%d", i), hash[:])
+		exec(`INSERT INTO workers(id,instance_id,hostname,status,agent_version,session_id,token_hash,spec) VALUES($1,$1,'fixture','running','test','s1',$2,'{"http_ownership_version":1}')`, fmt.Sprintf("w%d", i), hash[:])
 	}
 	for i := 0; i < 14; i++ {
 		id := fmt.Sprintf("task-%02d", i)
@@ -112,7 +113,8 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		})
 	}
 	body := func(i int, id string) httpPermitRequest {
-		return httpPermitRequest{WorkerID: fmt.Sprintf("w%d", i%2), SessionID: "s1", AttemptNo: 1, RequestID: id, ConnectIP: "93.184.216.1", Host: fmt.Sprintf("host%d.example.test", i), Port: 8080}
+		// Rate-only calls; no target socket is opened by this fixture.
+		return httpPermitRequest{OwnershipVersion: 1, WorkerID: fmt.Sprintf("w%d", i%2), SessionID: "s1", AttemptNo: 1, RequestID: id, ConnectIP: "93.184.216.1", Host: fmt.Sprintf("host%d.example.test", i), Port: 8080}
 	}
 	type result struct {
 		index, status int
@@ -134,6 +136,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 	wg.Wait()
 	close(results)
 	granted := 0
+	var grantTimes []time.Time
 	var winner result
 	for v := range results {
 		if v.status != 200 {
@@ -141,13 +144,24 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		}
 		if v.out.Granted {
 			granted++
-			winner = v
+			grantTimes = append(grantTimes, v.out.ServerTime)
+			if winner.out.ServerTime.IsZero() || v.out.ServerTime.After(winner.out.ServerTime) {
+				winner = v
+			}
 		} else if v.out.RetryAfterMS <= 0 {
 			t.Fatal("denial lacks retry delay")
 		}
 	}
-	if granted != 1 {
-		t.Fatalf("simultaneous shared-IP admissions=%d, want one", granted)
+	if granted < 1 {
+		t.Fatal("no shared-IP admission")
+	}
+	// Lock contention and race instrumentation can span multiple real slots.
+	// Check the actual rate envelope instead of assuming all calls finish in 100ms.
+	sort.Slice(grantTimes, func(i, j int) bool { return grantTimes[i].Before(grantTimes[j]) })
+	for i := 1; i < len(grantTimes); i++ {
+		if grantTimes[i].Sub(grantTimes[i-1]) < 100*time.Millisecond {
+			t.Fatal("shared-IP admission exceeded its rate", grantTimes)
+		}
 	}
 	req := body(winner.index, "1")
 	status, replay := request(winner.index, req)
@@ -243,7 +257,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 	if err := server.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM http_permit_receipts),(SELECT count(*) FROM http_ip_budgets)`).Scan(&receiptCount, &ipCount); err != nil {
 		t.Fatal(err)
 	}
-	if receiptCount != 2 || ipCount != 2 {
+	if receiptCount != granted+1 || ipCount != 2 {
 		t.Fatalf("unbounded per-request storage: receipts/IPs %d/%d", receiptCount, ipCount)
 	}
 	t.Logf("PASS: two independent control pools; HTTP+PoC, 12 distinct host/tasks share one connect IP, burst=1, spacing>=100ms, exact replay, altered/superseded/expired IDs, arbitrary IP, stale attempt, paused/cancelled run, unknown-stop quota, expired lease, replaced session, cluster limit, fixed first domain binding, maintenance/draining continuation, stopped task/pool rejection; receipt rows=%d IP rows=%d", receiptCount, ipCount)
