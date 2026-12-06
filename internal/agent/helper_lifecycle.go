@@ -45,7 +45,7 @@ func (a *Agent) reclaimIdleHelpers() bool {
 	// Chrome's idle runtime is larger than the ordinary warm helpers. Never
 	// wait behind an in-flight browser IPC, including direct fixture callers.
 	if a.activeBrowserCount() == 0 && a.browser.mu.TryLock() {
-		if a.browser.cmd != nil {
+		if a.browser.cmd != nil && len(a.browser.pending) == 0 {
 			a.browser.stopLocked()
 			reclaimed++
 		}

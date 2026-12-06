@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -120,12 +118,12 @@ func checkModuleReady(t *testing.T, out webevidence.BrowserResult) {
 	if !found {
 		t.Fatal("module initialization was not observed by JS/DOM matcher")
 	}
-	img, err := png.Decode(bytes.NewReader(out.Screenshot.PNG))
+	img, err := webevidence.DecodeScreenshot(out.Screenshot)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, g, b, _ := img.At(20, 20).RGBA()
-	if r>>8 != 10 || g>>8 != 210 || b>>8 != 30 {
+	if !pixelNear(r, 10) || !pixelNear(g, 210) || !pixelNear(b, 30) {
 		t.Fatal("module's rendered DOM update missing")
 	}
 }

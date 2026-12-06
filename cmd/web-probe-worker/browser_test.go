@@ -440,6 +440,9 @@ func requireBrowserIntegration(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("full browser integration requires Linux UID egress wrapper; macOS nested sandbox is incompatible with Chrome155 sandbox")
 	}
+	if os.Geteuid() != 0 {
+		t.Skip("production browser integration requires root helper and installed UID/firewall wrapper; fail-closed tests run separately")
+	}
 }
 
 func TestBrowserIsolationUnavailable(t *testing.T) {

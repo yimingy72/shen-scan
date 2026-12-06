@@ -42,6 +42,7 @@ func localScreenshotRuntime(t *testing.T, backend string) {
 			Set("remote-debugging-address", "127.0.0.1").Set("remote-debugging-port", "19222")
 	} else {
 		l = l.Bin("/usr/bin/google-chrome")
+		l = browserMemoryFlags(l)
 	}
 	u, err := l.Launch()
 	if err != nil {
@@ -212,17 +213,17 @@ func checkFixturePNG(t *testing.T, path string, result webevidence.BrowserResult
 	if !result.Complete || s == nil || s.State != "complete" || s.Width != 1280 || s.Height != 720 || len(s.PNG) == 0 || len(s.PNG) > webevidence.MaxScreenshot || s.SHA256 != webevidence.SHA256(s.PNG) {
 		t.Fatalf("invalid screenshot path=%s complete=%v error=%s stage=%+v", path, result.Complete, result.Error, s)
 	}
-	img, err := png.Decode(bytes.NewReader(s.PNG))
+	img, err := webevidence.DecodeScreenshot(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if path != "/tall" {
+	if path != "/tall" && path != "/noise" {
 		r, g, b, _ := img.At(20, 20).RGBA()
 		if r < 45000 || g > 10000 || b > 12000 {
 			t.Errorf("%s missing red image pixel: %d,%d,%d", path, r, g, b)
 		}
 		r, g, b, _ = img.At(900, 600).RGBA()
-		if r>>8 != 35 || g>>8 != 69 || b>>8 != 103 {
+		if !pixelNear(r, 35) || !pixelNear(g, 69) || !pixelNear(b, 103) {
 			t.Errorf("%s missing CSS background: %d,%d,%d", path, r, g, b)
 		}
 	}
@@ -252,7 +253,7 @@ func TestObscuraLocalScreenshot(t *testing.T) {
 			for _, path := range []string{"/static", "/js", "/tall", "/noise", "/redirect", "/external-css", "/css-nested", "/css-import", "/css-dynamic", "/css-outside", "/css-dynamic-outside", "/css-redirect", "/css-redirect-outside", "/css-dynamic-redirect"} {
 				t.Run(path, func(t *testing.T) {
 					result, err := probeBrowser(context.Background(), screenshotInput(base, allow, path))
-					if path == "/noise" || (path == "/redirect" && backend == "obscura") || path == "/css-outside" || path == "/css-dynamic-outside" || path == "/css-redirect-outside" || ((path == "/css-redirect" || path == "/css-dynamic-redirect") && backend == "obscura") {
+					if (path == "/noise" && result.Screenshot.State != "complete") || (path == "/redirect" && backend == "obscura") || path == "/css-outside" || path == "/css-dynamic-outside" || path == "/css-redirect-outside" || ((path == "/css-redirect" || path == "/css-dynamic-redirect") && backend == "obscura") {
 						if result.Complete || result.Screenshot == nil || result.Screenshot.State == "complete" {
 							t.Fatalf("%s silently complete", path)
 						}
@@ -273,7 +274,7 @@ func TestObscuraLocalScreenshot(t *testing.T) {
 					if path == "/js" {
 						expected = 4
 					}
-					if path == "/tall" {
+					if path == "/tall" || path == "/noise" {
 						expected = 1
 					}
 					if path == "/external-css" {
@@ -427,13 +428,13 @@ func TestScreenshotEngineComparison(t *testing.T) {
 				row.Error = out.Screenshot.Error
 			}
 			if row.PNGBytes > 0 {
-				img, e := png.Decode(bytes.NewReader(out.Screenshot.PNG))
+				img, e := webevidence.DecodeScreenshot(out.Screenshot)
 				row.PixelOK = e == nil && img.Bounds().Dx() == 1280 && img.Bounds().Dy() == 720
 				if row.PixelOK && row.Complete {
 					r, g, b, _ := img.At(20, 20).RGBA()
 					row.PixelOK = r > 45000 && g < 10000 && b < 12000
 					r, g, b, _ = img.At(900, 600).RGBA()
-					row.PixelOK = row.PixelOK && r>>8 == 35 && g>>8 == 69 && b>>8 == 103
+					row.PixelOK = row.PixelOK && pixelNear(r, 35) && pixelNear(g, 69) && pixelNear(b, 103)
 				}
 				if row.PixelOK && (path == "/css-nested" || path == "/css-dynamic") {
 					r, g, b, _ := img.At(310, 20).RGBA()

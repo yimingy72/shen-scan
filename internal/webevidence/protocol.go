@@ -62,24 +62,28 @@ type RendererCapability struct {
 	UnavailableReason string `json:"unavailable_reason,omitempty"`
 }
 
-// PNG is IPC/upload only; Control removes it from indexed evidence and stores
+// PNG (legacy field name, PNG or explicit WebP) is IPC/upload only; Control removes it from indexed evidence and stores
 // validated bytes separately. No worker-supplied local filesystem path is used.
 type BrowserScreenshot struct {
 	WebStage
-	PNG    []byte `json:"png,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
-	SHA256 string `json:"sha256,omitempty"`
+	PNG       []byte `json:"png,omitempty"`
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
+	DHash     string `json:"dhash,omitempty"`
 }
 
 type ScreenshotMetadata struct {
 	WebStage
-	ID     string `json:"id,omitempty"`
-	URL    string `json:"url,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
-	SHA256 string `json:"sha256,omitempty"`
-	Bytes  int    `json:"bytes,omitempty"`
+	ID        string `json:"id,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+	Bytes     int    `json:"bytes,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
+	DHash     string `json:"dhash,omitempty"`
 }
 
 type ProbeRequest struct {
@@ -181,6 +185,7 @@ type BrowserBlockedRequest struct {
 }
 
 type BrowserResult struct {
+	RenderSource           *RenderSource           `json:"render_source,omitempty"`
 	JSDOMEnabled           *bool                   `json:"js_dom_enabled,omitempty"`
 	JSDOM                  *WebStage               `json:"js_dom,omitempty"`
 	Screenshot             *BrowserScreenshot      `json:"screenshot,omitempty"`

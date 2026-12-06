@@ -1,0 +1,160 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/shirou/gopsutil/v4/mem"
+)
+
+func browserIntOption(name string, fallback, lower, upper int) int {
+	v, err := strconv.Atoi(os.Getenv(name))
+	if err != nil {
+		v = fallback
+	}
+	return max(lower, min(upper, v))
+}
+
+func browserContextLimit() int {
+	n := 1
+	if memory, err := mem.VirtualMemory(); err == nil {
+		n = int((max(uint64(512<<20), memory.Available) - (512 << 20)) / (256 << 20))
+	}
+	limit := max(1, min(4, n))
+	return min(limit, browserIntOption("WEB_BROWSER_CONTEXTS", limit, 1, 4))
+}
+
+func browserRSSLimit() uint64 {
+	return uint64(browserIntOption("WEB_BROWSER_RSS_MIB", 768, 128, 2048)) << 20
+}
+
+func browserMemoryFlags(l *launcher.Launcher) *launcher.Launcher {
+	return l.Set("disable-gpu").Set("disable-dev-shm-usage").Set("renderer-process-limit", strconv.Itoa(browserContextLimit())).Set("js-flags", "--max-old-space-size=128")
+}
+
+func (b *browserRuntime) signalLocked() {
+	if b.changed != nil {
+		close(b.changed)
+	}
+	b.changed = make(chan struct{})
+}
+
+// A lease borrows a process, never a page or context. Contexts are always new;
+// cookies, cache, storage, event listeners and permissions cannot cross jobs.
+type browserLease struct {
+	runtime *browserRuntime
+	engine  *rod.Browser
+	version string
+}
+
+func (b *browserRuntime) acquire(ctx context.Context, backend string) (*browserLease, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, context.Cause(ctx)
+		}
+		b.mu.Lock()
+		b.stopIdleLocked()
+		if b.changed == nil {
+			b.changed = make(chan struct{})
+		}
+		if b.engine != nil {
+			if b.backend != backend || b.uses >= browserIntOption("WEB_BROWSER_MAX_PAGES", 64, 1, 4096) {
+				b.retire = true
+			}
+			if b.launcher != nil {
+				rss, err := browserTreeRSS(b.launcher.PID())
+				if err != nil || rss >= browserRSSLimit() {
+					b.retire = true
+				}
+			}
+		}
+		limit := browserContextLimit()
+		// The pinned Obscura adapter has one worker and lacks concurrent CDP
+		// context fidelity. Keep this explicit backend serial until measured safe.
+		if backend == "obscura" {
+			limit = 1
+		}
+		if b.active == 0 && b.retire {
+			b.close()
+			b.retire = false
+		}
+		if !b.retire && b.active < limit {
+			if err := b.startBackend(ctx, backend); err != nil {
+				b.mu.Unlock()
+				return nil, err
+			}
+			b.active++
+			b.uses++
+			lease := &browserLease{b, b.engine, b.version}
+			b.mu.Unlock()
+			return lease, nil
+		}
+		changed := b.changed
+		b.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		case <-changed:
+		}
+	}
+}
+
+func (l *browserLease) release(broken bool) {
+	b := l.runtime
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if broken {
+		b.retire = true
+	}
+	b.active--
+	if b.active == 0 && b.retire {
+		b.close()
+		b.retire = false
+	}
+	b.signalLocked()
+	if b.active == 0 {
+		b.scheduleIdleLocked(browserIdleDelay())
+	}
+}
+
+// Context disposal can hang behind infinite JS. Terminate execution first,
+// close page then context with a fresh bounded cleanup context, and retire the
+// process after other leases drain. The watchdog below kills immediately on a
+// hard entry timeout, so hostile JS cannot hold a pool slot indefinitely.
+func closeBrowserPage(page *rod.Page, isolated *rod.Browser) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	var err error
+	if page != nil {
+		err = page.Context(ctx).Close()
+	}
+	return errors.Join(err, isolated.Context(ctx).Close())
+}
+
+func (l *browserLease) abort() {
+	b := l.runtime
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.engine == l.engine {
+		b.retire = true
+		b.close()
+		b.signalLocked()
+	}
+}
+
+func (b *browserRuntime) scheduleIdleLocked(delay time.Duration) {
+	b.stopIdleLocked()
+	generation := b.idleGeneration
+	b.idleTimer = time.AfterFunc(delay, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.idleGeneration == generation && b.active == 0 {
+			b.close()
+		}
+	})
+}
