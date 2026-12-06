@@ -698,11 +698,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			output.FinalURL = href
 			output.Observation = json.RawMessage(raw)
 			output.Samples = append(output.Samples, json.RawMessage(raw))
-			minWait := browserSettleMinWait
-			if _, static := staticStructure(input.Seed.Body); static {
-				minWait = 75 * time.Millisecond
-			}
-			waitBrowserSettle(ctx, page, &inFlight, minWait)
+			waitBrowserSettle(ctx, page, &inFlight, browserSettleMinimum(input.Seed))
 			href2, raw2, evalErr2 := evalBrowserSample(ctx, page, "", expectedOrigin, input.Eval)
 			if evalErr2 != nil {
 				output.JSDOMError = evalErr2.Error()
@@ -715,11 +711,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			}
 		}
 	} else if input.Screenshot {
-		minWait := browserSettleMinWait
-		if _, static := staticStructure(input.Seed.Body); static {
-			minWait = 75 * time.Millisecond
-		}
-		waitBrowserSettle(ctx, page, &inFlight, minWait)
+		waitBrowserSettle(ctx, page, &inFlight, browserSettleMinimum(input.Seed))
 	}
 	if input.Screenshot {
 		href, originErr := verifyBrowserOrigin(ctx, page, expectedOrigin)

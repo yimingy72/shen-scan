@@ -14,7 +14,16 @@ import (
 
 func clusterFixture() webevidence.BrowserRequest {
 	body := []byte(`<html><head><title>Default gateway</title></head><body><h1>Ready</h1></body></html>`)
-	return webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{ID: "original", URL: "http://cluster.test/a", CFFSHA256: "rules", WebScanOptions: &webevidence.WebScanOptions{Screenshot: true}}, Parent: webevidence.BrowserParentIdentity{TaskID: "parent", AttemptNo: 1, CompletionID: "completion", ObservationID: "source-asset"}, Seed: &webevidence.Response{URL: "http://cluster.test/a", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body), Completeness: "full", StatusCode: 200, Headers: http.Header{"Content-Type": {"text/html"}}}}
+	seed := staticSeedFixture(body, "text/html; charset=utf-8")
+	return webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{ID: "original", URL: seed.URL, CFFSHA256: "rules", WebScanOptions: &webevidence.WebScanOptions{Screenshot: true}}, Parent: webevidence.BrowserParentIdentity{TaskID: "parent", AttemptNo: 1, CompletionID: "completion", ObservationID: "source-asset"}, Seed: &seed}
+}
+
+func staticSeedFixture(body []byte, contentType string) webevidence.Response {
+	headers := http.Header{}
+	if contentType != "" {
+		headers.Set("Content-Type", contentType)
+	}
+	return webevidence.Response{URL: "http://cluster.test/a", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body), Completeness: "full", StatusCode: 200, Headers: headers}
 }
 
 func TestRenderClusterProofAndIsolation(t *testing.T) {
@@ -46,7 +55,7 @@ func TestRenderClusterProofAndIsolation(t *testing.T) {
 		t.Fatal("reused evidence across child lease attempts")
 	}
 	for _, unsafe := range []string{`<script>1</script>`, `<link rel="stylesheet" href="/a.css">`, `<form action="/login">`, `<img src="/logo">`, `<style>@import '/a.css';</style>`, `<p style="background:image-set('/a.png' 1x)">`, `<p style="background:u\72l('/a.png')">`, `<p onclick="x()">`, `<meta http-equiv="refresh" content="0">`, `<svg></svg>`, `<img srcset="data:, 1x, /external.png 2x">`, `<input autofocus>`, `<style>a:visited{color:red}</style>`, `<link rel="stylesheet" href="data:text/css,body{}">`} {
-		if _, ok := staticStructure([]byte(unsafe)); ok {
+		if _, ok := staticStructure(staticSeedFixture([]byte(unsafe), "text/html; charset=utf-8")); ok {
 			t.Fatalf("unsafe template eligible: %s", unsafe)
 		}
 	}
@@ -75,10 +84,11 @@ func TestStaticDefaultPageStyleAndNavigation(t *testing.T) {
 		t.Fatal("static text plan rejected")
 	}
 	body := []byte(`<html><head><style>body{width:35em;margin:0 auto;font-family:Tahoma,Verdana,Arial,sans-serif}</style></head><body><h1>Welcome to nginx!</h1><a href="http://nginx.org/">nginx.org</a></body></html>`)
-	if _, ok := staticStructureAt(body, "http://cluster.test/a"); !ok {
+	seed := staticSeedFixture(body, "text/html; charset=utf-8")
+	if _, ok := staticStructureAt(seed, "http://cluster.test/a"); !ok {
 		t.Fatal("self-contained default page rejected")
 	}
-	if _, ok := staticStructureAt(body, "http://nginx.org/a"); ok {
+	if _, ok := staticStructureAt(seed, "http://nginx.org/a"); ok {
 		t.Fatal("origin-dependent visited navigation accepted")
 	}
 	input := clusterFixture()

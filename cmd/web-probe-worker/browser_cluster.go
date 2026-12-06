@@ -51,8 +51,15 @@ func browserFixedIdentity(input webevidence.ProbeRequest, target *url.URL) (host
 // additionally requires byte-identical self-contained static HTML and headers,
 // an accepted run scope (legacy: parent completion), plan, mode and engine. Dynamic SPA/WAF
 // challenges and pages loading any external resource are always rendered.
-func staticStructure(body []byte) (string, bool) {
-	return staticStructureAt(body, "")
+func staticStructure(response webevidence.Response) (string, bool) {
+	return staticStructureAt(response, response.URL)
+}
+
+func browserSettleMinimum(response webevidence.Response) time.Duration {
+	if _, static := staticStructure(response); static {
+		return 75 * time.Millisecond
+	}
+	return browserSettleMinWait
 }
 
 func staticCSS(value string) bool {
@@ -65,8 +72,11 @@ func staticCSS(value string) bool {
 	return true
 }
 
-func staticStructureAt(body []byte, target string) (string, bool) {
-	z := html.NewTokenizer(bytes.NewReader(body))
+func staticStructureAt(response webevidence.Response, target string) (string, bool) {
+	if !staticUTF8HTML(response) {
+		return "", false
+	}
+	z := html.NewTokenizer(bytes.NewReader(bytes.TrimPrefix(response.Body, []byte(browserUTF8BOM))))
 	var weights [64]int
 	style := false
 	targetURL, _ := url.Parse(target)
@@ -89,13 +99,29 @@ func staticStructureAt(body []byte, target string) (string, bool) {
 			return fmt.Sprintf("%016x", bits), true
 		case html.StartTagToken, html.SelfClosingTagToken:
 			t := z.Token()
+			if strings.Contains(t.Data, ":") {
+				return "", false
+			}
 			switch t.Data {
-			case "script", "iframe", "frame", "object", "embed", "form", "base", "video", "audio", "canvas", "svg", "marquee", "applet":
+			case "script", "iframe", "frame", "frameset", "object", "embed", "form", "base", "video", "audio", "canvas", "svg", "math", "noscript", "select", "template", "marquee", "applet":
+				// Foreign/scripting-dependent and special tree-builder contexts
+				// cannot be established by a context-free token stream alone.
 				return "", false
 			}
 			style = t.Data == "style"
 			for _, a := range t.Attr {
 				value := strings.ToLower(a.Val)
+				if a.Key == "xmlns" || strings.Contains(a.Key, ":") {
+					return "", false
+				}
+				if t.Data == "meta" && a.Key == "charset" {
+					// The tokenizer drops duplicate attributes. Conservatively
+					// reject extra raw charset occurrences, including occurrences
+					// in other attributes, rather than hide a conflicting label.
+					if !staticUTF8Label(a.Val) || strings.Count(strings.ToLower(string(z.Raw())), "charset") != 1 {
+						return "", false
+					}
+				}
 				// Refuse escaped CSS and string-valued image-set sources as
 				// well; a substring URL check alone cannot prove no dependency.
 				if strings.HasPrefix(a.Key, "on") || a.Key == "http-equiv" || a.Key == "srcdoc" || a.Key == "autofocus" || a.Key == "srcset" || a.Key == "background" || a.Key == "manifest" || strings.ContainsAny(value, "\\") || strings.Contains(value, "image-set(") || strings.Contains(value, "url(") || strings.Contains(value, "@import") || (a.Key == "style" && !staticCSS(value)) {
@@ -187,7 +213,7 @@ func renderClusterKey(input webevidence.BrowserRequest, jsStatic bool) (string, 
 			return "", ""
 		}
 	}
-	signature, ok := staticStructureAt(s.Body, input.URL)
+	signature, ok := staticStructureAt(*s, input.URL)
 	if !ok {
 		return "", ""
 	}

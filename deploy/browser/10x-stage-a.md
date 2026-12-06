@@ -18,7 +18,10 @@ during the coordinator's CPU reservation. This report replaces its pending table
   redirects retain the guarded path; missing metadata is not an empty response.
 - Layer 1 indexes structural SimHash, but reuse additionally requires **exact
   HTML bytes and headers**, frozen CFF/selection/manifest, engine, mode, run and
-  attempt. Date is ignored. Cookies, refresh/preload headers, scripts, external
+  attempt. The subsequent Round-3 proof also requires strict text/html, complete
+  body/hash evidence and proven UTF-8 decoding; XML/XHTML, unknown encodings and
+  conflicting declarations use the ordinary path. Both reuse and reduced settle
+  share that proof. Date is ignored. Cookies, refresh/preload headers, scripts, external
   rendering dependencies and stateful CSS are excluded. Simple default-page CSS
   and external navigation links can qualify. JS globals, DOM properties and
   interaction-state selectors disable reuse; dynamic WAF/login/SPA similarity

@@ -196,6 +196,13 @@ This is an audit packet, not an independent approval or production deployment.
 The removed CSS option is KILL; functional, measured improvements remain for
 combined review. Overall independent Keep status remains **not established**.
 
+Round-3 subsequently restricts both static reuse and reduced settle to a proven
+text/html UTF-8 subset after a namespaced XHTML script bypass was found. Missing
+charset without a UTF-8 BOM now falls back, even for ASCII-looking bytes. The
+historical matrix above must not be presented as a fresh measurement under that
+stricter eligibility rule; [the Round-3 repair record](10x-round-3.md) describes
+the format/encoding gate and the real two-origin regression.
+
 ## Cleanup and public-tree audit
 
 The original generated report, screenshot sidecars and raw logs were read before
