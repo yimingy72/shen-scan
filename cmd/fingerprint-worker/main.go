@@ -209,6 +209,11 @@ func main() {
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)
+	if os.Getenv("SHEN_HELPER_READY") == "1" {
+		if err := encoder.Encode(map[string]any{"protocol": webevidence.Protocol, "initialized": true}); err != nil {
+			bundleFatal(err)
+		}
+	}
 	for scanner.Scan() {
 		err = nil
 		var input webevidence.MatchRequest
@@ -243,6 +248,9 @@ func main() {
 				}
 			}
 		}
+		// executeActivePlan joins all workers and closes its transport before
+		// returning. Passive matching performs no network I/O.
+		result.SocketsClosed = true
 		if err := encoder.Encode(result); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

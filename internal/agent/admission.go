@@ -84,10 +84,14 @@ func (a *Agent) connectionEstimate() (used, nextHTTP int) {
 			}
 		}
 	}
-	helperSlots = min(helperSlots, a.cfg.HTTPXMaxProcesses)
+	helperLimit := a.cfg.HTTPXMaxProcesses
+	if a.probeRPCEnabled.Load() {
+		helperLimit += cap(a.probeSlots)
+	}
+	helperSlots = min(helperSlots, helperLimit)
 	used += helperSlots
 	if helperAvailable {
-		nextHTTP = min(a.cfg.HTTPXMaxProcesses, helperSlots+a.httpSlots(0, true, false)) - helperSlots
+		nextHTTP = min(helperLimit, helperSlots+a.httpSlots(0, true, false)) - helperSlots
 	} else {
 		nextHTTP = max(2, a.cfg.HTTPXThreads)
 	}

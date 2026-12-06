@@ -1,0 +1,1112 @@
+{
+  "schema": 1,
+  "base_commit": "32e398da99cc5506d0257a457348f6fdf2e297a2",
+  "base_tree": "19d14d6b22f1346f0363bf479162f6c29a850484",
+  "golden_seconds": 53.289,
+  "coordinator_integration_reference_seconds": 43.373,
+  "acceptance_target_seconds": 5.33,
+  "final_sample_names": [
+    "accepted-default",
+    "accepted-single"
+  ],
+  "intermediate_best_sample": "sprint8",
+  "notes": [
+    "Metrics extracted from unmodified official reports and diagnostic output; raw identifiers and target addresses omitted.",
+    "The best intermediate sample preceded the final bootstrap and helper-yield isolation changes; it is not the final frozen-code acceptance result.",
+    "Queue time is first_started_at minus created_at for the 83 ordinary HTTP tasks, excluding browser tasks.",
+    "A+B+C+D completion includes every task type on those fixture groups, not only network probes.",
+    "Safety limits inside the immutable judge are broader than the requested 1/IP and 10 wire requests/s; additional measured maxima below enforce the stronger request.",
+    "All listed official passing samples have 1133 ports, 172 services, 75 HTTP identities, 22 core HTTP identities, one Nuclei positive, DOM 3/3 and three screenshots.",
+    "Tarpit started/completed fields are task diagnostic timestamps, not the first HTTP arrival at the target; raw reports do not retain a per-request wire arrival timeline."
+  ],
+  "samples": {
+    "before": {
+      "total_seconds": 36.016398526,
+      "setup_seconds": 1.768427284,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 10.59777699,
+          "end_seconds": 26.89058299,
+          "wall_seconds": 16.292806,
+          "work_seconds": 5.517275,
+          "share_percent": 45.2371882442336,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.98811899,
+          "end_seconds": 35.65546999,
+          "wall_seconds": 33.667351000000004,
+          "work_seconds": 261.740849,
+          "share_percent": 93.47783892299992,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 11.73170099,
+          "end_seconds": 22.75995999,
+          "wall_seconds": 11.028258999999998,
+          "work_seconds": 7.117068,
+          "share_percent": 30.62010487261454,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.12058799,
+          "end_seconds": 4.97665699,
+          "wall_seconds": 3.8560690000000006,
+          "work_seconds": 16.224059,
+          "share_percent": 10.70642584437289,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 6.14814299,
+          "end_seconds": 10.33187599,
+          "wall_seconds": 4.183733,
+          "work_seconds": 6.110153999999999,
+          "share_percent": 11.61618921164422,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 791,
+      "http_permit_callbacks": 203,
+      "http_permit_p95_ms": 19.107409999999998,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 919740,
+      "screenshot_seconds": 0.959955682,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 24.939511000000003,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 35.65547,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 10.625646,
+          "completed": 20.251155,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 11.923242,
+          "completed": 29.517913,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 98,
+          "seconds": 0.24930779799999986
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.10126775099999999
+        },
+        "/api/tasks/batches": {
+          "count": 146,
+          "seconds": 8.63568245
+        },
+        "/api/tasks/claim": {
+          "count": 605,
+          "seconds": 7.0141526979999895
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 2.4932882089999997
+        },
+        "/api/tasks/http-ownership": {
+          "count": 146,
+          "seconds": 1.10149539
+        },
+        "/api/tasks/http-permit": {
+          "count": 203,
+          "seconds": 1.6913186980000006
+        },
+        "/api/tasks/release": {
+          "count": 3,
+          "seconds": 0.30375551900000003
+        },
+        "/api/tasks/renew": {
+          "count": 1,
+          "seconds": 0.006633979
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.033336405
+        },
+        "/api/workers/heartbeat": {
+          "count": 4,
+          "seconds": 0.041315899999999996
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003039083
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 89,
+        "http_endpoint_bindings": 103,
+        "http_inflight_waiters": 73,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 351,
+        "task_batches": 143,
+        "tasks": 14,
+        "workers": 9
+      },
+      "raw_sha256": {
+        "report.json": "efda7e22bd864f846edd00c4483bd4578e94b6e8d3640ff413325a2e29e90baa",
+        "diagnostics.json": "142ea2fd8e5b49db2e02089bc739c29f4ff95d2a24d28fa1cca6cf1cbdee20fe",
+        "agent-events.jsonl": "cb50365983cf851c67f70ad1d036fdac60a0df912172489728928601040886fe"
+      }
+    },
+    "default": {
+      "total_seconds": 18.993773688,
+      "setup_seconds": 1.630716542,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 9.268105761,
+          "end_seconds": 16.883663761,
+          "wall_seconds": 7.615558000000002,
+          "work_seconds": 5.319167000000002,
+          "share_percent": 40.09502337500949,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.125323761,
+          "end_seconds": 18.755013761,
+          "wall_seconds": 17.62969,
+          "work_seconds": 110.480183,
+          "share_percent": 92.81825870726358,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 9.290724761,
+          "end_seconds": 16.140365761,
+          "wall_seconds": 6.849641000000002,
+          "work_seconds": 1.4536490000000022,
+          "share_percent": 36.062559828895445,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.080989761,
+          "end_seconds": 8.336230761,
+          "wall_seconds": 7.255241,
+          "work_seconds": 14.864481999999999,
+          "share_percent": 38.19799645493175,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 4.734751761,
+          "end_seconds": 16.911065761,
+          "wall_seconds": 12.176314,
+          "work_seconds": 8.720591999999995,
+          "share_percent": 64.10687102001654,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 833,
+      "http_permit_callbacks": 274,
+      "http_permit_p95_ms": 186.953195,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 907024,
+      "screenshot_seconds": 1.025975517,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 10.898249999999999,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 18.755014,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 1.277175,
+          "completed": 11.021049,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 1.435042,
+          "completed": 15.193848,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 70,
+          "seconds": 0.5938187890000001
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08516016900000001
+        },
+        "/api/tasks/batches": {
+          "count": 145,
+          "seconds": 4.793434886999999
+        },
+        "/api/tasks/claim": {
+          "count": 175,
+          "seconds": 6.670392118999997
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 3.268940746000001
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 2.2710936940000024
+        },
+        "/api/tasks/http-permit": {
+          "count": 274,
+          "seconds": 13.13907847699999
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.06223688100000001
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.016124761
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002822666
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 118,
+        "http_endpoint_bindings": 139,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 341,
+        "task_batches": 142,
+        "tasks": 11,
+        "workers": 6
+      },
+      "raw_sha256": {
+        "report.json": "c12c93551d80566c8fc706254be804c32b21f5b7fc5c2ec2e227c853fbca8f86",
+        "diagnostics.json": "26da64a10b00ae3abd461253939f61da7c89b3d71f5f0195b0450f8d27c1268b",
+        "agent-events.jsonl": "4046276be457978f87c6f888d4b7379b3ff075e7aabf8cf2985d15c1cc3922bd"
+      }
+    },
+    "single": {
+      "total_seconds": 19.376297648,
+      "setup_seconds": 1.684564462,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 7.106027288,
+          "end_seconds": 14.941544288,
+          "wall_seconds": 7.835516999999999,
+          "work_seconds": 7.555154999999999,
+          "share_percent": 40.43866966922224,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.2068712879999999,
+          "end_seconds": 19.133728288,
+          "wall_seconds": 17.926857000000002,
+          "work_seconds": 101.12337000000002,
+          "share_percent": 92.51951701851767,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 7.165290288,
+          "end_seconds": 17.613024288,
+          "wall_seconds": 10.447733999999999,
+          "work_seconds": 4.9118949999999995,
+          "share_percent": 53.92017706271353,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.053834288,
+          "end_seconds": 11.188006288,
+          "wall_seconds": 10.134172,
+          "work_seconds": 15.755191,
+          "share_percent": 52.301900931244404,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 11.512464288,
+          "end_seconds": 17.407254288,
+          "wall_seconds": 5.89479,
+          "work_seconds": 7.366051999999998,
+          "share_percent": 30.422685009736387,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 816,
+      "http_permit_callbacks": 265,
+      "http_permit_p95_ms": 450.65506799999997,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 904908,
+      "screenshot_seconds": 0.713965818,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 12.156556,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 19.133729,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 2.447739,
+          "completed": 10.777066,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 2.76694,
+          "completed": 17.601181,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 69,
+          "seconds": 3.4650008610000014
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.091882753
+        },
+        "/api/tasks/batches": {
+          "count": 146,
+          "seconds": 13.995010308999994
+        },
+        "/api/tasks/claim": {
+          "count": 201,
+          "seconds": 10.28687081599999
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 7.387576900999994
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 3.0096933319999986
+        },
+        "/api/tasks/http-permit": {
+          "count": 265,
+          "seconds": 23.761346009000015
+        },
+        "/api/tasks/renew": {
+          "count": 1,
+          "seconds": 0.014121068
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.207892121
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.08549556400000001
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002829542
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 92,
+        "http_endpoint_bindings": 145,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 342,
+        "task_batches": 143,
+        "tasks": 14,
+        "workers": 4
+      },
+      "raw_sha256": {
+        "report.json": "086110baddd38fa1a16e25cca532ff8d8a3893f780288034f50fae7ee315390a",
+        "diagnostics.json": "04f7f2fbe9c52e54170612c4fff9e73a5f72c4aa7aaf11a3f74497869d8df8b1",
+        "agent-events.jsonl": "fe266ad615262fe61af96ba0275cbb47f992eb892631c37500cab899d3cb73c3"
+      }
+    },
+    "sprint8": {
+      "total_seconds": 14.768963581,
+      "setup_seconds": 1.599160038,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.126578733,
+          "end_seconds": 13.638935733,
+          "wall_seconds": 5.512357,
+          "work_seconds": 5.257337,
+          "share_percent": 37.32392574311407,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.117116733,
+          "end_seconds": 14.443516733,
+          "wall_seconds": 13.3264,
+          "work_seconds": 110.21540899999995,
+          "share_percent": 90.2324657171216,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.168093733,
+          "end_seconds": 14.555020733,
+          "wall_seconds": 6.386927,
+          "work_seconds": 1.272615,
+          "share_percent": 43.245600579695825,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.073531733,
+          "end_seconds": 7.726977733,
+          "wall_seconds": 6.653446,
+          "work_seconds": 23.978214,
+          "share_percent": 45.05018895543582,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 6.499063733,
+          "end_seconds": 12.390433733,
+          "wall_seconds": 5.89137,
+          "work_seconds": 9.307091000000003,
+          "share_percent": 39.89020602352314,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 807,
+      "http_permit_callbacks": 248,
+      "http_permit_p95_ms": 165.300113,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 920252,
+      "screenshot_seconds": 0.905321518,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 9.411344,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 14.555021,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 1.233611,
+          "completed": 9.763769,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 1.823733,
+          "completed": 14.399961,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 53,
+          "seconds": 0.8034202669999999
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08741607199999998
+        },
+        "/api/tasks/batches": {
+          "count": 146,
+          "seconds": 6.251568751999998
+        },
+        "/api/tasks/claim": {
+          "count": 228,
+          "seconds": 8.759909176999997
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 4.065507350999999
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 2.2064215750000002
+        },
+        "/api/tasks/http-permit": {
+          "count": 248,
+          "seconds": 10.386563016999999
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.091061853
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.016711511
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002834387
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 105,
+        "http_endpoint_bindings": 128,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 341,
+        "task_batches": 143,
+        "tasks": 10,
+        "workers": 4
+      },
+      "raw_sha256": {
+        "report.json": "f31f3ab46cd7a0509e17b74fe4c296d4a770164b6f9524ca40c1a9d87e18deef",
+        "diagnostics.json": "006895b32bebe7aae914f48ac0831bfa0ba0e5a729215f6d1b730308d032dfe4",
+        "agent-events.jsonl": "f57f0c145cd1e34f8aa2571635fd5daa606996c8f8b2a6442f5c28a2a52753bb"
+      }
+    },
+    "bootstrap": {
+      "total_seconds": 15.438410495,
+      "setup_seconds": 1.630513884,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.11645149,
+          "end_seconds": 13.50196149,
+          "wall_seconds": 5.38551,
+          "work_seconds": 5.087078999999999,
+          "share_percent": 34.883837307889905,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.09652949,
+          "end_seconds": 15.21004349,
+          "wall_seconds": 14.113514,
+          "work_seconds": 116.97102800000002,
+          "share_percent": 91.41818067715526,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.20164549,
+          "end_seconds": 14.75748349,
+          "wall_seconds": 6.555838,
+          "work_seconds": 1.0695899999999998,
+          "share_percent": 42.464462271703574,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.30668249,
+          "end_seconds": 7.47384549,
+          "wall_seconds": 6.167163,
+          "work_seconds": 27.029531999999996,
+          "share_percent": 39.946877963876815,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 7.37346149,
+          "end_seconds": 12.46311349,
+          "wall_seconds": 5.089651999999999,
+          "work_seconds": 6.616333999999999,
+          "share_percent": 32.96746126583674,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 840,
+      "http_permit_callbacks": 290,
+      "http_permit_p95_ms": 176.87455699999998,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 928976,
+      "screenshot_seconds": 0.8829934589999999,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 9.365234000000001,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 14.757484,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 1.22388,
+          "completed": 10.638734,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 1.273704,
+          "completed": 15.210044,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 55,
+          "seconds": 0.5660980049999998
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08421360500000001
+        },
+        "/api/tasks/batches": {
+          "count": 144,
+          "seconds": 7.142136190000004
+        },
+        "/api/tasks/claim": {
+          "count": 221,
+          "seconds": 7.532872167
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 3.663688563
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 2.3698893829999994
+        },
+        "/api/tasks/http-permit": {
+          "count": 290,
+          "seconds": 14.845269411999997
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.053940241
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.012287705
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002675058
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 121,
+        "http_endpoint_bindings": 145,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 341,
+        "task_batches": 141,
+        "tasks": 12,
+        "workers": 4
+      },
+      "raw_sha256": {
+        "report.json": "6a492f23a63c89f1a5406400608dce62871f2db737c7109c001c36c63647463d",
+        "diagnostics.json": "90e632931ba83885bde808753385ea0e3500659fb044c704e8f826d1733b4b31",
+        "agent-events.jsonl": "68b8adf3f6612046308b5c19f47cfb0ce963b51f85eec45c32ec28dadee35582"
+      }
+    },
+    "accepted-default": {
+      "total_seconds": 16.258923784,
+      "setup_seconds": 1.704963129,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.135980293,
+          "end_seconds": 14.090706293,
+          "wall_seconds": 5.954726000000001,
+          "work_seconds": 5.778840000000002,
+          "share_percent": 36.62435521015171,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.047622293,
+          "end_seconds": 16.061725293,
+          "wall_seconds": 15.014102999999999,
+          "work_seconds": 121.11820899999998,
+          "share_percent": 92.34376887094459,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.200352293,
+          "end_seconds": 14.927824293,
+          "wall_seconds": 6.727472000000001,
+          "work_seconds": 1.6880080000000017,
+          "share_percent": 41.37710520926568,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.277440293,
+          "end_seconds": 8.801755293,
+          "wall_seconds": 7.524315,
+          "work_seconds": 28.558307,
+          "share_percent": 46.27806304993255,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 7.245634293,
+          "end_seconds": 15.025931293,
+          "wall_seconds": 7.780296999999999,
+          "work_seconds": 10.501231999999998,
+          "share_percent": 47.85247229989721,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 872,
+      "http_permit_callbacks": 323,
+      "http_permit_p95_ms": 231.466432,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 913136,
+      "screenshot_seconds": 0.9939819400000001,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 10.065128999999999,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 16.061726,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 1.162601,
+          "completed": 13.127375,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 1.230805,
+          "completed": 14.572331,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 59,
+          "seconds": 0.8290534690000004
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08809055500000001
+        },
+        "/api/tasks/batches": {
+          "count": 144,
+          "seconds": 6.517339432999997
+        },
+        "/api/tasks/claim": {
+          "count": 214,
+          "seconds": 7.584586803
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 4.629576964
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 2.160969271
+        },
+        "/api/tasks/http-permit": {
+          "count": 323,
+          "seconds": 20.12386199600001
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.041671178999999996
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.024469917
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002751076
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 134,
+        "http_endpoint_bindings": 165,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 341,
+        "task_batches": 141,
+        "tasks": 11,
+        "workers": 4
+      },
+      "raw_sha256": {
+        "report.json": "e2481d8d364316d6ccc0ad52e0c59cfa4f0da7375f0a64c37ae24f06832d25c5",
+        "diagnostics.json": "f7363539973bd2b430f42bd1d344adf48ef0415b003be5a3bc03610b278f3f4d",
+        "agent-events.jsonl": "ed21e9769db31dbe32de30deef726c3877a0bd4e5fe006a6aea6f6212193e2a8"
+      }
+    },
+    "accepted-single": {
+      "total_seconds": 20.502966697,
+      "setup_seconds": 1.9004949,
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 10.258209872,
+          "end_seconds": 15.756911872,
+          "wall_seconds": 5.498702,
+          "work_seconds": 5.297167999999999,
+          "share_percent": 26.81905541408586,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.346791872,
+          "end_seconds": 20.234371872,
+          "wall_seconds": 18.88758,
+          "work_seconds": 166.54724900000002,
+          "share_percent": 92.12120508766975,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 10.389548872,
+          "end_seconds": 19.731940872,
+          "wall_seconds": 9.342391999999998,
+          "work_seconds": 1.3921979999999987,
+          "share_percent": 45.56604972375524,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.608945872,
+          "end_seconds": 11.445296872,
+          "wall_seconds": 9.836351,
+          "work_seconds": 14.600576,
+          "share_percent": 47.975257168218775,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 8.922406872,
+          "end_seconds": 18.948207872,
+          "wall_seconds": 10.025801000000001,
+          "work_seconds": 12.204478999999997,
+          "share_percent": 48.8992697894153,
+          "tasks": 44
+        }
+      },
+      "pg_write_transactions": 888,
+      "http_permit_callbacks": 354,
+      "http_permit_p95_ms": 698.746136,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "render_peak_rss_kib": 917464,
+      "screenshot_seconds": 0.761216947,
+      "screenshot_bytes": 15750,
+      "task_states": {
+        "completed": 137
+      },
+      "errors": [],
+      "queue_median_seconds": 11.937801,
+      "ordinary_http_tasks": 83,
+      "non_tarpit_abcd_all_completed_seconds": 20.234372,
+      "tarpits": {
+        "E-tarpit-0": {
+          "started": 1.508154,
+          "completed": 13.887329,
+          "non_service_http_requests": 2
+        },
+        "E-tarpit-1": {
+          "started": 1.593283,
+          "completed": 18.470258,
+          "non_service_http_requests": 2
+        }
+      },
+      "safety": {
+        "rps_limit": 10,
+        "concurrency_limit": 16,
+        "wire_window_allowance": 15,
+        "guard_checks": 8,
+        "guard_violations": 0,
+        "https_lock_checks": 1,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "actual_max_wire_rps": 9,
+      "actual_max_concurrent": 1,
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 69,
+          "seconds": 5.873587929999999
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.106856781
+        },
+        "/api/tasks/batches": {
+          "count": 148,
+          "seconds": 15.643064011999998
+        },
+        "/api/tasks/claim": {
+          "count": 242,
+          "seconds": 13.708725262999993
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 8.235678513999996
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 4.918492261000003
+        },
+        "/api/tasks/http-permit": {
+          "count": 354,
+          "seconds": 52.78651271799997
+        },
+        "/api/tasks/renew": {
+          "count": 2,
+          "seconds": 0.039954493
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.062392526999999996
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.065528686
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002924955
+        }
+      },
+      "transactions": {
+        "http_credit_leases": 106,
+        "http_endpoint_bindings": 201,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 343,
+        "task_batches": 145,
+        "tasks": 13,
+        "workers": 4
+      },
+      "raw_sha256": {
+        "report.json": "656fecbb03936c5f6b12156c44760bc2cc00bc6ef932335023f64290b7f318a8",
+        "diagnostics.json": "6de286f92c646ff266ca75c92ea372f68201820462a6d3349ae7842f039a7aa6",
+        "agent-events.jsonl": "087c814641990ac346e9b5057a11089297c9959b715476e7f8f4ae084e4b49cc"
+      }
+    }
+  },
+  "failed_candidates": [
+    {
+      "name": "exp4",
+      "reason": "Delivered zero-TTL permit was treated as invalid, losing the B active chain.",
+      "total_seconds": 19.232231961,
+      "core_http_count": 21,
+      "nuclei_count": 0,
+      "errors": [],
+      "raw_report_sha256": "bd64070400bf83dbd0669ea294c3ba682ca42826ea3b4b04ac72eac1070d75db",
+      "accepted_as_speedup": false
+    },
+    {
+      "name": "sprint3",
+      "reason": "A real TLS timeout under cold-start contention lost one core identity.",
+      "total_seconds": 19.536549662,
+      "core_http_count": 21,
+      "nuclei_count": 1,
+      "errors": [],
+      "raw_report_sha256": "39647ef517c3ae4b9bec9385306d756efebe8c2a2506dd7cae744943fc03e817",
+      "accepted_as_speedup": false
+    }
+  ]
+}

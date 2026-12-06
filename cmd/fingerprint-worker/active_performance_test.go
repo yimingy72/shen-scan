@@ -268,7 +268,7 @@ func TestActiveIndependentConcurrencyAndBudget(t *testing.T) {
 		fmt.Fprint(w, "parallel")
 	})
 	_, out, err := executeActive(engine, input)
-	if err != nil || !out.Complete || out.Requests != 12 || peak.Load() < 2 || peak.Load() > 4 {
+	if err != nil || !out.Complete || out.Requests != 12 || peak.Load() != 1 {
 		t.Fatalf("parallel result: peak=%d complete=%v requests=%d err=%v", peak.Load(), out.Complete, out.Requests, err)
 	}
 	input.Active.SegmentMaxRequests = 3

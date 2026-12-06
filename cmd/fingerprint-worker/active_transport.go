@@ -302,6 +302,13 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	if len(requestRaw) > webevidence.MaxBody {
 		return nil, fmt.Errorf("active request evidence exceeds profile")
 	}
+	// Hold through body consumption/Close. Queueing is outside the network
+	// timeout and before spending a permit, so a slow sibling cannot burn it.
+	releaseIP, e := acquireActiveIP(ctx, t.input.Active.ConnectIP)
+	if e != nil {
+		return nil, e
+	}
+	defer releaseIP()
 	evidence := webevidence.Response{URL: request.URL.String(), ConnectIP: t.input.Active.ConnectIP, Host: request.Host, ObservedAt: time.Now().UTC(), RequestRaw: string(requestRaw), Completeness: "failed"}
 	requestEvidence, _ := json.Marshal(evidence)
 	reserve := len(requestEvidence) + 1024
@@ -592,7 +599,7 @@ func (t *activeTransport) permit(ctx context.Context, requestURL string, seq int
 		ValidForMS int64 `json:"valid_for_ms"`
 		WaitedMS   int64 `json:"waited_ms"`
 	}
-	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&p) != nil || p.ValidForMS <= 0 || p.ValidForMS > 1000 || p.WaitedMS < 0 || p.WaitedMS > 90000 {
+	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&p) != nil || p.ValidForMS < 0 || p.ValidForMS > 1000 || p.WaitedMS < 0 || p.WaitedMS > 90000 {
 		return time.Time{}, fmt.Errorf("invalid active HTTP admission permit")
 	}
 	// Drain so the loopback permit connection can be reused as well.
@@ -601,7 +608,7 @@ func (t *activeTransport) permit(ctx context.Context, requestURL string, seq int
 	waited := time.Duration(p.WaitedMS) * time.Millisecond
 	overhead := max(time.Duration(0), elapsed-waited)
 	if waited > elapsed || overhead >= time.Duration(p.ValidForMS)*time.Millisecond {
-		return time.Time{}, fmt.Errorf("active HTTP admission permit expired")
+		return time.Time{}, httpadmission.ErrExpired
 	}
 	return time.Now().Add(time.Duration(p.ValidForMS)*time.Millisecond - overhead), nil
 }

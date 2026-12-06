@@ -514,6 +514,64 @@ func TestPostgresHelperPinsUntilProcessExit(t *testing.T) {
 	}
 }
 
+func TestPostgresQuiescentHelperReusesOwnerUntilRemoteYield(t *testing.T) {
+	binary := os.Getenv("TEST_WEB_PROBE_BINARY")
+	if binary == "" {
+		t.Skip("set TEST_WEB_PROBE_BINARY to built helper")
+	}
+	f := newInflightFixture(t)
+	var wire observedInflight
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		end := wire.enter()
+		defer end()
+		fmt.Fprint(w, `<title>closed socket</title><link rel="icon" href="data:,">`)
+	}))
+	defer server.Close()
+	raw := aliasURL(server, "quiescent.test")
+	ctxA := f.task(f.a, "quiescent-helper", raw)
+	base, _ := url.Parse(raw)
+	admission, token, stop, err := startWebAdmission(ctxA, "closed-item", "127.0.0.1", base, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	input := webevidence.ProbeRequest{ID: "closed-item", Protocol: webevidence.Protocol, URL: raw, ConnectIP: "127.0.0.1", AdmissionURL: admission, AdmissionToken: token, CFFSHA256: webevidence.SHA256(nil)}
+	if _, err = f.a.runWebHelper(ctxA, binary, input); err != nil {
+		t.Fatal(err)
+	}
+	helperRequests := wire.requests.Load()
+	f.a.httpOwners.mu.Lock()
+	owner := f.a.httpOwners.ips["127.0.0.1"]
+	if owner == nil || owner.pinned || owner.draining || owner.users != 0 {
+		t.Fatalf("helper failed quiescence: %+v", owner)
+	}
+	epoch := owner.id
+	f.a.httpOwners.mu.Unlock()
+	ctxNative := f.task(f.a, "native-reuse", raw)
+	if err := fetchInflight(ctxNative, f.a, raw); err != nil {
+		t.Fatal(err)
+	}
+	f.a.httpOwners.mu.Lock()
+	if current := f.a.httpOwners.ips["127.0.0.1"]; current != owner || current.id != epoch || current.draining {
+		t.Fatal("same Agent unnecessarily drained/reacquired owner")
+	}
+	f.a.httpOwners.mu.Unlock()
+	p := <-f.a.webProbes
+	resident := p.cmd != nil
+	f.a.webProbes <- p
+	if !resident {
+		t.Fatal("quiescent helper was killed")
+	}
+	ctxB := f.task(f.b, "remote-yield", raw)
+	done := make(chan error, 1)
+	go func() { done <- fetchInflight(ctxB, f.b, raw) }()
+	mustStillWait(t, done, 100*time.Millisecond)
+	f.maintain(f.a)
+	awaitInflight(t, done)
+	wire.check(t, helperRequests+2)
+	t.Log("same epoch reused with resident helper; remote contender waited for explicit quiescent release")
+}
+
 func TestPostgresExternalServiceProcessHoldsIPUntilWait(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX process fixture")
@@ -556,5 +614,53 @@ func TestPostgresExternalServiceProcessHoldsIPUntilWait(t *testing.T) {
 	}
 	awaitInflight(t, toolDone)
 	awaitInflight(t, done)
+	wire.check(t, 1)
+}
+
+func TestPostgresRunningHelperYieldDoesNotBlockIndependentIP(t *testing.T) {
+	f := newInflightFixture(t)
+	var wire observedInflight
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		end := wire.enter()
+		defer end()
+		fmt.Fprint(w, "ok")
+	}))
+	defer server.Close()
+	raw := aliasURL(server, "yield.test")
+	helperCtx := f.task(f.a, "running-helper", raw)
+	end, err := f.a.helperHTTPExecutionProof(helperCtx, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer end(true)
+	nativeCtx := f.task(f.a, "native-after-running-helper", raw)
+	native := make(chan error, 1)
+	go func() { native <- fetchInflight(nativeCtx, f.a, raw) }()
+	mustStillWait(t, native, 50*time.Millisecond)
+	f.maintain(f.a)
+	// Let the maintenance tick observe the same-IP contender. It must wait for
+	// this running item without placing a writer ahead of unrelated readers.
+	mustStillWait(t, native, 350*time.Millisecond)
+	independent := make(chan error, 1)
+	go func() {
+		release, err := f.a.helperHTTPExecutionProof(f.ctx, "127.0.0.2")
+		if release != nil {
+			release(true)
+		}
+		independent <- err
+	}()
+	select {
+	case err := <-independent:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("same-IP yield blocked a different actual IP on the global drain lock")
+	}
+	if wire.requests.Load() != 0 {
+		t.Fatal("native request overlapped running helper")
+	}
+	end(true)
+	awaitInflight(t, native)
 	wire.check(t, 1)
 }

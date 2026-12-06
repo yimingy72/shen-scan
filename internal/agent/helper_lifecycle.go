@@ -27,13 +27,24 @@ func (a *Agent) helperStartupPending() bool {
 		}
 	}
 	a.mu.Unlock()
-	return slots > 0 && !a.resources.helpersReady(min(slots, a.cfg.HTTPXMaxProcesses), matcher)
+	// The fixed process pool bounds initialization memory regardless of queued
+	// tasks. Large nodes can fill it while slow first requests are in flight;
+	// small or unknown nodes keep the first-reply and fresh-memory fence.
+	metrics := a.resources.metrics()
+	if available, ok := metrics["mem_available_mib"].(float64); ok && available >= 2048 {
+		return false
+	}
+	webSlots := min(slots, a.cfg.HTTPXMaxProcesses)
+	if a.probeRPCEnabled.Load() {
+		webSlots = min(slots, 1)
+	}
+	return slots > 0 && !a.resources.helpersReady(webSlots, matcher)
 }
 
 // Successful IPC leaves SDK caches resident. On small nodes those idle caches
 // can stall admission below the memory floor even with no active tasks.
 // Reclaim only processes exclusively borrowed here, without waiting for busy
-// requests. The existing claim loop retries after completion / at most one second;
+// requests. The existing claim loop retries after completion / at most 200 milliseconds;
 // admission still uses the sampler's next actual MemAvailable, never RSS arithmetic.
 func (a *Agent) reclaimIdleHelpers() bool {
 	a.httpHelpers.RLock()
@@ -78,16 +89,25 @@ func (a *Agent) reclaimIdleHelpers() bool {
 		for _, p := range idle {
 			a.webProbes <- p // Preserve capacity; the next request lazily starts it.
 		}
-		// The matcher uses this same token for the entire request, including bundle
-		// resolution and initialization. Do not touch its disk cache or busy process.
-		select {
-		case a.fingerprints.slot <- struct{}{}:
-			if a.fingerprints.cmd != nil {
-				a.fingerprints.stop()
+		if a.probeRPC.mu.TryLock() {
+			if a.probeRPC.cmd != nil && len(a.probeRPC.pending) == 0 {
+				a.probeRPC.stopLocked()
 				reclaimed++
 			}
-			<-a.fingerprints.slot
-		default:
+			a.probeRPC.mu.Unlock()
+		}
+		// The matcher uses this same token for the entire request, including bundle
+		// resolution and initialization. Do not touch its disk cache or busy process.
+		for _, matcher := range []*fingerprintProcess{&a.fingerprints, &a.activeFingerprints} {
+			select {
+			case matcher.slot <- struct{}{}:
+				if matcher.cmd != nil {
+					matcher.stop()
+					reclaimed++
+				}
+				<-matcher.slot
+			default:
+			}
 		}
 	}
 	if reclaimed > 0 {

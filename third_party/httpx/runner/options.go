@@ -179,6 +179,7 @@ func (s *ScanOptions) Clone() *ScanOptions {
 // Options contains configuration options for httpx.
 type Options struct {
 	Context       context.Context
+	BoundedInput  bool // caller guarantees one fixed input, never a stream
 	FixedIP       string
 	WrapTransport func(http.RoundTripper) http.RoundTripper
 

@@ -144,6 +144,8 @@ type Response struct {
 }
 
 type ProbeResult struct {
+	// Set only after every target socket for this IPC item has been closed.
+	SocketsClosed     bool              `json:"sockets_closed,omitempty"`
 	WebScanOptions    *WebScanOptions   `json:"web_scan_options,omitempty"`
 	SDKResult         json.RawMessage   `json:"sdk_result,omitempty"`
 	CapabilityGaps    []string          `json:"capability_gaps,omitempty"`
@@ -315,6 +317,7 @@ type Match struct {
 }
 
 type MatchResult struct {
+	SocketsClosed    bool              `json:"sockets_closed,omitempty"`
 	ExecutionProfile string            `json:"execution_profile,omitempty"`
 	Identity         ExecutionIdentity `json:"identity,omitempty"`
 	Active           *ActiveResult     `json:"active,omitempty"`

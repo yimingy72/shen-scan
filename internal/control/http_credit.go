@@ -182,11 +182,19 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 	if err = tx.QueryRow(ctx, `SELECT next_at FROM http_ip_budgets WHERE connect_ip=$1 FOR UPDATE`, req.ConnectIP).Scan(&ipNext); err != nil {
 		return out, 503, err
 	}
-	if err = tx.QueryRow(ctx, `SELECT next_at FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&clusterNext); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT next_at FROM http_cluster_budget WHERE singleton FOR SHARE`).Scan(&clusterNext); err != nil {
 		return out, 503, err
 	}
+	// Credit transactions share the legacy barrier: a legacy grant still takes
+	// its exclusive lock and waits for every in-flight lane reservation. Distinct
+	// credit callers can reserve independent lanes without a global write lock.
 	var lane int
-	if err = tx.QueryRow(ctx, `SELECT lane,next_at FROM http_credit_lanes ORDER BY next_at,lane LIMIT 1 FOR UPDATE`).Scan(&lane, &laneNext); err != nil {
+	err = tx.QueryRow(ctx, `SELECT lane,next_at FROM http_credit_lanes ORDER BY next_at,lane LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&lane, &laneNext)
+	if errors.Is(err, pgx.ErrNoRows) {
+		out.RetryAfterMS = 10
+		return out, 200, tx.Commit(ctx)
+	}
+	if err != nil {
 		return out, 503, err
 	}
 	if err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&out.ServerTime); err != nil {

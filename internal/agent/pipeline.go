@@ -10,7 +10,7 @@ func onceRelease(release func()) func() {
 // A native task starts no resident Web/browser/matcher process. It retains the
 // same CPU, memory, upload, drain and total-task gates while heavy initialization
 // is fenced separately. The connect executor is explicit and never raw SYN.
-func (a *Agent) canAdmitNativeWork() bool {
+func (a *Agent) canStartReservedWork() bool {
 	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 || a.resources.memoryUnderPressure() {
 		return false
 	}
@@ -18,6 +18,20 @@ func (a *Agent) canAdmitNativeWork() bool {
 	if available, ok := metrics["mem_available_mib"].(float64); ok && available < 256 {
 		return false
 	}
+	return true
+}
+
+func (a *Agent) canAdmitNativeWork() bool {
+	if !a.canStartReservedWork() {
+		return false
+	}
+	// The explicit connect executor has bounded in-process socket sets and no
+	// resident scanner to initialize. Its own sweeps must not stop sibling IPs
+	// from entering that bounded I/O lane. Raw scanner startup keeps CPU gating.
+	if a.portExecutor == "connect" {
+		return true
+	}
+	metrics := a.resources.metrics()
 	if cpu, ok := metrics["cpu_percent"].(float64); ok && cpu >= 90 {
 		return false
 	}

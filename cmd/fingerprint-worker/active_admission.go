@@ -28,6 +28,14 @@ func (e *activeAdmissionError) Unwrap() error { return e.err }
 func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*http.Response, error) {
 	for request.Context().Err() == nil {
 		deadline, err := t.permit(request.Context(), request.URL.String(), seq, true)
+		if errors.Is(err, httpadmission.ErrExpired) {
+			select {
+			case <-request.Context().Done():
+				return nil, request.Context().Err()
+			case <-time.After(5 * time.Millisecond):
+			}
+			continue
+		}
 		if err != nil {
 			return nil, &activeAdmissionError{err}
 		}
@@ -56,7 +64,7 @@ func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*ht
 				quick, stop := context.WithTimeout(ctx, 250*time.Millisecond)
 				var fresh time.Time
 				fresh, err = t.permit(quick, request.URL.String(), seq, false)
-				pending := errors.Is(err, httpadmission.ErrPending) || errors.Is(quick.Err(), context.DeadlineExceeded)
+				pending := errors.Is(err, httpadmission.ErrExpired) || errors.Is(err, httpadmission.ErrPending) || errors.Is(quick.Err(), context.DeadlineExceeded)
 				stop()
 				if err == nil && !time.Now().Before(fresh) {
 					err = httpadmission.ErrPending

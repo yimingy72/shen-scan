@@ -61,7 +61,9 @@ func New(options *Options) (*HTTPX, error) {
 		httpx.NetworkPolicy = options.NetworkPolicy
 		fastdialerOpts.NetworkPolicy = options.NetworkPolicy
 	}
-	fastdialerOpts.WithDialerHistory = true
+	// Fixed-IP callers already own the peer identity and validate the socket.
+	// Avoid a disk-backed last-dial history for this single pinned peer.
+	fastdialerOpts.WithDialerHistory = options.FixedIP == ""
 	fastdialerOpts.WithZTLS = options.ZTLS
 	if len(options.Resolvers) > 0 {
 		fastdialerOpts.BaseResolvers = options.Resolvers

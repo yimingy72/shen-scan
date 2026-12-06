@@ -62,13 +62,17 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}
+	networkSlots := a.httpxSlots
+	if a.concurrentProbe(ctx, binary) {
+		networkSlots = a.probeSlots
+	}
 	select {
-	case a.httpxSlots <- struct{}{}:
+	case networkSlots <- struct{}{}:
 		released := false
 		releaseNetwork = func() {
 			if !released {
 				released = true
-				<-a.httpxSlots
+				<-networkSlots
 			}
 		}
 		defer releaseNetwork()
@@ -97,6 +101,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	if err != nil {
 		return err
 	}
+	defer a.warmHTTPFingerprint(ctx, task, payload, id+"/initialize")()
 	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
 	admission, token, closeAdmission, err := startWebProbeAdmission(segmentCtx, id, ip, parsed, input.AlternateScheme, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
 	if err != nil {
@@ -496,4 +501,34 @@ func httpFingerprintTemplates(rules []rulelib.Rule) []webevidence.FingerprintTem
 		out = append(out, t)
 	}
 	return out
+}
+
+// Initialize only the first task-assigned snapshot in each fixed matcher lane
+// while the collector waits for its network response. Empty evidence yields no
+// matches and Active=nil executes no template or target request. Normal calls
+// still match the complete real evidence and enforce its frozen identity.
+func (a *Agent) warmHTTPFingerprint(ctx context.Context, task Task, payload httpPayload, id string) func() {
+	if payload.WebScanOptions != nil && !payload.WebScanOptions.Passive && !payload.WebScanOptions.Active {
+		return func() {}
+	}
+	process, once := &a.fingerprints, &a.passiveWarm
+	if payload.WebScanOptions == nil || payload.WebScanOptions.Active {
+		process, once = &a.activeFingerprints, &a.activeWarm
+	}
+	end := func() {}
+	once.Do(func() {
+		warmCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			a.httpHelpers.RLock()
+			defer a.httpHelpers.RUnlock()
+			resolve := func(c context.Context) (string, error) {
+				return a.fingerprints.cache.get(c, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
+			}
+			_, _ = process.matchBundle(warmCtx, webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: id, ExpectedBundle: payload.FingerprintBundle}, payload.FingerprintBundleSchema, resolve)
+		}()
+		end = func() { cancel(); <-done }
+	})
+	return end
 }

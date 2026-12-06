@@ -139,6 +139,11 @@ type pHashUrl struct {
 	Url   string `json:"url,omitempty" csv:"url"`
 }
 
+// These detectors contain only immutable compiled shipped data. Each Detect
+// call allocates its own result; target and task state never enters this cache.
+var sharedCPEDetector = sync.OnceValues(NewCPEDetector)
+var sharedWordPressDetector = sync.OnceValues(NewWordPressDetector)
+
 // New creates a new client for running enumeration process.
 func New(options *Options) (*Runner, error) {
 	runner := &Runner{
@@ -160,15 +165,15 @@ func New(options *Options) (*Runner, error) {
 		return nil, errors.Wrap(err, "could not create wappalyzer client")
 	}
 
-	if options.CPEDetect || options.JSONOutput || options.CSVOutput {
-		runner.cpeDetector, err = NewCPEDetector()
+	if !options.BoundedInput && (options.CPEDetect || options.JSONOutput || options.CSVOutput) {
+		runner.cpeDetector, err = sharedCPEDetector()
 		if err != nil {
 			gologger.Warning().Msgf("Could not create CPE detector: %s", err)
 		}
 	}
 
-	if options.WordPress || options.JSONOutput || options.CSVOutput {
-		runner.wpDetector, err = NewWordPressDetector()
+	if !options.BoundedInput && (options.WordPress || options.JSONOutput || options.CSVOutput) {
+		runner.wpDetector, err = sharedWordPressDetector()
 		if err != nil {
 			gologger.Warning().Msgf("Could not create WordPress detector: %s", err)
 		}
@@ -412,7 +417,13 @@ func New(options *Options) (*Runner, error) {
 		}
 	}
 
-	hm, err := hybrid.New(hybrid.DefaultDiskOptions)
+	storage := hybrid.DefaultDiskOptions
+	// A helper pins one explicit input, so its dedupe set is bounded. CLI and
+	// unbounded input streams retain disk storage. No target result is shared.
+	if options.BoundedInput && options.FixedIP != "" && len(options.InputTargetHost) == 1 && options.InputFile == "" {
+		storage = hybrid.DefaultMemoryOptions
+	}
+	hm, err := hybrid.New(storage)
 	if err != nil {
 		return nil, err
 	}
@@ -1565,6 +1576,14 @@ func (r *Runner) RunEnumeration() {
 			}
 			_ = processItem(item)
 		}
+	} else if r.options.BoundedInput {
+		// Memory Scan holds a map lock; processItem reads the same map.
+		// Snapshot bounded keys first instead of reentering that lock.
+		var keys []string
+		r.hm.Scan(func(k, _ []byte) error { keys = append(keys, string(k)); return nil })
+		for _, key := range keys {
+			_ = processItem(key)
+		}
 	} else {
 		r.hm.Scan(func(k, _ []byte) error {
 			return processItem(string(k))
@@ -2268,7 +2287,9 @@ retry:
 	}
 
 	var ip string
-	if target.CustomIP != "" {
+	if r.options.FixedIP != "" {
+		ip = r.options.FixedIP
+	} else if target.CustomIP != "" {
 		ip = target.CustomIP
 	} else {
 		if onlyHost, _, err := net.SplitHostPort(URL.Host); err == nil && iputil.IsIP(onlyHost) {
@@ -2632,8 +2653,17 @@ retry:
 	}
 
 	var cpeMatches []CPEInfo
-	if r.cpeDetector != nil {
-		cpeMatches = r.cpeDetector.Detect(title, string(resp.Data), faviconMMH3)
+	cpeDetector := r.cpeDetector
+	if cpeDetector == nil && (r.options.CPEDetect || r.options.JSONOutput || r.options.CSVOutput) {
+		// Compile immutable metadata only after the first network response; slow
+		// peers can already be in flight while this CPU work runs.
+		cpeDetector, err = sharedCPEDetector()
+		if err != nil {
+			gologger.Warning().Msgf("Could not create CPE detector: %s", err)
+		}
+	}
+	if cpeDetector != nil {
+		cpeMatches = cpeDetector.Detect(title, string(resp.Data), faviconMMH3)
 		cpeMatches = EnrichCPEVersions(cpeMatches, technologies)
 		if len(cpeMatches) > 0 && r.options.CPEDetect {
 			for _, cpe := range cpeMatches {
@@ -2649,8 +2679,15 @@ retry:
 	}
 
 	var wpInfo *WordPressInfo
-	if r.wpDetector != nil {
-		wpInfo = r.wpDetector.Detect(string(resp.Data))
+	wpDetector := r.wpDetector
+	if wpDetector == nil && (r.options.WordPress || r.options.JSONOutput || r.options.CSVOutput) {
+		wpDetector, err = sharedWordPressDetector()
+		if err != nil {
+			gologger.Warning().Msgf("Could not create WordPress detector: %s", err)
+		}
+	}
+	if wpDetector != nil {
+		wpInfo = wpDetector.Detect(string(resp.Data))
 		if wpInfo.HasData() && r.options.WordPress {
 			if len(wpInfo.Plugins) > 0 {
 				builder.WriteString(" [")
