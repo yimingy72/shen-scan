@@ -89,6 +89,8 @@ type Agent struct {
 	portExecutor          string
 	endpointSlots         chan struct{}
 	httpCredits           *httpSessionCredits
+	httpOwners            httpOwnerPool
+	httpHelpers           sync.RWMutex
 	creditNonce           string
 	serviceFastSlots      chan struct{}
 	serviceSlowSlots      chan struct{}
@@ -227,8 +229,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		return err
 	}
 	a.workerID = registered.WorkerID
-	a.wg.Add(1)
+	a.wg.Add(2)
 	go a.maintainHTTPCredits(ctx)
+	go a.maintainHTTPOwnership(ctx)
 	if registered.HeartbeatSeconds > 0 {
 		a.heartbeatEvery = time.Duration(registered.HeartbeatSeconds) * time.Second
 	}
@@ -246,6 +249,14 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.stopWebProbes()
 			a.browser.stop()
 			a.fingerprints.stop()
+			a.httpOwners.mu.Lock()
+			for _, owner := range a.httpOwners.ips {
+				owner.pinned = false
+			}
+			a.httpOwners.mu.Unlock()
+			ownerCtx, ownerCancel := context.WithTimeout(context.Background(), 3*time.Second)
+			a.releaseIdleHTTPOwners(ownerCtx, true)
+			ownerCancel()
 			if errors.Is(ctx.Err(), context.Canceled) && context.Cause(ctx) == context.Canceled {
 				return nil
 			}
@@ -302,6 +313,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	spec["js_dom_runtime"], spec["screenshot_runtime"] = availability.JSDOM, availability.Screenshot
 	spec["port_cost_profile"] = a.portCostProfile()
 	spec["port_executor"] = a.portExecutor
+	spec["http_ownership_version"] = 1
 	spec["stage_capacity"] = map[string]int{"port": a.portTaskLimit(), "service": a.cfg.MaxServiceTasks, "http": a.httpTaskLimit(), "browser": 1, "poc": 1}
 	specJSON, _ := json.Marshal(spec)
 	req := RegisterRequest{InstanceID: a.cfg.InstanceID, Hostname: a.cfg.Hostname, AgentVersion: a.cfg.AgentVersion, SessionID: a.cfg.SessionID, AZ: a.cfg.AZ, Spec: specJSON}

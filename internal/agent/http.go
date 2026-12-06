@@ -59,6 +59,7 @@ func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) e
 	}
 	ctx = a.withHTTPBudget(ctx, task)
 	defer settleHTTPBudget(ctx)
+	defer finishHTTPOwnershipBudget(ctx)
 	originalEmit := emit
 	emit = func(obs Observation) error {
 		if obs.HTTPProgress != nil {
@@ -108,11 +109,6 @@ func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) e
 		return a.runHTTPX(ctx, payload.Endpoints, payload.Rules, cff, timeout, emit)
 	}
 	return runEndpointsWithLimit(ctx, payload.Endpoints, a.endpointSlots, 2, func(ctx context.Context, ep Endpoint) Observation {
-		release, err := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
-		if err != nil {
-			return Observation{Kind: "http", Target: endpointTarget(ep), Error: context.Cause(ctx).Error()}
-		}
-		defer release()
 		obs := a.fetchHTTP(ctx, ep, timeout)
 		if payload.Rules != nil && obs.StatusCode > 0 {
 			obs.Technologies = matchHTTPRules(payload.Rules, obs)
@@ -854,6 +850,10 @@ func runEndpointsWithLimit(ctx context.Context, endpoints []Endpoint, slots chan
 	for obs := range results {
 		if err := emit(obs); err != nil {
 			cancel()
+			// Joining results also joins all endpoint workers. In particular a
+			// task-level ownership scope cannot close while their sockets live.
+			for range results {
+			}
 			return err
 		}
 	}

@@ -27,6 +27,7 @@ func pendingPermit(err error) bool {
 type Permit func(context.Context, string, string, string, bool) (time.Time, error)
 
 type Transport struct {
+	Begin          Begin
 	Base           *http.Transport
 	Permit         Permit
 	NetworkTimeout time.Duration
@@ -34,6 +35,13 @@ type Transport struct {
 
 type stateKey struct{}
 type requestState struct {
+	begin          Begin
+	managed        bool
+	end            func()
+	lifeMu         sync.Mutex
+	dials          sync.WaitGroup
+	connections    []net.Conn
+	stopped        bool
 	ctx            context.Context
 	cancel         context.CancelCauseFunc
 	permit         Permit
@@ -57,10 +65,15 @@ func RequestContext(ctx context.Context) context.Context {
 
 // BeforeDial is called by the fixed-IP dialer after policy/resolution, before
 // opening a target socket. No target-network timer runs during this wait.
+// After a successful return the dialer must call AfterDial exactly once,
+// including failed/offline dials, so cancellation can join background dials.
 func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, error) {
 	state, ok := ctx.Value(stateKey{}).(*requestState)
 	if !ok {
 		return ctx, nil
+	}
+	if err := state.beginLifetime(ip, host, port); err != nil {
+		return state.ctx, err
 	}
 	var deadline time.Time
 	for {
@@ -92,21 +105,20 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 		state.timer = time.AfterFunc(state.timeout, func() { state.cancel(context.DeadlineExceeded) })
 	}
 	state.mu.Unlock()
-	return state.ctx, state.ctx.Err()
+	if err := state.trackDial(); err != nil {
+		return state.ctx, err
+	}
+	return state.ctx, nil
 }
 
 // AfterDial makes parent cancellation/network expiry close a connected socket,
 // including while net/http is still performing TLS in a background dial.
 func AfterDial(ctx context.Context, conn net.Conn, err error) (net.Conn, error) {
+	if state, ok := ctx.Value(stateKey{}).(*requestState); ok {
+		return state.finishDial(conn, err)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if state, ok := ctx.Value(stateKey{}).(*requestState); ok {
-		context.AfterFunc(state.ctx, func() { conn.Close() })
-		if state.ctx.Err() != nil {
-			conn.Close()
-			return nil, context.Cause(state.ctx)
-		}
 	}
 	return conn, nil
 }
@@ -129,7 +141,11 @@ func (t Transport) RoundTrip(request *http.Request) (*http.Response, error) {
 	}()
 	for entryCtx.Err() == nil {
 		ctx, cancel := context.WithCancelCause(entryCtx)
-		state := &requestState{cancel: cancel, permit: t.Permit, timeout: timeout}
+		begin := t.Begin
+		if begin == nil {
+			begin = localProcessRequest
+		}
+		state := &requestState{cancel: cancel, permit: t.Permit, timeout: timeout, begin: begin, managed: t.Begin != nil}
 		state.ctx = context.WithValue(ctx, stateKey{}, state)
 		trace := &httptrace.ClientTrace{GotConn: state.gotConn}
 		outbound := request.Clone(httptrace.WithClientTrace(state.ctx, trace))
@@ -218,12 +234,23 @@ func (state *requestState) reject(conn net.Conn, err error, retry bool) {
 	state.cancel(err)
 }
 func (state *requestState) stop() {
+	state.cancel(context.Canceled)
 	state.mu.Lock()
+	state.stopped = true
 	if state.timer != nil {
 		state.timer.Stop()
 	}
 	state.mu.Unlock()
-	state.cancel(context.Canceled)
+	state.dials.Wait()
+	state.lifeMu.Lock()
+	defer state.lifeMu.Unlock()
+	for _, conn := range state.connections {
+		conn.Close()
+	}
+	if state.end != nil {
+		state.end()
+		state.end = nil
+	}
 }
 
 type responseBody struct {

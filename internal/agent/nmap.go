@@ -125,6 +125,13 @@ func nmapArgs(endpoints []Endpoint, timeout time.Duration) []string {
 func (a *Agent) runNmapBatch(ctx context.Context, path string, endpoints []Endpoint, timeout time.Duration, emit func(Observation) error) error {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	// Version probes can include HTTP. Hold this exact-IP batch's execution
+	// ownership and local IP slot through cmd.Wait, including error paths.
+	endIP, err := beginHTTPRequest(runCtx, endpoints[0].IP, serviceHost(endpoints[0]), strconv.Itoa(endpoints[0].Port))
+	if err != nil {
+		return err
+	}
+	defer endIP()
 	cmd := exec.CommandContext(runCtx, path, nmapArgs(endpoints, timeout)...)
 	cmd.Env = scanToolEnvironment()
 	setProcessGroup(cmd)

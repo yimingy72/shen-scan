@@ -161,7 +161,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 				return a.fingerprints.cache.get(c, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 			}
 			matchStarted := time.Now()
-			match, err = a.fingerprints.matchBundle(ctx, request, payload.FingerprintBundleSchema, resolve)
+			match, err = a.matchHTTPBundle(ctx, request, payload.FingerprintBundleSchema, resolve)
 			a.log.Info("passive matcher finished", "task_id", task.ID, "seconds", time.Since(matchStarted).Seconds(), "error", err)
 			if err != nil {
 				obs.Error = joinWebError(obs.Error, err.Error())
@@ -221,7 +221,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		}
 		beforeMatch := budget.count()
 		matchStarted := time.Now()
-		match, err = a.fingerprints.matchBundle(segmentCtx, request, payload.FingerprintBundleSchema, resolve)
+		match, err = a.matchHTTPBundle(segmentCtx, request, payload.FingerprintBundleSchema, resolve)
 		a.log.Info("active matcher finished", "task_id", task.ID, "seconds", time.Since(matchStarted).Seconds(), "error", err)
 		closeAdmission()
 		progress.SegmentRequestsUsed += budget.count() - progress.RequestsUsed

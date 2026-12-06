@@ -38,6 +38,9 @@ func newCreditFixture(t *testing.T, n int) *creditFixture {
 		f.exec(`INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,worker_id,session_id,lease_until,rate_until,derived_key,target_key) VALUES($1,'credit-run','http','{"endpoints":[{"ip":"127.0.0.2","url":"http://credit.test/"}]}','leased',1,$1,'session',now()+interval '1 minute',now()+interval '1 minute',$1,'127.0.0.2')`, id)
 		f.exec(`INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until) VALUES($1,$1,1,$1,$1,'session','127.0.0.2','web_jobs',1,'active',now()+interval '1 minute')`, id)
 	}
+	// These tests allocate/settle rate credit without sending target traffic.
+	// Execution ownership has its own real-socket regressions and state machine.
+	f.exec(`UPDATE workers SET spec='{"http_ownership_version":1}'`)
 	return f
 }
 func (f *creditFixture) exec(query string, args ...any) {
@@ -50,7 +53,7 @@ func creditReq(i int, seq int64, c httpcredit.Request) httpPermitRequest {
 	if c.IssuerNonce == "" {
 		c.IssuerNonce = "fixture-process"
 	}
-	return httpPermitRequest{WorkerID: strconv.Itoa(i), SessionID: "session", AttemptNo: 1, RequestID: strconv.FormatInt(seq, 10), ConnectIP: "127.0.0.2", Host: "credit.test", Port: 80, Credit: &c}
+	return httpPermitRequest{OwnershipVersion: 1, WorkerID: strconv.Itoa(i), SessionID: "session", AttemptNo: 1, RequestID: strconv.FormatInt(seq, 10), ConnectIP: "127.0.0.2", Host: "credit.test", Port: 80, Credit: &c}
 }
 func (f *creditFixture) call(req httpPermitRequest) (int, httpPermitResponse) {
 	raw, _ := json.Marshal(req)

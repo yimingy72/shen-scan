@@ -751,6 +751,12 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation, HTTPCreditVersion: 1}
 	task.HTTPPassivePool = typeName == "http" && httpcredit.PassiveReservation(payload) != nil
 	task.HTTPServicePool = typeName == "service"
+	var ownershipSpec struct {
+		Version int `json:"http_ownership_version"`
+	}
+	if json.Unmarshal(workerSpec, &ownershipSpec) == nil && ownershipSpec.Version == 1 {
+		task.HTTPOwnershipVersion = 1
+	}
 	if err == nil {
 		response, _ := json.Marshal(task)
 		query := `UPDATE claim_requests SET task_id=$4,attempt_no=$5,response=$6

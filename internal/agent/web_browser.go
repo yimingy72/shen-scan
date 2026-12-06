@@ -79,6 +79,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	result := webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser"}
 	ctx = a.withHTTPBudget(ctx, task)
 	defer settleHTTPBudget(ctx)
+	defer finishHTTPOwnershipBudget(ctx)
 	permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
 	finish := func(reason string, stopReason ...string) error {
 		settleHTTPBudget(ctx)
@@ -140,6 +141,11 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if err != nil || ip != p.BrowserConnectIP {
 		return finish("browser pinned address is not authorized", "browser-assignment-error")
 	}
+	releaseIP, err := a.acquireHTTPTarget(ctx, ip)
+	if err != nil {
+		return context.Cause(ctx)
+	}
+	defer releaseIP()
 	remaining := browserMaxRequests - p.BrowserRequestsUsed
 	if remaining <= 0 {
 		return finish("browser cumulative request budget exhausted", "cumulative-budget")
@@ -173,7 +179,12 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	}
 	helperCtx, stopHelper := context.WithTimeout(ctx, pageTimeout+2*time.Second)
 	defer stopHelper()
+	endOwner, err := a.helperHTTPExecution(helperCtx, ip)
+	if err != nil {
+		return finish(err.Error())
+	}
 	output, err := a.browser.run(helperCtx, binary, input, a.resources)
+	endOwner()
 	if err != nil {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -67,12 +68,20 @@ func TestPostgresSessionCreditHTTPArrivals(t *testing.T) {
 	exec(`UPDATE worker_pool SET enabled=true;INSERT INTO runs(id,name,targets,modes,status) VALUES('pool-run','loopback credit','[]','{http}','running');
  CREATE TABLE permit_write_transactions(id bigint PRIMARY KEY);
  CREATE FUNCTION audit_permit_transaction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO permit_write_transactions VALUES(txid_current()) ON CONFLICT DO NOTHING;RETURN NEW;END $$;
- CREATE TRIGGER audit_permit AFTER INSERT OR UPDATE ON http_credit_leases FOR EACH ROW EXECUTE FUNCTION audit_permit_transaction();`)
+ CREATE TRIGGER audit_permit AFTER INSERT OR UPDATE ON http_credit_leases FOR EACH ROW EXECUTE FUNCTION audit_permit_transaction();
+ CREATE TABLE inflight_write_transactions(id bigint PRIMARY KEY);
+ CREATE FUNCTION audit_inflight_transaction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO inflight_write_transactions VALUES(txid_current()) ON CONFLICT DO NOTHING;RETURN NEW;END $$;
+ CREATE TRIGGER audit_inflight AFTER INSERT OR UPDATE ON target_quotas FOR EACH ROW WHEN(NEW.dimension='http_inflight') EXECUTE FUNCTION audit_inflight_transaction();`)
 	hash := sha256.Sum256([]byte("fixture-pool-token"))
-	exec(`INSERT INTO workers(id,instance_id,hostname,status,agent_version,session_id,token_hash) VALUES('pool-worker','pool-worker','fixture','running','test','pool-session',$1)`, hash[:])
+	exec(`INSERT INTO workers(id,instance_id,hostname,status,agent_version,session_id,token_hash,spec) VALUES('pool-worker','pool-worker','fixture','running','test','pool-session',$1,'{"http_ownership_version":1}')`, hash[:])
 	var callbacks atomic.Int32
 	handler := controller.Handler()
-	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { callbacks.Add(1); handler.ServeHTTP(w, r) }))
+	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/http-permit") {
+			callbacks.Add(1)
+		}
+		handler.ServeHTTP(w, r)
+	}))
 	defer central.Close()
 	var mu sync.Mutex
 	var arrivals []time.Time
@@ -101,7 +110,7 @@ func TestPostgresSessionCreditHTTPArrivals(t *testing.T) {
 		payload, _ := json.Marshal(map[string]any{"endpoints": []Endpoint{{IP: "127.0.0.1", URL: rawURL}}})
 		exec(`INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,worker_id,session_id,lease_until,rate_until,derived_key,target_key) VALUES($1,'pool-run','http',$2,'leased',1,'pool-worker','pool-session',now()+interval '1 minute',now()+interval '1 minute',$1,'127.0.0.1')`, id, payload)
 		exec(`INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until) VALUES($1,$1,1,'pool-worker','pool-worker','pool-session','127.0.0.1','web_jobs',1,'active',now()+interval '1 minute')`, id)
-		taskCtx, stop := context.WithTimeout(a.withHTTPBudget(ctx, Task{ID: id, Type: "http", AttemptNo: 1, Payload: payload, HTTPCreditVersion: 1}), 2*time.Second)
+		taskCtx, stop := context.WithTimeout(a.withHTTPBudget(ctx, Task{ID: id, Type: "http", AttemptNo: 1, Payload: payload, HTTPCreditVersion: 1, HTTPOwnershipVersion: 1}), 2*time.Second)
 		r, _ := http.NewRequestWithContext(taskCtx, "GET", rawURL, nil)
 		response, err := client.Do(r)
 		if err != nil {
@@ -116,9 +125,14 @@ func TestPostgresSessionCreditHTTPArrivals(t *testing.T) {
 			t.Fatal(response.StatusCode)
 		}
 		exec(`UPDATE tasks SET state='completed',lease_until=NULL,rate_until=NULL WHERE id=$1`, id)
-		exec(`UPDATE target_quotas SET state='released',released_at=now(),stop_evidence='fixture response closed' WHERE task_id=$1`, id)
+		exec(`UPDATE target_quotas SET state='released',released_at=now(),stop_evidence='fixture response closed' WHERE task_id=$1 AND dimension<>'http_inflight'`, id)
 	}
 	a.closeSharedHTTPCredits()
+	a.releaseIdleHTTPOwners(ctx, true)
+	var ownerWrites int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM inflight_write_transactions`).Scan(&ownerWrites); err != nil || ownerWrites != 2 {
+		t.Fatal("ownership was not reused across the burst", ownerWrites, err)
+	}
 	var transactions, consumed int
 	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM permit_write_transactions),COALESCE(sum(consumed),0) FROM http_credit_leases`).Scan(&transactions, &consumed); err != nil {
 		t.Fatal(err)
@@ -133,5 +147,5 @@ func TestPostgresSessionCreditHTTPArrivals(t *testing.T) {
 			t.Fatal("11 actual HTTP arrivals in a rolling second", i)
 		}
 	}
-	t.Logf("short_http_tasks=128 actual_arrivals=%d control_callbacks=%d permit_write_tx=%d reduction=%.1fx zero_overspeed=true elapsed=%s", len(arrivals), callbacks.Load(), transactions, 128/float64(transactions), time.Since(started))
+	t.Logf("short_http_tasks=128 actual_arrivals=%d permit_callbacks=%d permit_write_tx=%d inflight_write_tx=%d permit_reduction=%.1fx zero_overspeed=true elapsed=%s", len(arrivals), callbacks.Load(), transactions, ownerWrites, 128/float64(transactions), time.Since(started))
 }

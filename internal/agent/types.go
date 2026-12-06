@@ -45,19 +45,20 @@ type HeartbeatResponse struct {
 }
 
 type Task struct {
-	HTTPServicePool   bool            `json:"http_service_rate_pool,omitempty"`
-	HTTPPassivePool   bool            `json:"http_passive_rate_pool,omitempty"`
-	HTTPCreditVersion int             `json:"http_credit_version,omitempty"`
-	ID                string          `json:"id"`
-	RunID             string          `json:"run_id"`
-	Type              string          `json:"type"`
-	AttemptNo         int             `json:"attempt_no"`
-	Payload           json.RawMessage `json:"payload"`
-	LeaseUntil        time.Time       `json:"lease_until"`
-	RateUntil         time.Time       `json:"rate_until"`
-	ServerTime        time.Time       `json:"server_time"`
-	ControlGeneration int64           `json:"control_generation"`
-	requestSentAt     time.Time
+	HTTPOwnershipVersion int             `json:"http_ownership_version,omitempty"`
+	HTTPServicePool      bool            `json:"http_service_rate_pool,omitempty"`
+	HTTPPassivePool      bool            `json:"http_passive_rate_pool,omitempty"`
+	HTTPCreditVersion    int             `json:"http_credit_version,omitempty"`
+	ID                   string          `json:"id"`
+	RunID                string          `json:"run_id"`
+	Type                 string          `json:"type"`
+	AttemptNo            int             `json:"attempt_no"`
+	Payload              json.RawMessage `json:"payload"`
+	LeaseUntil           time.Time       `json:"lease_until"`
+	RateUntil            time.Time       `json:"rate_until"`
+	ServerTime           time.Time       `json:"server_time"`
+	ControlGeneration    int64           `json:"control_generation"`
+	requestSentAt        time.Time
 }
 
 type Endpoint struct {

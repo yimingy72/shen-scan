@@ -55,7 +55,7 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 				ID    string `json:"worker_id"`
 				Token string `json:"worker_token"`
 			}
-			_ = json.Unmarshal(call("register", "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "browser-fixture", "hostname": "local", "session_id": "browser-session"}, 200), &worker)
+			_ = json.Unmarshal(call("register", "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "browser-fixture", "hostname": "local", "session_id": "browser-session", "spec": map[string]int{"http_ownership_version": 1}}, 200), &worker)
 			rule := rulelib.Rule{ID: "browser-source", Kind: "http", Name: "Browser fixture", Severity: "info", Revision: 1, Engine: "httpx-cff", Enabled: true, Definition: rulelib.Definition{Product: "BrowserFixture"}, Fingerprint: json.RawMessage(`{"js":{"fixture.version":"^1\\.0$"}}`)}
 			snapshot := ruleSnapshot{HTTP: []rulelib.Rule{rule}, FingerprintBundle: webevidence.FingerprintBundle, WebExecutionProfile: webevidence.FullProfile, WebBrowserProfile: webevidence.BrowserProfile}
 			cff, _, _ := browserCFF(snapshot)
@@ -225,13 +225,18 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			batch(fast, Observation{Kind: "http", Target: ep.IP, IP: ep.IP, URL: ep.URL, WorkKey: "fast", Coverage: "complete", Outcome: "identified"}, 200)
 			complete(fast, 200)
 			permit := func(task *Task, seq int, want int) {
-				call("browser-permit", "POST", "/api/tasks/"+task.ID+"/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "browser-session", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(seq), "connect_ip": ep.IP, "host": ep.IP, "port": 80}, want)
+				// No browser/socket runs in this acceptance fixture: rate prefetch
+				// is independent of the separately tested execution ownership.
+				call("browser-permit", "POST", "/api/tasks/"+task.ID+"/http-permit", worker.Token, map[string]any{"ownership_version": 1, "worker_id": worker.ID, "session_id": "browser-session", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(seq), "connect_ip": ep.IP, "host": ep.IP, "port": 80}, want)
 			}
 			permit(child, 1, 200)
 			// Releasing an attempt does not refund the grant or reset its deadline.
 			call("browser-restart", "POST", "/api/tasks/"+child.ID+"/release", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "browser-session", "attempt_no": child.AttemptNo, "retryable": true, "reason": "local fixture restart", "stopped": true}, 200)
 			old := *child
 			child = claim("browser-reclaim", "browser")
+			if child == nil {
+				t.Fatal("no browser task after fixture restart")
+			}
 			var resumed webevidence.BrowserAssignment
 			_ = json.Unmarshal(child.Payload, &resumed)
 			if child.AttemptNo != old.AttemptNo+1 || resumed.BrowserRequestsUsed != 1 || !resumed.BrowserDeadline.Equal(p.BrowserDeadline) {

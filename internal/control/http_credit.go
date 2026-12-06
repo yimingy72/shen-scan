@@ -104,6 +104,14 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 		if consumed != nil || !old.Until.After(out.ServerTime) || old.IssuerNonce != c.IssuerNonce || old.SessionPool != c.SessionPool || requested != c.Count {
 			return out, 409, errors.New("credit lease closed or expired")
 		}
+		owned, ownerErr := legacyHTTPInflight(ctx, tx, taskID, req)
+		if ownerErr != nil {
+			return out, 409, ownerErr
+		}
+		if !owned {
+			out.RetryAfterMS = 100
+			return out, 200, tx.Commit(ctx)
+		}
 		old.IntervalMS, old.WindowMS = httpcredit.Interval.Milliseconds(), httpcredit.Window.Milliseconds()
 		out.Credit, out.Granted = &old, true
 		return out, 200, tx.Commit(ctx)
@@ -118,6 +126,14 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 	}
 	if seq <= high {
 		return out, 409, errors.New("credit sequence is superseded")
+	}
+	owned, ownerErr := legacyHTTPInflight(ctx, tx, taskID, req)
+	if ownerErr != nil {
+		return out, 409, ownerErr
+	}
+	if !owned {
+		out.RetryAfterMS = 100
+		return out, 200, tx.Commit(ctx)
 	}
 	var full fullHTTPPayload
 	var browser webevidence.BrowserAssignment

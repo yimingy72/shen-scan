@@ -61,3 +61,16 @@ KILL 原因：该候选未达到双配置确定性PASS，零违规计数不能�
 后续重跑前提：仅在可证明未发出HTTP数据的传输分支规范重申许可，保持原调用截止时间、幂等/配额fence及发送后错误不重试；增加回归和全量race后重新协调安静窗口双样本验证。
 
 T3-B2 / T3-B3 后续证据（追加，保留原始失败）：共享传输层仅对拨号前及TLS后未发出HTTP数据的已知许可过期进行重入，保持原截止时间、90ms时隙与15s租约；对应回归及真实PG根模块race通过（921个通过事件、43个可选条件skip）。正式安静窗口下固定单核与默认双核两份官方runner和独立diff均PASS：total46.422147s/41.798638s、PG656/645、B-vulnerable及Nuclei阳性均1/1、记录的安全违规0；原始报告及diff为 docs/validation/permit-fastpath-stage-b-final-{1,2}.json 及同名前缀diff文本。此证据推翻上述两个错误处理版本的正确性阻塞，不推翻T3-B1的原始失败数据，也不代表已达到孤立分支端到端10x、联合阶段5x、官方fallback下降75%或官方permit写事务下降50x的性能目标。
+
+## T3-B4 — rate-slot expiry cannot certify HTTP completion
+
+编号：T3-B4
+日期：2026-12-06
+分支 / 目标：exp/10x-permit-fastpath；跨Agent按实际连接IP排他执行，原生请求及helper固定占锁严格遵循真实关闭证据。
+失败的具体验证用例：独立Kill Gate Stage 1对父提交3ee39c21fd3606045987723537ffe9370edf9117发现P1反例；Agent A的Count=1许可窗口90ms、IP下次预约200ms，但合法HTTP响应仍可延迟2秒，Agent B在200ms后可取得新速率许可，原有Agent实例内semaphore不能跨Agent排他。
+实测与证据边界：此前两份官方样本只观测到IP峰值1，并未覆盖该反例，不能作为全局并发不变量的证明；本次新增真实PG、两个真实Agent、1.6秒延迟响应的回归验证。修复后定向race为30个通过事件、零失败/跳过，真实服务端恰好2次请求、峰值并发1；128个短任务仍为2次permit写事务，另有2次所有权写事务，不能隐藏新增开销。
+复现命令：配置CONTROL_TEST_DATABASE_URL后，GOMAXPROCS=1 go test -race -p 1 -count=1 ./internal/control ./internal/agent ./internal/httpadmission -run 'Test(Ownership|CancelledLateDial|HelperProcessGate|Postgres.*HTTPInflight|PostgresTwoAgentsHTTPInflight|PostgresNativeSameAgent|PostgresHelperPins|Postgres.*Credit|PostgresHTTPBudgetShared)'。
+真实边界与KILL原因：信用的可准入时间不等于请求/响应/socket完成时间；拒绝以Until、TTL、调大超时或历史样本峰值冒充停止证明的设计。网络分区下没有显式关闭或可靠ConfirmWorkerStopped时必须继续占锁，不能同时承诺无条件可用和排他安全。
+后续前提：独立http_inflight quota epoch通过实际IP围栏，原生Body与conn关闭后显式释放，helper须真实结束/进程kill并Wait后排空，保留nonce/attempt/session、取消墓碑和FIFO交接；本次不修改裁判或任何helper目录，也不宣称已串行化原指纹helper内部四组主动模板的既有并发，后者由协调者安排Phase 5单独修复。完整测试、升级和未验证边界见 docs/validation/permit-fastpath-inflight-fence.md；本次新修复尚待独立Kill Gate Stage 2，不复用父提交的官方性能样本作为本提交结果。
+
+T3-B4 后续验证（追加）：最终真PG定向race为67个通过事件、零失败/跳过；根模块GOMAXPROCS=1、-p 1、-count=1全量race为13包通过、958个通过事件、43个具名可选跳过、零失败且零缺PG跳过，精确计数和所有skip名称/原因见 docs/validation/permit-fastpath-inflight-tests.json。额外故障回归先复现了“第二次Close返回ErrClosed时第一次物理关闭仍未完成”、无人持有但首位等待者尚未重试时的新到达者插队，以及相同worker/session/nonce的新旧协议错误继承三处边界，再分别以关闭合并等待、完整到达排队和旧式epoch保留命名空间隔离修复后转绿；这些新证据不改写此前任何失败记录，也不构成本修复的官方性能验收或未修改helper内部并发证明。

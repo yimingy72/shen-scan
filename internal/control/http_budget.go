@@ -58,16 +58,17 @@ CREATE TABLE IF NOT EXISTS http_endpoint_bindings (
 );` + pocReceiptSchema
 
 type httpPermitRequest struct {
-	Credit    *httpcredit.Request `json:"credit,omitempty"`
-	Count     int                 `json:"count,omitempty"`
-	Segment   int                 `json:"segment,omitempty"`
-	WorkerID  string              `json:"worker_id"`
-	SessionID string              `json:"session_id"`
-	AttemptNo int                 `json:"attempt_no"`
-	RequestID string              `json:"request_id"`
-	ConnectIP string              `json:"connect_ip"`
-	Host      string              `json:"host"`
-	Port      int                 `json:"port"`
+	OwnershipVersion int                 `json:"ownership_version,omitempty"`
+	Credit           *httpcredit.Request `json:"credit,omitempty"`
+	Count            int                 `json:"count,omitempty"`
+	Segment          int                 `json:"segment,omitempty"`
+	WorkerID         string              `json:"worker_id"`
+	SessionID        string              `json:"session_id"`
+	AttemptNo        int                 `json:"attempt_no"`
+	RequestID        string              `json:"request_id"`
+	ConnectIP        string              `json:"connect_ip"`
+	Host             string              `json:"host"`
+	Port             int                 `json:"port"`
 }
 
 type httpPermitResponse struct {
@@ -203,6 +204,14 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	lease, rate, _, err := lockHTTPExecution(ctx, tx, taskID, req)
 	if err != nil {
 		return out, 409, err
+	}
+	owned, ownerErr := legacyHTTPInflight(ctx, tx, taskID, req)
+	if ownerErr != nil {
+		return out, 409, ownerErr
+	}
+	if !owned {
+		out.RetryAfterMS = 100
+		return out, 200, tx.Commit(ctx)
 	}
 	// Different IP requests within one task still share one monotonic ID stream.
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1935894901,hashtext($1))`, taskID); err != nil {

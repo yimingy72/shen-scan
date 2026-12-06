@@ -229,11 +229,12 @@ func TestPostgresDocumentationResolvedPermit(t *testing.T) {
 			status := 0
 			base := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				// Same shared pre-dial gate used by Agent/native/HTTP helper.
-				if _, err := httpadmission.BeforeDial(ctx, resolved[0].String(), "resolved.example.test", "80"); err != nil {
+				dialCtx, err := httpadmission.BeforeDial(ctx, resolved[0].String(), "resolved.example.test", "80")
+				if err != nil {
 					return nil, err
 				}
 				dials.Add(1)
-				return nil, errors.New("offline sink: no socket opened")
+				return httpadmission.AfterDial(dialCtx, nil, errors.New("offline sink: no socket opened"))
 			}}
 			defer base.CloseIdleConnections()
 			transport := httpadmission.Transport{Base: base, Permit: func(ctx context.Context, ip, host, port string, wait bool) (time.Time, error) {

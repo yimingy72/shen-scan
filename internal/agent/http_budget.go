@@ -46,6 +46,8 @@ type httpTaskBudget struct {
 	sessionPool         bool
 	bindings            map[httpPermitKey]string
 	creditSupported     bool
+	ownerMu             sync.Mutex
+	ownerScopes         map[string]func()
 	credits             map[httpPermitKey]*localHTTPCredit
 	batchSupported      bool
 	key                 httpPermitKey
@@ -94,6 +96,12 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 	ip = parsedIP.Unmap().String()
 	segment, _ := ctx.Value(httpFullSegmentKey{}).(int)
 	key := httpPermitKey{ip, host, port, segment}
+	budget.ownerMu.Lock()
+	ownerErr := budget.scopeHTTPOwner(ctx, key)
+	budget.ownerMu.Unlock()
+	if ownerErr != nil {
+		return time.Time{}, ownerErr
+	}
 	for {
 		select {
 		case budget.lock <- struct{}{}:
@@ -135,6 +143,9 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 			}
 			budget.seq++
 			request := map[string]any{"worker_id": budget.agent.workerID, "session_id": budget.agent.cfg.SessionID, "attempt_no": budget.task.AttemptNo, "request_id": strconv.FormatInt(budget.seq, 10), "connect_ip": ip, "host": host, "port": number}
+			if budget.task.HTTPOwnershipVersion == 1 {
+				request["ownership_version"] = 1
+			}
 			if count > 1 {
 				request["count"] = count
 			}
@@ -259,7 +270,7 @@ type budgetHTTPTransport struct {
 }
 
 func (b budgetHTTPTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	return (httpadmission.Transport{Base: b.transport, NetworkTimeout: b.timeout, Permit: admitHTTPPermitMode}).RoundTrip(request)
+	return (httpadmission.Transport{Base: b.transport, NetworkTimeout: b.timeout, Permit: admitHTTPPermitMode, Begin: beginHTTPRequest}).RoundTrip(request)
 }
 
 // This callback carries only one item's random bearer token. Worker credentials
@@ -289,6 +300,7 @@ func startWebAdmission(ctx context.Context, inputID, fixedIP string, base *url.U
 	return startWebAdmissionLimited(ctx, inputID, fixedIP, base, alternate, nil)
 }
 func startWebAdmissionLimited(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool, limit *webAdmissionLimit) (string, string, func(), error) {
+	ctx = context.WithValue(ctx, helperHTTPKey{}, true)
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return "", "", nil, err

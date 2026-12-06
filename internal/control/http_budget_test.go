@@ -63,7 +63,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 	tokens := []string{"local-budget-worker-one", "local-budget-worker-two"}
 	for i, token := range tokens {
 		hash := sha256.Sum256([]byte(token))
-		exec(`INSERT INTO workers(id,instance_id,hostname,status,agent_version,session_id,token_hash) VALUES($1,$1,'fixture','running','test','s1',$2)`, fmt.Sprintf("w%d", i), hash[:])
+		exec(`INSERT INTO workers(id,instance_id,hostname,status,agent_version,session_id,token_hash,spec) VALUES($1,$1,'fixture','running','test','s1',$2,'{"http_ownership_version":1}')`, fmt.Sprintf("w%d", i), hash[:])
 	}
 	for i := 0; i < 14; i++ {
 		id := fmt.Sprintf("task-%02d", i)
@@ -113,7 +113,8 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		})
 	}
 	body := func(i int, id string) httpPermitRequest {
-		return httpPermitRequest{WorkerID: fmt.Sprintf("w%d", i%2), SessionID: "s1", AttemptNo: 1, RequestID: id, ConnectIP: "93.184.216.1", Host: fmt.Sprintf("host%d.example.test", i), Port: 8080}
+		// Rate-only calls; no target socket is opened by this fixture.
+		return httpPermitRequest{OwnershipVersion: 1, WorkerID: fmt.Sprintf("w%d", i%2), SessionID: "s1", AttemptNo: 1, RequestID: id, ConnectIP: "93.184.216.1", Host: fmt.Sprintf("host%d.example.test", i), Port: 8080}
 	}
 	type result struct {
 		index, status int

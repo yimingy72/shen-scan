@@ -210,7 +210,7 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 		ID    string `json:"worker_id"`
 		Token string `json:"worker_token"`
 	}
-	_ = json.Unmarshal(call("register", "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "http-full", "hostname": "local", "session_id": "full-session"}, 200), &worker)
+	_ = json.Unmarshal(call("register", "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "http-full", "hostname": "local", "session_id": "full-session", "spec": map[string]int{"http_ownership_version": 1}}, 200), &worker)
 	_, packageBytes := fingerprintStorageFixture(t, strings.Repeat("b", 40))
 	packageDigest := fb.Digest(packageBytes)
 	packageValue, err := fb.Decode(packageBytes)
@@ -261,9 +261,11 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	}
 	responsePort := 80
 	permit := func(seq, segment int, want int) {
+		// This offline progress fixture opens no target sockets. Negotiate rate
+		// prefetch explicitly rather than creating an unknown legacy executor.
 		// startWebProbeAdmission bills permitted upgrades against the assigned
 		// base port, retaining the central task binding and IP rate bucket.
-		call("permit", "POST", "/api/tasks/full-task/http-permit", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(seq), "connect_ip": ep.IP, "host": ep.IP, "port": 80, "segment": segment}, want)
+		call("permit", "POST", "/api/tasks/full-task/http-permit", worker.Token, map[string]any{"ownership_version": 1, "worker_id": worker.ID, "session_id": "full-session", "attempt_no": task.AttemptNo, "request_id": fmt.Sprint(seq), "connect_ip": ep.IP, "host": ep.IP, "port": 80, "segment": segment}, want)
 	}
 	permit(1, 1, 200)
 	// Build a real complete normalized request/response sample; the test exercises

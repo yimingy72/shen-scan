@@ -96,7 +96,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 			obs.Error = lockErr.Error()
 			return obs, false
 		}
-		releaseHTTP = onceRelease(release)
+		releaseHTTP = onceRelease(func() { conn.Close(); release() })
 		defer releaseHTTP()
 		permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 		deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), port)
@@ -249,7 +249,7 @@ func (a *Agent) fastTLS(ctx context.Context, ep Endpoint, obs Observation) (Obse
 	if lockErr != nil {
 		return obs, true
 	}
-	defer release()
+	defer func() { conn.Close(); release() }()
 	permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 	deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
 	if permitErr == nil && time.Now().Before(deadline) {

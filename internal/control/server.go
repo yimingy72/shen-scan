@@ -170,6 +170,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tasks/{id}/rules", s.worker(s.getTaskRules))
 	mux.HandleFunc("POST /api/tasks/{id}/renew", s.worker(s.renewTask))
 	mux.HandleFunc("POST /api/tasks/{id}/http-permit", s.worker(s.httpPermit))
+	mux.HandleFunc("POST /api/tasks/{id}/http-ownership", s.worker(s.httpOwnership))
+	mux.HandleFunc("POST /api/http-ownership/status", s.worker(s.httpOwnershipStatus))
 	mux.HandleFunc("POST /api/tasks/{id}/batches", s.worker(s.submitBatch))
 	mux.HandleFunc("POST /api/tasks/{id}/complete", s.worker(s.completeTask))
 	mux.HandleFunc("POST /api/tasks/{id}/release", s.worker(s.releaseTask))

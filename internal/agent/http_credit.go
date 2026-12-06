@@ -120,7 +120,11 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 
 func (b *httpTaskBudget) creditRequest(key httpPermitKey, seq int64, c httpcredit.Request) map[string]any {
 	port, _ := strconv.Atoi(key.port)
-	return map[string]any{"worker_id": b.agent.workerID, "session_id": b.agent.cfg.SessionID, "attempt_no": b.task.AttemptNo, "request_id": strconv.FormatInt(seq, 10), "connect_ip": key.ip, "host": key.host, "port": port, "segment": key.segment, "credit": c}
+	req := map[string]any{"worker_id": b.agent.workerID, "session_id": b.agent.cfg.SessionID, "attempt_no": b.task.AttemptNo, "request_id": strconv.FormatInt(seq, 10), "connect_ip": key.ip, "host": key.host, "port": port, "segment": key.segment, "credit": c}
+	if b.task.HTTPOwnershipVersion == 1 {
+		req["ownership_version"] = 1
+	}
+	return req
 }
 
 func (b *httpTaskBudget) closeCredit(ctx context.Context, key httpPermitKey, local *localHTTPCredit) {
