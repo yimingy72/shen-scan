@@ -280,7 +280,8 @@ func fullWebObservation(base Observation, probe webevidence.ProbeResult, match w
 			hasBrowserGap = true
 		}
 	}
-	applicable := webevidence.BrowserApplicable(probe.Response)
+	skipRender := webevidence.RenderSkipReason(probe.Response)
+	applicable := webevidence.BrowserApplicable(probe.Response) && skipRender == ""
 	if hasBrowserGap && (!browserSelected || !applicable) {
 		filtered := []string{}
 		for _, gap := range probe.CapabilityGaps {
@@ -299,6 +300,9 @@ func fullWebObservation(base Observation, probe webevidence.ProbeResult, match w
 	}
 	if options != nil && options.Screenshot && probe.Response.StatusCode > 0 {
 		base.Screenshot = &webevidence.ScreenshotMetadata{WebStage: webevidence.WebStage{State: "pending"}}
+		if skipRender != "" {
+			base.Screenshot.WebStage = webevidence.WebStage{State: "not_applicable", StopReason: skipRender}
+		}
 	}
 	base.HTTPProgress = &progress
 	var additional []Technology

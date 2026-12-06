@@ -90,12 +90,26 @@ func rendererCapabilityStatusWithLauncher(parent context.Context, backend string
 	defer os.RemoveAll(profile)
 	// Reuse the exact startup preflight: root-owned wrapper verifies ready marker,
 	// installed minimum version and both real UID firewall chains before its proof.
-	if _, err = isolatedLauncher(ctx, profile, backend); err != nil {
+	wrapper, err := isolatedLauncher(ctx, profile, backend)
+	if err != nil {
 		status.UnavailableReason = err.Error()
 		return status
 	}
 	if backend == "obscura" {
 		status.Ready, status.Version = true, obscuraVersion
+		return status
+	}
+	if backend == "headless-shell" {
+		raw, versionErr := exec.CommandContext(ctx, wrapper, "--version").Output()
+		if versionErr != nil {
+			status.UnavailableReason = versionErr.Error()
+			return status
+		}
+		status.Version = strings.Join(strings.Fields(string(raw)), " ")
+		status.Ready = strings.HasPrefix(status.Version, "Google Chrome for Testing ") || strings.HasPrefix(status.Version, "HeadlessChrome/") || strings.HasPrefix(status.Version, "Chromium ")
+		if !status.Ready {
+			status.UnavailableReason = "headless shell returned invalid version"
+		}
 		return status
 	}
 	raw, err := exec.CommandContext(ctx, "/usr/bin/google-chrome-stable", "--version").Output()

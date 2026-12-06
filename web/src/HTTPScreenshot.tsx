@@ -28,7 +28,8 @@ function ProtectedImage({ api, id, digest, thumbnail, alt }: { api: ApiClient; i
     setImage(''); setError('')
     void api.blob(`/observations/${encodeURIComponent(id)}/screenshot${thumbnail ? '?thumbnail=true' : ''}`, abort.signal).then(blob => {
       if (abort.signal.aborted) return
-      if (blob.type !== 'image/png') throw new Error('截图格式异常')
+      const mediaType = blob.type.split(';', 1)[0].trim().toLowerCase()
+      if (mediaType !== 'image/png' && mediaType !== 'image/webp') throw new Error('截图格式异常')
       objectURL = URL.createObjectURL(blob)
       setImage(objectURL)
     }).catch(reason => {

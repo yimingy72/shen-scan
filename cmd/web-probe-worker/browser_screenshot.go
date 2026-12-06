@@ -1,21 +1,20 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image/png"
 	"os"
 	"time"
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
+	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
 
 const screenshotEngine = "rod-v0.116.2/screenshot/system-chrome"
+const headlessShellScreenshotEngine = "rod-v0.116.2/screenshot/chrome-headless-shell"
 const obscuraVersion = "Obscura/0.2.8-shen.2 (2a79d28c6cca58949a96f54c859be32d075ee3e2)"
 const obscuraScreenshotEngine = "obscura-v0.2.8-shen.2/screenshot/native-render"
 
@@ -30,12 +29,17 @@ func screenshotBackend(selected bool) (string, error) {
 		return "chrome", nil
 	case "obscura":
 		return "obscura", nil
+	case "headless-shell":
+		return "headless-shell", nil
 	default:
-		return "", fmt.Errorf("invalid WEB_SCREENSHOT_ENGINE %q (want chrome or obscura)", value)
+		return "", fmt.Errorf("invalid WEB_SCREENSHOT_ENGINE %q (want chrome, headless-shell or obscura)", value)
 	}
 }
 
 func selectedScreenshotEngine() string {
+	if os.Getenv("WEB_SCREENSHOT_ENGINE") == "headless-shell" {
+		return headlessShellScreenshotEngine
+	}
 	if os.Getenv("WEB_SCREENSHOT_ENGINE") == "obscura" {
 		return obscuraScreenshotEngine
 	}
@@ -49,7 +53,7 @@ const screenshotHeight = 720
 // benchmark test binary records capture latency and the page's rendered text.
 var observeScreenshot func(*rod.Page, time.Duration)
 
-func browserCaptureScreenshot(page *rod.Page) *webevidence.BrowserScreenshot {
+func browserCaptureScreenshot(page *rod.Page, backend string) *webevidence.BrowserScreenshot {
 	if observeScreenshot != nil {
 		started := time.Now()
 		defer func() { observeScreenshot(page, time.Since(started)) }()
@@ -82,55 +86,50 @@ func browserCaptureScreenshot(page *rod.Page) *webevidence.BrowserScreenshot {
 		}
 		return nil
 	}
-	// Same load + requestIdleCallback(1s deadline) condition as the httpx
-	// helper, but propagate idle errors and avoid copying unused page HTML.
+	// The caller already waited for DOMContentLoaded and a bounded SPA window.
+	// CDP encodes WebP directly, avoiding an intermediate multi-megabyte PNG.
 	data, err := func() ([]byte, error) {
-		waitCtx, cancelWait := context.WithTimeout(page.GetContext(), 1500*time.Millisecond)
-		waitErr := page.Context(waitCtx).WaitLoad()
-		cancelWait()
-		if waitErr != nil && !(errors.Is(waitErr, context.DeadlineExceeded) && page.GetContext().Err() == nil) {
-			return nil, waitErr
-		}
-		if err := page.WaitIdle(time.Second); err != nil {
-			return nil, err
-		}
 		if err := guard(); err != nil {
 			return nil, err
 		}
-		return page.Screenshot(false, &proto.PageCaptureScreenshot{})
+		quality := 75
+		options := &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatWebp, Quality: &quality}
+		// Pinned Obscura exposes a lossless WebP encoder and rejects a quality
+		// parameter. Keep that explicit backend native; never change renderer.
+		if backend == "obscura" {
+			options.Quality = nil
+		}
+		return page.Screenshot(false, options)
 	}()
 	if err != nil {
 		output.Error = err.Error()
 		output.StopReason = "screenshot-capture-error"
 		return output
 	}
-	return validateCapturedScreenshot(data)
+	return validateCapturedImage(data, "image/webp")
 }
 
 func validateCapturedScreenshot(data []byte) *webevidence.BrowserScreenshot {
+	return validateCapturedImage(data, "image/png")
+}
+
+func validateCapturedImage(data []byte, mediaType string) *webevidence.BrowserScreenshot {
 	output := &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed"}}
 	if len(data) > webevidence.MaxScreenshot {
 		output.State = "partial"
-		output.Error = "screenshot PNG exceeds byte limit"
+		output.Error = "screenshot exceeds byte limit"
 		output.StopReason = "screenshot-byte-limit"
 		return output
 	}
-	config, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width < 1 || config.Height < 1 || config.Width != screenshotWidth || config.Height != screenshotHeight {
+	output.PNG, output.MediaType = data, mediaType
+	_, err := renderimage.DecodeScreenshot(output)
+	if err != nil || output.Width != screenshotWidth || output.Height != screenshotHeight {
 		output.State = "partial"
-		output.Error = "invalid or oversized screenshot PNG"
+		output.PNG = nil
+		output.Error = "invalid or oversized screenshot pixels"
 		output.StopReason = "screenshot-dimension-limit"
 		return output
 	}
-	if _, err := png.Decode(bytes.NewReader(data)); err != nil || !bytes.HasSuffix(data, []byte{0, 0, 0, 0, 'I', 'E', 'N', 'D', 174, 66, 96, 130}) {
-		output.Error = "invalid or incomplete screenshot PNG pixels"
-		output.StopReason = "screenshot-invalid-png"
-		return output
-	}
 	output.State = "complete"
-	output.PNG = data
-	output.Width = config.Width
-	output.Height = config.Height
-	output.SHA256 = webevidence.SHA256(data)
 	return output
 }
