@@ -207,21 +207,24 @@ The killed CSS-disable measurement predates removal. The reference was built
 separately from d6e0c76 with the same matrix and sampler. Native local fixtures
 do not prove production isolation.
 
-Raw JSON, images and logs remain ignored under .cache/render-stage-a/.
-No binary or runtime artifact is committed. Measured candidate binary SHA256:
+Raw JSON, images and logs were held under ignored .cache/render-stage-a/ during
+validation and removed after Stage B at the coordinator's request; the measured
+tables and verdicts remain in these reports. No binary or runtime artifact is
+committed. Measured candidate binary SHA256:
 edff05b7a9b3c674bf396e7fe28dc9d4759184df163062f16dbd513dd688cd71;
 reference: 1814b56fa0f8b9fb504246d45f2ee4e954aeb80b441bb05beee6f349761dd305.
 
-待 Phase 0 合入 main 后接入官方 bench/diff_baseline.go 验收。Stage B
-must merge the official harness, request a quiet CPU window before
-bench/run_benchmark.sh, preserve actual output and prepare independent Prompt 4
-Kill Gate review. An official correctness PASS would not establish the failed
+Stage A at commit 425c154 was delivered with “待 Phase 0 合入 main 后接入官方
+bench/diff_baseline.go 验收”. Phase 0 is now merged and the unchanged official
+script/referee both PASS; actual wall/work/capture, RSS and accepted image bytes
+are in [the Stage B audit packet](10x-stage-b.md), prepared for independent
+Prompt 4 review. That correctness PASS does not establish the failed standalone
 performance gates or production OS isolation.
 
-Stage A does not modify AGENTS.md, IMPOSSIBLE.md, bench/, HTTP permit lease
-schemas, fingerprint/Nuclei/PoC pipelines or port/service scheduling. The user's
-file reservation keeps the failure ledger with the coordinator; the measured
-KILL boundaries are recorded here for that handoff. No sensitive host path,
+The Stage A source commit did not modify AGENTS.md, IMPOSSIBLE.md, bench/, HTTP
+permit lease schemas, fingerprint/Nuclei/PoC pipelines or port/service scheduling.
+The coordinator subsequently authorized the Stage B append of the sanitized CSS
+failure to IMPOSSIBLE.md; the other file boundaries remain unchanged. No sensitive host path,
 production IP/account/resource ID or credential is included. No push or PR.
 
 Primary sources: [official CfT manifest](https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json),

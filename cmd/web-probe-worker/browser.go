@@ -529,8 +529,8 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				case proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont, proto.NetworkResourceTypeOther:
 					if !input.Screenshot {
 						// Intentionally omitted visual resources do not invalidate
-						// JS/DOM evidence. CSS stays enabled unless explicitly disabled
-						// because innerText and CSS-dependent scripts can observe it.
+						// JS/DOM evidence. CSS stays enabled because innerText and
+						// CSS-dependent scripts can observe it.
 						_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
 						return
 					}
