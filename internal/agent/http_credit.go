@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,6 +18,8 @@ type localHTTPCredit struct {
 	sent, received, server time.Time
 	next, consumed         int
 }
+
+var errCreditExpired = errors.New("HTTP credit expired before use")
 
 // A wall/monotonic discontinuity (including a suspended VM whose monotonic
 // clock stopped) fails closed. Fixed wall-clock skew is irrelevant: all local
@@ -63,6 +66,14 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 		delete(b.credits, key)
 	}
 	count := httpcredit.MaxCount
+	if b.task.Type == "poc" {
+		// Sparse scoped probes must not reserve a whole 14-second rate tail.
+		// Grow only after demand, leaving the session HTTP pool unchanged.
+		count = 1
+		if b.grants.Load() >= 2 {
+			count = 8
+		}
+	}
 	if limit, ok := ctx.Value(httpPermitBatchLimitKey{}).(httpPermitBatchLimit); ok {
 		count = min(count, max(1, limit.remaining))
 		if !limit.multi {
@@ -104,7 +115,7 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	if slot, err := local.take(wait); slot != nil || err != nil {
 		return slot, 0, err
 	}
-	return nil, 0, fmt.Errorf("HTTP credit expired in transit")
+	return nil, 0, errCreditExpired
 }
 
 func (b *httpTaskBudget) creditRequest(key httpPermitKey, seq int64, c httpcredit.Request) map[string]any {

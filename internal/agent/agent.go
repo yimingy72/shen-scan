@@ -203,6 +203,7 @@ func New(cfg Config) (*Agent, error) {
 		return nil, err
 	}
 	client.nmapBinary = cfg.NmapBinary
+	client.concurrentConnect = cfg.PortExecutor == "connect"
 	resources := newResourceSampler()
 	webProbes := make(chan *webProbeProcess, cfg.HTTPXMaxProcesses)
 	for i := 0; i < cfg.HTTPXMaxProcesses; i++ {
@@ -226,6 +227,8 @@ func (a *Agent) Run(ctx context.Context) error {
 		return err
 	}
 	a.workerID = registered.WorkerID
+	a.wg.Add(1)
+	go a.maintainHTTPCredits(ctx)
 	if registered.HeartbeatSeconds > 0 {
 		a.heartbeatEvery = time.Duration(registered.HeartbeatSeconds) * time.Second
 	}
@@ -298,7 +301,8 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	spec["browser_ready"], spec["browser_version"], spec["browser_unavailable_reason"] = availability.Ready, availability.Version, availability.UnavailableReason
 	spec["js_dom_runtime"], spec["screenshot_runtime"] = availability.JSDOM, availability.Screenshot
 	spec["port_cost_profile"] = a.portCostProfile()
-	spec["stage_capacity"] = map[string]int{"port": 1, "service": a.cfg.MaxServiceTasks, "http": a.cfg.HTTPXMaxProcesses, "browser": 1, "poc": 1}
+	spec["port_executor"] = a.portExecutor
+	spec["stage_capacity"] = map[string]int{"port": a.portTaskLimit(), "service": a.cfg.MaxServiceTasks, "http": a.httpTaskLimit(), "browser": 1, "poc": 1}
 	specJSON, _ := json.Marshal(spec)
 	req := RegisterRequest{InstanceID: a.cfg.InstanceID, Hostname: a.cfg.Hostname, AgentVersion: a.cfg.AgentVersion, SessionID: a.cfg.SessionID, AZ: a.cfg.AZ, Spec: specJSON}
 	for {
@@ -319,7 +323,7 @@ func (a *Agent) claim(ctx context.Context, types []string) (*Task, error) {
 	portReserved := false
 	for _, stage := range types {
 		if stage == "port" {
-			if a.activeStageCount("port") > 0 || !a.canAdmitWork() || !a.portStartReserved.CompareAndSwap(false, true) {
+			if a.activeStageCount("port") >= a.portTaskLimit() || !a.canAdmitNativeWork() || !a.portStartReserved.CompareAndSwap(false, true) {
 				return nil, nil
 			}
 			portReserved = true
@@ -389,9 +393,10 @@ func (a *Agent) claimOptions() (options [][]string) {
 		}
 		options = filtered
 	}()
-	if !a.canAdmitWork() {
+	if !a.canAdmitNativeWork() {
 		return nil
 	}
+	heavyReady := a.canAdmitWork()
 	ports, fingerprints := a.activeTypeCounts()
 	if ports+fingerprints >= a.cfg.MaxTasks {
 		return nil
@@ -405,7 +410,7 @@ func (a *Agent) claimOptions() (options [][]string) {
 		}
 		return [][]string{{"port"}, {"service", "http", "poc"}}
 	}
-	if ports == 0 && !a.portStartReserved.Load() {
+	if ports < a.portTaskLimit() && !a.portStartReserved.Load() {
 		options = append(options, []string{"port"})
 	}
 	if fingerprints < a.fingerprintTaskLimit() {
@@ -414,10 +419,10 @@ func (a *Agent) claimOptions() (options [][]string) {
 		if a.activeStageCount("service") < a.cfg.MaxServiceTasks && used+2 <= a.cfg.EndpointConcurrency {
 			types = append(types, "service")
 		}
-		if a.activeStageCount("http") < a.cfg.HTTPXMaxProcesses && used+nextHTTP <= a.cfg.EndpointConcurrency {
+		if heavyReady && a.activeStageCount("http") < a.httpTaskLimit() && used+nextHTTP <= a.cfg.EndpointConcurrency {
 			types = append(types, "http")
 		}
-		if a.activePoCCount() == 0 && used+4 <= a.cfg.EndpointConcurrency {
+		if heavyReady && a.activePoCCount() == 0 && used+4 <= a.cfg.EndpointConcurrency {
 			types = append(types, "poc")
 		}
 		if a.servicePreferred(time.Now()) && len(types) > 0 && types[0] == "service" {
@@ -469,7 +474,11 @@ func (a *Agent) activeTypeCounts() (ports, fingerprints int) {
 }
 
 func (a *Agent) startTask(parent context.Context, task Task) {
-	if !a.canAdmitWork() {
+	allowed := a.canAdmitWork()
+	if task.Type == "port" || task.Type == "service" {
+		allowed = a.canAdmitNativeWork()
+	}
+	if !allowed {
 		a.releaseTask(task, &TaskError{Reason: "worker resource pressure before execution", Retryable: true})
 		return
 	}
@@ -731,6 +740,12 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 		items := append([]Observation(nil), batch...)
 		for {
 			if err := a.client.Batch(ctx, a.workerID, a.cfg.SessionID, task, seq, items); err == nil {
+				if task.Type == "port" || task.Type == "service" {
+					select {
+					case a.taskFinished <- struct{}{}:
+					default:
+					}
+				}
 				batch = batch[:0]
 				batchBytes = 2
 				return nil
@@ -1035,17 +1050,7 @@ func (a *Agent) activeStageCount(stage string) int {
 }
 
 func (a *Agent) canAdmitWork() bool {
-	if a.drainState.Load() != drainNone || a.uploadQueuedBytes.Load() >= maxQueuedResultBytes/2 || a.helperStartupPending() || a.resources.memoryUnderPressure() {
-		return false
-	}
-	metrics := a.resources.metrics()
-	if available, ok := metrics["mem_available_mib"].(float64); ok && available < 256 {
-		return false
-	}
-	if cpu, ok := metrics["cpu_percent"].(float64); ok && cpu >= 90 {
-		return false
-	}
-	return true
+	return a.canAdmitNativeWork() && !a.helperStartupPending()
 }
 
 func (a *Agent) capabilities() map[string]bool {

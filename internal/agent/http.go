@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -195,7 +196,7 @@ func (a *Agent) acquireHTTPTarget(ctx context.Context, key string) (func(), erro
 	a.httpTargetMu.Lock()
 	limit := a.httpTargetSlots[key]
 	if limit == nil {
-		limit = &targetSlots{semaphore: make(chan struct{}, 2)}
+		limit = &targetSlots{semaphore: make(chan struct{}, 1)}
 		a.httpTargetSlots[key] = limit
 	}
 	limit.users++
@@ -432,6 +433,9 @@ func rawHTTPRequest(req *http.Request) []byte {
 }
 
 func httpTargetKey(ep Endpoint) string {
+	if ip, err := netip.ParseAddr(ep.IP); err == nil {
+		return ip.Unmap().String()
+	}
 	if ep.Host != "" {
 		return strings.ToLower(ep.Host)
 	}

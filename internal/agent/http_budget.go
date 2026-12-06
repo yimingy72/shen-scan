@@ -79,6 +79,13 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 	if !ok {
 		return time.Now().Add(500 * time.Millisecond), nil
 	}
+	// Queueing and renewing burned credit stay within the entry's existing
+	// admission bound. This does not extend any individual lease or slot.
+	if wait {
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, 90*time.Second)
+		defer stop()
+	}
 	number, err := strconv.Atoi(port)
 	if err != nil || net.ParseIP(ip) == nil || number < 1 || number > 65535 {
 		return time.Time{}, fmt.Errorf("invalid HTTP admission target")
@@ -183,7 +190,7 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 				budget.slots = append(budget.slots, httpPermitSlot{receivedAt.Add(delay), deadline})
 			}
 			if len(budget.slots) == 0 {
-				return nil, 0, fmt.Errorf("HTTP permit expired before request start")
+				return nil, 0, errCreditExpired
 			}
 			// Own the first usable slot before another endpoint can replace the cache.
 			slot := budget.slots[0]
@@ -194,17 +201,29 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 			return &slot, 0, nil
 		}()
 		<-budget.lock
-		if err != nil {
-			return time.Time{}, err
-		}
 		if slot != nil {
 			if err := waitHTTPPermit(ctx, time.Until(slot.notBefore)); err != nil {
 				return time.Time{}, err
 			}
 			if !validHTTPPermitDeadline(slot.validUntil) {
-				return time.Time{}, fmt.Errorf("HTTP permit expired before request start")
+				err = errCreditExpired
+			} else {
+				return slot.validUntil, nil
 			}
-			return slot.validUntil, nil
+		}
+		if errors.Is(err, errCreditExpired) {
+			if !wait {
+				return time.Time{}, fmt.Errorf("%w: %v", httpadmission.ErrPending, err)
+			}
+			// Normal credit contention is not a terminal helper failure. Burn
+			// unusable slots, then renew without ever widening their windows.
+			if err := waitHTTPPermit(ctx, httpcredit.Safety); err != nil {
+				return time.Time{}, err
+			}
+			continue
+		}
+		if err != nil {
+			return time.Time{}, err
 		}
 		if retry > 0 {
 			if !wait {

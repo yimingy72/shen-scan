@@ -89,28 +89,109 @@ func (c *delayedRead) Read(data []byte) (int, error) {
 	return c.Conn.Read(data)
 }
 func TestSlowTLSRefreshAndOnlyUnsentRetry(t *testing.T) {
-	var received, pre, final atomic.Int32
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1); fmt.Fprint(w, "ok") }))
-	server.Listener = delayedListener{Listener: server.Listener, delay: 600 * time.Millisecond}
-	server.StartTLS()
-	defer server.Close()
-	permit := func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
-		if wait {
-			pre.Add(1)
-		} else if final.Add(1) == 1 {
-			return time.Time{}, ErrPending
-		}
-		return time.Now().Add(475 * time.Millisecond), nil
+	for _, retryErr := range []error{ErrPending, errors.New("local HTTP permit expired"), fmt.Errorf("IPC: %w", ErrExpired)} {
+		t.Run(retryErr.Error(), func(t *testing.T) {
+			var received, pre, final atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1); fmt.Fprint(w, "ok") }))
+			server.Listener = delayedListener{Listener: server.Listener, delay: 600 * time.Millisecond}
+			server.StartTLS()
+			defer server.Close()
+			permit := func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
+				if wait {
+					pre.Add(1)
+				} else if final.Add(1) == 1 {
+					return time.Time{}, retryErr
+				}
+				return time.Now().Add(475 * time.Millisecond), nil
+			}
+			client := &http.Client{Transport: testTransport(server, permit, 2*time.Second)}
+			response, err := client.Get(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			io.Copy(io.Discard, response.Body)
+			if response.StatusCode != 200 || response.TLS == nil || len(response.TLS.PeerCertificates) == 0 || received.Load() != 1 || pre.Load() != 2 || final.Load() != 2 {
+				t.Fatalf("bad slowTLS/unsent retry: pre=%d final=%d target=%d TLS=%v", pre.Load(), final.Load(), received.Load(), response.TLS != nil)
+			}
+		})
 	}
-	client := &http.Client{Transport: testTransport(server, permit, 2*time.Second)}
-	response, err := client.Get(server.URL)
-	if err != nil {
-		t.Fatal(err)
+}
+
+func TestExpiredPermissionReentersBeforeTargetDial(t *testing.T) {
+	for _, retryErr := range []error{nil, ErrPending, errors.New("local HTTP permit expired"), fmt.Errorf("IPC: %w", ErrExpired)} {
+		t.Run(fmt.Sprint(retryErr), func(t *testing.T) {
+			var accepted, received, calls atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				received.Add(1)
+				body, _ := io.ReadAll(r.Body)
+				if string(body) != "single-use body" {
+					t.Error("body was consumed during unsent admission retries")
+				}
+				fmt.Fprint(w, "ok")
+			}))
+			server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateNew {
+					accepted.Add(1)
+				}
+			}
+			server.Start()
+			defer server.Close()
+			permit := func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
+				if calls.Add(1) <= 3 {
+					if !wait || accepted.Load() != 0 {
+						t.Error("queueing held a target socket")
+					}
+					return time.Now().Add(-time.Millisecond), retryErr
+				}
+				return time.Now().Add(85 * time.Millisecond), nil
+			}
+			ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			defer stop()
+			request, _ := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, io.NopCloser(strings.NewReader("single-use body")))
+			response, err := (&http.Client{Transport: testTransport(server, permit, time.Second)}).Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response.Body.Close()
+			if calls.Load() < 4 || accepted.Load() != 1 || received.Load() != 1 {
+				t.Fatal("expired permission terminated or repeated target traffic", calls.Load(), accepted.Load(), received.Load())
+			}
+		})
 	}
-	defer response.Body.Close()
-	io.Copy(io.Discard, response.Body)
-	if response.StatusCode != 200 || response.TLS == nil || len(response.TLS.PeerCertificates) == 0 || received.Load() != 1 || pre.Load() != 2 || final.Load() != 2 {
-		t.Fatalf("bad slowTLS/unsent retry: pre=%d final=%d target=%d TLS=%v", pre.Load(), final.Load(), received.Load(), response.TLS != nil)
+}
+
+func TestExpiredPermissionWaitRetainsCancellationAndFatalErrors(t *testing.T) {
+	for _, permissionErr := range []error{errors.New("local HTTP permit expired"), errors.New("task execution is stale")} {
+		t.Run(permissionErr.Error(), func(t *testing.T) {
+			var accepted, calls atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unadmitted target request") }))
+			server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateNew {
+					accepted.Add(1)
+				}
+			}
+			server.Start()
+			defer server.Close()
+			permit := func(context.Context, string, string, string, bool) (time.Time, error) {
+				calls.Add(1)
+				return time.Time{}, permissionErr
+			}
+			ctx, stop := context.WithTimeout(context.Background(), 40*time.Millisecond)
+			defer stop()
+			request, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+			_, err := (&http.Client{Transport: testTransport(server, permit, time.Second)}).Do(request)
+			if pendingPermit(permissionErr) {
+				if !errors.Is(err, context.DeadlineExceeded) || calls.Load() < 1 || calls.Load() > 20 {
+					t.Fatal("expiry wait lost cancellation or spun", err, calls.Load())
+				}
+			} else if !errors.Is(err, permissionErr) || calls.Load() != 1 {
+				t.Fatal("fatal permission error was retried", err, calls.Load())
+			}
+			if accepted.Load() != 0 {
+				t.Fatal("permission failure opened a target socket")
+			}
+		})
 	}
 }
 func TestNoRetryAfterHTTPWriteAndCancellationBeforeDial(t *testing.T) {

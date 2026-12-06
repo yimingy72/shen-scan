@@ -25,28 +25,12 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	progress.CompletedRuleIDs = append([]string(nil), progress.CompletedRuleIDs...)
 	progress.Matches = append([]webevidence.Match(nil), progress.Matches...)
 	failure := func(err error) Observation {
+		a.log.Warn("full HTTP collection incomplete", "task_id", task.ID, "error", err)
 		obs := fullWebFailure(ep, progress, err)
 		obs.WebScanOptions = payload.WebScanOptions
 		return obs
 	}
 
-	release, err := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
-	if err != nil {
-		return err
-	}
-	defer release()
-	select {
-	case a.endpointSlots <- struct{}{}:
-		defer func() { <-a.endpointSlots }()
-	case <-ctx.Done():
-		return context.Cause(ctx)
-	}
-	select {
-	case a.httpxSlots <- struct{}{}:
-		defer func() { <-a.httpxSlots }()
-	case <-ctx.Done():
-		return context.Cause(ctx)
-	}
 	targets, err := prepareHTTPXTargets(ctx, a, []Endpoint{ep})
 	if err != nil {
 		return emit(failure(err))
@@ -62,6 +46,34 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	ip, err := a.httpDialHost(ctx, parsed.Hostname(), urlPort(parsed), ep.IP, parsed.Hostname())
 	if err != nil {
 		return emit(failure(err))
+	}
+	release, err := a.acquireHTTPTarget(ctx, ip)
+	if err != nil {
+		return err
+	}
+	release = onceRelease(release)
+	defer release()
+	var releaseNetwork func()
+	var releaseEndpoint func()
+	select {
+	case a.endpointSlots <- struct{}{}:
+		releaseEndpoint = onceRelease(func() { <-a.endpointSlots })
+		defer releaseEndpoint()
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+	select {
+	case a.httpxSlots <- struct{}{}:
+		released := false
+		releaseNetwork = func() {
+			if !released {
+				released = true
+				<-a.httpxSlots
+			}
+		}
+		defer releaseNetwork()
+	case <-ctx.Done():
+		return context.Cause(ctx)
 	}
 	cff, cached := a.ruleSets.cff(payload.RulesRef)
 	if !cached {
@@ -91,8 +103,17 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		return emit(failure(err))
 	}
 	input.AdmissionURL, input.AdmissionToken = admission, token
+	probeStarted := time.Now()
 	output, probeErr := a.runWebHelper(segmentCtx, binary, input)
+	a.log.Info("full HTTP probe finished", "task_id", task.ID, "seconds", time.Since(probeStarted).Seconds(), "error", probeErr)
 	closeAdmission()
+	// Matching uses its own helper pool. The physical Web helper has finished;
+	// retain the actual-IP guard for active traffic without starving other IPs.
+	releaseNetwork()
+	if payload.WebScanOptions != nil && !payload.WebScanOptions.Active {
+		releaseEndpoint()
+		release()
+	}
 	var probe webevidence.ProbeResult
 	if probeErr == nil {
 		probeErr = json.Unmarshal(output, &probe)
@@ -139,7 +160,9 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 			resolve := func(c context.Context) (string, error) {
 				return a.fingerprints.cache.get(c, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 			}
+			matchStarted := time.Now()
 			match, err = a.fingerprints.matchBundle(ctx, request, payload.FingerprintBundleSchema, resolve)
+			a.log.Info("passive matcher finished", "task_id", task.ID, "seconds", time.Since(matchStarted).Seconds(), "error", err)
 			if err != nil {
 				obs.Error = joinWebError(obs.Error, err.Error())
 			} else if match.ExecutionProfile != webevidence.FullProfile || match.Identity != identity {
@@ -197,7 +220,9 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 			return a.fingerprints.cache.get(ctx, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 		}
 		beforeMatch := budget.count()
+		matchStarted := time.Now()
 		match, err = a.fingerprints.matchBundle(segmentCtx, request, payload.FingerprintBundleSchema, resolve)
+		a.log.Info("active matcher finished", "task_id", task.ID, "seconds", time.Since(matchStarted).Seconds(), "error", err)
 		closeAdmission()
 		progress.SegmentRequestsUsed += budget.count() - progress.RequestsUsed
 		progress.RequestsUsed = budget.count()

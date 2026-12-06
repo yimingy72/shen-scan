@@ -66,22 +66,38 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	if confirmFastBanner(&obs, banner) {
 		return obs, true
 	}
-	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
+	if postgresErrorFrame(banner) {
+		confirmFastService(&obs, "postgresql", "PostgreSQL", "")
+		return obs, true
+	}
+	// A closed, incomplete binary greeting is evidence, never an HTTP target
+	// guess. Do not spend HTTP credit or send TLS on a truncated server frame.
+	if bytes.IndexByte(banner, 0) >= 0 {
+		obs.Error = "incomplete binary protocol greeting"
+		return obs, false
+	}
 	var probe []byte
-	switch ep.Port {
-	case 5432:
-		// Invalid protocol version elicits a structured PostgreSQL ErrorResponse
-		// before authentication. No credentials, query or database mutation.
-		probe = []byte{0, 0, 0, 8, 0, 0, 0, 0}
-	case 3389:
+	var releaseHTTP func()
+	respHint := len(banner) > 0 && bytes.Contains(banner, []byte("\r\n")) && strings.ContainsRune("+-:$*", rune(banner[0]))
+	switch {
+	case ep.Port == 5432:
+		return a.fastPostgres(ctx, conn, ep, obs)
+	case ep.Port == 3389:
 		probe = []byte{3, 0, 0, 19, 14, 224, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0}
-	case 6379:
+	case ep.Port == 6379 || respHint:
 		probe = []byte("*1\r\n$4\r\nPING\r\n")
-	case 11211:
+	case ep.Port == 11211:
 		probe = []byte("version\r\n")
 	default:
 		// HTTP service detection uses the same actual-IP admission path as Web
 		// execution. Its per-probe remaining budget prevents speculative leases.
+		release, lockErr := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
+		if lockErr != nil {
+			obs.Error = lockErr.Error()
+			return obs, false
+		}
+		releaseHTTP = onceRelease(release)
+		defer releaseHTTP()
 		permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 		deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), port)
 		if permitErr != nil {
@@ -94,6 +110,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		}
 		probe = []byte("HEAD / HTTP/1.0\r\nHost: " + serviceHost(ep) + "\r\nUser-Agent: " + a.cfg.ServiceProbeUserAgent + "\r\n\r\n")
 	}
+	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
 	if _, err = conn.Write(probe); err != nil {
 		obs.Error = err.Error()
 		return obs, false
@@ -101,6 +118,10 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	banner = readServiceFrame(conn)
 	if confirmFastBanner(&obs, banner) {
 		if obs.Service == "http" && (obs.StatusCode == 400 || obs.StatusCode == 426) {
+			if releaseHTTP != nil {
+				releaseHTTP()
+			}
+			conn.Close()
 			if secured, known := a.fastTLS(ctx, ep, obs); known {
 				return secured, true
 			}
@@ -119,10 +140,79 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		obs.Banner = string(banner)
 	}
 	// A nonstandard TLS service gets one bounded ClientHello, with SNI/ALPN.
-	if ep.Port != 5432 && ep.Port != 3389 && ep.Port != 6379 && ep.Port != 11211 && ctx.Err() == nil {
+	if ep.Port != 5432 && ep.Port != 3389 && ep.Port != 6379 && ep.Port != 11211 && !respHint && ctx.Err() == nil {
+		if releaseHTTP != nil {
+			releaseHTTP()
+		}
+		conn.Close()
 		return a.fastTLS(ctx, ep, obs)
 	}
 	return obs, false
+}
+
+// SSLRequest plus an invalid protocol StartupMessage uses no login or query.
+// A single S/N byte is never a protocol decision: confirmation requires the
+// complete structured ErrorResponse, with optional TLS between the messages.
+func (a *Agent) fastPostgres(ctx context.Context, conn net.Conn, ep Endpoint, obs Observation) (Observation, bool) {
+	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
+	if _, err := conn.Write([]byte{0, 0, 0, 8, 4, 210, 22, 47}); err != nil {
+		return obs, false
+	}
+	frame := readPostgresReply(conn)
+	if postgresErrorFrame(frame) {
+		confirmFastService(&obs, "postgresql", "PostgreSQL", "")
+		return obs, true
+	}
+	if len(frame) != 1 || frame[0] != 'S' && frame[0] != 'N' {
+		return obs, false
+	}
+	if frame[0] == 'S' {
+		_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
+		tlsConn := tls.Client(conn, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, ServerName: serviceHost(ep)})
+		if tlsConn.HandshakeContext(ctx) != nil {
+			return obs, false
+		}
+		conn = tlsConn
+	}
+	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
+	if _, err := conn.Write([]byte{0, 0, 0, 8, 0, 0, 0, 0}); err != nil {
+		return obs, false
+	}
+	frame = readPostgresReply(conn)
+	if !postgresErrorFrame(frame) {
+		return obs, false
+	}
+	obs.Banner = string(frame)
+	confirmFastService(&obs, "postgresql", "PostgreSQL", "")
+	return obs, true
+}
+
+func readPostgresReply(conn net.Conn) []byte {
+	var first [1]byte
+	if _, err := io.ReadFull(conn, first[:]); err != nil {
+		return nil
+	}
+	if first[0] == 'S' || first[0] == 'N' {
+		return first[:]
+	}
+	if first[0] != 'E' {
+		return nil
+	}
+	var length [4]byte
+	if _, err := io.ReadFull(conn, length[:]); err != nil {
+		return nil
+	}
+	n := int(binary.BigEndian.Uint32(length[:]))
+	if n < 4 || n > 4095 {
+		return nil
+	}
+	frame := make([]byte, n+1)
+	frame[0] = 'E'
+	copy(frame[1:], length[:])
+	if _, err := io.ReadFull(conn, frame[5:]); err != nil {
+		return nil
+	}
+	return frame
 }
 
 func serviceHost(ep Endpoint) string {
@@ -155,9 +245,15 @@ func (a *Agent) fastTLS(ctx context.Context, ep Endpoint, obs Observation) (Obse
 	}
 	// TLS alone is evidence of TLS, not proof of a non-Web protocol. The Web
 	// candidate remains true, including when the HTTP follow-up is rate limited.
+	release, lockErr := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
+	if lockErr != nil {
+		return obs, true
+	}
+	defer release()
 	permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 	deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
 	if permitErr == nil && time.Now().Before(deadline) {
+		_ = tlsConn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
 		_, err = io.WriteString(tlsConn, "HEAD / HTTP/1.0\r\nHost: "+serviceHost(ep)+"\r\nUser-Agent: "+a.cfg.ServiceProbeUserAgent+"\r\n\r\n")
 		if err == nil {
 			banner := readServiceFrame(tlsConn)
@@ -348,7 +444,11 @@ func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit
 			return nmapObservation(ep), false
 		}
 		defer func() { <-a.endpointSlots }()
-		return a.fastService(ctx, ep)
+		obs, known := a.fastService(ctx, ep)
+		if !known {
+			a.log.Info("native service fallback", "ip", ep.IP, "port", ep.Port, "error", obs.Error)
+		}
+		return obs, known
 	}
 	boundedSlow := func(ctx context.Context, ep Endpoint) Observation {
 		if cap(a.endpointSlots) < 2 {

@@ -33,6 +33,7 @@ type observer struct {
 	grants                      map[string][]time.Time
 	seen                        map[string]bool
 	creditLeases, sessionLeases int
+	rpc                         map[string]rpcProfile
 }
 
 func newObserver(h http.Handler) *observer {
@@ -53,6 +54,7 @@ func (w *responseCopy) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 func (o *observer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer o.profileRPC(r.URL.Path)()
 	if r.URL.Path == "/api/tasks/claim" {
 		// Coordinator-approved TEST seam, confined to this harness. The ordinary
 		// Control still owns every claim, range, quota and accepted observation.

@@ -58,8 +58,8 @@ func TestHTTPConnectionReservationsFollowExecutionPath(t *testing.T) {
 	}
 	// These task reservations have no initialized helpers. Warm concurrency is
 	// exercised through real IPC in TestHelperStartupAdmission.
-	if got := fmt.Sprint(a.claimOptions()); got != "[]" {
-		t.Fatalf("cold helper reservations admitted more work: %s", got)
+	if got := fmt.Sprint(a.claimOptions()); got != "[[port] [service]]" {
+		t.Fatalf("cold helper admitted heavy work or blocked native lanes: %s", got)
 	}
 	a.active["http2"] = activeTask{typeName: "http", connectionSlots: 2, webHelper: true}
 	if a.estimatedConnections() != 8 {

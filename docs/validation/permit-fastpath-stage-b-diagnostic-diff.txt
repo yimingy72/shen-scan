@@ -1,0 +1,21 @@
+recall ports=100.0000% HTTP_core=95.4545% nuclei=100.0000% DOM=3/3 DOM+fingerprints=94.8718% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        52.119         1.022x
+port                          29.367        35.159         0.835x
+service                       20.167        22.306         0.904x
+http                          48.016        50.579         0.949x
+browser_screenshot            11.951        12.977         0.921x
+nuclei                         1.411         1.625         0.868x
+PG_write_transactions           1268          1056    reduction=+16.72%
+HTTP_requests                    234           229    reduction=+2.14%
+fingerprint_requests             210           207    reduction=+1.43%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648        914428    reduction=-0.86%
+screenshot_bytes              255805        138669    reduction=+45.79%
+screenshot hashes identical=2/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+FAIL: report: core HTTP fixture coverage missing (20 A + 2 B)
+FAIL: report: missing negative guard / httpsLocked checks
+FAIL: per-IP safety evidence missing for connected baseline IP 127.88.4.13
+FAIL: core HTTP recall 95.4545%: drop > 1.0%
+FAIL: DOM consistency 3/3 = 100.0000%; DOM + extracted fingerprint consistency 94.8718%; required >= 98% for both
+exit status 1

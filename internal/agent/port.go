@@ -343,38 +343,6 @@ func scanMasscan(r io.Reader, emit func(Observation) error) error {
 	return scanner.Err()
 }
 
-func (a *Agent) runConnectPorts(ctx context.Context, payload portPayload, emit func(Observation) error) error {
-	if !a.policy.allowPrivate {
-		return &TaskError{Reason: "connect test executor requires SCAN_ALLOW_PRIVATE_TARGETS=true", Retryable: false}
-	}
-	if len(payload.TestPorts) == 0 {
-		return &TaskError{Reason: "connect test executor requires payload.test_ports and never substitutes for 1-65535", Retryable: false}
-	}
-	for _, target := range payload.Targets {
-		for _, port := range payload.TestPorts {
-			if port < 1 || port > 65535 {
-				return &TaskError{Reason: "invalid test port", Retryable: false}
-			}
-			address := net.JoinHostPort(target, strconv.Itoa(port))
-			if err := a.policy.validateEndpoint(ctx, target, strconv.Itoa(port)); err != nil {
-				return &TaskError{Reason: err.Error(), Retryable: false}
-			}
-			conn, err := (&net.Dialer{Timeout: 750 * time.Millisecond}).DialContext(ctx, "tcp", address)
-			if err != nil {
-				if errors.Is(err, context.Canceled) {
-					return err
-				}
-				continue
-			}
-			_ = conn.Close()
-			if err := emit(Observation{Kind: "port", Target: target, IP: target, Port: port, Protocol: "tcp"}); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // parseTCPPortRange accepts one inclusive interval. The control plane owns the
 // manifest whose union is 1..65535; a worker must execute exactly its interval.
 func parseTCPPortRange(value string) (first, last int, err error) {

@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
 	"strconv"
 	"sync"
@@ -130,12 +132,13 @@ func TestHTTPCreditDelayedReplyAndCancellation(t *testing.T) {
 	t.Run("reply past all slot windows", func(t *testing.T) {
 		a := newHTTPXTestAgent(t, "unused")
 		calls, _ := creditControl(t, a, 2, 250*time.Millisecond)
-		ctx := a.withHTTPBudget(context.Background(), Task{ID: "delayed", AttemptNo: 1, HTTPCreditVersion: 1})
-		if _, err := admitHTTPPermit(ctx, "127.0.0.2", "credit.test", "80"); err == nil {
-			t.Fatal("expired in-transit credit was admitted")
+		ctx, stop := context.WithTimeout(a.withHTTPBudget(context.Background(), Task{ID: "delayed", AttemptNo: 1, HTTPCreditVersion: 1}), 550*time.Millisecond)
+		defer stop()
+		if _, err := admitHTTPPermit(ctx, "127.0.0.2", "credit.test", "80"); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("waiting credit did not retain the caller deadline", err)
 		}
-		if calls.Load() != 1 {
-			t.Fatal("expired lease caused an unbounded retry loop", calls.Load())
+		if calls.Load() < 1 || calls.Load() > 3 {
+			t.Fatal("expired lease ignored cancellation or spun without pacing", calls.Load())
 		}
 	})
 	t.Run("nonwaiting and cancelled wait", func(t *testing.T) {
@@ -158,6 +161,172 @@ func TestHTTPCreditDelayedReplyAndCancellation(t *testing.T) {
 			t.Fatal("cancelled task contacted Control", calls.Load())
 		}
 	})
+}
+
+func TestHTTPCreditWaitingCallbacksRenewPastExpiredLeases(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	const concurrent = 12
+	var leases atomic.Int32
+	thirdExpired := make(chan struct{})
+	var rateMu sync.Mutex
+	var nextStart time.Time
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Sequence string             `json:"request_id"`
+			Credit   httpcredit.Request `json:"credit"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			w.WriteHeader(400)
+			return
+		}
+		if req.Credit.LeaseID != "" {
+			json.NewEncoder(w).Encode(map[string]bool{"settled": true})
+			return
+		}
+		n := leases.Add(1)
+		count := min(4, req.Credit.Count)
+		if n <= 4 {
+			count = 1
+		}
+		now := time.Now()
+		start := now.Add(10 * time.Millisecond)
+		rateMu.Lock()
+		if nextStart.After(start) {
+			start = nextStart
+		}
+		nextStart = start.Add(time.Duration(count) * httpcredit.Interval)
+		rateMu.Unlock()
+		seq, _ := strconv.ParseInt(req.Sequence, 10, 64)
+		credit := httpcredit.Lease{ID: strconv.Itoa(int(n)), IssuerNonce: req.Credit.IssuerNonce, Count: count, SeqStart: seq, SeqEnd: seq + int64(count) - 1, Start: start, Until: start.Add(time.Duration(count-1)*httpcredit.Interval + httpcredit.Window), IntervalMS: httpcredit.Interval.Milliseconds(), WindowMS: httpcredit.Window.Milliseconds()}
+		if n <= 4 {
+			select {
+			case <-time.After(120 * time.Millisecond):
+			case <-r.Context().Done():
+				return
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "credit": credit})
+		if n == 3 {
+			close(thirdExpired)
+		}
+	}))
+	defer control.Close()
+	a.client.baseURL = control.URL
+	ctx, stop := context.WithTimeout(a.withHTTPBudget(context.Background(), Task{ID: "waiting", AttemptNo: 1, HTTPCreditVersion: 1}), 8*time.Second)
+	defer stop()
+	base, _ := url.Parse("http://credit.test/")
+	entry := &webEntryBudget{maximum: concurrent}
+	endpoint, token, closeAdmission, err := startWebProbeAdmission(ctx, "entry", "127.0.0.2", base, false, &webAdmissionLimit{entry: entry, maxRequests: concurrent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAdmission()
+	admit := func(seq int) error {
+		body, _ := json.Marshal(map[string]any{"id": "entry", "url": base.String(), "request_seq": seq, "wait": true})
+		r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		r.Header.Set("Authorization", "Bearer "+token)
+		response, err := http.DefaultClient.Do(r)
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			return fmt.Errorf("wait=true terminated with HTTP %d", response.StatusCode)
+		}
+		var result struct {
+			ValidMS int64 `json:"valid_for_ms"`
+		}
+		if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+			return err
+		}
+		if result.ValidMS <= 0 {
+			return fmt.Errorf("expired local credit issued")
+		}
+		return nil
+	}
+	results := make(chan error, concurrent)
+	go func() { results <- admit(1) }()
+	select {
+	case <-thirdExpired:
+	case <-ctx.Done():
+		t.Fatal("expired credit injection did not complete")
+	}
+	for i := 2; i <= concurrent; i++ {
+		go func(seq int) { results <- admit(seq) }(i)
+	}
+	for i := 0; i < concurrent; i++ {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	// Renewing a previously counted logical operation also waits normally.
+	if err := admit(1); err != nil {
+		t.Error(err)
+	}
+	if entry.count() != concurrent || leases.Load() < 5 {
+		t.Fatal("renewal changed logical bounds or skipped expiry injection", entry.count(), leases.Load())
+	}
+	settleHTTPBudget(ctx)
+}
+
+func TestHTTPCreditSparsePoCDoesNotReserveLongRateTail(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	var mu sync.Mutex
+	var nextStart time.Time
+	var counts []int
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Sequence string             `json:"request_id"`
+			Credit   httpcredit.Request `json:"credit"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			w.WriteHeader(400)
+			return
+		}
+		if req.Credit.LeaseID != "" {
+			json.NewEncoder(w).Encode(map[string]bool{"settled": true})
+			return
+		}
+		mu.Lock()
+		now := time.Now()
+		if nextStart.After(now.Add(100 * time.Millisecond)) {
+			mu.Unlock()
+			json.NewEncoder(w).Encode(map[string]any{"granted": false, "retry_after_ms": 1000})
+			return
+		}
+		counts = append(counts, req.Credit.Count)
+		first := len(counts) == 1
+		start := now.Add(10 * time.Millisecond)
+		if nextStart.After(start) {
+			start = nextStart
+		}
+		nextStart = start.Add(time.Duration(req.Credit.Count) * httpcredit.Interval)
+		mu.Unlock()
+		seq, _ := strconv.ParseInt(req.Sequence, 10, 64)
+		credit := httpcredit.Lease{ID: req.Sequence, IssuerNonce: req.Credit.IssuerNonce, Count: req.Credit.Count, SeqStart: seq, SeqEnd: seq + int64(req.Credit.Count) - 1, Start: start, Until: start.Add(time.Duration(req.Credit.Count-1)*httpcredit.Interval + httpcredit.Window), IntervalMS: httpcredit.Interval.Milliseconds(), WindowMS: httpcredit.Window.Milliseconds()}
+		if first {
+			time.Sleep(120 * time.Millisecond) // Reply past the entire usable window.
+		}
+		json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "credit": credit})
+	}))
+	defer control.Close()
+	a.client.baseURL = control.URL
+	ctx, stop := context.WithTimeout(a.withHTTPBudget(context.Background(), Task{ID: "sparse-poc", Type: "poc", AttemptNo: 1, HTTPCreditVersion: 1}), time.Second)
+	defer stop()
+	if _, err := admitHTTPPermit(ctx, "127.0.0.2", "credit.test", "80"); err != nil {
+		t.Fatal("a sparse probe retained an unusable long rate reservation", err)
+	}
+	mu.Lock()
+	if len(counts) != 2 || counts[0] != 1 || counts[1] != 1 {
+		t.Error("cold PoC reserved speculative bulk credit", counts)
+	}
+	mu.Unlock()
+	settleHTTPBudget(ctx)
 }
 
 func TestHTTPCreditControlDisconnectAndProcessRestart(t *testing.T) {

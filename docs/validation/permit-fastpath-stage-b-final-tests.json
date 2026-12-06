@@ -1,0 +1,157 @@
+{
+  "command": "GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 -timeout=6m -json ./...",
+  "database": "fresh owned PostgreSQL cluster, isolated test schemas",
+  "packages": [
+    {
+      "Package": "scanplatform/bench",
+      "Action": "skip",
+      "Elapsed": 0
+    },
+    {
+      "Package": "scanplatform/bench/amdahl",
+      "Action": "skip",
+      "Elapsed": 0
+    },
+    {
+      "Package": "scanplatform/bench/harness",
+      "Action": "pass",
+      "Elapsed": 1.3719999999999999
+    },
+    {
+      "Package": "scanplatform/bench/judge",
+      "Action": "pass",
+      "Elapsed": 1.472
+    },
+    {
+      "Package": "scanplatform/bench/model",
+      "Action": "skip",
+      "Elapsed": 0
+    },
+    {
+      "Package": "scanplatform/bench/native-tool",
+      "Action": "skip",
+      "Elapsed": 0
+    },
+    {
+      "Package": "scanplatform/bench/prepare",
+      "Action": "skip",
+      "Elapsed": 0
+    },
+    {
+      "Package": "scanplatform/cmd/agent",
+      "Action": "skip",
+      "Elapsed": 0
+    },
+    {
+      "Package": "scanplatform/cmd/server",
+      "Action": "pass",
+      "Elapsed": 1.057
+    },
+    {
+      "Package": "scanplatform/internal/agent",
+      "Action": "pass",
+      "Elapsed": 100.202
+    },
+    {
+      "Package": "scanplatform/internal/cloud",
+      "Action": "pass",
+      "Elapsed": 19.63
+    },
+    {
+      "Package": "scanplatform/internal/control",
+      "Action": "pass",
+      "Elapsed": 136.06
+    },
+    {
+      "Package": "scanplatform/internal/fingerprintbundle",
+      "Action": "pass",
+      "Elapsed": 1.025
+    },
+    {
+      "Package": "scanplatform/internal/httpadmission",
+      "Action": "pass",
+      "Elapsed": 5.7620000000000005
+    },
+    {
+      "Package": "scanplatform/internal/httpcredit",
+      "Action": "pass",
+      "Elapsed": 1.022
+    },
+    {
+      "Package": "scanplatform/internal/pocpolicy",
+      "Action": "pass",
+      "Elapsed": 1.6560000000000001
+    },
+    {
+      "Package": "scanplatform/internal/rulelib",
+      "Action": "pass",
+      "Elapsed": 1.2730000000000001
+    },
+    {
+      "Package": "scanplatform/internal/rulesource",
+      "Action": "pass",
+      "Elapsed": 1.365
+    },
+    {
+      "Package": "scanplatform/internal/webevidence",
+      "Action": "pass",
+      "Elapsed": 1.018
+    }
+  ],
+  "tests": {
+    "pass": 921,
+    "skip": 43
+  },
+  "skipped": [
+    "TestConnectSweepMicro",
+    "TestFrozenNucleiRealHelperSwitches",
+    "TestFingerprintHelperManifestAndErrorIsolation",
+    "TestHelperMemoryPressureRealWarmCycles",
+    "TestWebProbeSharedIPContention",
+    "TestRealHTTPXCFFDiscovery",
+    "TestNmapLoopbackHTTP",
+    "TestNmapRealSilentDeadline",
+    "TestRealNucleiBatchSingleResponseAndCancelResume",
+    "TestRealNucleiBatchProxy502CannotBecomeTargetEvidence",
+    "TestRealNucleiPoC",
+    "TestRealNucleiRootPoC",
+    "TestNucleiOriginalExecutionStates",
+    "TestFastPathRealNmapMicro",
+    "TestServiceThroughputRealNmapCoverage",
+    "TestP2AgentEnrichmentRealHelper",
+    "TestP2SlowTLSSupplementRefreshesOneLogicalRequest",
+    "TestP2ClaimAdvertisesOnlyExactEnrichmentCapability",
+    "TestP2RealEightRequestAndCrossOriginBoundary",
+    "TestFullWebInlinePNGUsesVerifiedNavigationSource",
+    "TestFullWebRealNavigationEvidence",
+    "TestWebProbePoolParallelReuseAndCancelIsolation",
+    "TestRealWebProbeHelpers",
+    "TestWebProbeProcessReuseCancellationAndIdentity",
+    "TestWebProbePermitsTLSPageAndIcons",
+    "TestFingerprintCheckerBuildsAndValidates",
+    "TestFingerprintExportFrozenNuclei",
+    "TestFingerprintReimportBaselineManifest",
+    "TestFingerprintReimportChangedPublicSemantics",
+    "TestFingerprintNewTaskDoesNotTrustStaleDerivedManifest",
+    "TestFingerprintTaskSnapshotAndLeaseDownload",
+    "TestFullHTTPRealNavigationEvidence",
+    "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+    "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+    "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+    "TestIntegrationBrowserAPI",
+    "TestIntegrationRendererAgentControl",
+    "TestServiceThroughputAcceptRealNmap",
+    "TestLiveRuleSourcesAndClaimCapacity",
+    "TestAuditOfficialNucleiArchive",
+    "TestConvertOfficialNucleiArchive",
+    "TestFetchOfficialNuclei",
+    "TestConvertWappalyzerCorpus"
+  ],
+  "failed": [],
+  "affected_helper_integration": {
+    "command": "GOMAXPROCS=1 go test -race -p 1 -count=1 -run 'TestAdmissionQueueAndDeliveryTiming|TestProbeQueueOutsideNetworkTimeout' ./...",
+    "module": "cmd/web-probe-worker",
+    "result": "selected tests passed; browserfp had no selected test",
+    "boundary": "Helper sources unchanged; this selected regression run does not replace the earlier complete-module failure evidence."
+  }
+}

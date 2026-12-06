@@ -129,7 +129,7 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 		if err = tx.QueryRow(ctx, `SELECT type FROM tasks WHERE id=$1`, taskID).Scan(&kind); err != nil {
 			return out, 503, err
 		}
-		if kind != "http" || !sharedCreditPayload(payload) {
+		if kind != "http" && kind != "service" || !sharedCreditPayload(payload) {
 			return out, 400, errors.New("session credit requires an HTTP task without cumulative request accounting")
 		}
 	}
@@ -381,7 +381,7 @@ func lockSharedCreditSettlement(ctx context.Context, tx pgx.Tx, taskID string, r
 	}
 	var payload, token []byte
 	err := tx.QueryRow(ctx, `SELECT t.payload,w.token_hash FROM tasks t JOIN workers w ON w.id=t.worker_id
- WHERE t.id=$1 AND t.attempt_no=$2 AND t.worker_id=$3 AND t.session_id=$4 AND w.session_id=$4 AND t.state='completed' AND t.type='http'
+ WHERE t.id=$1 AND t.attempt_no=$2 AND t.worker_id=$3 AND t.session_id=$4 AND w.session_id=$4 AND t.state='completed' AND t.type IN('http','service')
  FOR UPDATE OF t FOR SHARE OF w`, taskID, req.AttemptNo, req.WorkerID, req.SessionID).Scan(&payload, &token)
 	hash, ok := ctx.Value(workerTokenKey{}).([32]byte)
 	if err != nil || !ok || subtle.ConstantTimeCompare(token, hash[:]) != 1 || !sharedCreditPayload(payload) {

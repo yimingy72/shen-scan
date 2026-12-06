@@ -18,12 +18,27 @@ type pooledHTTPCredit struct {
 	local *localHTTPCredit
 }
 type httpSessionCredits struct {
+	shards [32]*httpCreditShard
+}
+type httpCreditShard struct {
 	lock chan struct{}
 	ips  map[string]pooledHTTPCredit
 }
 
 func newHTTPSessionCredits() *httpSessionCredits {
-	return &httpSessionCredits{lock: make(chan struct{}, 1), ips: make(map[string]pooledHTTPCredit)}
+	p := &httpSessionCredits{}
+	for i := range p.shards {
+		p.shards[i] = &httpCreditShard{lock: make(chan struct{}, 1), ips: make(map[string]pooledHTTPCredit)}
+	}
+	return p
+}
+
+func (p *httpSessionCredits) forIP(ip string) *httpCreditShard {
+	h := uint32(2166136261)
+	for i := range ip {
+		h = (h ^ uint32(ip[i])) * 16777619
+	}
+	return p.shards[h%uint32(len(p.shards))]
 }
 
 func plainHTTPTask(task Task) bool {
@@ -32,7 +47,7 @@ func plainHTTPTask(task Task) bool {
 		Phase    string          `json:"phase"`
 		Progress json.RawMessage `json:"http_progress"`
 	}
-	return task.Type == "http" && json.Unmarshal(task.Payload, &p) == nil && p.Profile == "" && p.Phase == "" && len(p.Progress) == 0
+	return (task.Type == "http" || task.Type == "service" && task.HTTPServicePool) && json.Unmarshal(task.Payload, &p) == nil && p.Profile == "" && p.Phase == "" && len(p.Progress) == 0
 }
 
 // The pool owns rate slots only. Each consumer must still be an authorized,
@@ -46,7 +61,7 @@ func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wa
 	if err := b.bindCreditEndpoint(key); err != nil {
 		return nil, 0, err
 	}
-	p := b.shared
+	p := b.shared.forIP(key.ip)
 	select {
 	case p.lock <- struct{}{}:
 	case <-ctx.Done():
@@ -57,7 +72,7 @@ func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wa
 		return nil, 0, context.Cause(ctx)
 	}
 	demand := httpcredit.MaxCount
-	if b.reservation != nil {
+	if b.reservation != nil || b.task.Type == "service" {
 		demand = 4
 	}
 	if credit, ok := p.ips[key.ip]; ok {
@@ -67,17 +82,15 @@ func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wa
 			}
 			return slot, 0, err
 		}
-		if b.reservation != nil && credit.local.consumed == credit.local.lease.Count {
+		if (b.reservation != nil || b.task.Type == "service") && credit.local.consumed == credit.local.lease.Count {
 			demand = min(httpcredit.MaxCount, credit.local.lease.Count*4)
 		}
 		credit.owner.closeCredit(ctx, credit.key, credit.local)
-		delete(credit.owner.credits, credit.key)
 		delete(p.ips, key.ip)
 	}
 	// Bound memory to the active credit window, even across many completed tasks.
 	for ip, credit := range p.ips {
 		if !validHTTPPermitDeadline(credit.local.sent.Add(credit.local.lease.Until.Sub(credit.local.server))) {
-			delete(credit.owner.credits, credit.key)
 			delete(p.ips, ip)
 		}
 	}
@@ -89,7 +102,11 @@ func (b *httpTaskBudget) pooledPermit(ctx context.Context, key httpPermitKey, wa
 		b.grants.Add(1)
 	}
 	if local := b.credits[key]; local != nil {
-		p.ips[key.ip] = pooledHTTPCredit{b, key, local}
+		// The pool owns its metadata copy. Borrowers in different IP shards must
+		// never mutate the originating task's map or invert its budget lock.
+		owner := &httpTaskBudget{agent: b.agent, task: b.task}
+		p.ips[key.ip] = pooledHTTPCredit{owner, key, local}
+		delete(b.credits, key)
 	}
 	return slot, retry, err
 }
@@ -152,16 +169,53 @@ func (a *Agent) closeSharedHTTPCredits() {
 	}
 	ctx, stop := context.WithTimeout(context.Background(), time.Second)
 	defer stop()
-	p := a.httpCredits
-	select {
-	case p.lock <- struct{}{}:
-	case <-ctx.Done():
+	for _, p := range a.httpCredits.shards {
+		select {
+		case p.lock <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		for ip, credit := range p.ips {
+			credit.owner.closeCredit(ctx, credit.key, credit.local)
+			delete(p.ips, ip)
+		}
+		<-p.lock
+	}
+}
+
+// Settle while the original lease is still valid. Idle short tasks must not
+// leave known consumption unreported until Agent shutdown. Only the unissued
+// tail is discarded locally; central rate reservations never move backwards.
+func (a *Agent) maintainHTTPCredits(ctx context.Context) {
+	defer a.wg.Done()
+	if a.httpCredits == nil {
 		return
 	}
-	defer func() { <-p.lock }()
-	for ip, credit := range p.ips {
-		credit.owner.closeCredit(ctx, credit.key, credit.local)
-		delete(credit.owner.credits, credit.key)
-		delete(p.ips, ip)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		for _, p := range a.httpCredits.shards {
+			select {
+			case p.lock <- struct{}{}:
+			default:
+				continue
+			}
+			for ip, credit := range p.ips {
+				until := credit.local.sent.Add(credit.local.lease.Until.Sub(credit.local.server) - httpcredit.Safety)
+				if credit.local.next < credit.local.lease.Count && time.Until(until) > 100*time.Millisecond {
+					continue
+				}
+				closeCtx, stop := context.WithDeadline(ctx, until)
+				credit.owner.closeCredit(closeCtx, credit.key, credit.local)
+				stop()
+				delete(p.ips, ip)
+			}
+			<-p.lock
+		}
 	}
 }

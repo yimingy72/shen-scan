@@ -18,6 +18,7 @@ type RegisterRequest struct {
 }
 
 type RegisterResponse struct {
+	PipelineVersion  int    `json:"pipeline_version,omitempty"`
 	WorkerID         string `json:"worker_id"`
 	WorkerToken      string `json:"worker_token"`
 	HeartbeatSeconds int    `json:"heartbeat_seconds"`
@@ -44,6 +45,7 @@ type HeartbeatResponse struct {
 }
 
 type Task struct {
+	HTTPServicePool   bool            `json:"http_service_rate_pool,omitempty"`
 	HTTPPassivePool   bool            `json:"http_passive_rate_pool,omitempty"`
 	HTTPCreditVersion int             `json:"http_credit_version,omitempty"`
 	ID                string          `json:"id"`

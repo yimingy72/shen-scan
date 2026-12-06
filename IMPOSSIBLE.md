@@ -34,3 +34,30 @@ KILL 原因：
 真实边界：整个 connect 端口区间仍逐端口拨号且仅一个 port 任务执行；原生探测对截断/非完整协议帧保持未知，HTTP 探测还与实际 IP 信用竞争；HTTP helper 和 claim 调度有独立容量及等待。上述为待逐任务观测检验的源码机制，不能把单次总耗时差异全部归因于流式上传周期。
 KILL 原因：该原始组合未达到官方阈值；微测的适用范围不能替代完整流水线验证，PG 全库写事务也不能冒充 permit 专属写事务。
 后续重跑前提：追加逐任务时间线和真实事务来源观测，替换串行扫描与队头阻塞，保持所有守卫、协议置信度、IP速率及失败证据，再申请安静窗口重跑；当前任务继续，未按此失败候选收尾。
+
+## T3-B2 — conservative frame parsing and waiting-admission rejection
+
+编号：T3-B2
+日期：2026-12-06
+分支 / 目标：exp/10x-permit-fastpath；完整协议原生识别率 >=85–90%、双配置官方正确性全通过。
+尝试背景与假设：并发 connect 扫描、原生探测和分离任务/helper 容量能消除旧流水线阻塞；两次信用过期重试足以覆盖普通竞争。
+失败用例：GOMAXPROCS=1 样本 PASS、默认 GOMAXPROCS=2 样本 FAIL；后者 B-vulnerable 在 Web 探测 1.952987s 后收到本地 admission 429，误终止为 incomplete，Nuclei 阳性漏报。
+实测数据：双核样本总计40.510655s、port6.061641s、service4.127227s、HTTP38.569179s；PG写事务682、callback192、P9548.101196ms；原生124/172、fallback48/172；详细原始报告和裁判输出见 docs/validation/permit-fastpath-stage-b-reconstruction-2.json 及同名前缀 diff 文本。
+复现命令：工具经 PATH / SHEN 变量发现，GOFLAGS=-p=1 bench/run_benchmark.sh；go run ./bench/diff_baseline.go --baseline bench/golden_baseline.json --report bench/report.json；独立对照固定 GOMAXPROCS=1，再解除该变量。
+真实协议 / 调度边界：32个 MySQL/PostgreSQL greeting 声明长度大于服务端关闭前实际发送的字节，不能当完整握手成功；另16个 Redis 线索未完成标准PING响应，保守兜底。并发/网络延迟下正常信用可以连续过期超过三次；固定重试次数不是安全的等待语义。
+KILL 原因：拒绝该错误处理版本及将不完整帧冒充成功的替代方案；记录为失败的数据不能充当有效加速样本。
+后续重跑前提：保持90ms时隙与15s租约，等待型回调在既有截止时间内规范续领，增加并发续租回归并跑通根模块race；再次协调安静窗口完成两种配置官方复测，追加证据，保留本失败记录。
+
+## T3-B3 — local IPC can consume a narrow permission before dial
+
+编号：T3-B3
+日期：2026-12-06
+分支 / 目标：exp/10x-permit-fastpath；固定单核和默认双核官方样本均须正确性PASS。
+失败用例：修复429后，固定单核样本仍因一个C场景HTTP目标在真正连接前出现 local HTTP permit expired 而FAIL；默认双核样本PASS，二者B-vulnerable和Nuclei阳性均完整召回。
+实测数据：单核 total47.575481s、port6.744459s、service9.538289s、HTTP44.794429s、PG651、callback213、P9554.831514ms；双核 total43.585243s、port5.636017s、service5.179513s、HTTP40.746543s、PG646、callback207、P9524.052538ms；原始报告与diff见 docs/validation/permit-fastpath-stage-b-expiry-{1,2}.json 及同名前缀diff文本。
+复现命令：工具经PATH/SHEN变量发现，GOFLAGS=-p=1 bench/run_benchmark.sh，分别固定GOMAXPROCS=1和解除该变量；go run ./bench/diff_baseline.go --baseline bench/golden_baseline.json --report bench/report.json。
+真实时序边界：Agent返回的剩余有效期仍可能被本地IPC递送/调度消耗，helper会在目标拨号前保守拒绝；共享传输层原先将该正常过期当终止错误，且TLS后非等待复核有同类分支。扩大90ms时隙或15s租约无法证明正确，因此拒绝该替代方案。
+KILL 原因：该候选未达到双配置确定性PASS，零违规计数不能替代缺失的目标连接证据。
+后续重跑前提：仅在可证明未发出HTTP数据的传输分支规范重申许可，保持原调用截止时间、幂等/配额fence及发送后错误不重试；增加回归和全量race后重新协调安静窗口双样本验证。
+
+T3-B2 / T3-B3 后续证据（追加，保留原始失败）：共享传输层仅对拨号前及TLS后未发出HTTP数据的已知许可过期进行重入，保持原截止时间、90ms时隙与15s租约；对应回归及真实PG根模块race通过（921个通过事件、43个可选条件skip）。正式安静窗口下固定单核与默认双核两份官方runner和独立diff均PASS：total46.422147s/41.798638s、PG656/645、B-vulnerable及Nuclei阳性均1/1、记录的安全违规0；原始报告及diff为 docs/validation/permit-fastpath-stage-b-final-{1,2}.json 及同名前缀diff文本。此证据推翻上述两个错误处理版本的正确性阻塞，不推翻T3-B1的原始失败数据，也不代表已达到孤立分支端到端10x、联合阶段5x、官方fallback下降75%或官方permit写事务下降50x的性能目标。

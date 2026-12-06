@@ -15,6 +15,14 @@ import (
 )
 
 var ErrPending = errors.New("HTTP permission not immediately available")
+var ErrExpired = errors.New("local HTTP permit expired")
+
+func pendingPermit(err error) bool {
+	// Older local IPC adapters return this exact error without wrapping a
+	// sentinel. Only permission code can reach this check; no target response
+	// has been read. Other admission, identity and guard errors stay terminal.
+	return errors.Is(err, ErrPending) || errors.Is(err, ErrExpired) || err != nil && err.Error() == ErrExpired.Error()
+}
 
 type Permit func(context.Context, string, string, string, bool) (time.Time, error)
 
@@ -54,12 +62,29 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 	if !ok {
 		return ctx, nil
 	}
-	deadline, err := state.permit(state.ctx, ip, host, port, true)
-	if err != nil {
-		return state.ctx, err
-	}
-	if !time.Now().Before(deadline) {
-		return state.ctx, errors.New("HTTP permission expired before dial")
+	var deadline time.Time
+	for {
+		if state.ctx.Err() != nil {
+			return state.ctx, context.Cause(state.ctx)
+		}
+		var err error
+		deadline, err = state.permit(state.ctx, ip, host, port, true)
+		if err == nil && time.Now().Before(deadline) {
+			break
+		}
+		if err != nil && !pendingPermit(err) {
+			return state.ctx, err
+		}
+		// IPC delivery or scheduling may consume an otherwise valid slot.
+		// Burn it and re-enter admission without a target socket or a wider
+		// deadline. The original entry/caller cancellation bounds this loop.
+		timer := time.NewTimer(5 * time.Millisecond)
+		select {
+		case <-state.ctx.Done():
+			timer.Stop()
+			return state.ctx, context.Cause(state.ctx)
+		case <-timer.C:
+		}
 	}
 	state.mu.Lock()
 	state.deadline, state.ip, state.host, state.port = deadline, ip, host, port
@@ -170,7 +195,7 @@ func (state *requestState) gotConn(info httptrace.GotConnInfo) {
 		quickExpired := errors.Is(quick.Err(), context.DeadlineExceeded)
 		stop()
 		if err != nil {
-			unsent := state.ctx.Err() == nil && (errors.Is(err, ErrPending) || quickExpired)
+			unsent := state.ctx.Err() == nil && (pendingPermit(err) || quickExpired)
 			state.reject(info.Conn, err, unsent)
 			return
 		}
