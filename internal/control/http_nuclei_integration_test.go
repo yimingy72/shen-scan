@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -27,9 +26,9 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
-// Integration fixture: only the declared TEST-NET task endpoint is replaced
-// with our local server before claim. A fixture-only permit route grants local
-// requests; the production handler still rejects them. Helpers, uploads, PoC
+// Integration fixture: only the declared reserved-hostname task endpoint is replaced
+// with our local server before claim. Only that owned origin is explicitly
+// admitted through real PG permits and ownership; the default handler rejects it. Helpers, uploads, PoC
 // derivation, official Nuclei execution, and result APIs run without mocks.
 func TestIntegrationHTTPToNucleiClosure(t *testing.T) {
 	t.Run("explicit_unknown", func(t *testing.T) { integrationHTTPToNucleiClosure(t, false, true) })
@@ -64,7 +63,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 			fmt.Fprint(w, "Acme Portal")
 			return
 		}
-		fmt.Fprint(w, "ready root:x:0:0:root:/root:/bin/sh")
+		fmt.Fprint(w, "ready root:x:0:0:root:/nonexistent:/bin/sh")
 	}))
 	defer fixture.Close()
 	positiveWord, negativeWord := "ready", "absent"
@@ -112,7 +111,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	fpRaw, _ := json.Marshal(fp)
 	callAPI(t, h, "POST", "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(fpRaw)}, 201, nil)
 	callAPI(t, h, "PATCH", "/api/library/"+fp.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": 1}, 200, &fp)
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://93.184.217.80/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://declared.example.test/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
 	// Production run API protection remains enabled.
 	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject loopback", "targets": []string{fixture.URL}, "modes": []string{"http"}}, 400, nil)
 	// Publish a real, small historical package through the existing import API.
@@ -130,8 +129,8 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	}
 	var run Run
 	// Admission-only declaration; the fixture below rewrites the task to its
-	// owned loopback server before running an Agent. Never dial this public IP.
-	runRequest := map[string]any{"name": "review actual binary", "targets": []string{"http://93.184.217.80/"}, "modes": []string{"http"}, "poc_enabled": true, "web_scan_options": webevidence.WebScanOptions{Active: true}}
+	// owned loopback server before running an Agent. Never resolve or dial this declaration.
+	runRequest := map[string]any{"name": "review actual binary", "targets": []string{"http://declared.example.test/"}, "modes": []string{"http"}, "poc_enabled": true, "web_scan_options": webevidence.WebScanOptions{Active: true}}
 	if !automatic {
 		runRequest["poc_rule_ids"] = explicitIDs
 	}
@@ -220,34 +219,14 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	fixtureURL, _ := url.Parse(fixture.URL)
 	fixturePort, _ := strconv.Atoi(fixtureURL.Port())
 	permitRequests := 0
+	ownedAdmission := integrationOwnedHTTPAdmission(t, s, fixtureURL.Hostname(), fixturePort, h)
 	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, "/http-permit") {
-			h.ServeHTTP(w, r)
-			return
+		if strings.HasSuffix(r.URL.Path, "/http-permit") {
+			mu.Lock()
+			permitRequests++
+			mu.Unlock()
 		}
-		var permit httpPermitRequest
-		if err := json.NewDecoder(r.Body).Decode(&permit); err != nil || permit.ConnectIP != "127.0.0.1" || permit.Host != "127.0.0.1" || permit.Port != fixturePort {
-			t.Logf("fixture permit origin mismatch: %+v", permit)
-			http.Error(w, "fixture origin mismatch", 400)
-			return
-		}
-		// Assert the unmodified production guard still rejects this exact loopback.
-		raw, _ := json.Marshal(permit)
-		protected := r.Clone(r.Context())
-		protected.Header.Del("Accept-Encoding")
-		protected.Body = io.NopCloser(bytes.NewReader(raw))
-		check := httptest.NewRecorder()
-		h.ServeHTTP(check, protected)
-		if check.Code != 400 || !strings.Contains(check.Body.String(), "connect IP is not authorized") {
-			t.Logf("production guard response: %d %s", check.Code, check.Body.String())
-			http.Error(w, "production guard changed", 500)
-			return
-		}
-		mu.Lock()
-		permitRequests++
-		mu.Unlock()
-		now := time.Now()
-		writeJSON(w, 200, map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(time.Second)})
+		ownedAdmission.ServeHTTP(w, r)
 	}))
 	defer central.Close()
 	a, err := scanagent.New(scanagent.Config{ControlURL: central.URL, JoinToken: "join-policy", InstanceID: "review-fixture", Hostname: "local", SessionID: "review-session", PortExecutor: "connect", AllowPrivateTargets: true, NucleiBinary: binary, MaxTasks: 1, EndpointConcurrency: 1, MetadataURL: "off"})
@@ -409,7 +388,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	if string(snapRaw) != string(finalSnap) {
 		t.Fatal("run snapshot changed after library edit/execution")
 	}
-	raw, _ := json.MarshalIndent(map[string]any{"automatic": automatic, "status": status, "hits": recordHits, "findings": findings, "decisions": snap.POCDecisions, "frozen_rules": snap.POC, "http_snapshot": snap.HTTP, "fixture_permit_requests": permitRequests, "http_observation": httpObs, "derived_poc_payload": derived, "fixture_task_payload": json.RawMessage(payload), "declared_target": "http://93.184.217.80/", "edited_library_rule": afterEdit, "completed_poc_tasks": completed}, "", "  ")
+	raw, _ := json.MarshalIndent(map[string]any{"automatic": automatic, "status": status, "hits": recordHits, "findings": findings, "decisions": snap.POCDecisions, "frozen_rules": snap.POC, "http_snapshot": snap.HTTP, "fixture_permit_requests": permitRequests, "http_observation": httpObs, "derived_poc_payload": derived, "fixture_task_payload": json.RawMessage(payload), "declared_target": "http://declared.example.test/", "edited_library_rule": afterEdit, "completed_poc_tasks": completed}, "", "  ")
 	if out := os.Getenv("INTEGRATION_EVIDENCE_DIR"); out != "" {
 		if err := os.WriteFile(fmt.Sprintf("%s/real-control-automatic-%v.json", out, automatic), raw, 0600); err != nil {
 			t.Fatal(err)

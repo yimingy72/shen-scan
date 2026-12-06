@@ -176,3 +176,49 @@ T3-B4 后续验证（追加）：最终真PG定向race为67个通过事件、零
 KILL范围：废弃真实时钟必定2/2的错误验证前提，不废弃有界信用租约；没有扩大90ms窗口或15s TTL，没有隐藏续领或放松安全裁判，未改任何生产Go文件，也未运行官方bench。详细证据和具名skip见 docs/validation/permit-fastpath-credit-micro-stability.md 及同目录credit-micro-tests JSON；旧T3-B1至T3-B4全部保留，官方Stage2结果仍属于固定父提交，由Round-3独立裁判决定复核/复用。
 
 T3-B5 最终验证（追加）：真实私有PG定向原wire用例-count=3连续三次通过，每次128请求/consumed128、peak1、expired_slots0、permit callbacks2/write_tx2；受控时钟+强制wire损耗5个事件通过，实际强制wire损耗已量化为expired_slots1、unused_tail127、grant/settle各2次、真实4/4且零超速；原有DB事务微测-count=3共3次通过，每次严格128对2。最终真实私有PG根全量fresh race为13包通过、963个通过事件（432顶层、531子测试）、0失败、0 data race、43个具名可选skip（Agent25、Control14、PoC policy1、rule source3）及0缺PG skip；全量自身同时记录普通wire的2/2和强制损耗wire的4/4。精确输出、所有skip名称/原因和原独立Round-2输入哈希见 docs/validation/permit-fastpath-credit-micro-tests.json；仅2个测试Go文件及验证文档/本记录变动，生产P1代码完全未改。
+
+
+## P5-1 — unchanged full collection and one in-flight request per IP impose a conditional 10-second floor
+
+编号：P5-1
+日期：2026-12-06
+分支 / 目标：exp/10x-phase5-integration；从main提交32e398da99cc5506d0257a457348f6fdf2e297a2集成，在零漏报、实际IP并发<=1、wire<=10/s、所有安全违规0及全部现有采集语义不变前提下，官方五场景总耗时<=5.33s。
+
+只读边界证明：bench/harness/fixtures.go中的E-tarpit-0/1每次HTTP响应固定等待3s/5s，所有路径均经过等待；bench/judge/judge.go要求任务全完成、核心HTTP22及其余召回，但没有单独强制tarpit图标次数。因此不可变靶场与裁判单独只能推出至少一次5s完整响应，即T>=5.0s，不能把它写成普遍大于5.33s的数学证明。另在主人确认保留的web-full-v2完整采集语义下，根页面未链接图标仍需通用/favicon.ico fallback；不能从根页面推断图标不存在，也不能把其他URL的响应冒充该图标证据。两次请求在实际IP并发<=1约束下必须串行，所以即使所有初始化、调度、CPU、PG和其他网络代价为0，T>=max(2*3s,2*5s)=10.0s；这是有明确语义前提的条件下界。
+
+失败的具体验证：原样bench/run_benchmark.sh与独立diff均PASS仍未达到<=5.33s或追加冲刺10.5–12s。集中冲刺最佳中间样本14.768963581s，A+B+C+D全部任务实际完成14.555021s；最终冻结代码默认16.258923784s、单核20.502966697s，A+B+C+D分别16.061726s/20.234372s，不能用旧最佳冒充最终代码验收。最终默认两个tarpit首次领取1.162601s/1.230805s，单核1.508154s/1.593283s；各自均2次非service HTTP，HTTP总量234、核心22、端口1133、Nuclei1、DOM3/3，所有安全违规0，实测单IP峰值1、最大wire RPS9。默认/单核相对黄金53.289s为3.278x/2.599x，相对合龙参考43.373s为2.668x/2.115x。83项HTTP排队中位仍10.065129s/11.937801s，不能声称已消灭全部调度开销或逼近硬件极限。
+
+复现命令：通过SHEN_GO_BIN、SHEN_WEB_GO_BIN、SHEN_CHROME_BIN、SHEN_NUCLEI_BIN、SHEN_PG_BIN_DIR发现工具；GOFLAGS=-p=1 bench/run_benchmark.sh；go run ./bench/diff_baseline.go --baseline bench/golden_baseline.json --report bench/report.json；另固定GOMAXPROCS=1重跑。原样报告/diagnostics的SHA256、准确时间戳提取、RPC及PG数据见docs/validation/phase5-10x-metrics.json，真实输出与验证边界见docs/validation/phase5-10x-integration.md。
+
+KILL范围：在保留完整根页面与未链接图标采集、实际IP并发<=1的语义前提下，停止声称5.33s可验收；不KILL跨IP并发、进程常驻、关闭证据或后续压缩10s之外的工程空间，也不把本轮未达10.5–12s解释成数学不可能。严禁删fallback、改靶场延迟、改裁判或以目标名称/IP/内容特判作为替代方案。
+后续重跑前提：新的通用采集语义须由主人明确改变并独立证明零漏报，或者在相同语义下继续优化调度/CPU/PG争用；保留本记录并追加实测，不删除旧失败。
+
+## P5-2 — parallel helper startup does not remove permit delivery or CPU costs
+
+编号：P5-2
+日期：2026-12-06
+目标 / 上下文：在同一完整采集语义下用多路probe、主动/被动独立matcher与异步冷启动压向10.5–12s；保持所有原有时隙、TTL、超时、配额、身份及目标守卫。
+失败的具体验证及数据：中间候选19.232231961s，独立裁判FAIL，core21、Nuclei0，根因是递送时valid_for_ms=0被当非法许可，B主动链路中断；不能凭errors=[]或安全计数0冒充通过。另一个冷启动并发候选19.536549662s，裁判FAIL，core21、Nuclei1，出现实际TLS网络超时，未放宽超时以掩盖。bounded内存去重初版在HybridMap.Scan回调内再次读取同一map，定向用例死锁，SIGQUIT定位锁重入后改为先提取有界keys；失败版本已淘汰。matcher nice=10的官方PASS样本仍约17.777s，达不到预定冲刺阈值，最终改为2；不把单一优先级调整包装成10x方案。
+
+实测归因：隔离引擎EOF冷启动wall1.77s、user1.39s、sys0.20s，CPU样本主要为规则解码/引擎索引；临时pprof overlay看到Control/Agent进程11.25s样本中connect sweep5.64s，syscall6.83s、Control HTTP1.68s（inclusive可重叠），不是单纯matcher锁。该overlay仅诊断，未改受保护源码，也未用于官方加速宣称。最终默认/单核permit回调323/354、P95231.466432ms/698.746136ms、PG写872/888，均保留不利数据，不以总耗时改善推断每个子系统都变快。
+
+修正与复现：只在确定尚未发HTTP数据的既有传输分支以同一序号和原截止时间续领已过期许可；零TTL回归、同IP四worker慢body回归和真实PG交接/lane回归均保留。工具由环境发现后运行官方双配置benchmark及三module GOMAXPROCS=1、GOFLAGS=-p=1、go test -race -p 1 -count=1；精确最终fresh结果及首次失败/可选skip见Phase5验证报告。
+KILL原因：淘汰失败候选及“并行一定足够快”的推断；最终正确性PASS不代表10x或10.5–12s冲刺达标。后续只能以新的原样官方数据和完整回归追加推翻证据。
+
+P5-1 / P5-2 最终验证（追加）：最终真实新建私有PG根模块fresh race 15包PASS、1100个通过事件（487顶层/613子项）、0失败、0 data race、18个具名可选skip且0缺PG skip；Fingerprint 158个通过事件、4可选skip、0失败/0 data race，四worker八个慢URL实测requests8/matched8/peak1。Web实际210个通过事件、14可选skip，缺少既有特权隔离launcher导致7顶层组/10子项共17失败事件、0 data race、0新增失败；没有改隔离检查求全绿。真实PG闭环fixture已从手工许可升级为仅自建loopback显式准入的真实permit/ownership状态机，且每次仍验证默认生产guard拒绝；导航测试listener只修正未发送即关闭连接的EOF处理。前两轮失败与全部skip/包耗时/原始日志哈希保存在docs/validation/phase5-10x-tests.json，最终两份官方benchmark与diff均PASS但5.33s与10.5–12s冲刺目标仍未达到。
+
+## P5-P1 — joining template workers is not a physical TLS close proof
+
+编号：P5-P1
+日期：2026-12-06
+失败版本：24bbf493c102c78749a1d364dc9671509bdb8687，Tree a271c1f988a6ec4d23a485f12cc9d0af57f750d5；独立Kill Gate Stage 1裁决CHANGES_REQUESTED，唯一P1为主动helper无条件声明sockets_closed=true，Stage 2未执行。旧性能与普通慢body测试不能覆盖此关闭证明缺口，保留P5-1/P5-2全部历史。
+
+协议边界及失败用例：Go 1.25.3的http.Transport.getConn在脱离请求取消的后台dial/TLS仍存活时即可返回取消；恢复TCP DialContext的ctx不覆盖之后的隐式addTLS，CloseIdleConnections也不join这些操作。旧版在roundTrip返回时释放实际IP gate，且即使单规则超时仅进入Active.Errors/partial，外层nil error仍可携带true证明，导致同进程新连接或跨Agent epoch交接早于旧socket关闭。另核对persistConn.closeLocked先减MaxConnsPerHost再Close，故不能用连接计数代替物理关闭完成。这些是指定工具链源码和生命周期反例，不冒充新跑的旧版benchmark故障。
+
+KILL范围：废弃“模板worker已join且CloseIdleConnections返回即所有socket关闭”的证明前提；保留主被动lane、常驻ownership、信用时隙与其余已审优化。新实现必须完整跟踪TCP及自定义DialTLSContext中的握手，关闭前拒绝新dial、取消并Wait全部已开始的dial/TLS、合并等待底层Conn.Close；错误或未知关闭继续保持false并让Agent执行kill+Wait，不得用TTL/超时推定关闭。
+
+修复证据：新增真实TLS握手停顿、后台dial/物理Close显式barrier、同池重拨、不同IP进展及等待取消回归；定向race-count=3为39个通过事件、0失败/skip/race。真实PG与race仪器化Fingerprint helper定向-count=3为9个通过事件，六次子用例峰值1；Close barrier期间无IPC证明且远端epoch不能接管，释放后成功关闭证书true可交接，注入Close错误证书false须真实kill+Wait。最终两模块全包fresh结果、全部具名可选skip和原始输出哈希见docs/validation/phase5-active-lifetime-fix.md及同名前缀tests JSON；本轮按明确指令未跑官方benchmark或Web模块，待独立Round-2统一Stage 2，不复用旧样本作为新提交性能证明。
+
+复现：配置运行时Go工具链和真实helper/CLI测试变量；Fingerprint module内GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=3 ./... -run 'TestActive(TLSCancellationJoinsPhysicalCloseBeforeNextIPRequest|LifetimeBarrierKeepsSameIPAndAllowsIndependentIP|PlanClosureProofOnPartialTLS|WorkersSerializeActualIP|KeepAliveAndSeededPath|TrackedTLSNegotiationAndKeepAlive|PoolRedialJoinsPreviousPhysicalClose)$'，根模块配置新建私有PG及race测试helper后以相同参数运行TestPostgresFingerprintTLSClosureCertificateAndHandoff，再分别全包-count=1。后续仅凭物理关闭及完整Wait证据追加推翻，不能删原失败。
+
+P5-P1 最终验证（追加）：实际设置真实CLI变量后Fingerprint全包fresh race为170通过（66顶层/104子项）、4具名可选skip、0失败/0race，1包201.437s；全新私有PG根模块15包PASS、1103通过（488顶层/615子项）、18具名可选skip、0失败/0race/0缺PGskip，Agent206.032s、Control155.743s。新增PG证书回归既在-count=3中9事件通过，也在根全包实际执行；四worker八URL仍8请求/8命中/peak1，HTTP/1.1与h2保持2请求/1连接的正常复用。首次FP全包因未传真实CLI变量多出一个可选skip的167/5结果也保留在测试JSON；最终结果没有将该skip充作通过。独立Round-2需按验证报告构建race测试helper并设置TEST_FINGERPRINT_LIFETIME_BINARY，重新审核及统一运行Stage 2；本轮不宣称已独立通过性能Kill Gate。

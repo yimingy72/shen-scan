@@ -22,6 +22,7 @@ import (
 	"runtime/debug"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -36,6 +37,12 @@ func main() {
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetGCPercent(50)
 		debug.SetMemoryLimit(192 << 20)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--probe-worker" {
+		if err := serveConcurrentProbes(os.Stdin, os.Stdout); err != nil {
+			fatal(err)
+		}
+		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--browser-worker" {
 		if err := serveBrowser(os.Stdin, os.Stdout); err != nil {
@@ -65,6 +72,9 @@ func serve(input io.Reader, output io.Writer) error {
 			return err
 		}
 		result, err := probe(context.Background(), request)
+		// Both probe paths join their requests and close their transports before
+		// returning; process residency retains compiled rules, never sockets.
+		result.SocketsClosed = true
 		if err != nil {
 			result.Error = err.Error()
 		}
@@ -551,14 +561,17 @@ func iconURLs(base *url.URL, body []byte) []*url.URL {
 	return icons
 }
 
-// ponytail: one parsed snapshot retained (at most 32 MiB source); sequential IPC
-// makes an LRU or lock unnecessary. Replace it only when a different task digest arrives.
+// One immutable snapshot is retained. Concurrent requests keep their own
+// matcher reference when another digest replaces the cache entry.
 var cffCache struct {
+	sync.Mutex
 	digest  string
 	matcher *wapp.Wappalyze
 }
 
 func cachedMatcher(cff []byte, digest string) (*wapp.Wappalyze, error) {
+	cffCache.Lock()
+	defer cffCache.Unlock()
 	if len(cff) > 32<<20 {
 		return nil, errors.New("fingerprint snapshot exceeds limit")
 	}
@@ -628,8 +641,11 @@ func localHTTPPermit(ctx context.Context, input webevidence.ProbeRequest, target
 		ValidForMS int64 `json:"valid_for_ms"`
 		WaitedMS   int64 `json:"waited_ms"`
 	}
-	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&permission) != nil || permission.ValidForMS <= 0 || permission.ValidForMS > 1000 || permission.WaitedMS < 0 || permission.WaitedMS > 90000 {
+	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&permission) != nil || permission.ValidForMS < 0 || permission.ValidForMS > 1000 || permission.WaitedMS < 0 || permission.WaitedMS > 90000 {
 		return time.Time{}, errors.New("invalid local HTTP permit")
+	}
+	if permission.ValidForMS == 0 {
+		return time.Time{}, httpadmission.ErrExpired
 	}
 	received := time.Now()
 	elapsed := received.Sub(sentAt)
@@ -638,7 +654,7 @@ func localHTTPPermit(ctx context.Context, input webevidence.ProbeRequest, target
 	// delivery/IPC overhead; charging its monotonic handler time twice rejects
 	// valid grants when the shared queue takes longer than the permit lifetime.
 	if waited > elapsed || max(time.Duration(0), elapsed-waited) >= time.Duration(permission.ValidForMS)*time.Millisecond {
-		return time.Time{}, errors.New("local HTTP permit expired")
+		return time.Time{}, httpadmission.ErrExpired
 	}
 	if ctx.Err() != nil {
 		return time.Time{}, context.Cause(ctx)

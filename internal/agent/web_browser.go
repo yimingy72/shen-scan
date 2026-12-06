@@ -52,9 +52,8 @@ func (a *Agent) canAdmitBrowser() bool {
 	if available, ok := metrics["mem_available_mib"].(float64); ok && available < browserMinAvailableMiB {
 		return false
 	}
-	if cpu, ok := metrics["cpu_percent"].(float64); ok && cpu >= 75 {
-		return false
-	}
+	// Context count, task/connection slots, the memory floor and PSI bound
+	// this lane. CPU used by a native sweep must not strand ready render work.
 	used, _ := a.connectionEstimate()
 	// Keep at least one connection available for the ordinary lane.
 	return used+3 <= a.cfg.EndpointConcurrency
@@ -223,6 +222,8 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 // One reusable helper per Agent, separate from ordinary httpx helper processes.
 // Only the random loopback admission token crosses IPC, never Control credentials.
 type browserProcess struct {
+	probe                bool
+	markReady            func()
 	mu                   sync.Mutex
 	writeMu              sync.Mutex
 	cmd                  *exec.Cmd
@@ -254,6 +255,9 @@ func (p *browserProcess) startLocked(binary string, resources *resourceSampler) 
 	cmd, err := browserCommand(binary)
 	if err != nil {
 		return err
+	}
+	if p.probe {
+		cmd.Args = []string{cmd.Path, "--probe-worker"}
 	}
 	dir, err := os.MkdirTemp("", "shen-browser-")
 	if err != nil {
@@ -297,7 +301,12 @@ func (p *browserProcess) startLocked(binary string, resources *resourceSampler) 
 	p.done = make(chan error, 1)
 	p.pending = map[string]chan browserReply{}
 	p.generation++
-	release := resources.trackTool(toolBrowser, cmd.Process.Pid)
+	kind := toolBrowser
+	if p.probe {
+		kind = toolWebProbe
+	}
+	release := resources.trackTool(kind, cmd.Process.Pid)
+	p.markReady = resources.helperReadiness(cmd.Process.Pid)
 	done := p.done
 	go func() { err := cmd.Wait(); release(); done <- err }()
 	go p.readReplies(p.scanner, p.generation)

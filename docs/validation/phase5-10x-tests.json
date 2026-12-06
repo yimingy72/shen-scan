@@ -1,0 +1,563 @@
+{
+  "schema": 1,
+  "configuration": {
+    "GOMAXPROCS": 1,
+    "GOFLAGS": "-p=1 -count=1",
+    "test_arguments": [
+      "-race",
+      "-p",
+      "1",
+      "-count=1",
+      "-json",
+      "./..."
+    ],
+    "real_private_postgresql": true
+  },
+  "modules": {
+    "root": {
+      "raw_sha256": "f995b77b65173cf1b8e87c458454d7327dc516d98e690de63a86c5b8d4121fda",
+      "passed_test_events": 1100,
+      "passed_top_level_tests": 487,
+      "passed_subtest_events": 613,
+      "failed_test_events": 0,
+      "failed_top_level_groups": [],
+      "new_failure_groups": [],
+      "data_race_reports": 0,
+      "missing_pg_skips": 0,
+      "skipped_test_events": 18,
+      "skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": "http_nuclei_integration_test.go:536: set INTEGRATION_UI_NODE after building web/dist"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+        }
+      ],
+      "packages": [
+        {
+          "package": "scanplatform/bench/harness",
+          "elapsed": 1.301,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/bench/judge",
+          "elapsed": 1.462,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "elapsed": 1.05,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "elapsed": 200.416,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "elapsed": 19.732,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "elapsed": 156.126,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "elapsed": 1.027,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "elapsed": 5.955,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/httpcredit",
+          "elapsed": 1.024,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "elapsed": 1.53,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "elapsed": 1.02,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/renderimage",
+          "elapsed": 1.037,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "elapsed": 1.2610000000000001,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "elapsed": 1.3479999999999999,
+          "action": "pass"
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "elapsed": 1.022,
+          "action": "pass"
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestPostgresHelperPinsUntilProcessExit/same_agent_false",
+          "elapsed": 1.22,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresHelperPinsUntilProcessExit/same_agent_true",
+          "elapsed": 1.13,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresHelperPinsUntilProcessExit",
+          "elapsed": 2.35,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresQuiescentHelperReusesOwnerUntilRemoteYield",
+          "elapsed": 1.57,
+          "logs": [
+            "    http_ownership_pg_test.go:572: same epoch reused with resident helper; remote contender waited for explicit quiescent release"
+          ]
+        },
+        {
+          "test": "TestPostgresRunningHelperYieldDoesNotBlockIndependentIP",
+          "elapsed": 1.04,
+          "logs": []
+        },
+        {
+          "test": "TestFullWebRealNavigationEvidence/multihop_resources",
+          "elapsed": 0.32,
+          "logs": []
+        },
+        {
+          "test": "TestFullWebRealNavigationEvidence/same_url_favicon",
+          "elapsed": 0.32,
+          "logs": []
+        },
+        {
+          "test": "TestFullWebRealNavigationEvidence/finite_revisit_200",
+          "elapsed": 0.35,
+          "logs": []
+        },
+        {
+          "test": "TestFullWebRealNavigationEvidence/finite_revisit_302",
+          "elapsed": 0.36,
+          "logs": []
+        },
+        {
+          "test": "TestFullWebRealNavigationEvidence/multihop_icon",
+          "elapsed": 0.34,
+          "logs": []
+        },
+        {
+          "test": "TestFullWebRealNavigationEvidence",
+          "elapsed": 1.68,
+          "logs": []
+        },
+        {
+          "test": "TestConcurrentFullProbeCancellationJoinsGeneration",
+          "elapsed": 0.59,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresCreditLanesDoNotBlockIndependentReservations/all_busy_false",
+          "elapsed": 0.43,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresCreditLanesDoNotBlockIndependentReservations/all_busy_true",
+          "elapsed": 0.39,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresCreditLanesDoNotBlockIndependentReservations",
+          "elapsed": 0.82,
+          "logs": []
+        },
+        {
+          "test": "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+          "elapsed": 3.88,
+          "logs": []
+        },
+        {
+          "test": "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+          "elapsed": 3.84,
+          "logs": []
+        },
+        {
+          "test": "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+          "elapsed": 2.6,
+          "logs": []
+        },
+        {
+          "test": "TestIntegrationHTTPToNucleiClosure",
+          "elapsed": 10.33,
+          "logs": []
+        },
+        {
+          "test": "TestPurposeFilterRetryExhaustionReturnsRetryable",
+          "elapsed": 0.54,
+          "logs": []
+        }
+      ],
+      "stderr_bytes": 0
+    },
+    "fingerprint": {
+      "raw_sha256": "a09fd7d1ae6004d4319add2615ba1594f5e19a37228895698532d67ec1b67064",
+      "passed_test_events": 158,
+      "passed_top_level_tests": 60,
+      "passed_subtest_events": 98,
+      "failed_test_events": 0,
+      "failed_top_level_groups": [],
+      "new_failure_groups": [],
+      "data_race_reports": 0,
+      "missing_pg_skips": 0,
+      "skipped_test_events": 4,
+      "skips": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestNucleiCorpusInventory",
+          "reason": "inventory_test.go:18: set NUCLEI_FINGERPRINT_CORPUS to a pinned original source tree"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPassivePipelineProfile",
+          "reason": "passive_profile_test.go:21: set FP_PROFILE=1 to profile the embedded passive pipeline"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPerformanceRealBundle",
+          "reason": "performance_test.go:19: set FINGERPRINT_PERF_BUNDLE for the real bundle benchmark"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestStageAFingerprintMicrobenchmark",
+          "reason": "pipeline_benchmark_test.go:22: opt-in controlled stage A experiment"
+        }
+      ],
+      "packages": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "elapsed": 228.437,
+          "action": "pass"
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestActiveWorkersSerializeActualIP",
+          "elapsed": 0.34,
+          "logs": [
+            "    active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1"
+          ]
+        },
+        {
+          "test": "TestActiveIPGateAcrossTransportsAndCancellation",
+          "elapsed": 0.02,
+          "logs": []
+        }
+      ]
+    },
+    "web": {
+      "raw_sha256": "fd87b73ba97c64cedeca0542895a008d1a5e4ebf7457e3fb4927dff3352aa738",
+      "passed_test_events": 210,
+      "passed_top_level_tests": 58,
+      "passed_subtest_events": 152,
+      "failed_test_events": 17,
+      "failed_top_level_groups": [
+        "TestBrowserCanonicalNavigationURL",
+        "TestBrowserControlledExecution",
+        "TestBrowserDenyProxyWithoutFetch",
+        "TestBrowserProtocolRecollection",
+        "TestBrowserScreenshotModes",
+        "TestBrowserScreenshotOtherFavicon",
+        "TestBrowserWholeSelectedCFF"
+      ],
+      "new_failure_groups": [],
+      "data_race_reports": 0,
+      "missing_pg_skips": 0,
+      "skipped_test_events": 14,
+      "skips": [
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScriptExceptionLifecycle",
+          "reason": "browser_exceptions_test.go:16: set OBSCURA_TEST_LAUNCHER for owned local exception fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderPoolOwnedLocalIsolationAndTimeout",
+          "reason": "browser_pool_test.go:68: uses existing owned-local renderer harness; production isolation tested separately"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderPoolOwnedLocalRecycleAndCanceledQueue",
+          "reason": "browser_pool_test.go:192: uses existing owned-local renderer harness"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderHelperGroupKillOwnedLocal",
+          "reason": "browser_process_linux_test.go:29: uses existing owned-local IPC harness"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestIntegrationBrowserIPC",
+          "reason": "integration_browser_test.go:14: explicit local integration entry point"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraModuleGate",
+          "reason": "obscura_modules_test.go:134: set OBSCURA_TEST_LAUNCHER for owned local modules"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestScreenshotRevisionComparison",
+          "reason": "obscura_modules_test.go:218: set SCREENSHOT_REVISION_DIR and OBSCURA_TEST_LAUNCHER"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalScreenshot",
+          "reason": "obscura_screenshot_test.go:271: set OBSCURA_TEST_LAUNCHER for owned local-fixture compatibility"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestScreenshotEngineComparison",
+          "reason": "obscura_screenshot_test.go:398: set SCREENSHOT_BENCH_DIR and OBSCURA_TEST_LAUNCHER"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalRequestBoundary",
+          "reason": "obscura_screenshot_test.go:575: set OBSCURA_TEST_LAUNCHER for local compatibility"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraResourceConcurrency",
+          "reason": "obscura_screenshot_test.go:636: set OBSCURA_TEST_LAUNCHER for owned local fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraProductionProxyBoundary",
+          "reason": "obscura_screenshot_test.go:694: requires explicit OBSCURA_PRODUCTION_TEST=1 and installed root runtime"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalScreenshotProtocol",
+          "reason": "obscura_screenshot_test.go:727: set OBSCURA_TEST_LAUNCHER for owned local fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderEngineMatrix",
+          "reason": "render_matrix_test.go:25: controlled render experiment only"
+        }
+      ],
+      "packages": [
+        {
+          "package": "scanplatform/webprobe",
+          "elapsed": 97.592,
+          "action": "fail"
+        },
+        {
+          "package": "scanplatform/webprobe/browserfp",
+          "elapsed": 3.198,
+          "action": "pass"
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestFullRunnerTLSFaviconAdmission",
+          "elapsed": 0.04,
+          "logs": []
+        },
+        {
+          "test": "TestConcurrentProbeItemsKeepPeerAndReplyIsolation",
+          "elapsed": 0.03,
+          "logs": []
+        }
+      ],
+      "known_failure_reason": "The nonprivileged host lacks the required privileged isolation launcher; production boundary checks were preserved.",
+      "failed_subtest_events": 10
+    }
+  },
+  "execution_notes": [
+    "Root fresh run uses explicit -count=1 and GOFLAGS=-p=1 on a newly initialized private PostgreSQL; fingerprint and web use -count=1 from GOFLAGS through the unmodified harness.",
+    "Web privileged launcher failures remain failures; they are not skips or passes."
+  ],
+  "previous_runs": [
+    {
+      "run": "race-first",
+      "module_log": "race-cmd-fingerprint-worker",
+      "passed_test_events": 157,
+      "skipped_test_events": 4,
+      "failed_top_level_groups": [
+        "TestActiveIndependentConcurrencyAndBudget"
+      ],
+      "data_race_reports": 0,
+      "raw_sha256": "3c9bf169598df7003331a21b6ea49048669e1e20222dbd5852ed28e6171d98e3"
+    },
+    {
+      "run": "race-first",
+      "module_log": "race-cmd-web-probe-worker",
+      "passed_test_events": 209,
+      "skipped_test_events": 14,
+      "failed_top_level_groups": [
+        "TestBrowserCanonicalNavigationURL",
+        "TestBrowserControlledExecution",
+        "TestBrowserDenyProxyWithoutFetch",
+        "TestBrowserProtocolRecollection",
+        "TestBrowserScreenshotModes",
+        "TestBrowserScreenshotOtherFavicon",
+        "TestBrowserWholeSelectedCFF",
+        "TestFullRunnerTLSFaviconAdmission"
+      ],
+      "data_race_reports": 0,
+      "raw_sha256": "7c6e43a142e4c4ad6330e8531603d43a9e689cbb7ec658641bef3bc218adc38a"
+    },
+    {
+      "run": "race-first",
+      "module_log": "race-root",
+      "passed_test_events": 1090,
+      "skipped_test_events": 18,
+      "failed_top_level_groups": [
+        "TestConcurrentFullProbeCancellationJoinsGeneration",
+        "TestIntegrationHTTPToNucleiClosure",
+        "TestPurposeFilterRetryExhaustionReturnsRetryable"
+      ],
+      "data_race_reports": 0,
+      "raw_sha256": "4b875170993af04b98c0f339b47796cb08a30436bfb8f3304c0ab1e77da0a009"
+    },
+    {
+      "run": "race-second",
+      "module_log": "race-root",
+      "passed_test_events": 1094,
+      "skipped_test_events": 18,
+      "failed_top_level_groups": [
+        "TestFullWebRealNavigationEvidence",
+        "TestIntegrationHTTPToNucleiClosure"
+      ],
+      "data_race_reports": 0,
+      "raw_sha256": "df5e2aa66084201f612f32ea1fc177845dd09397f449b4943b5f3a01d6070f14"
+    },
+    {
+      "run": "race-second",
+      "module_log": "race-cmd-fingerprint-worker",
+      "passed_test_events": 158,
+      "skipped_test_events": 4,
+      "failed_top_level_groups": [],
+      "data_race_reports": 0,
+      "raw_sha256": "a09fd7d1ae6004d4319add2615ba1594f5e19a37228895698532d67ec1b67064"
+    },
+    {
+      "run": "race-second",
+      "module_log": "race-cmd-web-probe-worker",
+      "passed_test_events": 210,
+      "skipped_test_events": 14,
+      "failed_top_level_groups": [
+        "TestBrowserCanonicalNavigationURL",
+        "TestBrowserControlledExecution",
+        "TestBrowserDenyProxyWithoutFetch",
+        "TestBrowserProtocolRecollection",
+        "TestBrowserScreenshotModes",
+        "TestBrowserScreenshotOtherFavicon",
+        "TestBrowserWholeSelectedCFF"
+      ],
+      "data_race_reports": 0,
+      "raw_sha256": "fd87b73ba97c64cedeca0542895a008d1a5e4ebf7457e3fb4927dff3352aa738"
+    }
+  ]
+}

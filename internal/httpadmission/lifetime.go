@@ -2,8 +2,8 @@ package httpadmission
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
-	"net/netip"
 	"sync"
 )
 
@@ -14,11 +14,6 @@ type Begin func(context.Context, string, string, string) (func(), error)
 func HasLifetime(ctx context.Context) bool {
 	s, _ := ctx.Value(stateKey{}).(*requestState)
 	return s != nil && s.managed
-}
-
-type processSlot struct {
-	gate  chan struct{}
-	users int
 }
 
 // net/http, context cancellation and Body.Close can all close the same socket.
@@ -35,43 +30,21 @@ func (c *ownedConnection) Close() error {
 	return c.err
 }
 
-var processHTTPIPs = struct {
-	sync.Mutex
-	ips map[string]*processSlot
-}{ips: make(map[string]*processSlot)}
+// Preserve TLS evidence when a custom TLS dialer is wrapped for joined Close.
+// net/http recognizes only a concrete tls.Conn; the gate copies this state
+// onto its response without changing the connection or its lifetime.
+func (c *ownedConnection) ConnectionState() tls.ConnectionState {
+	if conn, ok := c.Conn.(interface{ ConnectionState() tls.ConnectionState }); ok {
+		return conn.ConnectionState()
+	}
+	return tls.ConnectionState{}
+}
 
-// Helpers share this package but not Agent memory. Their fixed-IP dialer can
-// therefore enforce one local request per IP without new IPC completion calls.
+var processHTTPIPs IPGate
+
+// Helpers serialize each actual peer independently of Agent memory.
 func localProcessRequest(ctx context.Context, ip, _, _ string) (func(), error) {
-	parsed, err := netip.ParseAddr(ip)
-	if err != nil {
-		return nil, err
-	}
-	ip = parsed.Unmap().String()
-	processHTTPIPs.Lock()
-	slot := processHTTPIPs.ips[ip]
-	if slot == nil {
-		slot = &processSlot{gate: make(chan struct{}, 1)}
-		processHTTPIPs.ips[ip] = slot
-	}
-	slot.users++
-	processHTTPIPs.Unlock()
-	drop := func() {
-		processHTTPIPs.Lock()
-		slot.users--
-		if slot.users == 0 {
-			delete(processHTTPIPs.ips, ip)
-		}
-		processHTTPIPs.Unlock()
-	}
-	select {
-	case slot.gate <- struct{}{}:
-		var once sync.Once
-		return func() { once.Do(func() { <-slot.gate; drop() }) }, nil
-	case <-ctx.Done():
-		drop()
-		return nil, context.Cause(ctx)
-	}
+	return processHTTPIPs.Acquire(ctx, ip)
 }
 
 func (s *requestState) beginLifetime(ip, host, port string) error {

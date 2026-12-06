@@ -270,6 +270,40 @@ func TestPostgresHTTPCreditClusterLanes(t *testing.T) {
 	}
 }
 
+func TestPostgresCreditLanesDoNotBlockIndependentReservations(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		t.Run(fmt.Sprint("all_busy_", all), func(t *testing.T) {
+			f := newCreditFixture(t, 1)
+			ctx := context.Background()
+			tx, err := f.s.db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			if _, err = tx.Exec(ctx, `SELECT next_at FROM http_cluster_budget WHERE singleton FOR SHARE`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = tx.Exec(ctx, `SELECT lane FROM http_credit_lanes WHERE lane=0 OR $1 FOR UPDATE`, all); err != nil {
+				t.Fatal(err)
+			}
+			type reply struct {
+				code int
+				out  httpPermitResponse
+			}
+			done := make(chan reply, 1)
+			go func() { code, out := f.call(creditReq(0, 1, httpcredit.Request{Count: 8})); done <- reply{code, out} }()
+			select {
+			case r := <-done:
+				if r.code != 200 || r.out.Granted == all || all && r.out.RetryAfterMS != 10 {
+					t.Fatalf("code=%d response=%+v", r.code, r.out)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("independent credit blocked on the global barrier or a busy lane")
+			}
+		})
+	}
+}
+
 func TestPostgresHTTPCreditSettlementFencesAndStop(t *testing.T) {
 	f := newCreditFixture(t, 2)
 	payload, _ := json.Marshal(map[string]any{"endpoints": []map[string]any{{"ip": "127.0.0.2", "url": "http://credit.test/"}}, "web_execution_profile": webevidence.FullProfile, "http_progress": webevidence.EntryProgress{MaxRequests: 256, MaxSegments: 4, Segment: 1, ReservedSegment: 1, SegmentRequestLimit: 128, Deadline: time.Now().Add(time.Minute)}})

@@ -100,10 +100,17 @@ type Agent struct {
 	browserCapabilityMu   sync.Mutex
 	browserCapability     webevidence.BrowserCapability
 	webProbes             chan *webProbeProcess
+	probeRPC              browserProcess
+	probeRPCOnce          sync.Once
+	probeRPCEnabled       atomic.Bool
+	probeSlots            chan struct{}
 	fingerprints          fingerprintProcess
 	httpTargetMu          sync.Mutex
 	httpTargetSlots       map[string]*targetSlots
 	resources             *resourceSampler
+	activeFingerprints    fingerprintProcess
+	passiveWarm           sync.Once
+	activeWarm            sync.Once
 	ruleSets              *ruleSetCache
 	ruleSetFlights        singleflight.Group
 	workerID              string
@@ -114,6 +121,8 @@ type Agent struct {
 	portStartReserved     atomic.Bool
 	mu                    sync.Mutex
 	active                map[string]activeTask
+	nextBrowserPoll       time.Time
+	startupHTTPClaims     int
 	lastTaskType          string
 	preferServiceUntil    time.Time
 	taskFinished          chan struct{}
@@ -216,8 +225,8 @@ func New(cfg Config) (*Agent, error) {
 		cfg: cfg, client: client, policy: newTargetPolicy(cfg.ControlURL, cfg.AllowPrivateTargets),
 		log: cfg.Logger, portExecutor: cfg.PortExecutor,
 		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(), serviceFastSlots: make(chan struct{}, max(1, 2*cfg.MaxServiceTasks-1)), serviceSlowSlots: make(chan struct{}, 1),
-		webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
-		resources: resources, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
+		probeRPC: browserProcess{probe: true}, probeSlots: make(chan struct{}, min(8, cfg.EndpointConcurrency)), webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
+		resources: resources, activeFingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
 	}, nil
 }
 
@@ -248,8 +257,10 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.wg.Wait()
 			a.closeSharedHTTPCredits()
 			a.stopWebProbes()
+			a.probeRPC.stop()
 			a.browser.stop()
 			a.fingerprints.stop()
+			a.activeFingerprints.stop()
 			a.httpOwners.mu.Lock()
 			for _, owner := range a.httpOwners.ips {
 				owner.pinned = false
@@ -281,7 +292,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.startTask(ctx, *task)
 			continue
 		}
-		timer := time.NewTimer(time.Second)
+		timer := time.NewTimer(200 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
@@ -368,7 +379,7 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 		// older in-flight sample is published while we wait.
 		return nil, a.resources.waitForMemorySample(ctx, time.Now())
 	}
-	if a.canAdmitBrowser() {
+	if a.canAdmitBrowser() && (a.client.pipelineVersion < 1 || !time.Now().Before(a.nextBrowserPoll)) {
 		id, err := RandomID()
 		if err != nil {
 			return nil, err
@@ -377,8 +388,46 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 		if err != nil || task != nil {
 			return task, err
 		}
+		a.nextBrowserPoll = time.Now().Add(200 * time.Millisecond)
 	}
-	for _, types := range a.claimOptions() {
+	options := a.claimOptions()
+	if a.client.pipelineVersion >= 1 && a.startupHTTPClaims < cap(a.probeSlots) {
+		// Fill the bounded pre-existing HTTP I/O wave before starting CPU-heavy
+		// discovery. If no HTTP work exists, discovery proceeds immediately.
+		eligible := false
+		for _, types := range options {
+			for _, kind := range types {
+				eligible = eligible || kind == "http"
+			}
+		}
+		if eligible {
+			task, err := a.claim(ctx, []string{"http"})
+			if task != nil {
+				a.startupHTTPClaims++
+				return task, err
+			}
+			if err != nil {
+				return nil, err
+			}
+			a.startupHTTPClaims = cap(a.probeSlots)
+		}
+	}
+	if a.client.pipelineVersion >= 1 && !a.servicePreferred(time.Now()) && len(options) > 1 {
+		// Negotiate one fair mixed claim instead of issuing empty stage polls
+		// before every assignment. Server-side capacity/quota fences still decide.
+		var combined []string
+		seen := map[string]bool{}
+		for _, kinds := range options {
+			for _, kind := range kinds {
+				if !seen[kind] {
+					seen[kind] = true
+					combined = append(combined, kind)
+				}
+			}
+		}
+		options = [][]string{combined}
+	}
+	for _, types := range options {
 		task, err := a.claim(ctx, types)
 		if err != nil || task != nil {
 			return task, err
@@ -406,7 +455,7 @@ func (a *Agent) claimOptions() (options [][]string) {
 		}
 		options = filtered
 	}()
-	if !a.canAdmitNativeWork() {
+	if !a.canStartReservedWork() {
 		return nil
 	}
 	heavyReady := a.canAdmitWork()
@@ -423,7 +472,7 @@ func (a *Agent) claimOptions() (options [][]string) {
 		}
 		return [][]string{{"port"}, {"service", "http", "poc"}}
 	}
-	if ports < a.portTaskLimit() && !a.portStartReserved.Load() {
+	if ports < a.portTaskLimit() && !a.portStartReserved.Load() && a.canAdmitNativeWork() {
 		options = append(options, []string{"port"})
 	}
 	if fingerprints < a.fingerprintTaskLimit() {
@@ -487,10 +536,12 @@ func (a *Agent) activeTypeCounts() (ports, fingerprints int) {
 }
 
 func (a *Agent) startTask(parent context.Context, task Task) {
-	allowed := a.canAdmitWork()
-	if task.Type == "port" || task.Type == "service" {
-		allowed = a.canAdmitNativeWork()
-	}
+	// Startup reservations were checked before claiming. A sibling may start
+	// between claim and execution; that is not resource pressure. Recheck the
+	// actual memory/PSI/upload/drain gates, not the sibling startup fence.
+	// CPU capacity was reserved before the claim; a new sample must not
+	// release that already admitted task into a retry loop.
+	allowed := a.canStartReservedWork()
 	if !allowed {
 		a.releaseTask(task, &TaskError{Reason: "worker resource pressure before execution", Retryable: true})
 		return
@@ -1067,7 +1118,9 @@ func (a *Agent) activeStageCount(stage string) int {
 }
 
 func (a *Agent) canAdmitWork() bool {
-	return a.canAdmitNativeWork() && !a.helperStartupPending()
+	// Queued HTTP work adds no CPU executor: the fixed helper pools bound it.
+	// A busy native sweep must not stop unrelated peers from waiting on I/O.
+	return a.canStartReservedWork() && !a.helperStartupPending()
 }
 
 func (a *Agent) capabilities() map[string]bool {

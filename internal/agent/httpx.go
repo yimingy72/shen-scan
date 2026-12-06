@@ -325,7 +325,7 @@ func httpxEnvironment(workDir string) []string {
 		"XDG_CONFIG_HOME=" + filepath.Join(workDir, "config"),
 		"XDG_CACHE_HOME=" + filepath.Join(workDir, "cache"),
 		"TMPDIR=" + filepath.Join(workDir, "tmp"),
-		"NO_COLOR=1",
+		"NO_COLOR=1", helperGoLimit(),
 	}
 }
 

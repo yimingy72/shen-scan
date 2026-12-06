@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -328,18 +329,37 @@ func normalizedWebResponse(response webevidence.Response) []byte {
 	return out.Bytes()
 }
 
-// The existing httpxSlots admission and this Agent-owned queue have the same
-// bounded capacity. Each borrowed process remains sequential and owns its cache.
+// Capability-negotiated full probes share a bounded multiplexed process. Older
+// helpers retain the sequential pool; both lanes retain actual-IP ownership.
 func (a *Agent) runWebHelper(ctx context.Context, binary string, input webevidence.ProbeRequest) ([]byte, error) {
-	end, err := a.helperHTTPExecution(ctx, input.ConnectIP)
+	end, err := a.helperHTTPExecutionProof(ctx, input.ConnectIP)
 	if err != nil {
 		return nil, err
 	}
-	defer end()
+	closed := false
+	defer func() { end(closed) }()
+	if input.ExecutionProfile == webevidence.FullProfile && a.concurrentProbe(ctx, binary) {
+		output, err := a.probeRPC.runRPC(ctx, binary, input, input.ID, a.resources)
+		var result webevidence.ProbeResult
+		if err == nil {
+			err = json.Unmarshal(output, &result)
+		}
+		if err == nil && (result.ID != input.ID || result.Protocol != input.Protocol || result.CFFSHA256 != input.CFFSHA256) {
+			err = errors.New("probe helper reply identity/digest mismatch")
+		}
+		if err == nil && result.Error != "" {
+			err = errors.New(result.Error)
+		}
+		closed = err == nil && result.SocketsClosed
+		return output, err
+	}
 	select {
 	case process := <-a.webProbes:
 		defer func() { a.webProbes <- process }()
-		return process.run(ctx, binary, input)
+		output, err := process.run(ctx, binary, input)
+		var result webevidence.ProbeResult
+		closed = err == nil && json.Unmarshal(output, &result) == nil && result.SocketsClosed
+		return output, err
 	case <-ctx.Done():
 		return nil, context.Cause(ctx)
 	}
@@ -598,8 +618,8 @@ func (b *cappedWebBuffer) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// ponytail: one active fingerprint bundle, serialized requests. Measure matcher
-// memory/CPU before introducing multiple resident engines on small Workers.
+// Standalone fixtures retain one serialized engine. Agents have separate
+// bounded active/passive lanes, each retaining only its assigned bundle.
 var sharedFingerprints = fingerprintProcess{slot: make(chan struct{}, 1)}
 
 type fingerprintProcess struct {
@@ -688,12 +708,18 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		if err != nil {
 			return webevidence.MatchResult{}, err
 		}
-		p.cmd = exec.CommandContext(context.Background(), path, args...)
+		command, arguments := path, args
+		// Nice before exec so every Go runtime thread inherits the background
+		// compilation priority. Admission and network collectors stay responsive.
+		if nice, err := exec.LookPath("nice"); err == nil && runtime.GOOS != "windows" {
+			command, arguments = nice, append([]string{"-n", "2", path}, args...)
+		}
+		p.cmd = exec.CommandContext(context.Background(), command, arguments...)
 		setProcessGroup(p.cmd)
 		p.binary = binary
 		p.bundle = expected
 		p.schema = schema
-		p.cmd.Env = []string{"NO_COLOR=1"}
+		p.cmd.Env = []string{"NO_COLOR=1", "SHEN_HELPER_READY=1", helperGoLimit()}
 		p.stderr = &stderrTail{limit: 32 << 10}
 		p.cmd.Stderr = p.stderr
 		p.stdin, err = p.cmd.StdinPipe()
@@ -731,13 +757,27 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 			done <- reply{err: err}
 			return
 		}
-		if !scanner.Scan() {
-			err := scanner.Err()
-			if err == nil {
-				err = io.ErrUnexpectedEOF
+		for {
+			if !scanner.Scan() {
+				err := scanner.Err()
+				if err == nil {
+					err = io.ErrUnexpectedEOF
+				}
+				done <- reply{err: err}
+				return
 			}
-			done <- reply{err: err}
-			return
+			var ready struct {
+				Protocol    string `json:"protocol"`
+				Initialized bool   `json:"initialized"`
+				ID          string `json:"id"`
+			}
+			if json.Unmarshal(scanner.Bytes(), &ready) == nil && ready.Protocol == webevidence.Protocol && ready.Initialized && ready.ID == "" {
+				// Initialization ended before target-network execution. The memory
+				// sampler must still publish a read started after this event.
+				p.markReady()
+				continue
+			}
+			break
 		}
 		var output webevidence.MatchResult
 		err := json.Unmarshal(scanner.Bytes(), &output)

@@ -92,6 +92,10 @@ func (p *browserProcess) failGeneration(generation uint64, err error) {
 }
 
 func (p *browserProcess) runMultiplexed(ctx context.Context, binary string, input webevidence.BrowserRequest, resources *resourceSampler) ([]byte, error) {
+	return p.runRPC(ctx, binary, input, input.ID, resources)
+}
+
+func (p *browserProcess) runRPC(ctx context.Context, binary string, input any, id string, resources *resourceSampler) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, context.Cause(ctx)
 	}
@@ -112,12 +116,12 @@ func (p *browserProcess) runMultiplexed(ctx context.Context, binary string, inpu
 			return nil, err
 		}
 	}
-	if _, exists := p.pending[input.ID]; exists {
+	if _, exists := p.pending[id]; exists {
 		p.mu.Unlock()
 		return nil, errors.New("duplicate in-flight browser request ID")
 	}
 	ch := make(chan browserReply, 1)
-	p.pending[input.ID] = ch
+	p.pending[id] = ch
 	generation := p.generation
 	// Serialize only writes, never response waits. Pipe writes are interruptible
 	// by the same timeout that kills and waits on the entire helper process group.
@@ -138,6 +142,13 @@ func (p *browserProcess) runMultiplexed(ctx context.Context, binary string, inpu
 	}
 	select {
 	case r := <-ch:
+		if p.probe && r.err == nil {
+			p.mu.Lock()
+			if p.generation == generation && p.markReady != nil {
+				p.markReady()
+			}
+			p.mu.Unlock()
+		}
 		return r.raw, r.err
 	case <-ctx.Done():
 		p.failGeneration(generation, context.Cause(ctx))

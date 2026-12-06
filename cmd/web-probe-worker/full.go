@@ -96,7 +96,7 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	}
 	var native *runner.Result
 	options := &runner.Options{
-		Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
+		BoundedInput: true, Context: ctx, FixedIP: input.ConnectIP, WrapTransport: capture.wrap,
 		InputTargetHost: []string{sdkTarget}, Threads: 1, Timeout: 90, Retries: 0, Delay: -1,
 		NoFallbackScheme: !input.AlternateScheme, DisableStdin: true, DisableStdout: true,
 		// Probe keeps failed results in OnResult; it only changes SDK output,

@@ -23,6 +23,8 @@ type httpOwner struct {
 	id                          string
 	ready, done                 chan struct{}
 	users                       int
+	helperUsers                 int
+	retained                    bool
 	pinned, draining, releasing bool
 	last                        time.Time
 }
@@ -241,11 +243,17 @@ func (a *Agent) beginHelperHTTP(ctx context.Context, ip string) (func(), error) 
 // for running IPCs, kills/waits every resident helper, then drops their pins.
 func (a *Agent) matchHTTPBundle(ctx context.Context, input webevidence.MatchRequest, schema string, resolve func(context.Context) (string, error)) (webevidence.MatchResult, error) {
 	if input.Active != nil {
-		end, err := a.helperHTTPExecution(ctx, input.Active.ConnectIP)
+		end, err := a.helperHTTPExecutionProof(ctx, input.Active.ConnectIP)
 		if err != nil {
 			return webevidence.MatchResult{}, err
 		}
-		defer end()
+		closed := false
+		defer func() { end(closed) }()
+		// Active templates may spend seconds waiting on this IP. A separate,
+		// bounded engine keeps passive work on other peers out of that queue.
+		result, err := a.activeFingerprints.matchBundle(ctx, input, schema, resolve)
+		closed = err == nil && result.SocketsClosed
+		return result, err
 	} else {
 		a.httpHelpers.RLock()
 		defer a.httpHelpers.RUnlock()
@@ -254,6 +262,14 @@ func (a *Agent) matchHTTPBundle(ctx context.Context, input webevidence.MatchRequ
 }
 
 func (a *Agent) helperHTTPExecution(ctx context.Context, ip string) (func(), error) {
+	end, err := a.helperHTTPExecutionProof(ctx, ip)
+	if err != nil {
+		return nil, err
+	}
+	return func() { end(false) }, nil
+}
+
+func (a *Agent) helperHTTPExecutionProof(ctx context.Context, ip string) (func(bool), error) {
 	for {
 		end, err := a.beginHelperHTTP(ctx, ip)
 		if err != nil {
@@ -271,10 +287,24 @@ func (a *Agent) helperHTTPExecution(ctx context.Context, ip string) (func(), err
 		ready := o == nil || !o.draining
 		if ready && o != nil {
 			o.pinned = true
+			o.helperUsers++
 		}
 		a.httpOwners.mu.Unlock()
 		if ready {
-			return onceRelease(func() { a.httpHelpers.RUnlock(); end() }), nil
+			var once sync.Once
+			return func(closed bool) {
+				once.Do(func() {
+					a.httpOwners.mu.Lock()
+					if o != nil {
+						o.helperUsers--
+						o.retained = o.retained || !closed
+						o.pinned = o.retained || o.helperUsers > 0
+					}
+					a.httpOwners.mu.Unlock()
+					a.httpHelpers.RUnlock()
+					end()
+				})
+			}, nil
 		}
 		// A writer may have drained helpers while this execution waited for
 		// RLock. Drop the old reference and join the handoff, rather than start
@@ -288,11 +318,14 @@ func (a *Agent) quiesceHTTPHelpers() {
 	a.httpHelpers.Lock()
 	defer a.httpHelpers.Unlock()
 	a.stopWebProbes()
+	a.probeRPC.stop()
 	a.fingerprints.stop()
+	a.activeFingerprints.stop()
 	a.browser.stop()
 	a.httpOwners.mu.Lock()
 	for _, o := range a.httpOwners.ips {
 		o.pinned = false
+		o.retained = false
 	}
 	a.httpOwners.mu.Unlock()
 }
@@ -324,13 +357,15 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 				for _, o := range a.httpOwners.ips {
 					if o.id == id {
 						o.draining = true
-						needStop = needStop || o.pinned
 					}
 				}
 			}
 		}
 		for _, o := range a.httpOwners.ips {
-			needStop = needStop || o.draining && o.pinned
+			// A running item may prove that its sockets closed. Waiting for that
+			// item must not enqueue a global writer and stall unrelated IPs.
+			// Legacy/retained sockets still require the real process-stop proof.
+			needStop = needStop || o.draining && o.pinned && (o.retained || o.helperUsers == 0)
 		}
 		a.httpOwners.mu.Unlock()
 		if needStop {
@@ -344,29 +379,40 @@ func (a *Agent) releaseIdleHTTPOwners(ctx context.Context, all bool) {
 	a.httpOwners.mu.Lock()
 	var idle []*httpOwner
 	for _, o := range a.httpOwners.ips {
-		if o.id != "" && o.users == 0 && !o.pinned && !o.releasing && (all || o.draining || time.Since(o.last) >= 250*time.Millisecond) {
+		if o.id != "" && o.users == 0 && !o.pinned && !o.releasing && (all || o.draining) {
 			o.releasing = true
 			idle = append(idle, o)
 		}
 	}
 	a.httpOwners.mu.Unlock()
+	// Epochs on different peers are independent. Bound shutdown/handoff RPC
+	// concurrency instead of paying one network round trip per historical IP.
+	var workers sync.WaitGroup
+	slots := make(chan struct{}, 4)
 	for _, o := range idle {
-		req := o.req
-		req.ID = o.id
-		req.Release = true
-		req.Quiescent = true
-		var out httpcredit.OwnershipResponse
-		releaseCtx, cancel := context.WithTimeout(ctx, time.Second)
-		_, err := a.client.do(releaseCtx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(o.taskID)+"/http-ownership", a.client.workerToken, req, &out)
-		cancel()
-		a.httpOwners.mu.Lock()
-		if err == nil && out.Released {
-			delete(a.httpOwners.ips, o.req.IP)
-			close(o.done)
-		} else {
-			o.releasing = false
-			o.draining = true
-		}
-		a.httpOwners.mu.Unlock()
+		slots <- struct{}{}
+		workers.Add(1)
+		go func(o *httpOwner) {
+			defer workers.Done()
+			defer func() { <-slots }()
+			req := o.req
+			req.ID = o.id
+			req.Release = true
+			req.Quiescent = true
+			var out httpcredit.OwnershipResponse
+			releaseCtx, cancel := context.WithTimeout(ctx, time.Second)
+			_, err := a.client.do(releaseCtx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(o.taskID)+"/http-ownership", a.client.workerToken, req, &out)
+			cancel()
+			a.httpOwners.mu.Lock()
+			if err == nil && out.Released {
+				delete(a.httpOwners.ips, o.req.IP)
+				close(o.done)
+			} else {
+				o.releasing = false
+				o.draining = true
+			}
+			a.httpOwners.mu.Unlock()
+		}(o)
 	}
+	workers.Wait()
 }

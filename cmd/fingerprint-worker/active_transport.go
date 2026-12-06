@@ -31,12 +31,20 @@ var errTargetUnreachable = errors.New("active HTTP target unreachable")
 
 type activeTransport struct {
 	ctx              context.Context
+	cancel           context.CancelFunc
 	input            webevidence.MatchRequest
 	target, endpoint *url.URL
 	base             *http.Transport
 	permitClient     *http.Client
 	timeout          time.Duration
 	retained         map[string]webevidence.Response
+	tlsConfig        *tls.Config
+	dial             func(context.Context, string, string) (net.Conn, error)
+	connections      *activeConnections
+	requestSlot      chan struct{}
+	releaseIP        func()
+	closeOnce        sync.Once
+	socketsClosed    bool
 
 	mu                                                sync.Mutex
 	used, cacheBytes, evidenceBytes, reservedEvidence int
@@ -84,21 +92,9 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 	if sni == "" {
 		sni = target.Hostname()
 	}
-	t := &activeTransport{ctx: ctx, input: input, target: target, endpoint: endpoint, timeout: timeout, cache: make(map[string]cachedActiveResponse), retained: make(map[string]webevidence.Response), inFlight: make(map[string]*activeFlight)}
-	t.base = &http.Transport{Proxy: nil, DisableCompression: true, DisableKeepAlives: false, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second, MaxResponseHeaderBytes: 32 << 10, TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: sni}, TLSHandshakeTimeout: timeout, ResponseHeaderTimeout: timeout}
-	t.base.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if bounded, ok := ctx.Value(activeDialContextKey{}).(context.Context); ok {
-			ctx = bounded
-		}
-		host, port, e := net.SplitHostPort(addr)
-		if e != nil {
-			return nil, e
-		}
-		if !strings.EqualFold(host, target.Hostname()) || port != urlPort(target) {
-			return nil, fmt.Errorf("active template left admitted HTTP origin")
-		}
-		return (&net.Dialer{Timeout: timeout}).DialContext(ctx, network, net.JoinHostPort(a.ConnectIP, port))
-	}
+	ctx, cancel := context.WithCancel(ctx)
+	t := &activeTransport{ctx: ctx, cancel: cancel, input: input, target: target, endpoint: endpoint, timeout: timeout, cache: make(map[string]cachedActiveResponse), retained: make(map[string]webevidence.Response), inFlight: make(map[string]*activeFlight), requestSlot: make(chan struct{}, 1), tlsConfig: &tls.Config{InsecureSkipVerify: true, ServerName: sni, NextProtos: []string{"h2", "http/1.1"}}, dial: (&net.Dialer{Timeout: timeout}).DialContext}
+	t.newConnectionPool()
 	t.permitClient = &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, e := range a.Responses {
 		if !completeActiveGET(e) || !t.cacheableHeaders(e.Headers) {
@@ -143,9 +139,15 @@ func activeHost(input webevidence.MatchRequest, target *url.URL) string {
 	}
 	return target.Host
 }
-func (t *activeTransport) close() {
-	t.base.CloseIdleConnections()
-	t.permitClient.CloseIdleConnections()
+func (t *activeTransport) close() bool {
+	t.closeOnce.Do(func() {
+		t.cancel()
+		t.requestSlot <- struct{}{}
+		defer func() { <-t.requestSlot }()
+		t.socketsClosed = t.closeConnections()
+		t.permitClient.CloseIdleConnections()
+	})
+	return t.socketsClosed
 }
 func urlPort(u *url.URL) string {
 	if u.Port() != "" {
@@ -302,6 +304,22 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	if len(requestRaw) > webevidence.MaxBody {
 		return nil, fmt.Errorf("active request evidence exceeds profile")
 	}
+	// A pooled idle socket retains the process-wide IP lease until its real
+	// closure. This local slot serializes templates that reuse that same lease.
+	select {
+	case t.requestSlot <- struct{}{}:
+		defer func() { <-t.requestSlot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() {
+		if err != nil {
+			t.discardConnections()
+		}
+	}()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	evidence := webevidence.Response{URL: request.URL.String(), ConnectIP: t.input.Active.ConnectIP, Host: request.Host, ObservedAt: time.Now().UTC(), RequestRaw: string(requestRaw), Completeness: "failed"}
 	requestEvidence, _ := json.Marshal(evidence)
 	reserve := len(requestEvidence) + 1024
@@ -368,9 +386,12 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	t.consecutiveNetErrors = 0
 	t.mu.Unlock()
 	body, e := io.ReadAll(io.LimitReader(response.Body, webevidence.MaxBody+1))
-	response.Body.Close()
+	closeErr := response.Body.Close()
 	if e != nil {
 		return nil, e
+	}
+	if closeErr != nil {
+		return nil, closeErr
 	}
 	if len(body) > webevidence.MaxBody {
 		return nil, fmt.Errorf("active response evidence exceeds profile")
@@ -453,7 +474,7 @@ func (t *activeTransport) cacheKey(r *http.Request, enabled bool) string {
 	data, _ := json.Marshal(struct {
 		Method, URL, ConnectIP, Host, SNI, Session string
 		Headers                                    http.Header
-	}{r.Method, normalizedResponseURL(r.URL.String()), t.input.Active.ConnectIP, r.Host, t.base.TLSClientConfig.ServerName, t.input.Identity.EntryID, headers})
+	}{r.Method, normalizedResponseURL(r.URL.String()), t.input.Active.ConnectIP, r.Host, t.tlsConfig.ServerName, t.input.Identity.EntryID, headers})
 	return webevidence.SHA256(data)
 }
 
@@ -592,7 +613,7 @@ func (t *activeTransport) permit(ctx context.Context, requestURL string, seq int
 		ValidForMS int64 `json:"valid_for_ms"`
 		WaitedMS   int64 `json:"waited_ms"`
 	}
-	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&p) != nil || p.ValidForMS <= 0 || p.ValidForMS > 1000 || p.WaitedMS < 0 || p.WaitedMS > 90000 {
+	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&p) != nil || p.ValidForMS < 0 || p.ValidForMS > 1000 || p.WaitedMS < 0 || p.WaitedMS > 90000 {
 		return time.Time{}, fmt.Errorf("invalid active HTTP admission permit")
 	}
 	// Drain so the loopback permit connection can be reused as well.
@@ -601,7 +622,7 @@ func (t *activeTransport) permit(ctx context.Context, requestURL string, seq int
 	waited := time.Duration(p.WaitedMS) * time.Millisecond
 	overhead := max(time.Duration(0), elapsed-waited)
 	if waited > elapsed || overhead >= time.Duration(p.ValidForMS)*time.Millisecond {
-		return time.Time{}, fmt.Errorf("active HTTP admission permit expired")
+		return time.Time{}, httpadmission.ErrExpired
 	}
 	return time.Now().Add(time.Duration(p.ValidForMS)*time.Millisecond - overhead), nil
 }

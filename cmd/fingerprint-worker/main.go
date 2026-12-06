@@ -209,10 +209,15 @@ func main() {
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)
+	if os.Getenv("SHEN_HELPER_READY") == "1" {
+		if err := encoder.Encode(map[string]any{"protocol": webevidence.Protocol, "initialized": true}); err != nil {
+			bundleFatal(err)
+		}
+	}
 	for scanner.Scan() {
 		err = nil
 		var input webevidence.MatchRequest
-		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle}
+		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle, SocketsClosed: true}
 		if err := json.Unmarshal(scanner.Bytes(), &input); err != nil {
 			result.Error = err.Error()
 		} else {
@@ -235,7 +240,7 @@ func main() {
 				}
 				if err == nil && result.Error == "" && input.Active != nil && (input.WebScanOptions == nil || input.WebScanOptions.Active) {
 					var activeMatches []webevidence.Match
-					activeMatches, result.Active, err = executeActivePlan(engine, input, compiledActive)
+					activeMatches, result.Active, err = executeActivePlanWithProof(engine, input, compiledActive, &result.SocketsClosed, newActiveTransport)
 					result.Matches = append(result.Matches, activeMatches...)
 				}
 				if err != nil {

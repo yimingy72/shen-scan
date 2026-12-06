@@ -40,23 +40,27 @@ type navigationConn struct {
 func (c *navigationConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
 
 func (l *navigationListener) Accept() (net.Conn, error) {
-	c, err := l.Listener.Accept()
-	if err != nil {
-		return nil, err
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		reader := bufio.NewReader(c)
+		first, err := reader.Peek(1)
+		if err != nil {
+			// A canceled, unsent admission attempt is an ordinary client close.
+			// Returning its EOF from Accept would permanently stop the HTTP server.
+			c.Close()
+			continue
+		}
+		c.SetReadDeadline(time.Time{})
+		buffered := &navigationConn{Conn: c, reader: reader}
+		if first[0] == 0x16 {
+			return tls.Server(buffered, l.tls), nil
+		}
+		return buffered, nil
 	}
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	reader := bufio.NewReader(c)
-	first, err := reader.Peek(1)
-	if err != nil {
-		c.Close()
-		return nil, err
-	}
-	c.SetReadDeadline(time.Time{})
-	buffered := &navigationConn{Conn: c, reader: reader}
-	if first[0] == 0x16 {
-		return tls.Server(buffered, l.tls), nil
-	}
-	return buffered, nil
 }
 
 func TestFullWebInlinePNGUsesVerifiedNavigationSource(t *testing.T) {

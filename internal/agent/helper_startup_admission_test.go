@@ -19,6 +19,52 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
+func TestHelperStartupHeadroomKeepsRealPressureGates(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	a.active["cold"] = activeTask{typeName: "http", webHelper: true, connectionSlots: 1}
+	memoryFixtureSample(a, 2500)
+	if !a.canAdmitWork() {
+		t.Fatal("bounded cold pool blocked a node with initialization headroom")
+	}
+	memoryFixtureSample(a, 1100)
+	if a.canAdmitWork() {
+		t.Fatal("small node lost startup protection")
+	}
+	memoryFixtureSample(a, 2500)
+	a.resources.mu.Lock()
+	a.resources.memoryPressureKnown = true
+	a.resources.memoryFullAvg10 = memoryPressurePauseAvg10
+	a.resources.mu.Unlock()
+	if a.canAdmitWork() {
+		t.Fatal("headroom bypassed real PSI pressure")
+	}
+	a.resources.mu.Lock()
+	a.resources.memoryFullAvg10 = 0
+	a.resources.cpuKnown, a.resources.cpu = true, 100
+	a.resources.mu.Unlock()
+	if a.canAdmitNativeWork() || !a.canAdmitWork() {
+		t.Fatal("native CPU admission must not block the bounded HTTP I/O queue")
+	}
+	var http, port bool
+	for _, types := range a.claimOptions() {
+		for _, kind := range types {
+			http = http || kind == "http"
+			port = port || kind == "port"
+		}
+	}
+	if !http || port {
+		t.Fatal("mixed claim allowed a busy port lane or blocked HTTP", a.claimOptions())
+	}
+	a.portExecutor = "connect"
+	if !a.canAdmitNativeWork() {
+		t.Fatal("bounded connect lane blocked behind its own CPU usage")
+	}
+	memoryFixtureSample(a, 0)
+	if a.canAdmitNativeWork() {
+		t.Fatal("connect lane bypassed the memory floor")
+	}
+}
+
 // Real helper processes/IPC, controlled memory and active-task records. This
 // reproduces admission across cold startup, not SDK peak RSS or a host stall.
 func TestHelperStartupAdmission(t *testing.T) {

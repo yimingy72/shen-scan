@@ -4,6 +4,7 @@ package httpadmission
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +50,7 @@ type requestState struct {
 	mu             sync.Mutex
 	timer          *time.Timer
 	deadline       time.Time
+	tlsState       *tls.ConnectionState
 	ip, host, port string
 	err            error
 	retry          bool
@@ -154,6 +156,7 @@ func (t Transport) RoundTrip(request *http.Request) (*http.Response, error) {
 		response, err := t.Base.RoundTrip(outbound)
 		state.mu.Lock()
 		gateErr, retry := state.err, state.retry
+		tlsState := state.tlsState
 		state.mu.Unlock()
 		if gateErr != nil {
 			if response != nil {
@@ -184,6 +187,9 @@ func (t Transport) RoundTrip(request *http.Request) (*http.Response, error) {
 			endEntry()
 			return nil, err
 		}
+		if response.TLS == nil && tlsState != nil {
+			response.TLS = tlsState
+		}
 		response.Body = &responseBody{ReadCloser: response.Body, close: func() { state.stop(); endEntry() }}
 		return response, nil
 	}
@@ -193,6 +199,12 @@ func (t Transport) RoundTrip(request *http.Request) (*http.Response, error) {
 
 func (state *requestState) gotConn(info httptrace.GotConnInfo) {
 	state.mu.Lock()
+	if conn, ok := info.Conn.(interface{ ConnectionState() tls.ConnectionState }); ok {
+		tlsState := conn.ConnectionState()
+		if tlsState.HandshakeComplete {
+			state.tlsState = &tlsState
+		}
+	}
 	deadline, ip, host, port := state.deadline, state.ip, state.host, state.port
 	state.mu.Unlock()
 	remote, _, err := net.SplitHostPort(info.Conn.RemoteAddr().String())
