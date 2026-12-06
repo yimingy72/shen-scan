@@ -206,3 +206,19 @@ KILL范围：在保留完整根页面与未链接图标采集、实际IP并发<=
 KILL原因：淘汰失败候选及“并行一定足够快”的推断；最终正确性PASS不代表10x或10.5–12s冲刺达标。后续只能以新的原样官方数据和完整回归追加推翻证据。
 
 P5-1 / P5-2 最终验证（追加）：最终真实新建私有PG根模块fresh race 15包PASS、1100个通过事件（487顶层/613子项）、0失败、0 data race、18个具名可选skip且0缺PG skip；Fingerprint 158个通过事件、4可选skip、0失败/0 data race，四worker八个慢URL实测requests8/matched8/peak1。Web实际210个通过事件、14可选skip，缺少既有特权隔离launcher导致7顶层组/10子项共17失败事件、0 data race、0新增失败；没有改隔离检查求全绿。真实PG闭环fixture已从手工许可升级为仅自建loopback显式准入的真实permit/ownership状态机，且每次仍验证默认生产guard拒绝；导航测试listener只修正未发送即关闭连接的EOF处理。前两轮失败与全部skip/包耗时/原始日志哈希保存在docs/validation/phase5-10x-tests.json，最终两份官方benchmark与diff均PASS但5.33s与10.5–12s冲刺目标仍未达到。
+
+## P5-P1 — joining template workers is not a physical TLS close proof
+
+编号：P5-P1
+日期：2026-12-06
+失败版本：24bbf493c102c78749a1d364dc9671509bdb8687，Tree a271c1f988a6ec4d23a485f12cc9d0af57f750d5；独立Kill Gate Stage 1裁决CHANGES_REQUESTED，唯一P1为主动helper无条件声明sockets_closed=true，Stage 2未执行。旧性能与普通慢body测试不能覆盖此关闭证明缺口，保留P5-1/P5-2全部历史。
+
+协议边界及失败用例：Go 1.25.3的http.Transport.getConn在脱离请求取消的后台dial/TLS仍存活时即可返回取消；恢复TCP DialContext的ctx不覆盖之后的隐式addTLS，CloseIdleConnections也不join这些操作。旧版在roundTrip返回时释放实际IP gate，且即使单规则超时仅进入Active.Errors/partial，外层nil error仍可携带true证明，导致同进程新连接或跨Agent epoch交接早于旧socket关闭。另核对persistConn.closeLocked先减MaxConnsPerHost再Close，故不能用连接计数代替物理关闭完成。这些是指定工具链源码和生命周期反例，不冒充新跑的旧版benchmark故障。
+
+KILL范围：废弃“模板worker已join且CloseIdleConnections返回即所有socket关闭”的证明前提；保留主被动lane、常驻ownership、信用时隙与其余已审优化。新实现必须完整跟踪TCP及自定义DialTLSContext中的握手，关闭前拒绝新dial、取消并Wait全部已开始的dial/TLS、合并等待底层Conn.Close；错误或未知关闭继续保持false并让Agent执行kill+Wait，不得用TTL/超时推定关闭。
+
+修复证据：新增真实TLS握手停顿、后台dial/物理Close显式barrier、同池重拨、不同IP进展及等待取消回归；定向race-count=3为39个通过事件、0失败/skip/race。真实PG与race仪器化Fingerprint helper定向-count=3为9个通过事件，六次子用例峰值1；Close barrier期间无IPC证明且远端epoch不能接管，释放后成功关闭证书true可交接，注入Close错误证书false须真实kill+Wait。最终两模块全包fresh结果、全部具名可选skip和原始输出哈希见docs/validation/phase5-active-lifetime-fix.md及同名前缀tests JSON；本轮按明确指令未跑官方benchmark或Web模块，待独立Round-2统一Stage 2，不复用旧样本作为新提交性能证明。
+
+复现：配置运行时Go工具链和真实helper/CLI测试变量；Fingerprint module内GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=3 ./... -run 'TestActive(TLSCancellationJoinsPhysicalCloseBeforeNextIPRequest|LifetimeBarrierKeepsSameIPAndAllowsIndependentIP|PlanClosureProofOnPartialTLS|WorkersSerializeActualIP|KeepAliveAndSeededPath|TrackedTLSNegotiationAndKeepAlive|PoolRedialJoinsPreviousPhysicalClose)$'，根模块配置新建私有PG及race测试helper后以相同参数运行TestPostgresFingerprintTLSClosureCertificateAndHandoff，再分别全包-count=1。后续仅凭物理关闭及完整Wait证据追加推翻，不能删原失败。
+
+P5-P1 最终验证（追加）：实际设置真实CLI变量后Fingerprint全包fresh race为170通过（66顶层/104子项）、4具名可选skip、0失败/0race，1包201.437s；全新私有PG根模块15包PASS、1103通过（488顶层/615子项）、18具名可选skip、0失败/0race/0缺PGskip，Agent206.032s、Control155.743s。新增PG证书回归既在-count=3中9事件通过，也在根全包实际执行；四worker八URL仍8请求/8命中/peak1，HTTP/1.1与h2保持2请求/1连接的正常复用。首次FP全包因未传真实CLI变量多出一个可选skip的167/5结果也保留在测试JSON；最终结果没有将该skip充作通过。独立Round-2需按验证报告构建race测试helper并设置TEST_FINGERPRINT_LIFETIME_BINARY，重新审核及统一运行Stage 2；本轮不宣称已独立通过性能Kill Gate。

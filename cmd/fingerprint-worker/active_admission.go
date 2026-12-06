@@ -27,6 +27,9 @@ func (e *activeAdmissionError) Unwrap() error { return e.err }
 // outside the pool, with the same immutable URL/sequence for the permit RPC.
 func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*http.Response, error) {
 	for request.Context().Err() == nil {
+		if err := t.takeIP(request.Context()); err != nil {
+			return nil, err
+		}
 		deadline, err := t.permit(request.Context(), request.URL.String(), seq, true)
 		if errors.Is(err, httpadmission.ErrExpired) {
 			select {
@@ -97,6 +100,7 @@ func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*ht
 				response.Body.Close()
 			}
 			cancel()
+			t.discardConnections()
 			if !again {
 				return nil, rejected
 			}
@@ -113,9 +117,10 @@ func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*ht
 		}
 		if err != nil {
 			cancel()
+			t.discardConnections()
 			return nil, err
 		}
-		response.Body = &activeResponseBody{ReadCloser: response.Body, cancel: cancel}
+		response.Body = &activeResponseBody{ReadCloser: response.Body, cancel: cancel, pool: t.connections}
 		return response, nil
 	}
 	return nil, request.Context().Err()
@@ -124,6 +129,12 @@ func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*ht
 type activeResponseBody struct {
 	io.ReadCloser
 	cancel context.CancelFunc
+	pool   *activeConnections
 }
 
-func (b *activeResponseBody) Close() error { err := b.ReadCloser.Close(); b.cancel(); return err }
+func (b *activeResponseBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	b.pool.waitDials()
+	return err
+}

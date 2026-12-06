@@ -1,0 +1,699 @@
+{
+  "schema": 1,
+  "parent_commit": "24bbf493c102c78749a1d364dc9671509bdb8687",
+  "configuration": {
+    "GOMAXPROCS": 1,
+    "GOFLAGS": "-p=1",
+    "race": true,
+    "package_parallelism": 1
+  },
+  "benchmark_rerun": false,
+  "web_module_rerun": false,
+  "notes": [
+    "Root full run uses a newly initialized private PostgreSQL and real helper/CLI executables.",
+    "PG linkage additionally uses the race-instrumented Fingerprint test executable with a physical Close barrier; this is correctness evidence, not a benchmark adapter claim.",
+    "The independent Round-2 gate still owns performance and three-module acceptance.",
+    "Independent reproduction must build the Fingerprint race test executable and set TEST_FINGERPRINT_LIFETIME_BINARY so the new real-PG adversarial test runs, as it did in both reported PG runs."
+  ],
+  "runs": {
+    "fingerprint_targeted_count3": {
+      "count": 3,
+      "raw_sha256": "acc89eb1234842f4d16613ed9e4b57bc8e6774500f08e835dee2fc78240dbfa4",
+      "stderr_bytes": 0,
+      "passed_test_events": 39,
+      "passed_top_level_tests": 21,
+      "passed_subtests": 18,
+      "failed_events": [],
+      "data_race_reports": 0,
+      "skipped_tests": 0,
+      "missing_pg_skips": 0,
+      "skips": [],
+      "packages": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "action": "pass",
+          "elapsed": 3.652
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestActiveWorkersSerializeActualIP",
+          "elapsed": 0.33,
+          "logs": [
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1",
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1",
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=false",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.186084ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.940672ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.016085ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=true",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.839924ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.788907ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.624814ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest",
+          "elapsed": 0.01,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=false",
+          "elapsed": 0.12,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=true",
+          "elapsed": 0.16,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP",
+          "elapsed": 0.29,
+          "logs": []
+        },
+        {
+          "test": "TestActivePlanClosureProofOnPartialTLS",
+          "elapsed": 0.14,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=false",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=true",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive",
+          "elapsed": 0.03,
+          "logs": []
+        },
+        {
+          "test": "TestActivePoolRedialJoinsPreviousPhysicalClose",
+          "elapsed": 0.05,
+          "logs": []
+        },
+        {
+          "test": "TestActiveKeepAliveAndSeededPath",
+          "elapsed": 0,
+          "logs": []
+        },
+        {
+          "test": "TestActiveWorkersSerializeActualIP",
+          "elapsed": 0.33,
+          "logs": [
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1",
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1",
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=false",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.186084ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.940672ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.016085ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=true",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.839924ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.788907ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.624814ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest",
+          "elapsed": 0.01,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=false",
+          "elapsed": 0.12,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=true",
+          "elapsed": 0.16,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP",
+          "elapsed": 0.28,
+          "logs": []
+        },
+        {
+          "test": "TestActivePlanClosureProofOnPartialTLS",
+          "elapsed": 0.15,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=false",
+          "elapsed": 0.01,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=true",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive",
+          "elapsed": 0.03,
+          "logs": []
+        },
+        {
+          "test": "TestActivePoolRedialJoinsPreviousPhysicalClose",
+          "elapsed": 0.05,
+          "logs": []
+        },
+        {
+          "test": "TestActiveKeepAliveAndSeededPath",
+          "elapsed": 0.01,
+          "logs": []
+        },
+        {
+          "test": "TestActiveWorkersSerializeActualIP",
+          "elapsed": 0.34,
+          "logs": [
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1",
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1",
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=false",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.186084ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.940672ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.016085ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=true",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.839924ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.788907ms peak_connections=1",
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=2.624814ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest",
+          "elapsed": 0.01,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=false",
+          "elapsed": 0.12,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=true",
+          "elapsed": 0.16,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP",
+          "elapsed": 0.28,
+          "logs": []
+        },
+        {
+          "test": "TestActivePlanClosureProofOnPartialTLS",
+          "elapsed": 0.15,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=false",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=true",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive",
+          "elapsed": 0.04,
+          "logs": []
+        },
+        {
+          "test": "TestActivePoolRedialJoinsPreviousPhysicalClose",
+          "elapsed": 0.04,
+          "logs": []
+        },
+        {
+          "test": "TestActiveKeepAliveAndSeededPath",
+          "elapsed": 0.01,
+          "logs": []
+        }
+      ]
+    },
+    "agent_pg_targeted_count3": {
+      "count": 3,
+      "raw_sha256": "490f99d0e91ea40e6217f7515e925d57ad2638491d6b9967cef0c8867cd120ec",
+      "stderr_bytes": 0,
+      "passed_test_events": 9,
+      "passed_top_level_tests": 3,
+      "passed_subtests": 6,
+      "failed_events": [],
+      "data_race_reports": 0,
+      "skipped_tests": 0,
+      "missing_pg_skips": 0,
+      "skips": [],
+      "packages": [
+        {
+          "package": "scanplatform/internal/agent",
+          "action": "pass",
+          "elapsed": 13.657
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=false",
+          "elapsed": 2.14,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=true",
+          "elapsed": 2.09,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff",
+          "elapsed": 4.23,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=false",
+          "elapsed": 2.12,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=true",
+          "elapsed": 2.08,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff",
+          "elapsed": 4.2,
+          "logs": []
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=false",
+          "elapsed": 2.11,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=true",
+          "elapsed": 2.08,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1",
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff",
+          "elapsed": 4.19,
+          "logs": []
+        }
+      ]
+    },
+    "fingerprint_fresh": {
+      "count": 1,
+      "raw_sha256": "e59bbf6d2fc4b137f9441fcf864a7a7ae3c6dc50732e962edc4e8fbce1553d96",
+      "stderr_bytes": 0,
+      "passed_test_events": 170,
+      "passed_top_level_tests": 66,
+      "passed_subtests": 104,
+      "failed_events": [],
+      "data_race_reports": 0,
+      "skipped_tests": 4,
+      "missing_pg_skips": 0,
+      "skips": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestNucleiCorpusInventory",
+          "reason": "inventory_test.go:18: set NUCLEI_FINGERPRINT_CORPUS to a pinned original source tree"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPassivePipelineProfile",
+          "reason": "passive_profile_test.go:21: set FP_PROFILE=1 to profile the embedded passive pipeline"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPerformanceRealBundle",
+          "reason": "performance_test.go:19: set FINGERPRINT_PERF_BUNDLE for the real bundle benchmark"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestStageAFingerprintMicrobenchmark",
+          "reason": "pipeline_benchmark_test.go:22: opt-in controlled stage A experiment"
+        }
+      ],
+      "packages": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "action": "pass",
+          "elapsed": 201.437
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestActiveWorkersSerializeActualIP",
+          "elapsed": 0.35,
+          "logs": [
+            "active_ip_test.go:40: four workers, eight URLs: requests=8 matched=8 peak_per_actual_ip=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=false",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=4.046485ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest/segment=true",
+          "elapsed": 0.01,
+          "logs": [
+            "active_lifetime_test.go:151: TLS timeout=3s cancellation_close_join=3.801835ms peak_connections=1"
+          ]
+        },
+        {
+          "test": "TestActiveTLSCancellationJoinsPhysicalCloseBeforeNextIPRequest",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=false",
+          "elapsed": 0.12,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP/late_dial=true",
+          "elapsed": 0.16,
+          "logs": []
+        },
+        {
+          "test": "TestActiveLifetimeBarrierKeepsSameIPAndAllowsIndependentIP",
+          "elapsed": 0.28,
+          "logs": []
+        },
+        {
+          "test": "TestActivePlanClosureProofOnPartialTLS",
+          "elapsed": 0.15,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=false",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive/http2=true",
+          "elapsed": 0.02,
+          "logs": []
+        },
+        {
+          "test": "TestActiveTrackedTLSNegotiationAndKeepAlive",
+          "elapsed": 0.03,
+          "logs": []
+        },
+        {
+          "test": "TestActivePoolRedialJoinsPreviousPhysicalClose",
+          "elapsed": 0.05,
+          "logs": []
+        },
+        {
+          "test": "TestActiveKeepAliveAndSeededPath",
+          "elapsed": 0,
+          "logs": []
+        },
+        {
+          "test": "TestActiveKeepAliveDoesNotHideAutomaticRetries",
+          "elapsed": 0,
+          "logs": []
+        }
+      ]
+    },
+    "root_fresh": {
+      "count": 1,
+      "raw_sha256": "a91e1fa86e221baec184b33dede96e73467e3fe80ca32968e52a2b584d962c61",
+      "stderr_bytes": 0,
+      "passed_test_events": 1103,
+      "passed_top_level_tests": 488,
+      "passed_subtests": 615,
+      "failed_events": [],
+      "data_race_reports": 0,
+      "skipped_tests": 18,
+      "missing_pg_skips": 0,
+      "skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": "http_nuclei_integration_test.go:536: set INTEGRATION_UI_NODE after building web/dist"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+        }
+      ],
+      "packages": [
+        {
+          "package": "scanplatform/bench/harness",
+          "action": "pass",
+          "elapsed": 1.314
+        },
+        {
+          "package": "scanplatform/bench/judge",
+          "action": "pass",
+          "elapsed": 1.445
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "action": "pass",
+          "elapsed": 1.05
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "action": "pass",
+          "elapsed": 206.032
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "action": "pass",
+          "elapsed": 19.815
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "action": "pass",
+          "elapsed": 155.743
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "action": "pass",
+          "elapsed": 1.025
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "action": "pass",
+          "elapsed": 5.936
+        },
+        {
+          "package": "scanplatform/internal/httpcredit",
+          "action": "pass",
+          "elapsed": 1.02
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "action": "pass",
+          "elapsed": 1.504
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "action": "pass",
+          "elapsed": 1.017
+        },
+        {
+          "package": "scanplatform/internal/renderimage",
+          "action": "pass",
+          "elapsed": 1.04
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "action": "pass",
+          "elapsed": 1.246
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "action": "pass",
+          "elapsed": 1.349
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "action": "pass",
+          "elapsed": 1.021
+        }
+      ],
+      "selected_pass_evidence": [
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=false",
+          "elapsed": 2.14,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=false certificate=true remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff/close_error=true",
+          "elapsed": 2.09,
+          "logs": [
+            "fingerprint_lifetime_pg_test.go:155: close_error=true certificate=false remote_epoch_blocked=true peak=1"
+          ]
+        },
+        {
+          "test": "TestPostgresFingerprintTLSClosureCertificateAndHandoff",
+          "elapsed": 4.23,
+          "logs": []
+        }
+      ]
+    }
+  },
+  "previous_validation": {
+    "description": "Initial full Fingerprint race run omitted TEST_FINGERPRINT_BINARY; final full run above sets it to the current real CLI.",
+    "passed_test_events": 167,
+    "skipped_tests": [
+      "TestNucleiCorpusInventory",
+      "TestPassivePipelineProfile",
+      "TestPerformanceRealBundle",
+      "TestStageAFingerprintMicrobenchmark",
+      "TestFrozenBaselinePackagesAndManifestGuard"
+    ],
+    "failed_test_events": 0,
+    "data_race_reports": 0,
+    "raw_sha256": "2cd63bb40b2f5cd24c75bcac3502fe013e7783cf5c5fdfcedbc43025d0f20848"
+  }
+}

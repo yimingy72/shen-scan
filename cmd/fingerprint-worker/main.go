@@ -217,7 +217,7 @@ func main() {
 	for scanner.Scan() {
 		err = nil
 		var input webevidence.MatchRequest
-		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle}
+		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle, SocketsClosed: true}
 		if err := json.Unmarshal(scanner.Bytes(), &input); err != nil {
 			result.Error = err.Error()
 		} else {
@@ -240,7 +240,7 @@ func main() {
 				}
 				if err == nil && result.Error == "" && input.Active != nil && (input.WebScanOptions == nil || input.WebScanOptions.Active) {
 					var activeMatches []webevidence.Match
-					activeMatches, result.Active, err = executeActivePlan(engine, input, compiledActive)
+					activeMatches, result.Active, err = executeActivePlanWithProof(engine, input, compiledActive, &result.SocketsClosed, newActiveTransport)
 					result.Matches = append(result.Matches, activeMatches...)
 				}
 				if err != nil {
@@ -248,9 +248,6 @@ func main() {
 				}
 			}
 		}
-		// executeActivePlan joins all workers and closes its transport before
-		// returning. Passive matching performs no network I/O.
-		result.SocketsClosed = true
 		if err := encoder.Encode(result); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

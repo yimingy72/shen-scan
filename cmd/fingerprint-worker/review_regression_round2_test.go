@@ -91,6 +91,11 @@ func TestActiveBodyfulGETCannotSeedBodylessGET(t *testing.T) {
 				t.Fatalf("bodyful evidence misclassified: %q, body=%q err=%v", evidence[0].RequestRaw, captured, err)
 			}
 			input.Active.Responses = evidence
+			// A new segment may reuse retained evidence only after the preceding
+			// segment closes its sockets and releases its actual-IP lease.
+			if !transport.close() {
+				t.Fatal("preceding segment did not prove physical socket closure")
+			}
 			next, err := newActiveTransport(context.Background(), input, target)
 			if err != nil {
 				t.Fatal(err)

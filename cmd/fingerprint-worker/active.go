@@ -50,6 +50,13 @@ func executeActive(engine *fingers.Engine, input webevidence.MatchRequest) ([]we
 }
 
 func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, compiled []activeUnit) ([]webevidence.Match, *webevidence.ActiveResult, error) {
+	return executeActivePlanWithProof(engine, input, compiled, nil, newActiveTransport)
+}
+
+func executeActivePlanWithProof(engine *fingers.Engine, input webevidence.MatchRequest, compiled []activeUnit, closed *bool, create func(context.Context, webevidence.MatchRequest, *url.URL) (*activeTransport, error)) ([]webevidence.Match, *webevidence.ActiveResult, error) {
+	if closed != nil {
+		*closed = true // No transport or target socket exists yet.
+	}
 	a := input.Active
 	if _, err := fingerprintMode(input); err != nil {
 		return nil, nil, err
@@ -124,12 +131,20 @@ func executeActivePlan(engine *fingers.Engine, input webevidence.MatchRequest, c
 	sort.SliceStable(pending, func(i, j int) bool {
 		return priority[productcatalog.ID(pending[i].name)] && !priority[productcatalog.ID(pending[j].name)]
 	})
-	transport, err := newActiveTransport(ctx, input, target)
+	transport, err := create(ctx, input, target)
 	if err != nil {
 		return nil, out, err
 	}
 
-	defer transport.close()
+	if closed != nil {
+		*closed = false
+	}
+	defer func() {
+		quiescent := transport.close()
+		if closed != nil {
+			*closed = quiescent
+		}
+	}()
 	var matches []webevidence.Match
 	type unitResult struct {
 		frame    *common.Framework
