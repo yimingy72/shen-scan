@@ -1,0 +1,703 @@
+{
+  "paired_input_sets": 11,
+  "paired_source_result_decisions": 99,
+  "physical_target_requests": 0,
+  "records": [
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "empty-before-nonempty",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "IGJh",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "e8f4cdf362f2f0324a60a135de18d92b86f1ea31624541602590a81e32da0a8a",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"a\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"a\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "all-empty-matches",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "YmJi",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "503ad82aa08b0f10033788614749da26f9506f1b38be93479f2e79bb4cdeb237",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "empty-body",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "f583a1570183701eb93860883263e8e9c6480f987283ce74acb2cf5552ec333b",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "nonempty-regex",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "YWFhYQ==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "48a5ce4abc876c0c36ac02c1a76a4c3eeba05b0e6ba89479601ccb1111abe597",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"aaaa\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"aaaa\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "regex-positive",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "VE9LRU5BQg==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "02eecd9b62f2e25a3aa480d4364c50aa40c7adc1292ba6607b6e8c3280651c2c",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:28de5c7a3451d4b4f17861bb4734a0e8a2949d4ca286dab073ddb120a7e86c44\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-regex-case\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-regex-case\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"TOKENAB\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-regex-case\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:28de5c7a3451d4b4f17861bb4734a0e8a2949d4ca286dab073ddb120a7e86c44\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-regex-case\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-regex-case\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"TOKENAB\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-regex-case\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "regex-negative",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "dG9rZW5hYg==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "1193e6da683adf6b704a882753895fef03af5f6828b3264ecc4927af360740ef",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"a\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"regex\",\"matcher_value\":\"a\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "body-headers-boundary",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "dG9rZW4=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "60475946b9a4306c1ac983b2b522bced1ff4a44eb9a70ecd39559938166c35dd",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:2822d229d8d0f0c8dbff4b0a6e240f49c11e4084df84050e7b3c9682ffaa547d\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-body-headers-order\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-body-headers-order\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"tokenX-Test: marker\\r\\n\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-body-headers-order\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:2822d229d8d0f0c8dbff4b0a6e240f49c11e4084df84050e7b3c9682ffaa547d\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-body-headers-order\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-body-headers-order\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"tokenX-Test: marker\\r\\n\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-body-headers-order\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "single-icon",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "PHRpdGxlPnVuaXF1ZS10aXRsZTwvdGl0bGU+",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        },
+        "icons": [
+          {
+            "url": "http://fixture.invalid/icon-0.ico",
+            "connect_ip": "",
+            "host": "",
+            "observed_at": "0001-01-01T00:00:00Z",
+            "status_code": 200,
+            "body": "aW5kZXBlbmRlbnQtaWNvbi1vbmU=",
+            "encoded_bytes": 0,
+            "decoded_bytes": 0,
+            "completeness": "full"
+          }
+        ]
+      },
+      "InputSHA256": "a8505d85e559611674d1ff4817cf813977076cc155d5249da13ffe23ab26f283",
+      "Legacy": [
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:426049bf95cfb68c5f24a0d73c0ac0595c90bfe1933202e9637b3eb5e354ae2e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-title\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-title\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"unique-title\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-title\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-single-icon-and\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-single-icon-and\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"favicon\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-single-icon-and\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:426049bf95cfb68c5f24a0d73c0ac0595c90bfe1933202e9637b3eb5e354ae2e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-title\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-title\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"unique-title\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-title\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-single-icon-and\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-single-icon-and\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"favicon\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-single-icon-and\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "negative-icon",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "bm8gdGl0bGU=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        },
+        "icons": [
+          {
+            "url": "http://fixture.invalid/icon-0.ico",
+            "connect_ip": "",
+            "host": "",
+            "observed_at": "0001-01-01T00:00:00Z",
+            "status_code": 200,
+            "body": "aW5kZXBlbmRlbnQtaWNvbi10d28=",
+            "encoded_bytes": 0,
+            "decoded_bytes": 0,
+            "completeness": "full"
+          }
+        ]
+      },
+      "InputSHA256": "4ba0c986a23eb081546c91ab51a83f2083b0f301229e2dc4bd2558b4beb271c2",
+      "Legacy": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "split-icons",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "bm8gdGl0bGU=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        },
+        "icons": [
+          {
+            "url": "http://fixture.invalid/icon-0.ico",
+            "connect_ip": "",
+            "host": "",
+            "observed_at": "0001-01-01T00:00:00Z",
+            "status_code": 200,
+            "body": "aW5kZXBlbmRlbnQtaWNvbi1vbmU=",
+            "encoded_bytes": 0,
+            "decoded_bytes": 0,
+            "completeness": "full"
+          },
+          {
+            "url": "http://fixture.invalid/icon-1.ico",
+            "connect_ip": "",
+            "host": "",
+            "observed_at": "0001-01-01T00:00:00Z",
+            "status_code": 200,
+            "body": "aW5kZXBlbmRlbnQtaWNvbi10d28=",
+            "encoded_bytes": 0,
+            "decoded_bytes": 0,
+            "completeness": "full"
+          }
+        ]
+      },
+      "InputSHA256": "1a55be0b6d6cbbf95b9418c55a5bdb4f670a44c235e83e4cbf1af21cd37a5893",
+      "Legacy": [
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-single-icon-and\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-single-icon-and\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"favicon\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-single-icon-and\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-single-icon-and\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-single-icon-and\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"favicon\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-single-icon-and\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    },
+    {
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "repeated-icons",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "X-Test": [
+              "marker"
+            ]
+          },
+          "body": "bm8gdGl0bGU=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        },
+        "icons": [
+          {
+            "url": "http://fixture.invalid/icon-0.ico",
+            "connect_ip": "",
+            "host": "",
+            "observed_at": "0001-01-01T00:00:00Z",
+            "status_code": 200,
+            "body": "aW5kZXBlbmRlbnQtaWNvbi1vbmU=",
+            "encoded_bytes": 0,
+            "decoded_bytes": 0,
+            "completeness": "full"
+          },
+          {
+            "url": "http://fixture.invalid/icon-1.ico",
+            "connect_ip": "",
+            "host": "",
+            "observed_at": "0001-01-01T00:00:00Z",
+            "status_code": 200,
+            "body": "aW5kZXBlbmRlbnQtaWNvbi1vbmU=",
+            "encoded_bytes": 0,
+            "decoded_bytes": 0,
+            "completeness": "full"
+          }
+        ]
+      },
+      "InputSHA256": "22ce2a6ddbac445df814cdf751dabfbcb39ce978ad14c7cbedf509eeb2fe7eeb",
+      "Legacy": [
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-single-icon-and\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-single-icon-and\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"favicon\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-single-icon-and\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "IR": [
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-one\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-one\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-one\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-icon-two\",\"engine\":\"ehole\",\"evidence\":{\"name\":\"fixture-icon-two\",\"froms\":{\"9\":true},\"tags\":[\"ehole\"],\"matcher\":{\"matcher_type\":\"favicon_mmh3\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-icon-two\"}}}",
+        "{\"rule_id\":\"fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-empty-before-nonempty\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-empty-before-nonempty\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"attributes\":{\"part\":\"a\",\"product\":\"fixture-empty-before-nonempty\"}}}",
+        "{\"rule_id\":\"fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-single-icon-and\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"fixture-single-icon-and\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"favicon\",\"matcher_value\":\"-1620009043\"},\"attributes\":{\"part\":\"a\",\"product\":\"fixture-single-icon-and\"}}}",
+        "{\"rule_id\":\"fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"fixture-first-capture\",\"version\":\"9.8.7\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"fixture-first-capture\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"regexp\",\"matcher_value\":\"(?i)(a*)\"},\"attributes\":{\"part\":\"a\",\"version\":\"9.8.7\"}}}"
+      ],
+      "Equal": true
+    }
+  ],
+  "single_sided_assertions": 0,
+  "source_bindings": [
+    {
+      "binding_id": "1cf13589d052c4d03a3a22143b738ca5912cec77c96a6ebd8be7ecebdfd4f68b",
+      "program_id": "a0a2bb5d181c1e64ea06be130dfbb9062904d45c7383720473901599e82c1e98",
+      "source_item_id": "a2fa58c32516436a74122247191271791852efdc37578a8d9976c17451c4f0fa",
+      "legacy_unit_key": "ehole:42179b18920b6ad7133a30eab2397b1c4b00c26b96e3a57a9c4fff327ccb4a74",
+      "legacy_result_id": "ehole:426049bf95cfb68c5f24a0d73c0ac0595c90bfe1933202e9637b3eb5e354ae2e",
+      "engine": "ehole",
+      "name": "fixture-title",
+      "output_plan": {
+        "cms": "fixture-title",
+        "keyword": [
+          "unique-title"
+        ],
+        "location": "title",
+        "method": "keyword"
+      }
+    },
+    {
+      "binding_id": "9c9bd0bddf328ad1b35c204fa754c2390fb7f97229ffce88992de9b6e561504b",
+      "program_id": "e88f7cf4aa13fab8f98ed74bb1aa9d9c36989691e186a4ead6650e0fcca9e1e6",
+      "source_item_id": "93aaeb0d65cadac8691d582967b66a4d9703a18c99a881e4e7647a8f7557f283",
+      "legacy_unit_key": "ehole:ffcf332acf3119f870fb0f178ba70a5dd7beb5a62dc73522317531d84809d801",
+      "legacy_result_id": "ehole:2cc7e4314e5b520244f242a33fa93b2c2f8ceede7f83b7ed99f80050fa703a16",
+      "engine": "ehole",
+      "name": "fixture-icon-one",
+      "output_plan": {
+        "cms": "fixture-icon-one",
+        "keyword": [
+          "-1620009043"
+        ],
+        "location": "body",
+        "method": "faviconhash"
+      }
+    },
+    {
+      "binding_id": "872e5270ffd38693632643349a34d2f94911cc58858f9a4ca9da2f8f8020ca88",
+      "program_id": "e88f7cf4aa13fab8f98ed74bb1aa9d9c36989691e186a4ead6650e0fcca9e1e6",
+      "source_item_id": "86d9270576b96e0498697da694c03dc19d3f1afd53fe73f729a5e7487647ba90",
+      "legacy_unit_key": "ehole:3bb88cd5234961add5fbf7e2694a972be875331b1860f1af3ac6f70b2a889c3d",
+      "legacy_result_id": "ehole:ac2ac50305267c974ca82a8c44b677552c9f4b72eec860aa93f2e62f199284ec",
+      "engine": "ehole",
+      "name": "fixture-icon-two",
+      "output_plan": {
+        "cms": "fixture-icon-two",
+        "keyword": [
+          "-1620009043"
+        ],
+        "location": "body",
+        "method": "faviconhash"
+      }
+    },
+    {
+      "binding_id": "7ba5478a4108084c8fcfa682a70102ba314f7a229217ac3ffc2b5844b477218d",
+      "program_id": "ebf8b6a85be5b0b4b6e48ed2428a22af53d52c6cadf73c00f0603d93370bad71",
+      "source_item_id": "5da6a05c853ddd4adce7bcd787b8cf4ca2008fc3b6176bcdd6a657ffd45cd71a",
+      "legacy_unit_key": "fingerprinthub:17b6235004d3f80094414cf954251dc4e2258e017187d9c5ef1897ef4af57637",
+      "legacy_result_id": "fingerprinthub:85852c2b35d513170ed74c287ed23c7f1b957eeb2eeaf464205e55dc16e91747",
+      "engine": "fingerprinthub",
+      "name": "fixture-empty-before-nonempty",
+      "output_plan": {
+        "http": [
+          {
+            "matchers": [
+              {
+                "regex": [
+                  "a*"
+                ],
+                "type": "regex"
+              }
+            ],
+            "method": "GET",
+            "path": [
+              "{{BaseURL}}/"
+            ]
+          }
+        ],
+        "id": "fixture-empty-before-nonempty"
+      }
+    },
+    {
+      "binding_id": "6ad06c46dcb1508944fe6c9336b2a7c15947df9694d41b21168983fcefbc73ac",
+      "program_id": "df1b8e4df8a77e72bbda4d1172fae094bc12ee7c43d82c3c30344154147079bf",
+      "source_item_id": "db798320bd0e7b6c3e435f6f6cde5bb4500f58d2b804eea8ba9a970f30d733b1",
+      "legacy_unit_key": "fingerprinthub:560fd8c7d42a15cd3c5e08e8e701e910e4a0900f1191081d664612335f17b3db",
+      "legacy_result_id": "fingerprinthub:28de5c7a3451d4b4f17861bb4734a0e8a2949d4ca286dab073ddb120a7e86c44",
+      "engine": "fingerprinthub",
+      "name": "fixture-regex-case",
+      "output_plan": {
+        "http": [
+          {
+            "matchers": [
+              {
+                "regex": [
+                  "^TOKEN[A-Z]+$"
+                ],
+                "type": "regex"
+              }
+            ],
+            "method": "GET",
+            "path": [
+              "{{BaseURL}}/"
+            ]
+          }
+        ],
+        "id": "fixture-regex-case"
+      }
+    },
+    {
+      "binding_id": "7dcd16f07d3fecdcdc93c7116655be1810e1428dbf4a65f3e6242ef484b54e65",
+      "program_id": "ae760d9dfb11faa7920acb0f30bf0d17db5e639620256bdf0f3d34d7680dbbf3",
+      "source_item_id": "bbf235408e9b9200338120110813365f3fd97a4b9ae2eb39b596d6aa00e2020a",
+      "legacy_unit_key": "fingerprinthub:8339f2988694f837ef52b8efce5fff1c090ea1b16991e86cbc3ac33b9c344a87",
+      "legacy_result_id": "fingerprinthub:2822d229d8d0f0c8dbff4b0a6e240f49c11e4084df84050e7b3c9682ffaa547d",
+      "engine": "fingerprinthub",
+      "name": "fixture-body-headers-order",
+      "output_plan": {
+        "http": [
+          {
+            "matchers": [
+              {
+                "part": "all",
+                "type": "word",
+                "words": [
+                  "tokenX-Test: marker\r\n"
+                ]
+              }
+            ],
+            "method": "GET",
+            "path": [
+              "{{BaseURL}}/"
+            ]
+          }
+        ],
+        "id": "fixture-body-headers-order"
+      }
+    },
+    {
+      "binding_id": "a66cacf55d618f7a4d998b00789f857407669a21a5ffd43de7d3a97f037f749f",
+      "program_id": "5e95ce4446a3b155b88fd942311235f1959dea9ffce85ac0c0ae8fe611ca68d4",
+      "source_item_id": "30aaf36164abae3ac99e331f0402a9df819e7e8f98d74997a43238103cc63fe7",
+      "legacy_unit_key": "fingerprinthub:acabc1faf73f2a67cefce2752ee1471ff1c7551fa5fb2adb2295d65fb76fd916",
+      "legacy_result_id": "fingerprinthub:66fc754d2f988549993eaa1d3a8611e9d78b1d83942b32eb1eef7574e7513f35",
+      "engine": "fingerprinthub",
+      "name": "fixture-split-icon-and",
+      "output_plan": {
+        "http": [
+          {
+            "matchers": [
+              {
+                "condition": "and",
+                "hash": [
+                  "-1620009043",
+                  "890099915"
+                ],
+                "type": "favicon"
+              }
+            ],
+            "method": "GET",
+            "path": [
+              "{{BaseURL}}/"
+            ]
+          }
+        ],
+        "id": "fixture-split-icon-and"
+      }
+    },
+    {
+      "binding_id": "b8e37aae4a9dd9560a44489937f67cd2cede8b5c5a61cd74ccdfb470581603c3",
+      "program_id": "61c26c1a1fe37edf60af839422aab526a603c827c757d6d63f139b1112204018",
+      "source_item_id": "c33fb26a5deeddf588c15fd98581e3e8530485acec4aedb646dc21e0474a699e",
+      "legacy_unit_key": "fingerprinthub:86f7bda9b8b72c88b17a477f8fced7b6521f2ee40c06c523093d1aef0dbc73c9",
+      "legacy_result_id": "fingerprinthub:f403618de9f9d9fae9c894c8ac5952a937e1ae24b5fb2acb112e7aff7fd0efaa",
+      "engine": "fingerprinthub",
+      "name": "fixture-single-icon-and",
+      "output_plan": {
+        "http": [
+          {
+            "matchers": [
+              {
+                "condition": "and",
+                "hash": [
+                  "-1620009043",
+                  "76c00697926afc38ab9c5750b576f3bc"
+                ],
+                "type": "favicon"
+              }
+            ],
+            "method": "GET",
+            "path": [
+              "{{BaseURL}}/"
+            ]
+          }
+        ],
+        "id": "fixture-single-icon-and"
+      }
+    },
+    {
+      "binding_id": "4ecc06c2c1574fbb10e847f0ca04861b957c95ff13c663e6f85b316e16e1b431",
+      "program_id": "beb26d1d379032ced86b783e360f0bcd7b81de4cdeeaa1c50afcd724ca6ff763",
+      "source_item_id": "d7253ccc5611b880dc85d6cf5ebd3dc2c4c3d6d31c3c0ab18ad353726b02c015",
+      "legacy_unit_key": "fingers:b49f815661414ba204d40bff01fefefd00f5124a57e13fb7b7963dc54595da7a",
+      "legacy_result_id": "fingers:eeb47ac8e31e2854e9a39c1662b0f50d180e9c8763f787bc94ddd5c1dc149026",
+      "engine": "fingers",
+      "name": "fixture-first-capture",
+      "output_plan": {
+        "name": "fixture-first-capture",
+        "rule": [
+          {
+            "regexps": {
+              "regexp": [
+                "(a*)"
+              ]
+            },
+            "version": "9.8.7"
+          }
+        ]
+      }
+    }
+  ]
+}

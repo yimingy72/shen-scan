@@ -1,0 +1,21 @@
+{
+  "originals_unchanged": true,
+  "independent_go_exit": 0,
+  "adaptations": [
+    {
+      "script": "inventory_audit.py",
+      "original_sha256": "ef99fd609128d18de7d256752066b44bce1fd1542e5add38b3b7b3335f84bb2a",
+      "adapted_sha256": "a6f35919eaa5537b3d7fef6daf2dc6d806076444fc969774e0577528754289b4",
+      "change": "Only AST assignment out points to the new output directory"
+    },
+    {
+      "script": "exact_slices_audit.py",
+      "original_sha256": "48d04924412e3cfa746497c4eda3dc2f46a17de6df6d7f5c63d7b64f154167b8",
+      "adapted_sha256": "ae02c1e31a7bf73ad76b42af0abad44f0dd11194fd55bc948dbdeaae26a8bbb2",
+      "change": "Only AST assignment p points to the new output directory"
+    }
+  ],
+  "inventory_trace_errors": 0,
+  "blob_sha_errors": 0,
+  "exact_slice_errors": 0
+}
