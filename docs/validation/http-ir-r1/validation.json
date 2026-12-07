@@ -1,0 +1,54 @@
+{
+  "base_commit": "b4cbae32546896b99c17ee6c8701cdda387c2184",
+  "base_tree": "681f50178ca7cdb71d0dc2a438e678f4406c85f8",
+  "branch": "yimingy72/http-ir-passive-kernel",
+  "issue": "R1: nonnil helper/transport error bypassed passive execution proof filtering",
+  "review_integrated_commit": "3ab48e613fc2cf70728964cf75f13f7a61ce2c86",
+  "review_integrated_tree": "d85c829707c4c20b33ee284510e26b75e1bd7510",
+  "original_review_sha256": {
+    "REPORT.md": "fa3c3df64c457574d7d0edb5b7fa0b036c4b919c0a9ccd5dd24162da143dbc40",
+    "review69_agent_test.go": "e34bdd6b0d723503e800c9b35cb3b97b76ee18eef11b70b69f7a5902e723fbf0",
+    "overlay.json": "f1d722645ae1ef84c822e2f7f5c258af1d7322d86a5a9e17d1265509c2bcdd21",
+    "missing-proof-error-repro.stdout": "83d67efcd0e32ee44cd75cacd52fa134f406eb8eb052af2eff6a26c4b0a8d1cc",
+    "missing-proof-error-repro.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "missing-proof-error-repro.exit.json": "d100ee99cc87aee04ca2bdc20febf65e27033ed13e0c15efb2385df6035c0b18",
+    "validate_minimal.py": "d5fc379c1625a59b1a8812f57ee066e8bd55118b4217886a2d91cde07bd0b5bf"
+  },
+  "original_review_sha256_after": {
+    "REPORT.md": "fa3c3df64c457574d7d0edb5b7fa0b036c4b919c0a9ccd5dd24162da143dbc40",
+    "review69_agent_test.go": "e34bdd6b0d723503e800c9b35cb3b97b76ee18eef11b70b69f7a5902e723fbf0",
+    "overlay.json": "f1d722645ae1ef84c822e2f7f5c258af1d7322d86a5a9e17d1265509c2bcdd21",
+    "missing-proof-error-repro.stdout": "83d67efcd0e32ee44cd75cacd52fa134f406eb8eb052af2eff6a26c4b0a8d1cc",
+    "missing-proof-error-repro.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "missing-proof-error-repro.exit.json": "d100ee99cc87aee04ca2bdc20febf65e27033ed13e0c15efb2385df6035c0b18",
+    "validate_minimal.py": "d5fc379c1625a59b1a8812f57ee066e8bd55118b4217886a2d91cde07bd0b5bf"
+  },
+  "original_files_unchanged": true,
+  "checks": {
+    "original_reviewer_repro_exit": 1,
+    "before_exit": 1,
+    "after_exit": 0,
+    "adjacent_and_bridge_race_exit": 0,
+    "top_level_pass": 2,
+    "adjacent_subtests_pass": 6,
+    "skip": 0
+  },
+  "source_sha256": {
+    "internal/agent/passive_ir.go": "6f1d7c0738a038aca1b6867bc1d95638c520c0e3b66392bda6db1cbcee405d91",
+    "internal/agent/passive_ir_error_test.go": "3be6abc41fba367602067492bf407282a4585e8acd81481d6dd7c94cd07a71aa"
+  },
+  "own_evidence_sha256": {
+    "before.stdout": "0b31ddd5bff078917b9ea2e32daa983bbe24201f8669a0dd7361d30d617c2acc",
+    "before.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "after.stdout": "aa658a0c53fb2117e97e94e2df50e8539d7e1797cdbac70def18f458e6c660eb",
+    "after.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "adjacent.stdout": "5858ac0f138aaa7ff9c14d5956079c5022fb1a6f15ce895f17945252d40bd18b",
+    "adjacent.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "overlay.json": "0b87f4e81f546ee1752ee2b19918cc03ed04064beb7323000cdaf2372857e07d",
+    "repro.py": "1cdb9726ddb9f49291930e259f9b95623063b4b0446b2dc5ccf56ae6c2064094",
+    "adjacent.py": "a0f40a343ac69fa3e5e90cfbcb4b24e27b9674f420ee7de8a0c8a12dd4af40ef"
+  },
+  "reused_helper_sha256": "4dcab2a6749b579e077fb543d90b7160278210d36206849605274f9f40eb8426",
+  "local_evidence": "verification/http-ir-r1/",
+  "scope": "Only R1 Agent return-path proof filtering and adjacent IPC regression; no ownership/cloud/PG or broader audit work."
+}
