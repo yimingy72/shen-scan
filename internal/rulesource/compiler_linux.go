@@ -17,7 +17,7 @@ func restrictSourceCompiler() error {
 			return err
 		}
 	}
-	arch, seccomp, execveat := uint32(0xc000003e), uintptr(319), uint32(322)
+	arch, seccomp, execveat := uint32(0xc000003e), uintptr(317), uint32(322)
 	if runtime.GOARCH == "arm64" {
 		arch, seccomp, execveat = 0xc00000b7, 277, 281
 	}
@@ -36,6 +36,12 @@ func restrictSourceCompiler() error {
 		return errno
 	}
 	program := syscall.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
+	// The kernel follows the nested Filter pointer. Pin both allocations across
+	// the raw syscall, including any Go stack movement in its wrapper.
+	var pinned runtime.Pinner
+	pinned.Pin(&filter[0])
+	pinned.Pin(&program)
+	defer pinned.Unpin()
 	if result, _, errno := syscall.RawSyscall(seccomp, 1, 1, uintptr(unsafe.Pointer(&program))); errno != 0 || result != 0 {
 		return fmt.Errorf("source compiler seccomp TSYNC: result=%d errno=%v", result, errno)
 	}
