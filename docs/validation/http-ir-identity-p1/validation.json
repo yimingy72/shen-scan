@@ -1,0 +1,33 @@
+{
+  "head": "237ed80fd1d78a2f1d034962269e7204e54fa026",
+  "tree": "f705b3d8b9e2f7888b838a6e501057670078855f",
+  "worktree_dirty": false,
+  "checks": [
+    {
+      "check": "targeted-race",
+      "exit_code": 0
+    },
+    {
+      "check": "build",
+      "exit_code": 0
+    },
+    {
+      "check": "normal-cli-identity",
+      "exit_code": 0
+    },
+    {
+      "check": "seed-verified-cache",
+      "exit_code": 0
+    },
+    {
+      "check": "ordinary-warm-cli",
+      "exit_code": 0
+    },
+    {
+      "check": "ordinary-artifact-check",
+      "exit_code": 0
+    }
+  ],
+  "go_version": "go version go1.25.0 linux/amd64",
+  "binary_sha256": "0d8d3580cd1bb8f85bc60dc305e01be44bdc413b1a19b4e3435e8b9e5ba4a585"
+}
