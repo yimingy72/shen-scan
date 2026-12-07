@@ -115,25 +115,48 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 		Task *Task `json:"task"`
 	}
 	reserved := len(portStartReserved) > 0 && portStartReserved[0]
-	c.serviceCapabilityOnce.Do(func() {
-		binary := c.nmapBinary
-		if binary == "" {
-			binary = "nmap"
-		}
-		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(probeCtx, binary, "--version")
-		cmd.Env = scanToolEnvironment()
-		setProcessGroup(cmd)
-		output, err := cmd.CombinedOutput()
-		if err == nil && strings.Contains(string(output), "Nmap version ") {
-			c.serviceProfile = "nmap-light-v1"
-		}
-	})
-	c.webCapabilityOnce.Do(func() {
-		c.webEvidenceProfile, c.fingerprintBundle, c.fingerprintBundleSchema, c.webEnrichmentProfile = discoverWebCapabilitiesFull()
-		c.webExecutionProfile = discoverFullExecutionProfile()
-	})
+	wantsService, wantsWeb := false, false
+	for _, kind := range types {
+		wantsService = wantsService || kind == "service"
+		wantsWeb = wantsWeb || kind == "http"
+	}
+	if wantsService {
+		c.serviceCapabilityOnce.Do(func() {
+			binary := c.nmapBinary
+			if binary == "" {
+				binary = "nmap"
+			}
+			probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(probeCtx, binary, "--version")
+			cmd.Env = scanToolEnvironment()
+			setProcessGroup(cmd)
+			output, err := cmd.CombinedOutput()
+			if err == nil && strings.Contains(string(output), "Nmap version ") {
+				c.serviceProfile = "nmap-light-v1"
+			}
+		})
+	}
+	if wantsWeb {
+		c.webCapabilityOnce.Do(func() {
+			type reply struct {
+				raw []byte
+				err error
+			}
+			seen := map[string]reply{}
+			identity := func(binary, argument string) ([]byte, error) {
+				key := binary + "\x00" + argument
+				if prior, ok := seen[key]; ok {
+					return prior.raw, prior.err
+				}
+				raw, err := runHelperCapabilities(ctx, binary, argument)
+				seen[key] = reply{raw, err}
+				return raw, err
+			}
+			c.webEvidenceProfile, c.fingerprintBundle, c.fingerprintBundleSchema, c.webEnrichmentProfile = discoverWebCapabilitiesWith(identity)
+			c.webExecutionProfile = discoverFullExecutionWith(identity)
+		})
+	}
 	claim := map[string]any{
 		"worker_id": workerID, "session_id": sessionID, "request_id": requestID,
 		"types": types, "use_rule_sets": true, "supports_httpx_cff": true,

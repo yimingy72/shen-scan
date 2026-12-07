@@ -33,17 +33,41 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
 	defer syscall.Close(ep)
 	width := max(1, min(64, a.cfg.EndpointConcurrency))
 	pending := make(map[int]pendingConnect, width)
+	var idle []int
+	recycle := func(fd int) {
+		if len(idle) < width && scanResetSocket(fd) == nil {
+			idle = append(idle, fd)
+		} else {
+			scanCloseSocket(fd)
+		}
+	}
+	newSocket := func() (int, error) {
+		if len(idle) > 0 {
+			fd := idle[len(idle)-1]
+			idle = idle[:len(idle)-1]
+			return fd, nil
+		}
+		return syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_NONBLOCK|syscall.SOCK_CLOEXEC, syscall.IPPROTO_TCP)
+	}
 	defer func() {
+		for _, fd := range idle {
+			scanCloseSocket(fd)
+		}
 		for fd := range pending {
-			syscall.Close(fd)
+			scanCloseSocket(fd)
 		}
 	}()
 	events := make([]syscall.EpollEvent, width)
 	targetIndex, portIndex := 0, 0
 	var epoch int32
-	closed := func(fd int) {
+	issuedInTurn := 0
+	closed := func(fd int, reuse bool) {
 		syscall.EpollCtl(ep, syscall.EPOLL_CTL_DEL, fd, nil)
-		syscall.Close(fd)
+		if reuse {
+			recycle(fd)
+		} else {
+			scanCloseSocket(fd)
+		}
 		delete(pending, fd)
 	}
 	for targetIndex < len(payload.Targets) || len(pending) > 0 {
@@ -51,6 +75,11 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
 			return context.Cause(ctx)
 		}
 		for len(pending) < width && targetIndex < len(payload.Targets) {
+			if issuedInTurn == 32 {
+				runtime.Gosched()
+				issuedInTurn = 0
+			}
+			issuedInTurn++
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
@@ -60,45 +89,47 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
 				portIndex = 0
 				targetIndex++
 			}
-			fd, e := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_NONBLOCK|syscall.SOCK_CLOEXEC, syscall.IPPROTO_TCP)
+			fd, e := newSocket()
 			if e != nil {
 				return &TaskError{Reason: fmt.Sprintf("connect scan socket allocation: %v", e), Retryable: true}
 			}
 			ip, _ := netip.ParseAddr(target)
 			attempts.Add(1)
-			e = syscall.Connect(fd, &syscall.SockaddrInet4{Addr: ip.As4(), Port: port})
+			e = scanConnectSocket(fd, ip.As4(), port)
 			if e == nil {
-				syscall.Close(fd)
+				scanCloseSocket(fd)
 				if e = emit(Observation{Kind: "port", Target: target, IP: target, Port: port, Protocol: "tcp"}); e != nil {
 					return e
 				}
 				continue
 			}
 			if !errors.Is(e, syscall.EINPROGRESS) && !errors.Is(e, syscall.EALREADY) {
-				syscall.Close(fd)
 				if !connectClosedError(e) {
+					scanCloseSocket(fd)
 					return &TaskError{Reason: fmt.Sprintf("connect scan setup: %v", e), Retryable: true}
 				}
+				recycle(fd)
 				continue
 			}
 			// A fast RST may already be available when Connect returns. Consume
 			// that definitive failure before adding a useless epoll watch. Zero
 			// is still pending, never evidence of a successful connection.
-			status, readErr := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_ERROR)
+			status, readErr := scanSocketError(fd)
 			if readErr != nil {
-				syscall.Close(fd)
+				scanCloseSocket(fd)
 				return readErr
 			}
 			if status != 0 {
-				syscall.Close(fd)
 				if !connectClosedError(syscall.Errno(status)) {
+					scanCloseSocket(fd)
 					return &TaskError{Reason: fmt.Sprintf("connect scan completion: %v", syscall.Errno(status)), Retryable: true}
 				}
+				recycle(fd)
 				continue
 			}
 			epoch++
 			if e = syscall.EpollCtl(ep, syscall.EPOLL_CTL_ADD, fd, &syscall.EpollEvent{Events: syscall.EPOLLOUT | syscall.EPOLLERR | syscall.EPOLLHUP, Fd: int32(fd), Pad: epoch}); e != nil {
-				syscall.Close(fd)
+				scanCloseSocket(fd)
 				return e
 			}
 			pending[fd] = pendingConnect{target, port, epoch, time.Now().Add(750 * time.Millisecond)}
@@ -117,8 +148,8 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
 			if !ok || p.epoch != ev.Pad {
 				continue
 			}
-			status, e := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_ERROR)
-			closed(fd)
+			status, e := scanSocketError(fd)
+			closed(fd, e == nil && status != 0 && connectClosedError(syscall.Errno(status)))
 			if e != nil {
 				return e
 			}
@@ -134,7 +165,7 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
 		for fd, p := range pending {
 			if !now.Before(p.until) {
 				timeouts.Add(1)
-				closed(fd)
+				closed(fd, false)
 			}
 		}
 		// Other native tasks and the in-process control/listener goroutines must

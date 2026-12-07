@@ -59,6 +59,9 @@ func TestHubBatchNeutronParity(t *testing.T) {
 		want                      bool
 	}{
 		{"word", `[{"type":"word","words":["PageToken"]}]`, "", true},
+		{"yaml-scalar-coercion", `[{"type":"word","words":[123]}]`, "", true},
+		{"yaml-uppercase-condition-ignored", `[{"type":"word","Condition":"and","words":["PageToken","absent"]}]`, "", true},
+		{"yaml-unicode-field-ignored", `[{"type":"status","ſtatus":[201],"negative":true}]`, "", true},
 		{"case-sensitive-miss", `[{"type":"word","words":["pagetoken"]}]`, "", false},
 		{"case-insensitive", `[{"type":"word","case-insensitive":true,"words":["pagetoken"]}]`, "", true},
 		{"word-and", `[{"type":"word","condition":"and","words":["PageToken","second"]}]`, "", true},
@@ -88,7 +91,8 @@ func TestHubBatchNeutronParity(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.matchers), &matchers); err != nil {
 			t.Fatal(err)
 		}
-		raw = append(raw, map[string]any{"id": c.name, "info": map[string]any{"name": "product-" + c.name, "metadata": map[string]any{"vendor": "test", "product": "product"}}, "http": []any{map[string]any{"method": "GET", "path": []string{"{{BaseURL}}/"}, "matchers": matchers, "matchers-condition": c.condition}}})
+		request := map[string]any{"method": "GET", "path": []string{"{{BaseURL}}/"}, "matchers": matchers, "matchers-condition": c.condition}
+		raw = append(raw, map[string]any{"id": c.name, "info": map[string]any{"name": "product-" + c.name, "metadata": map[string]any{"vendor": "test", "product": "product"}}, "http": []any{request}})
 	}
 	data, _ := json.Marshal(raw)
 	hub, err := fingerprinthub.NewFingerPrintHubEngine(data, []byte("[]"))
@@ -108,7 +112,7 @@ func TestHubBatchNeutronParity(t *testing.T) {
 		}
 		wanted[u.ID] = true
 	}
-	evidence := webevidence.Response{URL: "http://parity.invalid/", StatusCode: 201, Completeness: "full", Headers: http.Header{"X-Product": {"TestProduct"}}, Body: []byte("PageToken second xy")}
+	evidence := webevidence.Response{URL: "http://parity.invalid/", StatusCode: 201, Completeness: "full", Headers: http.Header{"X-Product": {"TestProduct"}}, Body: []byte("PageToken second xy 123")}
 	request, _ := http.NewRequest(http.MethodGet, evidence.URL, nil)
 	response, _ := (fingerprintReplay{evidence}).RoundTrip(request)
 	content, _ := httputil.DumpResponse(response, true)

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -102,6 +103,7 @@ type Agent struct {
 	webProbes             chan *webProbeProcess
 	probeRPC              browserProcess
 	probeRPCOnce          sync.Once
+	browserMaxTasks       int
 	probeRPCEnabled       atomic.Bool
 	probeSlots            chan struct{}
 	fingerprints          fingerprintProcess
@@ -123,6 +125,7 @@ type Agent struct {
 	active                map[string]activeTask
 	nextBrowserPoll       time.Time
 	startupHTTPClaims     int
+	startupPortPolled     bool
 	lastTaskType          string
 	preferServiceUntil    time.Time
 	taskFinished          chan struct{}
@@ -225,7 +228,7 @@ func New(cfg Config) (*Agent, error) {
 		cfg: cfg, client: client, policy: newTargetPolicy(cfg.ControlURL, cfg.AllowPrivateTargets),
 		log: cfg.Logger, portExecutor: cfg.PortExecutor,
 		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(), serviceFastSlots: make(chan struct{}, max(1, 2*cfg.MaxServiceTasks-1)), serviceSlowSlots: make(chan struct{}, 1),
-		probeRPC: browserProcess{probe: true}, probeSlots: make(chan struct{}, min(8, cfg.EndpointConcurrency)), webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
+		probeRPC: browserProcess{probe: true}, probeSlots: make(chan struct{}, min(16, cfg.EndpointConcurrency)), webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
 		resources: resources, activeFingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
 	}, nil
 }
@@ -326,7 +329,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	spec["port_cost_profile"] = a.portCostProfile()
 	spec["port_executor"] = a.portExecutor
 	spec["http_ownership_version"] = 1
-	spec["stage_capacity"] = map[string]int{"port": a.portTaskLimit(), "service": a.cfg.MaxServiceTasks, "http": a.httpTaskLimit(), "browser": 1, "poc": 1}
+	spec["stage_capacity"] = map[string]int{"port": a.portTaskLimit(), "service": a.cfg.MaxServiceTasks, "http": a.httpTaskLimit(), "browser": a.browserTaskLimit(), "poc": 1}
 	specJSON, _ := json.Marshal(spec)
 	req := RegisterRequest{InstanceID: a.cfg.InstanceID, Hostname: a.cfg.Hostname, AgentVersion: a.cfg.AgentVersion, SessionID: a.cfg.SessionID, AZ: a.cfg.AZ, Spec: specJSON}
 	for {
@@ -359,8 +362,16 @@ func (a *Agent) claim(ctx context.Context, types []string) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	wantsPoC := false
+	for _, kind := range types {
+		wantsPoC = wantsPoC || kind == "poc"
+	}
+	original, batch := false, false
+	if wantsPoC {
+		original, batch = a.supportsNucleiOriginal(), a.supportsNucleiBatch()
+	}
 	for {
-		task, err := a.client.Claim(ctx, a.workerID, a.cfg.SessionID, requestID, types, a.supportsNucleiOriginal(), portReserved, a.supportsNucleiBatch())
+		task, err := a.client.Claim(ctx, a.workerID, a.cfg.SessionID, requestID, types, original, portReserved, batch)
 		if err == nil {
 			return task, nil
 		}
@@ -379,21 +390,36 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 		// older in-flight sample is published while we wait.
 		return nil, a.resources.waitForMemorySample(ctx, time.Now())
 	}
+	// Begin one native discovery task before HTTP capability discovery. Further
+	// claims retain the bounded HTTP startup wave and the ordinary fair lanes.
+	if a.client.pipelineVersion >= 1 && !a.startupPortPolled {
+		a.startupPortPolled = true
+		for _, types := range a.claimOptions() {
+			for _, kind := range types {
+				if kind == "port" {
+					if task, err := a.claim(ctx, []string{"port"}); task != nil || err != nil {
+						return task, err
+					}
+				}
+			}
+		}
+	}
 	if a.canAdmitBrowser() && (a.client.pipelineVersion < 1 || !time.Now().Before(a.nextBrowserPoll)) {
 		id, err := RandomID()
 		if err != nil {
 			return nil, err
 		}
-		task, err := a.client.claimPhase(ctx, a.workerID, a.cfg.SessionID, id, []string{"http"}, a.supportsNucleiOriginal(), "browser")
+		task, err := a.client.claimPhase(ctx, a.workerID, a.cfg.SessionID, id, []string{"http"}, false, "browser")
 		if err != nil || task != nil {
 			return task, err
 		}
 		a.nextBrowserPoll = time.Now().Add(200 * time.Millisecond)
 	}
 	options := a.claimOptions()
-	if a.client.pipelineVersion >= 1 && a.startupHTTPClaims < cap(a.probeSlots) {
-		// Fill the bounded pre-existing HTTP I/O wave before starting CPU-heavy
-		// discovery. If no HTTP work exists, discovery proceeds immediately.
+	startupWave := min(cap(a.probeSlots), max(2, 2*runtime.GOMAXPROCS(0)))
+	if a.client.pipelineVersion >= 1 && a.startupHTTPClaims < startupWave {
+		// Fill a bounded HTTP I/O wave before the remaining native discovery
+		// lanes. If no HTTP work exists, discovery proceeds immediately.
 		eligible := false
 		for _, types := range options {
 			for _, kind := range types {
@@ -409,7 +435,7 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 			if err != nil {
 				return nil, err
 			}
-			a.startupHTTPClaims = cap(a.probeSlots)
+			a.startupHTTPClaims = startupWave
 		}
 	}
 	if a.client.pipelineVersion >= 1 && !a.servicePreferred(time.Now()) && len(options) > 1 {

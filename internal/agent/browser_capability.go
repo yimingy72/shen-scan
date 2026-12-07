@@ -39,10 +39,14 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 			var out cappedWebBuffer
 			cmd.Stdout = &out
 			cmd.Stderr = &stderrTail{limit: 4096}
-			var cap webevidence.BrowserCapability
+			var cap struct {
+				webevidence.BrowserCapability
+				ConcurrentItems int `json:"concurrent_browser_items"`
+			}
 			if err := cmd.Run(); err != nil {
 				status.UnavailableReason = "browser helper capability check failed"
 			} else if !out.overflow && json.Unmarshal(out.Bytes(), &cap) == nil {
+				a.browserMaxTasks = max(1, min(3, cap.ConcurrentItems))
 				for i, item := range []*webevidence.RendererCapability{cap.JSDOM, cap.Screenshot} {
 					target := status.JSDOM
 					if i == 1 {

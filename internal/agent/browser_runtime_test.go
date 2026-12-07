@@ -52,6 +52,23 @@ func TestRuntimeCapabilityUpdatesAreScoped(t *testing.T) {
 	}
 }
 
+func TestBrowserConcurrencyRequiresBoundedHelperCapability(t *testing.T) {
+	for _, test := range []struct{ advertised, want int }{{0, 1}, {-1, 1}, {3, 3}, {99, 3}} {
+		t.Run(fmt.Sprint(test.advertised), func(t *testing.T) {
+			helper := filepath.Join(t.TempDir(), "helper")
+			raw := fmt.Sprintf("#!/bin/sh\nprintf '{\"concurrent_browser_items\":%d}'\n", test.advertised)
+			if err := os.WriteFile(helper, []byte(raw), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("WEB_PROBE_BINARY", helper)
+			a := &Agent{}
+			if got := a.browserTaskLimit(); got != test.want {
+				t.Fatalf("browser capacity=%d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
 func TestChromeTasksUpdateTheSharedChromeRuntime(t *testing.T) {
 	t.Setenv("WEB_SCREENSHOT_ENGINE", "chrome")
 	a := &Agent{browserCapability: webevidence.BrowserCapability{

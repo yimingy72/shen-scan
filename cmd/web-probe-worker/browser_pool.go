@@ -97,7 +97,10 @@ func (b *browserRuntime) acquire(ctx context.Context, backend string) (*browserL
 			if b.backend != backend || b.uses >= browserIntOption("WEB_BROWSER_MAX_PAGES", 64, 1, 4096) {
 				b.retire = true
 			}
-			if b.launcher != nil {
+			// Recycle from the idle footprint. Live contexts have their own
+			// memory-based admission bound and release their renderer processes;
+			// their temporary RSS must not permanently retire a healthy pool.
+			if b.launcher != nil && b.active == 0 {
 				rss, err := browserTreeRSS(b.launcher.PID())
 				if err != nil || rss >= browserRSSLimit() {
 					b.retire = true

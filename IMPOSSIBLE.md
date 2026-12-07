@@ -253,3 +253,32 @@ KILL 范围：淘汰遗漏批量适配、遗漏 maintenance 原因和阻塞式�
 协议边界：数据库释放提交与本地确认并非同一个时刻；一个以 IP 为唯一键、只保存一个本地 epoch 的池，不能随意丢弃确认间隙中的新授予。普通成功基准的五类违规为零也不能覆盖这个反例。
 KILL 原因及处理：组合方案同时未达到 5.0/10.8 秒、PG 少于 200、permit P95 低于 20ms 等预定门槛，又增加了上述正确性缺口；停止扩建该方案，全部生产代码回退基线，完整失败候选和回归保存在 `experiments/phase6-arch/architecture-kill.patch`，没有删除失败。
 复现：在基线独立实验分支执行 `python3 experiments/phase6-arch/materialize.py`、`git apply --unidiff-zero bench/.cache/phase6-architecture-kill.patch`，再运行上述命令。素材化只复用固定基线已有的 metadata 拒绝值，公开模板不新增非回环地址字面量。后续重跑必须显式跟踪已授但尚未可安装的 epoch，证明 ACK/领取/取消交错、迟到帧、FIFO、会话轮换和真实 PG 交接全部通过，再附双配置官方性能输出；不以延长 TTL 或确认进程未停时提前释放补洞。
+
+## P6-PROTOCOL-5 — 完整主动规则与既有信用时隙下的 5 秒目标（条件 KILL）
+
+日期：2026-12-07。起点仍为 `f90eb11b0031f5c22e8baedeb00ec1c8d0a66356`，保留归档提交 `775066b49d950d02c951a11a1125016972616c3e` 及上述全部失败记录。
+目标及前提：A+B+C+D 全部完成不超过 5.0 秒；主人明确保留零漏报 `web-full-v2`、冻结完整规则、110ms 信用 slot、90ms 执行窗口、实际 IP 并发不超过 1，以及全部关闭和所有权证明。
+
+真实请求证据：外部只读观测记录 B-vulnerable 的 48 次实际 HTTP：采集 2、主动 matcher 45、PoC 1；共 38 个 method/path、42 个 method/path/header identity。六个额外同 method/path 出现不能直接等同于六个可删请求：主动层 48 次 SDK 调用已通过既有缓存复用三次，其余重复 GET 所属单元关闭缓存，POST 不复用响应。未证明可以在一般有状态目标上安全再合并，未使用靶场内容或 IP 特判。
+条件下界：单独 10 RPS 对 48 请求只给出 4.70 秒发送跨度，不能写成普遍大于 5 秒。保留 110ms slot 和 90ms 窗口时，即便给予首尾窗口最有利偏移，发送跨度仍至少为 `(48-1)*0.110-0.090=5.080s`，尚不计初始化、响应及完成。该结论依赖当前协议和完整请求图，不是任意 10 RPS 实现的算法下界。协调者已在决策门控明确同意此条件 KILL，未授权改变时隙或省略采集。
+
+完整慢目标边界：E0/E1 均继续请求根页与未链接的通用 favicon fallback；5 秒目标的两次串行请求仍有 10.0 秒网络等待下界。后续观测中两次请求全部存在，未把领取时间冒充实际起飞时间。
+复现：工具通过 PATH / SHEN 环境变量发现，运行 `GOFLAGS=-p=1 bench/run_benchmark.sh` 及 `go run ./bench/diff_baseline.go --baseline bench/golden_baseline.json --report bench/report.json`；外部 Go overlay 仅记录现有 handler 收到的 method/path/时刻及 SDK 缓存决策，不改靶场行为。脱敏请求清单、原始 profile 哈希与方法见 `docs/validation/phase6-pprof-sprint-metrics.json` 及同名前缀报告。
+后续推翻前提：主人改变信用协议或规则语义，并独立证明新协议配速、安全与完整召回；或者证明通用、无状态机退化的额外响应复用成立。不能删除本条，不能以降低速率精度、扩大窗口或跳过 favicon 取代证明。
+
+## P6-PPROF-CPU — 计算工作量、等待与尚未达到的完整流水线目标
+
+日期：2026-12-07。目标：在既有协议和完整采集下压向约 10.5 秒，先真实剖析再定点优化，拒绝盲目重建所有权/ACK 状态机。
+实测：洁净源码 traced 诊断总计 30.334540507 scheduler CPU-s（CPU PROF 的 user+system 为 30.939923342s），最终修正候选为 24.142702288 scheduler CPU-s（user+system 24.261197886s）；同一可执行文件内的 Control、Agent、harness 只能合并计进程 CPU，不能伪造独立三进程数值。traced 样本有观测开销，洁净样本还短暂重叠过一次外部 pprof 摘要命令，不用其 20.780 秒作为空闲宿主时延对照。
+边界：前一候选的 24.781358240 CPU-s 除以两核约 12.39 秒，最终样本的 24.142702288 除以两核约 12.07 秒，都只是相应实现工作量的理想两核执行时间，不是不可跨越的算法物理极限；诊断 CPU 也不能与另一次未剖析时延相除冒充精确利用率。pprof 同时显示 CPU 竞争、helper 启动、IPC 及 permit 等待，不能把全部时间归给 PG 写事务。
+
+已按剖析定点减少非阻塞 connect 扫描 syscall 调度及失败 socket 分配、FingerprintHub 重复 JSON/YAML 转换，并修复 probe/browser 的独立 IP 槽位限制。新 AF_UNSPEC 复用只针对已失败断开的 TCP socket，成功连接和超时连接均物理关闭，完整区间和跨目标回归保留；单核 65,535 端口微测为 0.588951218/0.563350608 秒（宽度 1/16）。这改变了旧 P6-RAW-CONNECT 的前提，但最终端口阶段仍为 5.335/5.533 秒，不能删旧 KILL 或声称端口 <=2.5 秒达标，也不能外推为 Masscan/raw SYN 性能证明。
+未实施的额外尝试：协调者限一次低风险减 CPU 评估；permit precheck 仅投影 endpoint 字段没有 3–4 CPU-s 的可审核净收益，未实施、未编造加速样本。共享 matcher 引擎及批量 ACK/释放需要更大生命周期改动，未进入生产 diff。旧 ACK 间隙失败原型仍封存，不能称其回归被当前版本修复。
+KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.065331373 秒，均完整裁判 PASS，但约 10.5 秒、PG <200、permit P95 <20ms、HTTP 排队中位 <1 秒和 browser <=2.5 秒均未达到。不能把未达标归结为普遍不可能；收敛范围及剩余准确数字见验证报告，后续只能追加新的同语义实测。
+
+## P6-POOL-AND-DECODER — 并行候选的召回缺口不能被 errors=[] 掩盖
+
+日期：2026-12-07。失败一：首个并行浏览器开发样本 total 15.855438445 秒，errors=[]，但 DOM/截图只有 2/3，裁判明确 FAIL。该轮没有记录 partial 原因，时间线和 busy RSS 与旧逻辑永久标记池 retire 相符，不能写成直接捕获了唯一因果。修正只在无活动 context 时应用既有 idle RSS 回收，保留动态内存/PSI 准入和 context heap cap；新增 busy lease 退役回归，后续真实官方双配置 DOM/截图均 3/3。
+
+失败二：FingerprintHub 直接 JSON decode 快路径虽然通过原靶场，但 JSON 会接纳 YAML tag decoder 忽略的大小写/Unicode 折叠字段。外部负对照移除兼容 guard 后，`TestHubBatchNeutronParity/yaml-uppercase-condition-ignored` 和 `yaml-unicode-field-ignored` 确定性失败，batch=false、历史 neutron=true，存在规则语义漏报。该无 guard 版本 KILL；12.743563158 秒等早期普通候选只能作为探索数据，不能充作最终可交付版本验收。
+修正及复现：非 ASCII 小写规范字段、非 JSON 值以及 scalar coercion 均回到历史 YAML 路径；canonical JSON source hash 不变。运行 Fingerprint module 的 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./... -run '^TestHubBatchNeutronParity$'`，包含 numeric-word、uppercase-condition、Unicode-status 三项与真实 neutron matcher 对照。移除 `jsonFieldsPreserveYAML` 检查可复现上述两个失败，保留检查则全通过。最终修正代码的双配置基准与三模块 fresh race 单独记录，早期 PASS 不能覆盖这两个非靶场反例。
