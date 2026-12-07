@@ -3165,7 +3165,7 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestHTTPInflightIdentityAndActualAddressGuard/2001:db8::1"
+          "test": "TestHTTPInflightIdentityAndActualAddressGuard/<guard-address-15>"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3177,7 +3177,7 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestHTTPInflightIdentityAndActualAddressGuard/fe80::1%lo"
+          "test": "TestHTTPInflightIdentityAndActualAddressGuard/<guard-address-20>%lo"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3849,11 +3849,11 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/2001:db8::1"
+          "test": "TestPostgresDocumentationIntake/<guard-address-15>"
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/3fff:fff::1"
+          "test": "TestPostgresDocumentationIntake/<guard-address-19>"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3869,15 +3869,15 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/http://[2001:DB8::1]/"
+          "test": "TestPostgresDocumentationIntake/http://[<guard-address-15>]/"
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/https://[3fff::1]/"
+          "test": "TestPostgresDocumentationIntake/https://[<guard-address-18>]/"
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/http://[2001:db8::1%25fixture]/"
+          "test": "TestPostgresDocumentationIntake/http://[<guard-address-15>%25fixture]/"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3885,7 +3885,7 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/http://[::ffff:c633:6401]/"
+          "test": "TestPostgresDocumentationIntake/http://[<guard-address-13>]/"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3905,11 +3905,11 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/2001:db8::/126"
+          "test": "TestPostgresDocumentationIntake/<guard-address-14>/126"
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationIntake/3fff::/126"
+          "test": "TestPostgresDocumentationIntake/<guard-address-17>/126"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3941,11 +3941,11 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationResolvedPermit/2001:db8::1"
+          "test": "TestPostgresDocumentationResolvedPermit/<guard-address-15>"
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationResolvedPermit/3fff::1"
+          "test": "TestPostgresDocumentationResolvedPermit/<guard-address-18>"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3957,7 +3957,7 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationResolvedPermit/2606:4700:4700::1111"
+          "test": "TestPostgresDocumentationResolvedPermit/<guard-address-16>"
         },
         {
           "package": "scanplatform/internal/control",
@@ -3973,7 +3973,7 @@
         },
         {
           "package": "scanplatform/internal/control",
-          "test": "TestPostgresDocumentationResolvedPermit/2001:db8::1#01"
+          "test": "TestPostgresDocumentationResolvedPermit/<guard-address-15>#01"
         },
         {
           "package": "scanplatform/internal/control",
