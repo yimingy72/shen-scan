@@ -146,6 +146,9 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 		}
 	}
 	if native == nil {
+		if ctx.Err() != nil {
+			return result, fmt.Errorf("httpx runner ended before OnResult: %w", context.Cause(ctx))
+		}
 		return result, errors.New("httpx runner completed without OnResult")
 	}
 	if !blockedTerminated {
