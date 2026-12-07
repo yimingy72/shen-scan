@@ -350,3 +350,27 @@ KILL 处理：停止将额外全归档审计与默认包期限组合当作本轮
 止损：在请求串行资源窗口后，仅停止本 worker 随后启动的 Web 验证子进程，记录为主动中止，不计作已知七组 launcher 失败或验收通过；自有脚本回收该轮私有 PG 和仓外测试二进制。没有停止其他工作区的进程，没有修改测试或单任务/网络期限。该资源样本证明存在严重竞争，但没有 profile，不能把每个历史超时都归因于同一硬件原因。
 
 复现条件及后续：相同共享宿主压力、单核 `GOFLAGS=-p=1 go test -race -p 1 -count=1 ./...`，不能保证默认期限内通过。该验收条件 KILL；后续应取得真正串行资源窗口，以新建私有 PG 重新完成 Root、Fingerprint、Web 全套，保留本条和原始失败，不能以局部重跑或延长生产入口期限冒充修复。
+
+## CLOUD-HTTP-OWNERSHIP-RETEST — 本地合同通过仍不能证明公网覆盖恢复（KILL）
+
+日期：2026-12-07。审定部署 HEAD `47e4461509432ca26d2fdc1fc28dfb2d74984542`，tree `265f542bc6048897458ac42e7439cf33d771121d`。目标：以五台 2C/2GiB 节点，原授权的 256 个公网地址、全 TCP 端口、web-full-v2 和完整 Web 开关复核 service/ownership/HTTP 错误修复；PoC 关闭。复用了已审定向检查，没有重跑全库、race 或基准，也没有使用尚未合入的统一内核。
+
+具体失败：多个 browser 任务在正式 `http-ownership` 请求处 context deadline exceeded，permit_grants=0，部分任务达到 35s 期限并重试；service 出现 90s 任务期限、72 次 execution_failures、44 次 attempt 重试、16 个物理任务失败。现场保存了 task/attempt/worker/session、actual IP、epoch/quota/credit 链及请求日志。运行在 641.271356s 后止损取消，1204 个物理任务仅完成103个，取消1085个；TCP 256/256 完整、开放口3994，已接受服务观测57条（识别端口52、timeout观测3），canonical HTTP 22条/8响应/2identified/14明确deadline错误。不能把大量未完成服务排除后声称 timeout 全面恢复；未见旧 without OnResult 错误也不代表新 ownership 失败已修复。
+
+截图实际持久化1张 WebP（1280×720、2182 bytes），已下载解码查看：画面空白、状态partial，JS/DOM为context canceled，不是成功页面截图。平台还自动删除原节点中的三台并创建两台替代实例；后见心跳年龄不能作为删除起因的证明。最终关闭池并正式回收原五台及两台自动替代实例，全七个精确 ID 两次查询缺失、至少60s无重建，活跃任务和占用/unknown配额均0。
+
+观测边界：后段3862条 Nginx http-permit 请求的P50/P95为241/544ms，但没有 granted 响应体及客户端 sent/received，不能将85ms信用交付不确定度边界认作本次唯一已证根因。PG锁快照在取消后采集，不能排除运行中锁等待；节点资源末段与完整Agent日志在回收前未取到，不能宣称全运行0 OOM/0重启。12-04基线使用14GiB名义内存且公网目标跨日变化；本次为取消诊断，不计算同覆盖加速比。
+
+KILL范围：停止以本地合同通过、延长准入等待或一次受控截图成功保证公网同覆盖恢复的断言；保留物理关闭、速率、actual IP、版本隔离及目标守卫，不在线扩大准入窗口。复现入口为精确部署版本和仓外私有的授权扫描配置、正式五节点准备/监控/取消回收流程；凭据通过受保护配置文件读取，真实目标、账号和云资源标识不进入公仓。后续最小修复须对上述失败任务的所有权及停止链给出可复核反例，再独立审核并重新进行完整真实复测；本条失败不得用局部通过覆盖。
+
+复现命令（在已授权五节点、独立5400s保护及正式回收监督流程内，私有输入冻结256目标、全TCP、完整Web、PoC关闭）：`curl --config "$PRIVATE_ADMIN_CURL_CONFIG" --header 'Content-Type: application/json' --data-binary "@$AUTHORIZED_RETEST_INPUT" "$CONTROL_URL/api/runs"`；保存返回的 run ID 后用 `curl --config "$PRIVATE_ADMIN_CURL_CONFIG" "$CONTROL_URL/api/runs/$RUN_ID"` 读取终态，错误任务、epoch与停止围栏应同时取证，不能单凭该汇总重建缺失请求时序。
+
+## LIVE-HTTP-UNSENT-OWNERSHIP — 信用等待占有执行 IP（KILL）
+
+日期：2026-12-07。起点 `47e4461509432ca26d2fdc1fc28dfb2d74984542`。真实五云复测中，三条 browser 在没有所有权授权、没有信用租约的情况下结束；同 IP 的 service epoch 却持续覆盖其等待期。Nginx 分别记录 59/60/61 次成功处理的所有权轮询及各一次 499，而不是一条 RPC 阻塞 35 秒；没有保存这些响应体，不能将 HTTP 200 当作 grant。关联 service 的失败 attempt 有上百份信用租约，但实际 wire 请求没有逐请求采集，不能把 consumed 未结算值当目标流量。后段信用接口 200 的 3788 个计时样本中位 242ms、P95 544ms，不是那三条早期所有权请求的 RTT。
+
+确定性反例：私有回环 PG、真实 Handler、两个 Agent 和实际 Web helper；service 连续两次收到经过 90ms 延迟的真实信用回包，仍无 HEAD 流量。旧 `BeforeDial` 在信用前持有执行 scope，使较短的 browser-phase helper 在 4s 到期时 owner=0、credit rows=0、wire=0，而 service owner=1。只替换起点 transport 的 Go overlay 在最终 fixture 上退出 1。修复将信用等待放到执行 scope 之前，若所有权等待耗尽信用则先回收未发送的 scope 再重试；同例 helper 得到真实响应、关闭证书，service 仍无目标请求并响应父取消。此 fixture 使用 browser 任务预算及同一外层 helper 所有权链，未运行浏览器渲染引擎。
+
+KILL 范围：停止让无 socket 的信用重试长期占有执行 IP；不扩大信用窗口、速率、任务或浏览器期限，不提前释放已开 socket/未知 helper。上述修复不消除已有 85ms 交付不确定性边界，不保证所有公网覆盖恢复。取消后的 PG 锁快照、缺失的末段节点日志不能证明运行中没有锁等待或资源问题；后见心跳年龄也不能倒推云节点删除起因。真实结果及历史失败继续保留，局部通过不代替部署复扫。
+
+复现：配置自建回环 `CONTROL_TEST_DATABASE_URL` 和已构建的 `TEST_WEB_PROBE_BINARY`，执行 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 -run '^TestPostgresServiceCreditQueueDoesNotBlockHelperOwnership$' ./internal/agent`；旧代码反例只将 `internal/httpadmission/transport.go` overlay 到上述起点的原字节。推翻旧失败须保留同样的跨 Agent 竞争、信用失效和取消条件；公网完成仍需原冻结配置的真实复测。

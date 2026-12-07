@@ -21,6 +21,51 @@ type closeObservedConn struct {
 
 func (c *closeObservedConn) Close() error { err := c.Conn.Close(); c.closed.Store(true); return err }
 
+func TestOwnershipWaitRenewsCreditBeforeOpeningSocket(t *testing.T) {
+	var accepted, wire, permits, begins, ends atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wire.Add(1)
+		fmt.Fprint(w, "ok")
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			accepted.Add(1)
+		}
+	}
+	server.Start()
+	defer server.Close()
+	tr := testTransport(server, func(context.Context, string, string, string, bool) (time.Time, error) {
+		if permits.Add(1) == 1 {
+			return time.Now().Add(20 * time.Millisecond), nil
+		}
+		if ends.Load() != 1 || accepted.Load() != 0 {
+			t.Error("unsent ownership was not released before renewing credit")
+		}
+		return time.Now().Add(time.Second), nil
+	}, time.Second)
+	tr.Begin = func(ctx context.Context, _, _, _ string) (func(), error) {
+		if begins.Add(1) == 1 {
+			select {
+			case <-time.After(40 * time.Millisecond):
+			case <-ctx.Done():
+				return nil, context.Cause(ctx)
+			}
+		}
+		return func() { ends.Add(1) }, nil
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+	defer stop()
+	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+	response, err := (&http.Client{Transport: tr}).Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if accepted.Load() != 1 || wire.Load() != 1 || permits.Load() != 2 || begins.Load() != 2 || ends.Load() != 2 {
+		t.Fatal("ownership wait used expired credit or retained its unsent scope", wire.Load(), permits.Load(), begins.Load(), ends.Load())
+	}
+}
+
 func TestOwnershipEndsOnlyAfterBodyAndConnectionClose(t *testing.T) {
 	finishBody := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

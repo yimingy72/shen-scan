@@ -74,9 +74,6 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 	if !ok {
 		return ctx, nil
 	}
-	if err := state.beginLifetime(ip, host, port); err != nil {
-		return state.ctx, err
-	}
 	var deadline time.Time
 	for {
 		if state.ctx.Err() != nil {
@@ -100,6 +97,20 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 			return state.ctx, context.Cause(state.ctx)
 		case <-timer.C:
 		}
+	}
+	// Rate credit alone grants no execution rights. Do not occupy an IP while
+	// queueing/burning unusable credit: a shorter task on another Agent must be
+	// able to acquire it while this request still has no target socket.
+	if err := state.beginLifetime(ip, host, port); err != nil {
+		return state.ctx, err
+	}
+	if !time.Now().Before(deadline) {
+		// Ownership queueing can consume the slot. Join/release this unsent
+		// lifetime before retrying admission, rather than renew while holding it.
+		state.mu.Lock()
+		state.err, state.retry = ErrPending, true
+		state.mu.Unlock()
+		return state.ctx, ErrPending
 	}
 	state.mu.Lock()
 	state.deadline, state.ip, state.host, state.port = deadline, ip, host, port
