@@ -253,13 +253,14 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	}
 	current := sourceIRReadSnapshot(t, h, "wappalyzer", modified.IRSnapshot)
 	for _, row := range current.Records {
+		program, _ := json.Marshal(current.Artifacts[row.Candidate].Program)
 		switch row.Input.Name {
 		case "A":
-			if !bytes.Contains(row.Overlay.Content, []byte("LOCAL-A")) || !row.Enabled {
+			if !bytes.Contains(row.Overlay.Content, []byte("LOCAL-A")) || !bytes.Contains(program, []byte("LOCAL-A")) || !row.Enabled {
 				t.Fatal("content owner/state lost")
 			}
 		case "B":
-			if row.Enabled || row.Overlay.Enabled == nil || *row.Overlay.Enabled {
+			if row.Enabled || row.Overlay.Enabled == nil || *row.Overlay.Enabled || !bytes.Contains(program, []byte("^B2")) {
 				t.Fatal("enabled override lost")
 			}
 		case "C":
@@ -282,6 +283,12 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	for _, row := range candidate.Records {
 		if row.Input.Name == "E" && (row.LastGood == nil || !strings.Contains(candidate.Artifacts[row.Candidate].Reason, "future_unknown_field")) {
 			t.Fatal("failure reason/last-good missing")
+		}
+		if row.Input.Name == "E" {
+			good, _ := json.Marshal(candidate.Artifacts[row.LastGood.Artifact].Program)
+			if !bytes.Contains(good, []byte("^E1")) || row.LastGood.Input.Item.Container.Revision != modified.Revision {
+				t.Fatal("last-good content/revision changed")
+			}
 		}
 	}
 	retry := sourceIRUpdateAPI(t, s, h, "wappalyzer")
@@ -408,6 +415,43 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 	if oldBundle.Code != 200 || fb.Digest(oldBundle.Body.Bytes()) != first.Stats.Bundle {
 		t.Fatal("old bundle unavailable")
 	}
+	if fixture := os.Getenv("SOURCE_IR_GOBY_EXCEPTION_FIXTURE"); fixture != "" {
+		raw, err := os.ReadFile(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		goby := func(record []byte) []byte {
+			var buf bytes.Buffer
+			w := gzip.NewWriter(&buf)
+			_, _ = w.Write(append(append([]byte{'['}, record...), ']'))
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			return buf.Bytes()
+		}
+		input.Files["resources/goby.json.gz"] = goby(raw)
+		set(strings.Repeat("e", 40), input.Files)
+		accepted := sourceIRUpdateAPI(t, s, h, "fingers")
+		sourceIREvidence(t, "fingers-frozen-rejection", accepted)
+		if accepted.Status != "ready" || accepted.Incremental.Result.AcceptedLegacyRejections != 1 || accepted.Incremental.Result.Stats.AdapterCalls != 0 {
+			t.Fatalf("frozen rejection=%+v", accepted)
+		}
+		var changed map[string]any
+		if err = json.Unmarshal(raw, &changed); err != nil {
+			t.Fatal(err)
+		}
+		changed["name"] = "new unsupported Goby candidate"
+		raw, _ = json.Marshal(changed)
+		input.Files["resources/goby.json.gz"] = goby(raw)
+		set(strings.Repeat("f", 40), input.Files)
+		rejected := sourceIRUpdateAPI(t, s, h, "fingers")
+		sourceIREvidence(t, "fingers-new-rejection", rejected)
+		if rejected.Status != "failed" || rejected.IRSnapshot != accepted.IRSnapshot || rejected.Stats.Bundle != accepted.Stats.Bundle || rejected.Incremental.Result.AcceptedLegacyRejections != 0 {
+			t.Fatalf("new rejection replaced valid bundle: %+v", rejected)
+		}
+	} else {
+		t.Log("frozen Goby exception fixture not provided; its explicit exception scenario was not run")
+	}
 	files := map[string][]byte{"LICENSE.md": []byte(rulesource.WappalyzerLicenseText), "http/technologies/a.yaml": []byte("id: source-ir-fixture\ninfo:\n  name: Fixture\n  author: fixture\n  severity: info\nhttp:\n  - method: GET\n    path: ['{{BaseURL}}/']\n    matchers:\n      - type: word\n        words: ['fixture']\n")}
 	set(strings.Repeat("c", 40), files)
 	nuclei := sourceIRUpdateAPI(t, s, h, "nuclei-templates")
@@ -498,5 +542,66 @@ func TestSourceIRPassiveProfileFreezingAndClaim(t *testing.T) {
 	callAPI(t, h, http.MethodPost, "/api/tasks/claim", newToken, request(newID, "ir-profile-worker", "correct-profile", ""), 200, &claim)
 	if claim.Task != nil {
 		t.Fatal("idempotent claim replay ignored removed profile capability")
+	}
+}
+
+func TestSourceIRBootstrapExistingLocalRules(t *testing.T) {
+	binary := os.Getenv("TEST_SOURCE_IR_BINARY")
+	if binary == "" {
+		t.Skip("TEST_SOURCE_IR_BINARY is required")
+	}
+	t.Setenv("SOURCE_IR_COMPILER_BINARY", binary)
+	s, h := newPolicyTestServer(t, "source_ir_bootstrap")
+	set := sourceIRUpstream(t)
+	data := []byte(`{"apps":{"A":{"headers":{"server":"^A"}},"B":{"headers":{"server":"^B"}},"C":{"headers":{"server":"^C"}}}}`)
+	catalog, err := rulesource.ConvertWappalyzer(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog.Revision = strings.Repeat("a", 40)
+	for i := range catalog.Rules {
+		catalog.Rules[i].Upstream.Revision = catalog.Revision
+	}
+	if err = s.applyRuleSourceCatalog(context.Background(), "wappalyzer", catalog); err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]rulelib.Rule{}
+	for _, rule := range catalog.Rules {
+		byName[rule.Name] = rule
+	}
+	a := byName["A"]
+	a.Fingerprint = json.RawMessage(`{"headers":{"server":"^BOOTSTRAP-LOCAL"}}`)
+	callAPI(t, h, http.MethodPut, "/api/library/"+a.ID, "admin-policy", struct {
+		rulelib.Rule
+		ExpectedRevision int `json:"expected_revision"`
+	}{a, 1}, 200, &a)
+	callAPI(t, h, http.MethodPatch, "/api/library/"+byName["B"].ID, "admin-policy", map[string]any{"enabled": false, "expected_revision": 1}, 200, nil)
+	callAPI(t, h, http.MethodDelete, "/api/library/"+byName["C"].ID+"?expected_revision=1", "admin-policy", nil, 200, nil)
+	set(strings.Repeat("b", 40), map[string][]byte{"fingerprints_data.json": data, "LICENSE.md": []byte(catalog.LicenseText)})
+	status := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "existing-source-bootstrap", status)
+	if status.Status != "ready" || status.Incremental.Result.BootstrapAdapterCalls != 3 || status.Incremental.Result.Bootstrap == nil {
+		t.Fatalf("bootstrap=%+v", status)
+	}
+	current := sourceIRReadSnapshot(t, h, "wappalyzer", status.IRSnapshot)
+	parent := sourceIRReadSnapshot(t, h, "wappalyzer", current.Previous)
+	if parent.ID != status.Incremental.Result.Bootstrap.SnapshotID || parent.Previous != "" {
+		t.Fatal("first complete trusted snapshot is not retrievable")
+	}
+	for _, row := range current.Records {
+		switch row.Input.Name {
+		case "A":
+			if !bytes.Contains(row.Overlay.Content, []byte("BOOTSTRAP-LOCAL")) {
+				t.Fatal("old content override lost")
+			}
+		case "B":
+			if row.Enabled {
+				t.Fatal("old enabled override lost")
+			}
+		case "C":
+			if !row.Overlay.Deleted {
+				t.Fatal("old tombstone lost")
+			}
+		}
 	}
 }

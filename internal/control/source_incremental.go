@@ -27,6 +27,7 @@ type sourceIRPublication struct {
 	Generation                               int64
 	Result                                   rulesource.IRSourceResult
 	Ledger                                   []byte
+	BootstrapLedger                          []byte
 	Files                                    []storedSourceFile
 }
 
@@ -202,8 +203,17 @@ func (s *Server) prepareSourceIR(ctx context.Context, p *sourceIRPublication, re
 	if err != nil {
 		return err
 	}
-	if len(p.Result.SnapshotID) != 64 || p.Result.LedgerSHA256 != fb.Digest(p.Ledger) || (p.Result.Schema != ir.IncrementalSchema && p.Result.Schema != ir.FileInventorySchema) {
+	if len(p.Result.SnapshotID) != 64 || p.Result.Revision != p.Revision || p.Result.LedgerSHA256 != fb.Digest(p.Ledger) || (p.Result.Schema != ir.IncrementalSchema && p.Result.Schema != ir.FileInventorySchema) {
 		return errors.New("source compiler result integrity/contract mismatch")
+	}
+	if bootstrap := p.Result.Bootstrap; bootstrap != nil {
+		p.BootstrapLedger, err = ir.ReadOfflineFile(filepath.Join(dir, "bootstrap.gz"), rulesource.MaxIRCompressedBytes)
+		if err != nil {
+			return err
+		}
+		if bootstrap.Bootstrap != nil || bootstrap.SnapshotID != p.Result.Previous || bootstrap.Revision != p.oldRevision || fb.Digest(p.BootstrapLedger) != bootstrap.LedgerSHA256 {
+			return errors.New("source bootstrap integrity/parent mismatch")
+		}
 	}
 	return nil
 }
@@ -224,16 +234,14 @@ func (p *sourceIRPublication) persist(ctx context.Context, tx pgx.Tx, outcome st
 	if err != nil {
 		return err
 	}
+	if p.Result.Bootstrap != nil {
+		if err = persistSourceIRLedger(ctx, tx, p.SourceID, *p.Result.Bootstrap, p.BootstrapLedger); err != nil {
+			return err
+		}
+	}
 	if p.Result.SnapshotID != "" {
-		if _, err = tx.Exec(ctx, `INSERT INTO rule_source_ir_snapshots(id,source_id,revision,sha256,ledger,result) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING`, p.Result.SnapshotID, p.SourceID, p.Revision, p.Result.LedgerSHA256, p.Ledger, raw); err != nil {
+		if err = persistSourceIRLedger(ctx, tx, p.SourceID, p.Result, p.Ledger); err != nil {
 			return err
-		}
-		var stored []byte
-		if err = tx.QueryRow(ctx, `SELECT ledger FROM rule_source_ir_snapshots WHERE id=$1 AND source_id=$2`, p.Result.SnapshotID, p.SourceID).Scan(&stored); err != nil {
-			return err
-		}
-		if !bytes.Equal(stored, p.Ledger) {
-			return errors.New("immutable source IR identity has different bytes")
 		}
 	}
 	message := ""
@@ -251,6 +259,24 @@ func (p *sourceIRPublication) persist(ctx context.Context, tx pgx.Tx, outcome st
 		_, err = tx.Exec(ctx, `UPDATE rule_sources SET ir_snapshot_id=$2,ir_candidate_id=$2,ir_generation=generation+1,generation=generation+1,update_token='' WHERE id=$1`, p.SourceID, p.Result.SnapshotID)
 	}
 	return err
+}
+
+func persistSourceIRLedger(ctx context.Context, tx pgx.Tx, source string, result rulesource.IRSourceResult, ledger []byte) error {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO rule_source_ir_snapshots(id,source_id,revision,sha256,ledger,result) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING`, result.SnapshotID, source, result.Revision, result.LedgerSHA256, ledger, raw); err != nil {
+		return err
+	}
+	var stored []byte
+	if err = tx.QueryRow(ctx, `SELECT ledger FROM rule_source_ir_snapshots WHERE id=$1 AND source_id=$2`, result.SnapshotID, source).Scan(&stored); err != nil {
+		return err
+	}
+	if !bytes.Equal(stored, ledger) {
+		return errors.New("immutable source IR identity has different bytes")
+	}
+	return nil
 }
 
 // Save the rejected candidate and raw bytes without changing a usable default.

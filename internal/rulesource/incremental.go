@@ -35,6 +35,7 @@ type IRSourceRequest struct {
 }
 
 type IRSourceResult struct {
+	Revision                 string                    `json:"revision"`
 	SnapshotID               string                    `json:"snapshot_id"`
 	Previous                 string                    `json:"previous_snapshot_id,omitempty"`
 	Schema                   string                    `json:"schema"`
@@ -46,6 +47,7 @@ type IRSourceResult struct {
 	Sources                  map[string]map[string]int `json:"sources,omitempty"`
 	BootstrapAdapterCalls    int                       `json:"bootstrap_adapter_calls"`
 	AcceptedLegacyRejections int                       `json:"accepted_legacy_rejections"`
+	Bootstrap                *IRSourceResult           `json:"bootstrap,omitempty"`
 }
 
 func readIRLedger(path string) ([]byte, error) {
@@ -113,7 +115,7 @@ func CompileSourceIR(dir string) error {
 	if _, ok := SourceByID(request.SourceID); !ok || !validCommitSHA(request.Revision) {
 		return fmt.Errorf("invalid source compiler identity")
 	}
-	result := IRSourceResult{Publishable: true}
+	result := IRSourceResult{Publishable: true, Revision: request.Revision}
 	var ledger []byte
 	if request.SourceID == NucleiID {
 		var previous *ir.FileInventorySnapshot
@@ -166,6 +168,16 @@ func CompileSourceIR(dir string) error {
 				return err
 			}
 			result.BootstrapAdapterCalls = previous.Stats.AdapterCalls
+			b, err := ir.EncodeIncremental(previous)
+			if err != nil {
+				return err
+			}
+			sha, err := writeIRLedger(filepath.Join(dir, "bootstrap.gz"), b)
+			if err != nil {
+				return err
+			}
+			stats := previous.Stats
+			result.Bootstrap = &IRSourceResult{Revision: request.PreviousRevision, SnapshotID: previous.ID, Schema: previous.Schema, LedgerSHA256: sha, Stats: &stats, Reason: "trusted saved source bootstrap; not an execution publication"}
 		}
 		var overlays map[string]ir.LocalOverlay
 		local := map[string]IRLocalRule{}
@@ -263,19 +275,8 @@ func CompileSourceIR(dir string) error {
 			return err
 		}
 	}
-	var compressed bytes.Buffer
-	w, _ := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
-	if _, err = w.Write(ledger); err != nil {
-		return err
-	}
-	if err = w.Close(); err != nil {
-		return err
-	}
-	if compressed.Len() > MaxIRCompressedBytes {
-		return fmt.Errorf("source IR compressed size limit")
-	}
-	result.LedgerSHA256 = fb.Digest(compressed.Bytes())
-	if err = ir.WriteOfflineFile(filepath.Join(dir, "ledger.gz"), compressed.Bytes()); err != nil {
+	result.LedgerSHA256, err = writeIRLedger(filepath.Join(dir, "ledger.gz"), ledger)
+	if err != nil {
 		return err
 	}
 	b, err = json.Marshal(result)
@@ -283,4 +284,19 @@ func CompileSourceIR(dir string) error {
 		return err
 	}
 	return ir.WriteOfflineFile(filepath.Join(dir, "result.json"), b)
+}
+
+func writeIRLedger(path string, ledger []byte) (string, error) {
+	var compressed bytes.Buffer
+	w, _ := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
+	if _, err := w.Write(ledger); err != nil {
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+	if compressed.Len() > MaxIRCompressedBytes {
+		return "", fmt.Errorf("source IR compressed size limit")
+	}
+	return fb.Digest(compressed.Bytes()), ir.WriteOfflineFile(path, compressed.Bytes())
 }
