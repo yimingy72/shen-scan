@@ -1,0 +1,179 @@
+{
+  "base_commit": "c934fa2755f4252084908fa141c673137dc1c5ed",
+  "base_tree": "0c39e647d233274d3affe3ba250634efcc130b4e",
+  "shared_contract_commit": "7ca6ea8974012d7661f972d4370ed83ebe243f8f",
+  "control_companion_commit": "8ce3624d8c9d37b5d925723110e6b8678cbc2201",
+  "branch": "yimingy72/http-ir-passive-kernel",
+  "checks": [
+    {
+      "check": "helper-ipc-fixed",
+      "exit": 0
+    },
+    {
+      "check": "affected-race",
+      "exit": 0
+    }
+  ],
+  "agent_reply_proof_race_exit": 0,
+  "helper_build_exit": 0,
+  "initial_fixture_test_exit": 1,
+  "initial_fixture_reason": "synthetic source used tags instead of tag; preparation correctly rejected it; preserved original failure and fixed fixture",
+  "helper_pairs": [
+    {
+      "case": "case-0",
+      "legacy_matches": 10,
+      "compiled_matches": 10,
+      "trace": {
+        "profile": "http-ir-passive-v1",
+        "stage_id": "c93d8fa337985c5907e669960ffd661a4527bc981dd019d035b7d741d14cdbb9",
+        "index_builds": 1,
+        "calls": 1,
+        "state": "complete",
+        "programs_evaluated": 5,
+        "programs_filtered": 1,
+        "unknown_programs": 0,
+        "icon_evaluations": 4,
+        "retained_evaluations": 1,
+        "retained_hub_calls": 0
+      },
+      "binding_trace_count": 9
+    },
+    {
+      "case": "case-1",
+      "legacy_matches": 11,
+      "compiled_matches": 11,
+      "trace": {
+        "profile": "http-ir-passive-v1",
+        "stage_id": "c93d8fa337985c5907e669960ffd661a4527bc981dd019d035b7d741d14cdbb9",
+        "index_builds": 1,
+        "calls": 2,
+        "state": "complete",
+        "programs_evaluated": 6,
+        "programs_filtered": 0,
+        "unknown_programs": 0,
+        "icon_evaluations": 4,
+        "retained_evaluations": 1,
+        "retained_hub_calls": 0
+      },
+      "binding_trace_count": 10
+    },
+    {
+      "case": "case-2",
+      "legacy_matches": 7,
+      "compiled_matches": 7,
+      "trace": {
+        "profile": "http-ir-passive-v1",
+        "stage_id": "c93d8fa337985c5907e669960ffd661a4527bc981dd019d035b7d741d14cdbb9",
+        "index_builds": 1,
+        "calls": 3,
+        "state": "complete",
+        "programs_evaluated": 2,
+        "programs_filtered": 4,
+        "unknown_programs": 0,
+        "icon_evaluations": 4,
+        "retained_evaluations": 1,
+        "retained_hub_calls": 0
+      },
+      "binding_trace_count": 6
+    },
+    {
+      "case": "case-3",
+      "legacy_matches": 0,
+      "compiled_matches": 0,
+      "trace": {
+        "profile": "http-ir-passive-v1",
+        "stage_id": "c93d8fa337985c5907e669960ffd661a4527bc981dd019d035b7d741d14cdbb9",
+        "index_builds": 1,
+        "calls": 4,
+        "state": "unknown",
+        "programs_evaluated": 0,
+        "programs_filtered": 0,
+        "unknown_programs": 6,
+        "icon_evaluations": 0,
+        "retained_evaluations": 0,
+        "retained_hub_calls": 0
+      },
+      "binding_trace_count": 0
+    }
+  ],
+  "agent_bridge": {
+    "same_pid": true,
+    "legacy_trace_absent": true,
+    "historical_after_ir_trace_absent": true,
+    "first": {
+      "profile": "http-ir-passive-v1",
+      "stage_id": "02e2befe41f7cd9dfb086e7682a3da22b7d1e5990d31312214666d21632fa210",
+      "index_builds": 1,
+      "calls": 1,
+      "state": "complete",
+      "programs_evaluated": 1,
+      "programs_filtered": 0,
+      "unknown_programs": 0,
+      "icon_evaluations": 0,
+      "retained_evaluations": 0,
+      "retained_hub_calls": 0,
+      "bindings": [
+        {
+          "rule_id": "fingers:9aa3c9fb40d65863a3fede6cecf7de0f3272331ed384d3e738782e01a184e3e8",
+          "program_id": "f4766fefb6209d6a353264f405720e865dde2d12d2af8532ca2e5617d05a11e9",
+          "binding_id": "f659be228486a5590e36a4a5b9194399b8ba5f42af6a446cfc32eef35a5b68a0",
+          "source_item_id": "9b7862218944846af9e2de2e22499ad2864314b3171e92a9079235e117ef5093",
+          "legacy_unit_key": "fingers:f66ecbf0eb679d9dda56ec11d589612557939d0f0c3430b1d3f0d373153ae4bc"
+        }
+      ]
+    },
+    "reused": {
+      "profile": "http-ir-passive-v1",
+      "stage_id": "02e2befe41f7cd9dfb086e7682a3da22b7d1e5990d31312214666d21632fa210",
+      "index_builds": 1,
+      "calls": 2,
+      "state": "complete",
+      "programs_evaluated": 1,
+      "programs_filtered": 0,
+      "unknown_programs": 0,
+      "icon_evaluations": 0,
+      "retained_evaluations": 0,
+      "retained_hub_calls": 0,
+      "bindings": [
+        {
+          "rule_id": "fingers:9aa3c9fb40d65863a3fede6cecf7de0f3272331ed384d3e738782e01a184e3e8",
+          "program_id": "f4766fefb6209d6a353264f405720e865dde2d12d2af8532ca2e5617d05a11e9",
+          "binding_id": "f659be228486a5590e36a4a5b9194399b8ba5f42af6a446cfc32eef35a5b68a0",
+          "source_item_id": "9b7862218944846af9e2de2e22499ad2864314b3171e92a9079235e117ef5093",
+          "legacy_unit_key": "fingers:f66ecbf0eb679d9dda56ec11d589612557939d0f0c3430b1d3f0d373153ae4bc"
+        }
+      ]
+    }
+  },
+  "source_sha256": {
+    "cmd/fingerprint-worker/main.go": "55df1e33578959bee26485485ce3cc349645046f3daa81ab7e8f4f0bb42fc3cd",
+    "cmd/fingerprint-worker/passive_runtime.go": "07075a05757f4f8652c9dada48e60b17de117a7338df6030958a3bbbbea656ed",
+    "cmd/fingerprint-worker/passive_views.go": "2f3ace1a8fa97042e45f17458e63d3e9fdc0330cb131d735d90fb4c71953edd2",
+    "cmd/fingerprint-worker/passive_runtime_test.go": "f2166b22af420e8f86b3d5b5df932ce13df455896243a78e1a416f41ca2cd845",
+    "internal/agent/client.go": "c7a6fc1e9dc6f644c2163ac1a5cbf8e99da2867e32a9855a56c23906f5bb40eb",
+    "internal/agent/web_full.go": "becbe0bae7b7465d364e8bd30e41c5791786df1db7b5529be56c38cf41cc0b83",
+    "internal/agent/passive_ir.go": "40676653825e7622ead1674ec6dd3b27175b551ae13253dc72bec2735a3d1378",
+    "internal/agent/passive_ir_test.go": "bf6bda923714306d525d02deb50852c41b2ee4b4ea7476fa8a9bc84816190b93",
+    "internal/fingerprintbundle/bundle.go": "1a73574a80fbd4b0dd55d7c26551e275ead43fba27c05fa583d87e461dc53ebf",
+    "internal/webevidence/protocol.go": "276d73e8482ad280784feee7847d28010d37964b6c4076eeb7be2e69355fb7f9",
+    "internal/httpfpir/passive.go": "c52b4ca5dd352d29b4778d78acae785e05071b61fa51bf4219e45f0894907b4c",
+    "internal/httpfpir/passive_runtime_test.go": "95203618077625df7bc3c60d9cfe20e4251c2bfb9f7505c0bde41b7415a88eba"
+  },
+  "artifacts_sha256": {
+    "helper-ipc.json": "b59bb9b52a0179a7de4b35b41acca9e5b4d6868c45bb6d14561f56b88a5211b1",
+    "agent-bridge.json": "15440778d8f6182e89ebeee62d9269d4a7449e3c81b9b3d3d50099fc8bcf5e00",
+    "fingerprint-worker": "4dcab2a6749b579e077fb543d90b7160278210d36206849605274f9f40eb8426",
+    "validate.py": "253b9fd50ce507520cf3faeceb7e2de24511039ba98ad1705e550118e517cac6"
+  },
+  "not_run": [
+    "full embedded corpus rebuild/replay",
+    "181764-row replay",
+    "full module race suites",
+    "PG",
+    "browser",
+    "cloud/deployment",
+    "benchmarks or node peak RSS"
+  ],
+  "local_evidence": "verification/http-ir-runtime/",
+  "boundary": "Opt-in current four-source Equivalent passive runtime plus original admitted retained channels; Wapp/browser and Nuclei remain original paths; integrate control profile/default/claim companion before deployment."
+}

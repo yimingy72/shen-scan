@@ -286,4 +286,68 @@ ALTER TABLE rule_source_catalog ADD COLUMN IF NOT EXISTS sanitized_fields text[]
 UPDATE rule_source_catalog SET rule=rule-'template' WHERE rule ? 'template';
 CREATE INDEX IF NOT EXISTS rule_source_catalog_revision_idx ON rule_source_catalog(source_id,revision,converter_version,id);
 
+ALTER TABLE rule_sources ADD COLUMN IF NOT EXISTS generation bigint NOT NULL DEFAULT 0;
+ALTER TABLE rule_sources ADD COLUMN IF NOT EXISTS update_token text NOT NULL DEFAULT '';
+ALTER TABLE rule_sources ADD COLUMN IF NOT EXISTS ir_snapshot_id text NOT NULL DEFAULT '';
+ALTER TABLE rule_sources ADD COLUMN IF NOT EXISTS ir_candidate_id text NOT NULL DEFAULT '';
+ALTER TABLE rule_sources ADD COLUMN IF NOT EXISTS ir_generation bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS rule_source_ir_snapshots (
+ id text PRIMARY KEY CHECK(id ~ '^[0-9a-f]{64}$'),
+ source_id text NOT NULL REFERENCES rule_sources(id),
+ revision text NOT NULL,
+ sha256 text NOT NULL CHECK(sha256 ~ '^[0-9a-f]{64}$'),
+ ledger bytea NOT NULL CHECK(octet_length(ledger) <= 33554432),
+ result jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS rule_source_ir_updates (
+ id text PRIMARY KEY,
+ source_id text NOT NULL REFERENCES rule_sources(id),
+ expected_generation bigint NOT NULL,
+ revision text NOT NULL,
+ snapshot_id text NOT NULL DEFAULT '',
+ outcome text NOT NULL CHECK(outcome IN ('published','rejected','conflict','failed')),
+ error text NOT NULL DEFAULT '',
+ result jsonb NOT NULL DEFAULT '{}',
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rule_source_ir_updates_source_idx ON rule_source_ir_updates(source_id,created_at DESC,id);
+CREATE OR REPLACE FUNCTION protect_source_ir_history() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'source IR history is immutable'; END $$;
+DROP TRIGGER IF EXISTS source_ir_snapshot_immutable ON rule_source_ir_snapshots;
+CREATE TRIGGER source_ir_snapshot_immutable BEFORE UPDATE OR DELETE ON rule_source_ir_snapshots
+ FOR EACH ROW EXECUTE FUNCTION protect_source_ir_history();
+DROP TRIGGER IF EXISTS source_ir_update_immutable ON rule_source_ir_updates;
+CREATE TRIGGER source_ir_update_immutable BEFORE UPDATE OR DELETE ON rule_source_ir_updates
+ FOR EACH ROW EXECUTE FUNCTION protect_source_ir_history();
+CREATE OR REPLACE FUNCTION source_publication_generation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF (NEW.revision,NEW.converter_version,NEW.digest,NEW.ir_snapshot_id) IS DISTINCT FROM
+    (OLD.revision,OLD.converter_version,OLD.digest,OLD.ir_snapshot_id) THEN
+   NEW.generation := GREATEST(NEW.generation,OLD.generation+1);
+ END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS source_publication_generation ON rule_sources;
+CREATE TRIGGER source_publication_generation BEFORE UPDATE ON rule_sources
+ FOR EACH ROW EXECUTE FUNCTION source_publication_generation();
+CREATE OR REPLACE FUNCTION source_local_generation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP <> 'INSERT' AND OLD.source_id <> '' THEN
+   UPDATE rule_sources SET generation=generation+1 WHERE id=OLD.source_id;
+ END IF;
+ IF TG_OP <> 'DELETE' AND NEW.source_id <> '' AND (TG_OP='INSERT' OR NEW.source_id IS DISTINCT FROM OLD.source_id) THEN
+   UPDATE rule_sources SET generation=generation+1 WHERE id=NEW.source_id;
+ END IF;
+ IF TG_OP <> 'DELETE' AND NEW.source_id='' AND NEW.id LIKE 'wa-%' THEN
+   UPDATE rule_sources SET generation=generation+1 WHERE id='wappalyzer';
+ ELSIF TG_OP='DELETE' AND OLD.source_id='' AND OLD.id LIKE 'wa-%' THEN
+   UPDATE rule_sources SET generation=generation+1 WHERE id='wappalyzer';
+ END IF;
+ RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS source_local_generation ON rule_library;
+CREATE TRIGGER source_local_generation AFTER INSERT OR UPDATE OR DELETE ON rule_library
+ FOR EACH ROW EXECUTE FUNCTION source_local_generation();
+
 `

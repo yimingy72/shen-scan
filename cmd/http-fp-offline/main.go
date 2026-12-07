@@ -28,7 +28,16 @@ func run() error {
 	nuclei := flag.String("nuclei-root", "", "local nuclei-templates root; inventory http/technologies and http/exposed-panels (required)")
 	nucleiRev := flag.String("nuclei-revision", "unverified-local-directory", "verified upstream revision, or explicitly unverified")
 	out := flag.String("out", "", "output staging directory (required; use an ignored directory)")
+	stage := flag.String("stage", "", "saved Stage JSON for passive replay instead of source conversion")
+	evidence := flag.String("evidence", "", "saved JSON array of versioned Evidence for --stage replay")
+	compare := flag.Bool("compare-reference", false, "save and compare complete Evaluate outcomes/bindings during replay")
 	flag.Parse()
+	if *stage != "" || *evidence != "" || *compare {
+		if *stage == "" || *evidence == "" || *out == "" || *bundle != "" || *wapp != "" || *nuclei != "" || flag.NArg() != 0 {
+			return fmt.Errorf("replay requires --stage --evidence --out, without source conversion flags")
+		}
+		return replay(*stage, *evidence, *out, *compare, os.Stdout)
+	}
 	if *bundle == "" || *wapp == "" || *nuclei == "" || *out == "" || flag.NArg() != 0 {
 		return fmt.Errorf("--bundle --wapp --nuclei-root --out required")
 	}

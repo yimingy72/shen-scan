@@ -87,6 +87,7 @@ type Package struct {
 	Validation       map[string]Stats `json:"validation"`
 }
 type Capabilities struct {
+	PassiveMatcherProfile    string           `json:"passive_matcher_profile,omitempty"`
 	NucleiFingerprintProfile string           `json:"nuclei_fingerprint_profile,omitempty"`
 	WebScanOptionsProfile    string           `json:"web_scan_options_profile,omitempty"`
 	ExecutionProfile         string           `json:"execution_profile,omitempty"`
@@ -101,7 +102,7 @@ type Capabilities struct {
 }
 
 func CurrentCapabilities() Capabilities {
-	return Capabilities{NucleiFingerprintProfile: "fingerprint-http-v1", WebScanOptionsProfile: "independent-web-options-v1", ExecutionProfile: "web-full-v2", ActiveHTTP: true, HTTPEngines: []string{"fingers", "fingerprinthub", "ehole", "goby", "favicon"}, Schema: Schema, EngineRevision: EngineRevision, SelectionProfile: SelectionProfile, EmbeddedBundle: EmbeddedBundle}
+	return Capabilities{PassiveMatcherProfile: "http-ir-passive-v1", NucleiFingerprintProfile: "fingerprint-http-v1", WebScanOptionsProfile: "independent-web-options-v1", ExecutionProfile: "web-full-v2", ActiveHTTP: true, HTTPEngines: []string{"fingers", "fingerprinthub", "ehole", "goby", "favicon"}, Schema: Schema, EngineRevision: EngineRevision, SelectionProfile: SelectionProfile, EmbeddedBundle: EmbeddedBundle}
 }
 func Digest(data []byte) string { v := sha256.Sum256(data); return hex.EncodeToString(v[:]) }
 

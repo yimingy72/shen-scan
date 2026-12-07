@@ -399,6 +399,7 @@ func TestWappalyzerFingerprintIsFrozenInHTTPRuleSet(t *testing.T) {
 	callAPI(t, handler, http.MethodPost, "/api/tasks/claim", worker.WorkerToken, map[string]any{
 		"worker_id": worker.WorkerID, "session_id": "wapp-session", "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile, "supports_web_scan_options": true, "fingerprint_bundle": webevidence.FingerprintBundle, "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": "new-agent", "types": []string{"http"},
 		"use_rule_sets": true, "supports_httpx_cff": true,
+		"passive_matcher_profile": webevidence.PassiveIRProfile,
 	}, http.StatusOK, &newClaim)
 	if newClaim.Task == nil {
 		t.Fatal("HTTPx-capable worker did not claim the mixed HTTP snapshot")
