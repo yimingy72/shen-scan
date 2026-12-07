@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 
 	fb "scanplatform/internal/fingerprintbundle"
 )
@@ -99,26 +100,37 @@ type IncrementalStats struct {
 // provenance. Old materializations retain their own request stamp and source
 // revision; a mixed snapshot is explicitly blocked, never a publication.
 type IncrementalSnapshot struct {
-	Schema    string                      `json:"schema"`
-	ID        string                      `json:"snapshot_id"`
-	Previous  string                      `json:"previous_snapshot_id,omitempty"`
-	Stamp     CompileStamp                `json:"compile_stamp"`
-	Records   []IncrementalRecord         `json:"records"`
-	Artifacts map[string]CachedConversion `json:"artifacts"`
-	Stats     IncrementalStats            `json:"stats"`
-	Blocked   bool                        `json:"blocked_by_rejection"`
+	Schema     string                      `json:"schema"`
+	ID         string                      `json:"snapshot_id"`
+	Previous   string                      `json:"previous_snapshot_id,omitempty"`
+	Stamp      CompileStamp                `json:"compile_stamp"`
+	Records    []IncrementalRecord         `json:"records"`
+	Artifacts  map[string]CachedConversion `json:"artifacts"`
+	Stats      IncrementalStats            `json:"stats"`
+	Blocked    bool                        `json:"blocked_by_rejection"`
+	validation *incrementalValidation
+}
+
+// Only constructors install this private memo. Exported mutable fields are
+// fingerprinted on every call; changing them (even with a recomputed ID) must
+// pass full validation again. The mutex also permits concurrent read-only use.
+type incrementalValidation struct {
+	mu sync.Mutex
+	id string
 }
 
 func requestFor(in PassiveInput, overlay LocalOverlay, stamp CompileStamp, graph string) CompileRequest {
 	raw := in.Item.Raw
+	canonicalSHA := in.Item.CanonicalSHA256 // All callers have validated the source input.
 	if overlay.Content != nil {
 		raw = overlay.Content
+		canonical, _ := fb.CanonicalRecord(raw) // Invalid local candidates are staged.
+		canonicalSHA = fb.Digest(canonical)
 	}
-	canonical, _ := fb.CanonicalRecord(raw) // Invalid local candidates are staged.
 	if in.Item.Container.Source != "wappalyzer" {
 		graph = ""
 	}
-	return CompileRequest{stamp, in.Item.Container.Source, in.Item.Container.Repository, in.Item.Container.Path, lineageBase(in), fb.Digest(raw), fb.Digest(canonical), in.LoadStatus, ID("local-overlay", overlay), graph}
+	return CompileRequest{stamp, in.Item.Container.Source, in.Item.Container.Repository, in.Item.Container.Path, lineageBase(in), fb.Digest(raw), canonicalSHA, in.LoadStatus, ID("local-overlay", overlay), graph}
 }
 
 // Graph changes conservatively invalidate Wapp's binding/selection artifacts,
@@ -425,7 +437,7 @@ func ImportPassive(inputs []PassiveInput, previous *IncrementalSnapshot, stamp C
 		}
 		seenUnit[inputs[i].Unit.UnitKey] = true
 	}
-	s := &IncrementalSnapshot{Schema: IncrementalSchema, Stamp: stamp, Artifacts: map[string]CachedConversion{}, Records: matchPassive(inputs, previous)}
+	s := &IncrementalSnapshot{Schema: IncrementalSchema, Stamp: stamp, Artifacts: map[string]CachedConversion{}, Records: matchPassive(inputs, previous), validation: &incrementalValidation{}}
 	if len(s.Records) > fb.MaxRecords {
 		return nil, fmt.Errorf("passive input/history count limit")
 	}
@@ -620,16 +632,24 @@ func (s *IncrementalSnapshot) ValidateIncremental() error {
 	if s.Schema != IncrementalSchema || !compatibleCompileStamp(s.Stamp) {
 		return fmt.Errorf("%w: ledger=%q adapter=%q view=%q profile=%q", ErrIncompatibleIncremental, s.Schema, s.Stamp.Adapter, s.Stamp.View, s.Stamp.Profile)
 	}
-	if len(s.Records) > fb.MaxRecords || s.ID != s.snapshotID() {
+	if len(s.Records) > fb.MaxRecords {
 		return fmt.Errorf("invalid incremental snapshot identity/limits")
+	}
+	id := s.snapshotID()
+	if s.ID != id {
+		return fmt.Errorf("invalid incremental snapshot identity/limits")
+	}
+	if s.validation != nil {
+		s.validation.mu.Lock()
+		defer s.validation.mu.Unlock()
+		if s.validation.id == id {
+			return nil
+		}
 	}
 	seen, used := map[string]bool{}, map[string]bool{}
 	blocked := false
 	graph := passiveGraphRevision(s.Records)
 	check := func(in PassiveInput, overlay LocalOverlay, digest string, expectedStamp *CompileStamp) error {
-		if err := validatePassiveInput(&in); err != nil {
-			return err
-		}
 		a, ok := s.Artifacts[digest]
 		requestGraph := a.Request.DependencyGraph
 		if expectedStamp != nil {
@@ -674,7 +694,11 @@ func (s *IncrementalSnapshot) ValidateIncremental() error {
 		}
 		if row.LastGood != nil {
 			good := row.LastGood
-			if err := check(good.Input, good.Overlay, good.Artifact, nil); err != nil {
+			goodInput := good.Input
+			if err := validatePassiveInput(&goodInput); err != nil {
+				return err
+			}
+			if err := check(goodInput, good.Overlay, good.Artifact, nil); err != nil {
 				return err
 			}
 			if lineageBase(good.Input) != base || s.Artifacts[good.Artifact].Status == Rejected || s.Artifacts[row.Candidate].Status != Rejected {
@@ -687,6 +711,9 @@ func (s *IncrementalSnapshot) ValidateIncremental() error {
 	}
 	if s.Blocked != blocked {
 		return fmt.Errorf("incremental rejection state mismatch")
+	}
+	if s.validation != nil {
+		s.validation.id = id
 	}
 	return nil
 }
@@ -707,6 +734,7 @@ func DecodeIncremental(b []byte) (*IncrementalSnapshot, error) {
 	if err := StrictJSON(b, &s); err != nil {
 		return nil, err
 	}
+	s.validation = &incrementalValidation{}
 	return &s, s.ValidateIncremental()
 }
 
