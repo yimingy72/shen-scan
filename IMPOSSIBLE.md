@@ -350,3 +350,17 @@ KILL 处理：停止将额外全归档审计与默认包期限组合当作本轮
 止损：在请求串行资源窗口后，仅停止本 worker 随后启动的 Web 验证子进程，记录为主动中止，不计作已知七组 launcher 失败或验收通过；自有脚本回收该轮私有 PG 和仓外测试二进制。没有停止其他工作区的进程，没有修改测试或单任务/网络期限。该资源样本证明存在严重竞争，但没有 profile，不能把每个历史超时都归因于同一硬件原因。
 
 复现条件及后续：相同共享宿主压力、单核 `GOFLAGS=-p=1 go test -race -p 1 -count=1 ./...`，不能保证默认期限内通过。该验收条件 KILL；后续应取得真正串行资源窗口，以新建私有 PG 重新完成 Root、Fingerprint、Web 全套，保留本条和原始失败，不能以局部重跑或延长生产入口期限冒充修复。
+
+## CLOUD-HTTP-OWNERSHIP-RETEST — 本地合同通过仍不能证明公网覆盖恢复（KILL）
+
+日期：2026-12-07。审定部署 HEAD `47e4461509432ca26d2fdc1fc28dfb2d74984542`，tree `265f542bc6048897458ac42e7439cf33d771121d`。目标：以五台 2C/2GiB 节点，原授权的 256 个公网地址、全 TCP 端口、web-full-v2 和完整 Web 开关复核 service/ownership/HTTP 错误修复；PoC 关闭。复用了已审定向检查，没有重跑全库、race 或基准，也没有使用尚未合入的统一内核。
+
+具体失败：多个 browser 任务在正式 `http-ownership` 请求处 context deadline exceeded，permit_grants=0，部分任务达到 35s 期限并重试；service 出现 90s 任务期限、72 次 execution_failures、44 次 attempt 重试、16 个物理任务失败。现场保存了 task/attempt/worker/session、actual IP、epoch/quota/credit 链及请求日志。运行在 641.271356s 后止损取消，1204 个物理任务仅完成103个，取消1085个；TCP 256/256 完整、开放口3994，已接受服务观测57条（识别端口52、timeout观测3），canonical HTTP 22条/8响应/2identified/14明确deadline错误。不能把大量未完成服务排除后声称 timeout 全面恢复；未见旧 without OnResult 错误也不代表新 ownership 失败已修复。
+
+截图实际持久化1张 WebP（1280×720、2182 bytes），已下载解码查看：画面空白、状态partial，JS/DOM为context canceled，不是成功页面截图。平台还自动删除原节点中的三台并创建两台替代实例；后见心跳年龄不能作为删除起因的证明。最终关闭池并正式回收原五台及两台自动替代实例，全七个精确 ID 两次查询缺失、至少60s无重建，活跃任务和占用/unknown配额均0。
+
+观测边界：后段3862条 Nginx http-permit 请求的P50/P95为241/544ms，但没有 granted 响应体及客户端 sent/received，不能将85ms信用交付不确定度边界认作本次唯一已证根因。PG锁快照在取消后采集，不能排除运行中锁等待；节点资源末段与完整Agent日志在回收前未取到，不能宣称全运行0 OOM/0重启。12-04基线使用14GiB名义内存且公网目标跨日变化；本次为取消诊断，不计算同覆盖加速比。
+
+KILL范围：停止以本地合同通过、延长准入等待或一次受控截图成功保证公网同覆盖恢复的断言；保留物理关闭、速率、actual IP、版本隔离及目标守卫，不在线扩大准入窗口。复现入口为精确部署版本和仓外私有的授权扫描配置、正式五节点准备/监控/取消回收流程；凭据通过受保护配置文件读取，真实目标、账号和云资源标识不进入公仓。后续最小修复须对上述失败任务的所有权及停止链给出可复核反例，再独立审核并重新进行完整真实复测；本条失败不得用局部通过覆盖。
+
+复现命令（在已授权五节点、独立5400s保护及正式回收监督流程内，私有输入冻结256目标、全TCP、完整Web、PoC关闭）：`curl --config "$PRIVATE_ADMIN_CURL_CONFIG" --header 'Content-Type: application/json' --data-binary "@$AUTHORIZED_RETEST_INPUT" "$CONTROL_URL/api/runs"`；保存返回的 run ID 后用 `curl --config "$PRIVATE_ADMIN_CURL_CONFIG" "$CONTROL_URL/api/runs/$RUN_ID"` 读取终态，错误任务、epoch与停止围栏应同时取证，不能单凭该汇总重建缺失请求时序。
