@@ -1,0 +1,32 @@
+package agent
+
+import (
+ "bytes"
+ "context"
+ "fmt"
+ "io"
+ "net/http"
+ "net/url"
+ "testing"
+)
+
+// Uses the identical admission factory and options as runBrowserTask. All
+// requests terminate on its local admission server; no target socket opens.
+func TestReviewBrowserAdmissionHTTPUpgrade(t *testing.T) {
+ for _, port := range []string{"80", "8080"} {
+  t.Run(port, func(t *testing.T) {
+   base, _ := url.Parse("http://browser.fixture.test:"+port+"/start")
+   endpoint, token, closeAdmission, err := startWebAdmissionLimited(context.Background(), "review", "127.0.0.1", base, false, &webAdmissionLimit{entry:&webEntryBudget{maximum:8}, maxRequests:8})
+   if err != nil { t.Fatal(err) }; defer closeAdmission()
+   securePort := port; if port == "80" { securePort = "443" }
+   for i, target := range []string{base.String(), "https://browser.fixture.test:"+securePort+"/secure"} {
+    req, _ := http.NewRequest("POST", endpoint, bytes.NewBufferString(fmt.Sprintf(`{"id":"review","url":%q,"request_seq":%d}`, target, i+1)))
+    req.Header.Set("Authorization", "Bearer "+token)
+    res, err := http.DefaultClient.Do(req); if err != nil {t.Fatal(err)}
+    body, _ := io.ReadAll(res.Body); res.Body.Close()
+    t.Logf("URL=%s admission=%d body=%s", target, res.StatusCode, body)
+    if res.StatusCode != 200 {t.Errorf("valid browser upgrade must be admitted; got %d",res.StatusCode)}
+   }
+  })
+ }
+}

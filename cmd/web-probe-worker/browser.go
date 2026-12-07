@@ -834,15 +834,22 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	if input.Screenshot {
 		href, originErr := verifyBrowserOrigin(ctx, page, capture.origins(expectedOrigin))
 		if originErr != nil {
+			output.FinalURL = ""
 			output.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed", Error: originErr.Error(), StopReason: "screenshot-origin-error"}}
 			if output.JSDOMError == "" {
 				output.JSDOMError = originErr.Error()
 			}
 		} else {
-			if href != "" {
+			output.Screenshot = browserCaptureScreenshot(page, backend)
+			// Confirm the document on both sides of capture. A navigation during
+			// the image command cannot lend its URL to another page's pixels.
+			after, verifyErr := verifyBrowserOrigin(ctx, page, capture.origins(expectedOrigin))
+			if verifyErr != nil || href == "" || after != href {
+				output.FinalURL = ""
+				output.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed", StopReason: "screenshot-document-changed", Error: "document changed or could not be verified during screenshot"}}
+			} else {
 				output.FinalURL = href
 			}
-			output.Screenshot = browserCaptureScreenshot(page, backend)
 		}
 	}
 	stateMu.Lock()

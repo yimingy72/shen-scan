@@ -323,6 +323,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if err != nil {
 		return err
 	}
+	b.FinalURL = webevidence.RedactURL(b.FinalURL)
 	terminalComplete := b.Complete && b.Error == ""
 	if b.JSDOM != nil {
 		terminalComplete = b.JSDOM.State == "complete" && b.JSDOM.Error == ""
@@ -386,6 +387,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 			}
 			screenshotComplete = screenshot.State == "complete"
 		}
+		screenshot.URL = b.FinalURL
 	} else {
 		b.Screenshot = nil
 	}
@@ -501,7 +503,29 @@ func validateBrowserNetwork(p webevidence.BrowserAssignment, b webevidence.Brows
 			return false, errors.New("invalid WAF evidence scope or size")
 		}
 	}
+	// Reused pixels are attributed to the actual accepted source document;
+	// validateRenderSource checks that document against its own frozen scope.
+	if b.RenderSource == nil {
+		if err := validateBrowserDocumentURL(p.BrowserURL, b.FinalURL, httpsLocked); err != nil {
+			return false, err
+		}
+	}
 	return complete, nil
+}
+
+func validateBrowserDocumentURL(baseURL, documentURL string, httpsLocked bool) error {
+	if documentURL == "" { // legacy collectors did not record document identity
+		return nil
+	}
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return errors.New("invalid document base URL")
+	}
+	u, err := url.Parse(documentURL)
+	if err != nil || len(documentURL) > 4096 || !webevidence.BrowserURLAllowed(base, u) || httpsLocked && u.Scheme == "http" {
+		return errors.New("browser document escaped fixed scope or HTTPS lock")
+	}
+	return nil
 }
 
 func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (string, bool) {
@@ -551,23 +575,47 @@ func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, ba
 		Fingerprint webevidence.MatchResult `json:"fingerprint"`
 	}
 	if json.Unmarshal([]byte(base.Evidence), &original) == nil {
-		baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
-		for _, gap := range original.Probe.CapabilityGaps {
-			switch gap {
-			case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
-			default:
-				baseComplete = false
-			}
+		response := original.Probe.Response
+		body := []byte(base.BodyExcerpt)
+		if len(body) == response.DecodedBytes && webevidence.SHA256(body) == response.BodySHA256 {
+			response.Body = body
 		}
-		if original.Fingerprint.Active != nil {
-			for _, r := range original.Fingerprint.Active.Rules {
-				if r.Status == "failed" || r.Status == "partial" {
+		if waf := webevidence.DetectWAF(response); waf != nil {
+			// Rendering applicability is independent of site coverage: even an
+			// empty/JSON challenge is an observed block, not a successful scan.
+			base.Coverage, base.Outcome = "partial", "incomplete"
+			if base.Browser == nil {
+				base.Browser = &webevidence.BrowserStage{Profile: webevidence.BrowserProfile, State: "not_applicable"}
+			}
+			base.Browser.StopReason = "waf-blocked"
+			var envelope map[string]json.RawMessage
+			_ = json.Unmarshal([]byte(base.Evidence), &envelope)
+			b := webevidence.BrowserResult{WAF: waf, StopReason: "waf-blocked", JSDOMEnabled: &wantJS, JSDOM: base.Browser.JSDOM}
+			if base.Screenshot != nil {
+				b.Screenshot = &webevidence.BrowserScreenshot{WebStage: base.Screenshot.WebStage}
+			}
+			envelope["browser"], _ = json.Marshal(b)
+			raw, _ := json.Marshal(envelope)
+			base.Evidence = string(raw)
+		} else {
+			baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
+			for _, gap := range original.Probe.CapabilityGaps {
+				switch gap {
+				case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
+				default:
 					baseComplete = false
 				}
 			}
-		}
-		if baseComplete {
-			base.Coverage, base.Outcome = "complete", "identified"
+			if original.Fingerprint.Active != nil {
+				for _, r := range original.Fingerprint.Active.Rules {
+					if r.Status == "failed" || r.Status == "partial" {
+						baseComplete = false
+					}
+				}
+			}
+			if baseComplete {
+				base.Coverage, base.Outcome = "complete", "identified"
+			}
 		}
 	}
 	raw, err := json.Marshal(base)

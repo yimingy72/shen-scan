@@ -1,0 +1,13 @@
+=== RUN   TestReviewScreenshotDocumentIdentity
+=== RUN   TestReviewScreenshotDocumentIdentity/redirect-success
+    review_browser_test.go:33: write tcp 127.0.0.1:60970->127.0.0.1:44889: use of closed network connection
+    review_browser_test.go:36: context deadline exceeded
+=== RUN   TestReviewScreenshotDocumentIdentity/redirect-waf
+    review_browser_test.go:44: input=http://127.0.0.1:37909/start actual screenshot=http://127.0.0.1:37909/captured#actual-fragment result stop=waf-blocked screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:waf-blocked} requests=2
+    review_browser_test.go:46: actual screenshot document URL is lost from BrowserResult (fragment cannot be recovered from HTTP attempts)
+--- FAIL: TestReviewScreenshotDocumentIdentity (58.41s)
+    --- FAIL: TestReviewScreenshotDocumentIdentity/redirect-success (29.71s)
+    --- FAIL: TestReviewScreenshotDocumentIdentity/redirect-waf (28.70s)
+FAIL
+FAIL	scanplatform/webprobe	73.334s
+FAIL

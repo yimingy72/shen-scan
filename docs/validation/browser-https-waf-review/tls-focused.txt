@@ -1,0 +1,16 @@
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls13
+    browser_https_test.go:207: TLS screenshot failed: context deadline exceeded complete=false stop=browser-error js=&{State:failed Error:context deadline exceeded StopReason:} shot=&{WebStage:{State:partial Error:context deadline exceeded StopReason:screenshot-incomplete} PNG:[5172 bytes omitted] Width:1280 Height:720 SHA256:e2b3d3516480dead9b83ab1c63e01faa6e2fb035bcc0bf8bd24841bb1afd9160 MediaType:image/webp DHash:0000000000000000 ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/expired-tls12
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/unauthenticated-401
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+--- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots (14.21s)
+    --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome (14.21s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls13 (10.88s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/expired-tls12 (0.02s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/unauthenticated-401 (0.02s)
+FAIL
+FAIL	scanplatform/webprobe	19.906s
+FAIL

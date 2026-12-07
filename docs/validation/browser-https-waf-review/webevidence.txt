@@ -1,0 +1,68 @@
+=== RUN   TestRenderSkipConservative
+--- PASS: TestRenderSkipConservative (0.00s)
+=== RUN   TestRenderSkipRefreshRemainsEligible
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/200/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/403/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/404/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/200/text/plain
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/200/application/json
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/200/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/403/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/404/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/200/text/plain
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/200/application/json
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/403/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/404/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/plain
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/200/application/json
+--- PASS: TestRenderSkipRefreshRemainsEligible (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/200/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/403/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/404/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/200/text/plain (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/200/application/json (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/200/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/403/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/404/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/200/text/plain (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/200/application/json (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/403/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/404/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/plain (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/200/application/json (0.00s)
+=== RUN   TestWAFReadOnlyClassification
+=== RUN   TestWAFReadOnlyClassification/cf-header-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-html-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-200-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-block
+=== RUN   TestWAFReadOnlyClassification/sucuri
+=== RUN   TestWAFReadOnlyClassification/aws-waf
+=== RUN   TestWAFReadOnlyClassification/generic-waf
+=== RUN   TestWAFReadOnlyClassification/cdn-normal
+=== RUN   TestWAFReadOnlyClassification/normal-turnstile-widget
+=== RUN   TestWAFReadOnlyClassification/ordinary-forbidden
+=== RUN   TestWAFReadOnlyClassification/ordinary-access-denied
+=== RUN   TestWAFReadOnlyClassification/ordinary-ratelimit
+=== RUN   TestWAFReadOnlyClassification/ordinary-unavailable
+--- PASS: TestWAFReadOnlyClassification (0.01s)
+    --- PASS: TestWAFReadOnlyClassification/cf-header-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-html-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-200-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-block (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/sucuri (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/aws-waf (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/generic-waf (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cdn-normal (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/normal-turnstile-widget (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-forbidden (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-access-denied (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-ratelimit (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-unavailable (0.00s)
+=== RUN   TestWAFHTMLBlockRemainsRenderable
+--- PASS: TestWAFHTMLBlockRemainsRenderable (0.00s)
+=== RUN   TestWAFRawBytesAndUTF8PreviewBounds
+--- PASS: TestWAFRawBytesAndUTF8PreviewBounds (0.28s)
+PASS
+ok  	scanplatform/internal/webevidence	1.461s

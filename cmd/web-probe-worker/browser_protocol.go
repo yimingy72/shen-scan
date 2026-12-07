@@ -180,6 +180,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		}
 	}()
 	result.BrowserVersion = observed.BrowserVersion
+	result.FinalURL = webevidence.RedactURL(observed.FinalURL)
 	result.WAF = observed.WAF
 	result.BlockedCount = observed.BlockedCount
 	if shotEnabled && observed.Screenshot != nil {
@@ -308,8 +309,8 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 			merged.Confidence = min(100, confidence)
 		}
 		evidencePayload := map[string]any{"source": "wappalyzer-js-dom", "sample_window": result.SampleWindow, "match": merged}
-		if observed.FinalURL != "" {
-			evidencePayload["final_url"] = observed.FinalURL
+		if result.FinalURL != "" {
+			evidencePayload["final_url"] = result.FinalURL
 		}
 		evidence, _ := json.Marshal(evidencePayload)
 		match := webevidence.Match{Name: name, Version: merged.Version, Engine: result.Engine, Evidence: evidence}

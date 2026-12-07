@@ -1,0 +1,68 @@
+Frozen candidate: 4660d29c4f17bef051b49f4a2900e9fcf5b23624
+State: before-fix evidence, not an after-fix result
+
+R1 frozen candidate admission
+=== RUN   TestReviewBrowserAdmissionHTTPUpgrade
+=== RUN   TestReviewBrowserAdmissionHTTPUpgrade/80
+    review_browser_test.go:27: URL=http://browser.fixture.test:80/start admission=200 body={"valid_for_ms":499,"waited_ms":0}
+    review_browser_test.go:27: URL=https://browser.fixture.test:443/secure admission=400 body=outside entry
+    review_browser_test.go:28: valid browser upgrade must be admitted; got 400
+=== RUN   TestReviewBrowserAdmissionHTTPUpgrade/8080
+    review_browser_test.go:27: URL=http://browser.fixture.test:8080/start admission=200 body={"valid_for_ms":499,"waited_ms":0}
+    review_browser_test.go:27: URL=https://browser.fixture.test:8080/secure admission=400 body=outside entry
+    review_browser_test.go:28: valid browser upgrade must be admitted; got 400
+--- FAIL: TestReviewBrowserAdmissionHTTPUpgrade (0.01s)
+    --- FAIL: TestReviewBrowserAdmissionHTTPUpgrade/80 (0.00s)
+    --- FAIL: TestReviewBrowserAdmissionHTTPUpgrade/8080 (0.00s)
+FAIL
+FAIL	scanplatform/internal/agent	0.044s
+FAIL
+
+R2/R4 frozen candidate control
+=== RUN   TestReviewWAFNonHTMLDispatch
+=== RUN   TestReviewWAFNonHTMLDispatch/json
+    review_browser_test.go:32: coverage=complete outcome=identified screenshot=&{WebStage:{State:not_applicable Error: StopReason:non-html-content-type} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body":"eyJlcnJvciI6ImJsb2NrZWQifQ==","body_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","encoded_bytes":0,"decoded_bytes":19,"completeness":"full"},"requests":0}}
+    review_browser_test.go:34: detected WAF block must survive dispatch skip into visible evidence
+    review_browser_test.go:35: WAF block must not promote site coverage to complete
+=== RUN   TestReviewWAFNonHTMLDispatch/empty
+    review_browser_test.go:32: coverage=complete outcome=identified screenshot=&{WebStage:{State:not_applicable Error: StopReason:empty-response} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","encoded_bytes":0,"decoded_bytes":0,"completeness":"full"},"requests":0}}
+    review_browser_test.go:34: detected WAF block must survive dispatch skip into visible evidence
+    review_browser_test.go:35: WAF block must not promote site coverage to complete
+--- FAIL: TestReviewWAFNonHTMLDispatch (10.08s)
+    --- FAIL: TestReviewWAFNonHTMLDispatch/json (5.47s)
+    --- FAIL: TestReviewWAFNonHTMLDispatch/empty (4.61s)
+=== RUN   TestReviewRejectedWAFImageEvidence
+    review_browser_test.go:45: durable metadata=&{WebStage:{State:partial Error:invalid or oversized WebP frame/container StopReason:invalid-screenshot} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} indexed browser screenshot=&{WebStage:{State:partial Error:invalid or oversized WebP frame/container StopReason:invalid-screenshot} PNG:[] Width:1280 Height:720 SHA256:c11c98f0067e0c770d6e4f051850c5abf9fa1420a117bc2298d43710b6208d66 MediaType:image/webp DHash: ReferenceOnly:false}
+    review_browser_test.go:49: persisted evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":0,"waf_vendor":"Cloudflare","blocked_by_waf":true,"signals":null},"screenshot":{"state":"partial","error":"invalid or oversized WebP frame/container","stop_reason":"invalid-screenshot","width":1280,"height":720,"sha256":"c11c98f0067e0c770d6e4f051850c5abf9fa1420a117bc2298d43710b6208d66","media_type":"image/webp"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false}}
+--- PASS: TestReviewRejectedWAFImageEvidence (0.00s)
+FAIL
+FAIL	scanplatform/internal/control	10.318s
+FAIL
+
+R3/R4 frozen candidate reasons
+{
+  "completed_detail": [],
+  "same_completed_list": [
+    "主动指纹未完成：尚未返回主动规则执行记录"
+  ],
+  "waf_rejected_image": [
+    "WAF / Cloudflare 拦截（已截留拦截页截图），未尝试验证或绕过"
+  ],
+  "legacy_saved_rows": [
+    {
+      "status_code": 200,
+      "reasons": []
+    }
+  ]
+}
+
+R5 frozen candidate document
+=== RUN   TestReviewScreenshotDocumentIdentity
+=== RUN   TestReviewScreenshotDocumentIdentity/redirect-waf
+    review_browser_test.go:44: input=http://127.0.0.1:35561/start actual screenshot=http://127.0.0.1:35561/captured#actual-fragment result stop=waf-blocked screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:waf-blocked} requests=2
+    review_browser_test.go:46: actual screenshot document URL is lost from BrowserResult (fragment cannot be recovered from HTTP attempts)
+--- FAIL: TestReviewScreenshotDocumentIdentity (8.46s)
+    --- FAIL: TestReviewScreenshotDocumentIdentity/redirect-waf (8.46s)
+FAIL
+FAIL	scanplatform/webprobe	14.608s
+FAIL

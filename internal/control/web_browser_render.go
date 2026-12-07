@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"scanplatform/internal/webevidence"
@@ -46,5 +47,5 @@ func validateRenderSource(ctx context.Context, tx pgx.Tx, p webevidence.BrowserA
 	if json.Unmarshal(raw, &observation) != nil || json.Unmarshal([]byte(observation.Evidence), &evidence) != nil || evidence.Probe.Response.BodySHA256 != s.BodySHA256 || evidence.Probe.Identity != s.Parent.Identity || evidence.Probe.CFFSHA256 != p.BrowserCFFSHA256 {
 		return errors.New("render reuse source body mismatch")
 	}
-	return nil
+	return validateBrowserDocumentURL(evidence.Probe.Response.URL, b.FinalURL, strings.HasPrefix(evidence.Probe.Response.URL, "https://"))
 }

@@ -173,7 +173,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	pageCtx, cancel := context.WithTimeout(ctx, pageTimeout)
 	defer cancel()
 	budget := &webEntryBudget{maximum: remaining}
-	admission, token, closeAdmission, err := startWebAdmissionLimited(pageCtx, id, ip, u, false, &webAdmissionLimit{entry: budget, maxRequests: remaining})
+	admission, token, closeAdmission, err := startWebProbeAdmission(pageCtx, id, ip, u, false, &webAdmissionLimit{entry: budget, maxRequests: remaining})
 	if err != nil {
 		return finish(err.Error())
 	}

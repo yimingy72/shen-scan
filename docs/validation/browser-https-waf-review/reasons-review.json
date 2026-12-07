@@ -1,0 +1,15 @@
+{
+  "completed_detail": [],
+  "same_completed_list": [
+    "主动指纹未完成：尚未返回主动规则执行记录"
+  ],
+  "waf_rejected_image": [
+    "WAF / Cloudflare 拦截（已截留拦截页截图），未尝试验证或绕过"
+  ],
+  "legacy_saved_rows": [
+    {
+      "status_code": 200,
+      "reasons": []
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Descriptions, Space, Tag, Typography } from 'antd'
 import { CheckOutlined, CopyOutlined } from '@ant-design/icons'
 import type { Asset, WebScanOptions, WebStage } from './api'
-import { webResultReasons, webStopReason } from './webCollectionReasons'
+import { activeFingerprintStatus, webResultReasons, webStopReason } from './webCollectionReasons'
 
 type Response = {
   url?: string
@@ -155,14 +155,16 @@ function ResponseDetails({ response, requestTruncated, headersTruncated }: { res
   </>
 }
 
-export function WebCollectionEvidence({ raw, finalURL, stage, options, screenshot, statusCode, error }: { raw?: string; finalURL?: string; stage?: BrowserStage; options?: WebScanOptions; screenshot?: Asset['screenshot']; statusCode?: number; error?: string }) {
+export function WebCollectionEvidence({ raw, finalURL, stage, options, screenshot, statusCode, error, progress }: { raw?: string; finalURL?: string; stage?: BrowserStage; options?: WebScanOptions; screenshot?: Asset['screenshot']; statusCode?: number; error?: string; progress?: Asset['http_progress'] }) {
   let value: Envelope
   try { const parsed = JSON.parse(raw || ''); value = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Envelope : { probe: { requests: 0 } } } catch { value = { probe: { requests: 0 } } }
-  const reasons = webResultReasons({ browser: stage, screenshot, evidence: raw, status_code: statusCode, error, web_scan_options: options })
-  const notes = <>{reasons.map(reason => <div className="compact-note amber" key={reason}>{reason}</div>)}{value.browser?.waf?.dom && <details className="verification-check"><summary>WAF 拦截页静态 DOM 证据{value.browser.waf.dom_truncated ? '（受大小限制截断）' : ''}</summary><div className="compact-note">静态取证模式：保留原始响应，截图中的脚本与内嵌文档已置为惰性内容，不执行验证。</div><div className="cell-secondary">{value.browser.waf.signals?.join(' · ')} · {value.browser.waf.dom_source} · SHA-256 {value.browser.waf.dom_sha256}</div><pre className="evidence-block">{value.browser.waf.dom}</pre></details>}{value.browser?.waf?.response_html && <details className="verification-check"><summary>原始 WAF 响应 HTML{value.browser.waf.response_truncated ? "（受大小限制截断）" : ""}</summary><div className="cell-secondary">SHA-256 {value.browser.waf.response_sha256}</div><pre className="evidence-block">{decodeResponseBody(value.browser.waf.response_html).text}</pre></details>}</>
+  const reasons = webResultReasons({ browser: stage, screenshot, evidence: raw, status_code: statusCode, error, web_scan_options: options, http_progress: progress })
+  const waf = value.browser?.waf
+  const notes = <>{reasons.map(reason => <div className="compact-note amber" key={reason}>{reason}</div>)}{waf?.dom && <details className="verification-check"><summary>{waf.dom_source === 'static-inert-dom' ? 'WAF 拦截页静态 DOM 证据' : 'WAF 响应正文证据（未渲染）'}{waf.dom_truncated ? '（受大小限制截断）' : ''}</summary><div className="compact-note">{waf.dom_source === 'static-inert-dom' ? '静态取证模式：截图中的脚本与内嵌文档已置为惰性内容，不执行验证。' : '正文来自 HTTP 响应，未取得浏览器渲染 DOM。'}</div><div className="cell-secondary">{waf.signals?.join(' · ')} · {waf.dom_source} · SHA-256 {waf.dom_sha256}</div><pre className="evidence-block">{waf.dom}</pre></details>}{waf?.response_html && <details className="verification-check"><summary>原始 WAF 响应正文{waf.response_truncated ? '（受大小限制截断）' : ''}</summary><div className="cell-secondary">SHA-256 {waf.response_sha256}</div><pre className="evidence-block">{decodeResponseBody(waf.response_html).text}</pre></details>}</>
   if (value?.probe?.execution_profile === 'web-full-v2') {
     const active = value.fingerprint?.active
     const selected = options || value.probe.web_scan_options
+    const activeStatus = activeFingerprintStatus({ web_scan_options: selected, http_progress: progress }, active)
     const redirects = Array.isArray(value.probe.redirects) ? value.probe.redirects : []
     const followedCount = redirects.filter(step => step.outcome === 'followed').length
     const hasBlockedRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin' || step.outcome === 'blocked_downgrade')
@@ -171,7 +173,7 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options, screensho
     const blockedSummary = hasDowngradeRedirect && hasCrossOriginRedirect ? ' · 含跨源与降级阻止' : hasDowngradeRedirect ? ' · 含降级阻止' : hasCrossOriginRedirect ? ' · 含跨源阻止' : ''
     const gaps = (value.probe.capability_gaps || []).filter(gap => !['http2-probe', 'unsafe', 'ztls', 'headless'].includes(gap) && !(gap === 'wappalyzer-browser-js-dom' && (selected?.js_dom === false || value.browser || stage)))
     const allResponses = [...(value.probe.attempts || []), ...(active?.responses || [])]
-    return <section>{notes}<div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{!!redirects.length && <Tag color={hasBlockedRedirect ? 'orange' : 'green'}>跳转 {followedCount}/{redirects.length}</Tag>}{selected?.active === false ? <Tag>主动指纹未开启</Tag> : <Tag color={active?.complete ? 'success' : 'warning'}>主动指纹{active?.complete ? '完成' : '未完成'}</Tag>}{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
+    return <section>{notes}<div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{!!redirects.length && <Tag color={hasBlockedRedirect ? 'orange' : 'green'}>跳转 {followedCount}/{redirects.length}</Tag>}<Tag color={activeStatus.state === "complete" ? "success" : activeStatus.state === "not_selected" ? undefined : "warning"}>{activeStatus.label}</Tag>{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
       {value.probe.input_url && finalURL && value.probe.input_url !== finalURL && <Descriptions size="small" column={1} items={[{ key: 'entry', label: '原始入口', children: <Typography.Text copyable className="mono break-text">{value.probe.input_url}</Typography.Text> }]} />}
       {!!redirects.length && <div className="redirect-chain">
         <div className="compact-note">跳转链 · 共 {redirects.length} 跳（已跟随 {followedCount} 跳{blockedSummary}）</div>

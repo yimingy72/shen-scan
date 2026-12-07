@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/webevidence"
 )
 
 const exportPageSize = 200
@@ -284,15 +285,7 @@ func cleanExportValue(value any) {
 			}
 			if text, ok := item.(string); ok {
 				if u, err := url.Parse(text); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-					u.User = nil
-					q := u.Query()
-					for name := range q {
-						if exportSecretKey(strings.ToLower(name)) {
-							q.Set(name, "[REDACTED]")
-						}
-					}
-					u.RawQuery = q.Encode()
-					v[key] = u.String()
+					v[key] = webevidence.RedactURL(text)
 				}
 			}
 			cleanExportValue(item)
@@ -305,6 +298,5 @@ func cleanExportValue(value any) {
 }
 
 func exportSecretKey(key string) bool {
-	key = strings.ReplaceAll(key, "-", "_")
-	return strings.Contains(key, "token") || strings.Contains(key, "secret") || strings.Contains(key, "password") || strings.Contains(key, "api_key") || strings.Contains(key, "apikey") || strings.Contains(key, "access_key") || key == "authorization" || key == "cookie" || key == "set-cookie"
+	return webevidence.SecretKey(key)
 }

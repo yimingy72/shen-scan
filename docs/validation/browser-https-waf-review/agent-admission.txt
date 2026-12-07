@@ -1,0 +1,15 @@
+=== RUN   TestReviewBrowserAdmissionHTTPUpgrade
+=== RUN   TestReviewBrowserAdmissionHTTPUpgrade/80
+    review_browser_test.go:27: URL=http://browser.fixture.test:80/start admission=200 body={"valid_for_ms":499,"waited_ms":5}
+    review_browser_test.go:27: URL=https://browser.fixture.test:443/secure admission=400 body=outside entry
+    review_browser_test.go:28: valid browser upgrade must be admitted; got 400
+=== RUN   TestReviewBrowserAdmissionHTTPUpgrade/8080
+    review_browser_test.go:27: URL=http://browser.fixture.test:8080/start admission=200 body={"valid_for_ms":499,"waited_ms":0}
+    review_browser_test.go:27: URL=https://browser.fixture.test:8080/secure admission=400 body=outside entry
+    review_browser_test.go:28: valid browser upgrade must be admitted; got 400
+--- FAIL: TestReviewBrowserAdmissionHTTPUpgrade (0.19s)
+    --- FAIL: TestReviewBrowserAdmissionHTTPUpgrade/80 (0.18s)
+    --- FAIL: TestReviewBrowserAdmissionHTTPUpgrade/8080 (0.01s)
+FAIL
+FAIL	scanplatform/internal/agent	1.199s
+FAIL

@@ -1,0 +1,28 @@
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:80/->https://FIXTURE.test/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:8080/->https://fixture.test:8080/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->https://fixture.test:443/path
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://[::1]/->https://[::1]/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:8443/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->http://fixture.test/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://login.other.example/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://127.0.0.1/->https://127.0.0.2/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test.evil.example/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://user@fixture.test/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:0/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:65536/
+--- PASS: TestBrowserFixedHTTPSUpgradePolicy (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:80/->https://FIXTURE.test/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:8080/->https://fixture.test:8080/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->https://fixture.test:443/path (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://[::1]/->https://[::1]/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:8443/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->http://fixture.test/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://login.other.example/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://127.0.0.1/->https://127.0.0.2/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test.evil.example/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://user@fixture.test/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:0/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:65536/ (0.00s)
+PASS
+ok  	scanplatform/internal/webevidence	1.479s

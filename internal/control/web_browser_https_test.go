@@ -48,4 +48,12 @@ func TestBrowserHTTPSUpgradeDispatchAndMergeScope(t *testing.T) {
 			}
 		})
 	}
+	for _, document := range []string{"https://other.example/captured#page", "https://fixture.test:8443/captured", "http://fixture.test/captured", "https://user:pass@fixture.test/captured"} {
+		if _, err := validateBrowserNetwork(p, webevidence.BrowserResult{Attempts: []webevidence.Response{first, secure}, FinalURL: document}); err == nil {
+			t.Fatal("out-of-scope final document accepted", document)
+		}
+	}
+	if _, err := validateBrowserNetwork(p, webevidence.BrowserResult{Attempts: []webevidence.Response{first, secure}, FinalURL: "https://fixture.test/captured#actual-fragment"}); err != nil {
+		t.Fatal("same scope fragment rejected", err)
+	}
 }

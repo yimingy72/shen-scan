@@ -1,0 +1,84 @@
+{
+  "actual_screenshot_url": "http://127.0.0.1:37909/captured#actual-fragment",
+  "input_url": "http://127.0.0.1:37909/start",
+  "result": {
+    "waf": {
+      "url": "http://127.0.0.1:37909/captured",
+      "status_code": 403,
+      "waf_vendor": "Cloudflare",
+      "waf_challenge": true,
+      "blocked_by_waf": true,
+      "signals": [
+        "cf-mitigated-challenge",
+        "block-status"
+      ],
+      "dom": "\u003chtml\u003e\u003chead\u003e\u003ctitle\u003eActual captured document\u003c/title\u003e\u003clink rel=\"icon\" href=\"data:,\"\u003e\u003c/head\u003e\u003cbody style=\"margin:0;background:rgb(20,100,180)\"\u003e\u003ch1\u003eActual captured document\u003c/h1\u003e\u003c/body\u003e\u003c/html\u003e",
+      "dom_sha256": "7a83ff37c08acb2be7bed598c2ccf62a1c81777dc90257f5ef200b468ffd01f6",
+      "dom_source": "static-inert-dom",
+      "response_html": "PCFkb2N0eXBlIGh0bWw+PGh0bWw+PGhlYWQ+PHRpdGxlPkFjdHVhbCBjYXB0dXJlZCBkb2N1bWVudDwvdGl0bGU+PGxpbmsgcmVsPSJpY29uIiBocmVmPSJkYXRhOiwiPjwvaGVhZD48Ym9keSBzdHlsZT0ibWFyZ2luOjA7YmFja2dyb3VuZDpyZ2IoMjAsMTAwLDE4MCkiPjxoMT5BY3R1YWwgY2FwdHVyZWQgZG9jdW1lbnQ8L2gxPjwvYm9keT48L2h0bWw+",
+      "response_sha256": "890c7f9db955e3ca6d880f7b1aa706a536d7b855537ed0f682bafea63ad6978e"
+    },
+    "js_dom_enabled": false,
+    "js_dom": {
+      "state": "disabled"
+    },
+    "screenshot": {
+      "state": "partial",
+      "error": "some page resources were blocked or incomplete",
+      "stop_reason": "waf-blocked",
+      "width": 1280,
+      "height": 720,
+      "sha256": "6e3b7fc3e127fa2c385b036f7ae5077d3cd765f5f7c4e86fc5d9236ef7cd7ed1",
+      "media_type": "image/webp",
+      "dhash": "8000000000000000"
+    },
+    "id": "redirect-waf",
+    "protocol": "shen-web-v1",
+    "profile": "wapp-browser-v1",
+    "identity": {},
+    "parent": {
+      "task_id": "",
+      "attempt_no": 0,
+      "completion_id": "",
+      "observation_id": "",
+      "observation_sha256": "",
+      "identity": {}
+    },
+    "cff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "engine": "rod-v0.116.2/screenshot/system-chrome",
+    "browser_version": "Chrome/158.0.8127.107",
+    "total_rules": 0,
+    "evaluated_rules": 0,
+    "unsupported_rules": 0,
+    "incomplete_rules": 0,
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:37909/start",
+        "connect_ip": "127.0.0.1",
+        "host": "127.0.0.1:37909",
+        "observed_at": "2026-12-07T09:20:33.740486963Z",
+        "status_code": 302,
+        "proto": "HTTP/1.1",
+        "body_sha256": "a5c763adecc909c8cc6889c0efb4e04eedc54799d7b17655a39840dc14d1affb",
+        "encoded_bytes": 48,
+        "decoded_bytes": 48,
+        "completeness": "full"
+      },
+      {
+        "url": "http://127.0.0.1:37909/captured",
+        "connect_ip": "127.0.0.1",
+        "host": "127.0.0.1:37909",
+        "observed_at": "2026-12-07T09:20:33.742672798Z",
+        "status_code": 403,
+        "proto": "HTTP/1.1",
+        "body_sha256": "890c7f9db955e3ca6d880f7b1aa706a536d7b855537ed0f682bafea63ad6978e",
+        "encoded_bytes": 201,
+        "decoded_bytes": 201,
+        "completeness": "full"
+      }
+    ],
+    "requests": 2,
+    "complete": false,
+    "stop_reason": "waf-blocked"
+  }
+}

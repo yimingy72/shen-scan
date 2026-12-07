@@ -17,6 +17,8 @@ export function webStopReason(reason = '', error = ''): string {
   if (/document-redirect-limit|hop-limit/.test(text)) return '已达安全跳转次数上限'
   if (/redirect-target-limit/.test(code)) return '跳转目标超过 URL 长度上限'
   if (/waf-evidence-only/.test(text)) return '已截留 WAF 页面，停止执行挑战脚本或后续导航'
+  if (/invalid-screenshot/.test(code)) return `截图未通过存储校验${error ? `：${error}` : ''}`
+  if (/screenshot-reference-missing/.test(code)) return '截图引用不可读取，未保存截图'
   if (/screenshot-missing/.test(code)) return '未取得可保存的截图'
   if (/screenshot-byte-limit|screenshot-dimension-limit/.test(code)) return '截图超过大小或像素上限'
   if (/browser-network-partial/.test(code)) return '部分页面资源被拦截或未完整返回'
@@ -26,36 +28,53 @@ export function webStopReason(reason = '', error = ''): string {
   return error || reason
 }
 
+type ActiveEvidence = { complete: boolean; stop_reason?: string; rules?: { error?: string; status: string }[] }
 type Evidence = {
   browser?: { waf?: { waf_vendor?: string; blocked_by_waf?: boolean }; screenshot?: { sha256?: string }; stop_reason?: string; error?: string; blocked?: { reason: string }[] }
   probe?: { response?: { status_code?: number }; redirects?: { outcome: string; to_url?: string }[] }
-  fingerprint?: { active?: { complete: boolean; stop_reason?: string; rules?: { error?: string; status: string }[] } }
+  fingerprint?: { active?: ActiveEvidence }
 }
 
-export function webResultReasons(asset: Pick<Asset, 'browser' | 'screenshot' | 'evidence' | 'status_code' | 'error' | 'web_scan_options'>): string[] {
+export function hasStoredScreenshot(shot?: Asset['screenshot']): boolean {
+  return !!(shot?.id && shot.sha256 && shot.bytes && shot.bytes > 0 && ['complete', 'partial'].includes(shot.state))
+}
+
+// The list carries only the accepted completion/stop summary, never raw rules.
+// Missing unloaded or historical evidence cannot prove an unfinished execution.
+export function activeFingerprintStatus(asset: Pick<Asset, 'web_scan_options' | 'http_progress'>, active?: ActiveEvidence): { label: string; reason?: string; state: string } {
+  if (asset.web_scan_options?.active === false) return { state: 'not_selected', label: '主动指纹未开启' }
+  const progress = active || asset.http_progress
+  if (typeof progress?.complete !== 'boolean') return { state: 'unknown', label: '主动指纹状态未知', reason: '未加载或未保存主动规则执行摘要' }
+  if (progress.stop_reason === 'active-disabled') return { state: 'not_selected', label: '主动指纹未开启' }
+  if (progress.complete) return { state: 'complete', label: '主动指纹完成' }
+  const failed = active?.rules?.find(rule => rule.error && ['failed', 'partial', 'error'].includes(rule.status))
+  return { state: 'partial', label: '主动指纹未完成', reason: webStopReason(progress.stop_reason, failed?.error) || '选定规则尚有未完成项，未记录停止原因' }
+}
+
+export function webResultReasons(asset: Pick<Asset, 'browser' | 'screenshot' | 'evidence' | 'status_code' | 'error' | 'web_scan_options' | 'http_progress'>): string[] {
   let evidence: Evidence = {}
   try { const parsed = JSON.parse(asset.evidence || '{}'); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) evidence = parsed as Evidence } catch { /* historical raw evidence */ }
   const notes: string[] = []
   const waf = evidence.browser?.waf
   const wafBlocked = waf?.blocked_by_waf || asset.browser?.stop_reason === 'waf-blocked' || asset.screenshot?.stop_reason === 'waf-blocked'
   if (wafBlocked) {
-    const captured = !!(asset.screenshot?.sha256 || evidence.browser?.screenshot?.sha256)
+    const captured = hasStoredScreenshot(asset.screenshot)
     notes.push(`WAF / ${waf?.waf_vendor || '防护系统'} 拦截（${captured ? '已截留拦截页截图' : '未保存拦截页截图'}），未尝试验证或绕过`)
   }
-  const js = asset.browser?.js_dom || asset.browser
-  if (js && !['complete', 'not_selected', 'disabled'].includes(js.state) && !wafBlocked) {
+  const js = asset.web_scan_options?.js_dom === false ? undefined : asset.browser?.js_dom || asset.browser
+  if (js && !['complete', 'not_selected', 'disabled'].includes(js.state) && (!wafBlocked || js.state === 'not_applicable')) {
     const reason = webStopReason(js.stop_reason || asset.browser?.stop_reason, 'error' in js ? js.error : evidence.browser?.error)
     if (reason || js.state !== 'not_applicable') notes.push(`JS / DOM：${reason || (js.state === 'pending' ? '等待浏览器资源，尚未执行' : '未取得完整观测，未记录具体原因')}`)
   }
-  if (asset.screenshot && !['complete', 'not_selected', 'disabled'].includes(asset.screenshot.state) && !wafBlocked) {
-    const reason = asset.screenshot.stop_reason === 'cross-origin-redirect' && asset.screenshot.url ? `cross-origin-redirect: ${asset.screenshot.url}` : asset.screenshot.stop_reason
-    notes.push(`截图：${webStopReason(reason, asset.screenshot.error) || (asset.screenshot.state === 'pending' ? '等待浏览器资源，尚未执行' : '未取得完整截图，未记录具体原因')}`)
+  if (asset.screenshot && !['not_selected', 'disabled'].includes(asset.screenshot.state) && (!hasStoredScreenshot(asset.screenshot) || asset.screenshot.state !== 'complete') && !(wafBlocked && asset.screenshot.stop_reason === 'waf-blocked' && hasStoredScreenshot(asset.screenshot) && !asset.screenshot.error)) {
+    let reason = asset.screenshot.stop_reason === 'cross-origin-redirect' && asset.screenshot.url ? `cross-origin-redirect: ${asset.screenshot.url}` : asset.screenshot.stop_reason
+    if (reason === 'waf-blocked') reason = asset.screenshot.error ? '' : 'screenshot-missing'
+    notes.push(`截图：${webStopReason(reason, asset.screenshot.error) || (asset.screenshot.state === 'pending' ? '等待浏览器资源，尚未执行' : '未取得可读取的已保存截图')}`)
   }
   const active = evidence.fingerprint?.active
-  if (asset.web_scan_options?.active && !active) notes.push('主动指纹未完成：尚未返回主动规则执行记录')
-  if (asset.web_scan_options?.active !== false && active && !active.complete) {
-    const failed = active.rules?.find(rule => rule.error && ['failed', 'partial', 'error'].includes(rule.status))
-    notes.push(`主动指纹未完成：${webStopReason(active.stop_reason, failed?.error) || '选定规则尚有未完成项，未记录停止原因'}`)
+  const activeStatus = activeFingerprintStatus(asset, active)
+  if ((asset.web_scan_options?.active || active || asset.http_progress) && ['partial', 'unknown'].includes(activeStatus.state)) {
+    notes.push(`${activeStatus.label}：${activeStatus.reason}`)
   }
   if (!wafBlocked) {
     const blockedReasons = [...new Set((evidence.browser?.blocked || []).map(item => webStopReason(item.reason)).filter(Boolean))]
