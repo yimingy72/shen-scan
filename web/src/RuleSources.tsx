@@ -8,6 +8,8 @@ import { downloadSource, saveBlob } from './UpstreamCatalog'
 export interface RuleSource {
   id: string; name: string; repository: string; license: string
   status: 'idle' | 'updating' | 'ready' | 'failed'; revision?: string; updated_at?: string; error?: string
+  ir_snapshot_id?: string; ir_candidate_id?: string; ir_current?: boolean
+  incremental?: { outcome: string; snapshot_id: string; result: { stats?: { Added: number; Modified: number; Removed: number; Reused: number; Rejected: number; KeptLastGood: number; AdapterCalls: number }; files?: { added: number; modified: number; deleted: number; records_reused: number } } }
   stats?: { bundle?: string; engine_revision?: string; validation?: Record<string, { total: number; loaded: number; excluded_active: number; excluded_unsupported: number; compile_failed: number }>; catalog?: { total: number; purpose: Record<string, number>; protocols: Record<string, number>; risks: Record<string, number>; severities: Record<string, number>; duplicates: { exact_groups: number; exact_entries: number; exact_redundant: number; near_groups: number; near_entries: number }; conflicts: { same_template_id: number; shared_cve: number } }; total: number; accepted: number; skipped: number; reasons: Record<string, number>; added: number; updated: number; unchanged: number; preserved: number; retired: number }
   samples?: { path: string; reason: string }[]
 }
@@ -51,6 +53,13 @@ export function RuleSourcesDrawer({ api, open, close, data, loading, error, busy
       {source.id === 'wappalyzer' && <div className="compact-note">新任务支持响应匹配与独立 JS / DOM 补充识别；不兼容规则在结果中列出。</div>}
       {source.status === 'updating' && <div className="source-progress">{source.id === 'fingers' ? '下载并校验完整 HTTP 规则及原生执行能力…' : '同步上游最新内容，原文与元信息整体发布。'}</div>}
       {source.error && <Alert type="error" title="本次更新失败，原规则库保留" description={source.error} showIcon />}
+      {source.incremental && <div className="rule-source-changes">
+        <Tag color={source.incremental.outcome === 'published' ? 'success' : 'warning'}>{source.incremental.outcome === 'published' ? (source.ir_current ? '整理快照已登记' : '本地变更待重新整理') : '候选未生效，沿用原库'}</Tag>
+        {source.incremental.result.stats && <><span>新增 {number(source.incremental.result.stats.Added)}</span><span>变更 {number(source.incremental.result.stats.Modified)}</span><span>删除 {number(source.incremental.result.stats.Removed)}</span><span>复用 {number(source.incremental.result.stats.Reused)}</span><span>转换调用 {number(source.incremental.result.stats.AdapterCalls)}</span><span>拒绝 {number(source.incremental.result.stats.Rejected)}</span><span>保留上版 {number(source.incremental.result.stats.KeptLastGood)}</span></>}
+        {source.incremental.result.files && <><span>文件新增 {number(source.incremental.result.files.added)}</span><span>变更 {number(source.incremental.result.files.modified)}</span><span>删除 {number(source.incremental.result.files.deleted)}</span><span>目录复用 {number(source.incremental.result.files.records_reused)}</span><span>仅目录，待审核</span></>}
+        {source.incremental.snapshot_id && <Button type="link" size="small" onClick={() => void api.blob(`/library/sources/${encodeURIComponent(source.id)}/incremental/${encodeURIComponent(source.incremental!.snapshot_id)}`).then(blob => saveBlob(`shen-${source.id}-incremental.json.gz`, blob)).catch(e => message.error(e instanceof Error ? e.message : '下载失败'))}>下载逐条整理结果</Button>}
+        <span className="compact-note">执行仍按原有规则准入；目录和候选不授予执行资格。</span>
+      </div>}
       {!!source.stats?.skipped && <Collapse size="small" ghost activeKey={detail === source.id ? ['details'] : []} onChange={keys => setDetail(keys.length ? source.id : undefined)} items={[{ key: 'details', label: source.id === 'fingers' ? '未加载原因与样例' : '未索引原因与样例', children: <><div className="rule-source-reasons">{Object.entries(source.stats.reasons || {}).sort((a, b) => b[1] - a[1]).map(([reason, count]) => <div key={reason}><span>{reason}</span><b>{number(count)}</b></div>)}</div>{!!source.samples?.length && <div className="rule-source-samples">{source.samples.map((item, index) => <div key={index}><span className="mono">{item.path}</span><span>{item.reason}</span></div>)}</div>}</> }]} />}
     </section>)}</div>
     <Space className="rule-source-footer"><Tag>上游最新原文</Tag><Tag>已有任务保持加载内容</Tag></Space>

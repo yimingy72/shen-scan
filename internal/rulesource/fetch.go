@@ -110,7 +110,13 @@ func FetchRevision(ctx context.Context, sourceID, revision string) (Catalog, err
 		catalog, err = ConvertNuclei(files)
 	}
 	if err != nil {
-		return Catalog{}, err
+		// Keep failed source bytes available to the normal updater for staging;
+		// an error never makes this catalog eligible for publication.
+		failed := Catalog{Revision: revision, Digest: digestArchiveFiles(files), Repository: source.Repository, License: "MIT", LicenseText: string(licenseText)}
+		for _, name := range sortedArchivePaths(files) {
+			failed.Files = append(failed.Files, sourceFile(name, files[name]))
+		}
+		return failed, err
 	}
 	catalog.Revision = revision
 	catalog.Digest = digestArchiveFiles(files)
@@ -127,6 +133,15 @@ func FetchRevision(ctx context.Context, sourceID, revision string) (Catalog, err
 	}
 	sort.Slice(catalog.Files, func(i, j int) bool { return catalog.Files[i].Path < catalog.Files[j].Path })
 	return catalog, nil
+}
+
+func sortedArchivePaths(files map[string][]byte) []string {
+	paths := make([]string, 0, len(files))
+	for p := range files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths
 }
 
 func hasSourceFile(files []SourceFile, wanted string) bool {

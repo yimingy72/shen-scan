@@ -77,19 +77,47 @@ func defaultFingerprintBundle(ctx context.Context, tx pgx.Tx) (string, error) {
 }
 
 func (s *Server) updateFingerprintBundle(ctx context.Context) error {
-	revision, err := rulesource.LatestRevision(ctx, rulesource.FingersID)
+	publication, err := s.newSourceIRPublication(ctx, rulesource.FingersID)
 	if err != nil {
+		s.failRuleSourceUpdate(rulesource.FingersID, err)
 		return err
 	}
+	revision, err := rulesource.LatestRevision(ctx, rulesource.FingersID)
+	if err != nil {
+		return s.failSourceIR(ctx, publication, err)
+	}
+	publication.Revision = revision
 	input, err := rulesource.FetchFingersRevision(ctx, revision)
 	if err != nil {
-		return err
+		return s.failSourceIR(ctx, publication, err)
+	}
+	publication.Revision = revision
+	for path, raw := range input.Files {
+		publication.Files = append(publication.Files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
 	}
 	data, err := prepareFingerprintBundle(ctx, input)
 	if err != nil {
-		return err
+		return s.failSourceIR(ctx, publication, err)
 	}
-	return s.applyFingerprintBundle(ctx, input, data)
+	return s.publishFingerprintBundleIR(ctx, input, data, publication)
+}
+
+func (s *Server) publishFingerprintBundleIR(ctx context.Context, input fingerprintbundle.RawInput, data []byte, publication *sourceIRPublication) error {
+	files := make([]storedSourceFile, 0, len(input.Files))
+	for path, raw := range input.Files {
+		files = append(files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
+	}
+	err := s.prepareSourceIR(ctx, publication, input.SourceRevision, files, data)
+	if err == nil && !publication.Result.Publishable {
+		err = errors.New(publication.Result.Reason)
+	}
+	if err == nil {
+		err = s.applyFingerprintBundlePrepared(ctx, input, data, publication)
+	}
+	if err != nil {
+		return s.failSourceIR(ctx, publication, err)
+	}
+	return nil
 }
 
 // The checker is an installed, fixed-engine binary. Neither the HTTP request nor
@@ -141,6 +169,7 @@ func runFingerprintChecker(ctx context.Context, input []byte, maxOutput int, arg
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, fingerprintCheckerBinary(), args...)
+	command.Env = sourceCompilerEnvironment(os.TempDir())
 	command.Stdin = bytes.NewReader(input)
 	output := &fingerprintOutput{max: maxOutput}
 	stderr := &fingerprintStderr{max: 16 << 10}
@@ -227,6 +256,10 @@ func validatePreparedFingerprintBundle(input fingerprintbundle.RawInput, data []
 }
 
 func (s *Server) applyFingerprintBundle(ctx context.Context, input fingerprintbundle.RawInput, data []byte) error {
+	return s.applyFingerprintBundlePrepared(ctx, input, data, nil)
+}
+
+func (s *Server) applyFingerprintBundlePrepared(ctx context.Context, input fingerprintbundle.RawInput, data []byte, publication *sourceIRPublication) error {
 	pkg, err := validatePreparedFingerprintBundle(input, data)
 	if err != nil {
 		return err
@@ -264,6 +297,11 @@ func (s *Server) applyFingerprintBundle(ctx context.Context, input fingerprintbu
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if publication != nil {
+		if err = publication.lock(ctx, tx); err != nil {
+			return err
+		}
+	}
 	var sourceID string
 	if err = tx.QueryRow(ctx, `SELECT id FROM rule_sources WHERE id='fingers' FOR UPDATE`).Scan(&sourceID); err != nil {
 		return err
@@ -296,6 +334,11 @@ func (s *Server) applyFingerprintBundle(ctx context.Context, input fingerprintbu
 	if _, err = tx.Exec(ctx, `UPDATE rule_sources SET status='ready',revision=$1,converter_version=$2,digest=$3,
 		stats=$4,samples=$5,error='',updated_at=now() WHERE id='fingers'`, pkg.Source.Revision, pkg.SelectionProfile, digest, statsRaw, samplesRaw); err != nil {
 		return err
+	}
+	if publication != nil {
+		if err = publication.persist(ctx, tx, "published", nil); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
