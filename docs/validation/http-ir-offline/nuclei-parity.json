@@ -1,0 +1,25 @@
+{
+  "cohorts": {
+    "corpus-generated": 930,
+    "decoded-transport-headers": 186
+  },
+  "converted_units": 186,
+  "differences": 0,
+  "ir_outcome_states": {
+    "matched": 313,
+    "not_matched": 803
+  },
+  "legacy_replay_errors": 0,
+  "matches": 313,
+  "output_policy": "full old/new frame and Match arrays persisted for every input, including negatives; confidence not exposed by this source",
+  "paired_decisions": 1116,
+  "physical_target_requests": 0,
+  "sample_kind": "five generated responses plus one decoded transport-header response per unit at the original expanded request path",
+  "single_sided_assertions": 0,
+  "trace": {
+    "path": "verification/http-ir-b1-b5/rebuild-clean/nuclei-parity.json",
+    "record_count": 1116,
+    "sha256": "0e54d09fb19ffb66b14b694fb77e13ff188cbc0621f8da28bbbe403e12148bcc",
+    "input_hashes_and_source_refs_verified": true
+  }
+}

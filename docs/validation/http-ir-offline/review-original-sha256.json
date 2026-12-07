@@ -1,0 +1,17 @@
+{
+  "FINAL_VERIFICATION.json": "405058c3aecd899630b01949b592c81aee8d7e81286a8cbca0c706d674e026fe",
+  "REVIEW.md": "02021d4a8e136a535099ec15547647ae7986e01dbb5cb172e916dbe24205c8b8",
+  "exact-slices-audit.json": "1b7c4d57fce753e4d4d14dd5ace926e94c05cf4f5a3474d0acff713d24d47d2d",
+  "exact_slices_audit.py": "48d04924412e3cfa746497c4eda3dc2f46a17de6df6d7f5c63d7b64f154167b8",
+  "independent.command": "93a89c89fa2c1661978c40dfc6b8f022fa144be5f3ae3b144027e42c7d827dd7",
+  "independent.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+  "independent.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "independent.stdout": "f5d261005cfa2b69118ed869df2f42f55ae425fc651ea3ad66e4785618ce1473",
+  "independent_review_test.go": "0266f26435a62d1373e66ff616305308ba214c94c6400cc6228d77873d3cbbe6",
+  "inventory-audit.json": "2b10c4daeba7a90ca4996a0b7a6a61175084e664f715d8473ee16ec1d4e160c3",
+  "inventory_audit.py": "ef99fd609128d18de7d256752066b44bce1fd1542e5add38b3b7b3335f84bb2a",
+  "overlay.json": "425d3f6f8910808870b9815738aaa46e5e61330a02cfc7005e75262de9ae3a4a",
+  "parity-denominator-audit.json": "50a8c55cc4a986fe2ba3ceea1c1f2b77ae351b8e08ced087b40f265dbd6dd908",
+  "rebuild-comparison.json": "fbdfda2f4ff9fa765296e22e9bc954a5563f3ae0ba4026ebd4e375b6de32d28b",
+  "run_independent.py": "4e01343eac85ca884d3e5c6a5ea5276c99e35203db6128f2ba0167f4fa4148bb"
+}

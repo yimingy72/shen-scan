@@ -1,0 +1,18 @@
+{
+  "nuclei-parity.json": {
+    "records": 1116,
+    "paired_decisions": 1116,
+    "positive_decisions": 313,
+    "single_sided_assertions": 0,
+    "sha256": "0e54d09fb19ffb66b14b694fb77e13ff188cbc0621f8da28bbbe403e12148bcc",
+    "errors": []
+  },
+  "wapp-parity.json": {
+    "records": 575,
+    "paired_decisions": 575,
+    "positive_decisions": 230,
+    "single_sided_assertions": 0,
+    "sha256": "8fc2db8dc7bf4ef07eb6480076c378f6f9f30b0583697ba4ea6c8461c5c5f018",
+    "errors": []
+  }
+}

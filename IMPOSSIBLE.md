@@ -293,3 +293,20 @@ KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.0653313
 
 最小修复：仅在 full-profile 原本有 SDK TLS dialer 时，以相同固定 TCP dialer、SDK TLS cipher/min-version/renegotiation 设置与 SNI，在既有 admission context 内显式 HandshakeContext；整个 dial+TLS 继续由同一 BeforeDial/AfterDial 跟踪，失败时同步 Close，再交还控制。新增取消回归保证物理 Close 未完成时 RoundTrip 不能结束。没有新增请求重试、延长 timeout 或修改 ownership/credit/SSRF/httpsLocked/完整 favicon 语义，也不将 nil TLS dialer 的既有分支改写。
 复现：Web module 中 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=20 -json . -run '^TestFull(TransportCanceledHandshakeWatchdogCannotCloseSuccessfulTLS|TLSCancellationJoinsPhysicalClose)$'`；根模块设置真实 TEST_WEB_PROBE_BINARY 后以相同参数执行 `./internal/agent -run '^TestFullWebRealNavigationEvidence$'`。父源码负对照、真实新建 PG 的全三模块 fresh 结果和全部具名 skip 见 `docs/validation/phase6-navigation-lifetime-fix.md` 及测试 JSON；本轮未把旧 benchmark 数字冒充修复后新性能，生产 Go 修改需独立 Round-3 Gate 决定重测双配置。
+## HTTP-IR-MULTIPATH-SINGLE-REPLAY — 多 path 不可降成一个被动响应（KILL）
+
+- 日期：2026-12-07；分支 `yimingy72/http-ir-offline-contract`；起点 `9338281fc501eb1b3e0d796dcec04da0afcf3c85`。
+- 目标：第一阶段离线等价转换，匹配与完整结果差异必须为零；未设性能阈值，未做性能收益实验。
+- 尝试与失败：初稿把一个 request block 中的多个 path 当作一个可重用本地匹配程序。在本地 Nuclei technologies/exposed-panels 语料首次对拍 187 条候选时，`TestHTTPIRNucleiParity` 在 7.83 秒失败，错误为 `Get "http://fixture.invalid/shop/": no matching complete response evidence`；实际条目是 `http/technologies/shopizer-detect.yaml`，含 BaseURL 与 BaseURL/shop/ 两个 path。执行只使用拒绝一切未提供响应的 `fingerprintReplay`，真实目标网络请求为零；7.83 秒是共享宿主测试耗时，不是性能测量。
+- 硬边界与 KILL：现有 Neutron 单元会展开两个请求；现有被动 runtime 只回放独立单请求单元。一份响应不能完成第二个 URL 的义务；不得绕过旧 `independent` 条件、伪造响应或补发网络请求。已删除该转换准入，多 path 保持原完整单元；候选等价数从 187 降为 186。
+- 复现：`go -C cmd/fingerprint-worker test -race -p 1 -count=1 -run '^TestHTTPIRNucleiMultiPathRemainsLegacy$' -v .`。该确定性合成用例验证旧单元非 independent、一个本地响应回放失败、新适配器保持 retained；全语料对拍通过 `tools/http_ir_validate.py` 复现。
+- 重跑 / 推翻前提：仅在后续版本提供按原顺序冻结的多响应请求链证据、完整完成账本与独立审核后重验；不得删除本次失败。修正后 186 条、930 次合成本地响应判定、156 次命中，匹配与完整来源结果差异为零；这些有限样本不证明全量线上回放。
+
+## HTTP-IR-REVIEW-V1-EQUIVALENCE — 严格解码与 source view 不能靠小样本零差异推定（KILL）
+
+- 日期：2026-12-07；分支 `yimingy72/http-ir-offline-contract`；失败对象 `ac3dc49a84a5fcdb1738065e97f9467b248b60bd`，tree `e903c4e8e850fd0eb2b80d85e615934334b1aa55`。目标为本地匹配与完整输出零差异，未设性能阈值、未做收益实验。
+- 原独立六项测试在修复前重跑，实际 2 PASS / 4 FAIL、exit 1，package 0.233 秒（共享宿主 testcase 时间，不是 benchmark）。失败包括：encoding/json 接受 `Op` / `OP` 别名并覆盖字段；未提供 EHole body 被当成正常阴性；Hub `a*` 对 body ` ba` 的旧 hits 为两个空值再到 `a`，新侧丢失详情；完整 decoded body 带 Content-Encoding:gzip 时旧 Nuclei replay 不命中，新侧共用 Hub header 却命中。全部通过无网络接口或固定 fingerprintReplay 执行，真实目标请求数为零。
+- KILL 范围：v1 便携解析边界、缺失必需字节的阴性计数、仅取第一处 regex match 的 Hub 详情及跨源共用未清洗 header 投影。原独立报告、测试与日志均保留不改；不能用原有限 corpus 的 0 diff 覆盖这些反例，也不能改旧生产 oracle 或放宽 admission 迎合新 IR。
+- 修订：离线 adapter/profile/evidence view 升为 v2；精确匹配声明 JSON key；必需视图缺失给 Unknown；Hub/Neutron 取首个非空 occurrence，Fingers 保留首 capture；Nuclei 使用独立 decoded replay 视图。原六项测试修正后 6 PASS / 0 FAIL，原测试源码不变；额外完整 Frame/Match、编码头/all/raw 视图与 typed missing 回归另列。
+- 复现：保持原独立材料只读，运行 `python3 tools/http_ir_review_check.py --review-dir "$HTTP_IR_REVIEW_DIR" --artifacts "$HTTP_IR_ARTIFACTS" --out "$HTTP_IR_RECHECK_OUT"`；它仅生成当前工作区的 overlay 与调整审计输出路径的脚本副本，保留源文件 SHA，检查运行前后原件一致。修复前/后日志和单边/成对分母更正见 `docs/validation/http-ir-offline/VERIFICATION.md`。
+- 重跑 / 推翻前提：新版本只能据独立反例与完整可核查逐输入结果重新审核，不能声称所有输入空间或生产重放已证明。B5 的旧 181,121 实际为 181,006 paired 加 115 单侧断言；本轮 missing-header 双方实际执行，Nuclei/Wapp 全部正负输出持久保存并独立计数，原错误声明留在旧提交可复查。

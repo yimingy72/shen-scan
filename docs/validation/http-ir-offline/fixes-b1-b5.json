@@ -1,0 +1,102 @@
+{
+  "start_commit": "ac3dc49a84a5fcdb1738065e97f9467b248b60bd",
+  "start_tree": "e903c4e8e850fd0eb2b80d85e615934334b1aa55",
+  "review_originals_unchanged": true,
+  "before_independent": {
+    "exit_code": 1,
+    "passed": 2,
+    "failed": 4
+  },
+  "after_independent": {
+    "exit_code": 0,
+    "passed": 6,
+    "failed": 0
+  },
+  "original_test_sha256": "0266f26435a62d1373e66ff616305308ba214c94c6400cc6228d77873d3cbbe6",
+  "original_worker_timeout": {
+    "exit_code": 1,
+    "reason": "15m verification timeout while reading stage for Nuclei test; previous three named tests passed",
+    "log": "verification/http-ir-b1-b5/rebuild-clean/worker-race.stdout"
+  },
+  "continued_remaining_worker": {
+    "exit_code": 0,
+    "named_tests": 9,
+    "log": "verification/http-ir-b1-b5/rebuild-clean/worker-remaining-race.stdout"
+  },
+  "browserfp_race_exit_code": 0,
+  "main_paired_decisions": 181307,
+  "main_single_sided_assertions": 0,
+  "frozen_four_source": {
+    "paired_decisions": 179616,
+    "positive_decisions": 38,
+    "negative_decisions": 179578,
+    "matched_results": 38,
+    "distinct_matched_result_ids": 6,
+    "candidate_results": 5,
+    "versioned_results": 0,
+    "matches_by_source": {
+      "ehole": 0,
+      "fingerprinthub": 2,
+      "fingers": 14,
+      "goby": 22
+    }
+  },
+  "nuclei": {
+    "paired_decisions": 1116,
+    "positive_decisions": 313,
+    "cohorts": {
+      "corpus-generated": 930,
+      "decoded-transport-headers": 186
+    },
+    "trace": {
+      "records": 1116,
+      "paired_decisions": 1116,
+      "positive_decisions": 313,
+      "single_sided_assertions": 0,
+      "sha256": "0e54d09fb19ffb66b14b694fb77e13ff188cbc0621f8da28bbbe403e12148bcc",
+      "errors": []
+    }
+  },
+  "wapp": {
+    "paired_decisions": 575,
+    "positive_decisions": 230,
+    "paired_field_checks": {
+      "complete_match_map": 575,
+      "confidence": 575,
+      "metadata": 575,
+      "version": 575
+    },
+    "auxiliary_full_corpus_membership_checks": 575,
+    "trace": {
+      "records": 575,
+      "paired_decisions": 575,
+      "positive_decisions": 230,
+      "single_sided_assertions": 0,
+      "sha256": "8fc2db8dc7bf4ef07eb6480076c378f6f9f30b0583697ba4ea6c8461c5c5f018",
+      "errors": []
+    }
+  },
+  "additional_paired_result_decisions": 123,
+  "additional_paired_view_checks": 24,
+  "source_audit": {
+    "items": 30294,
+    "units": 30294,
+    "bindings": 19089,
+    "programs": 15073,
+    "container_count": 2783,
+    "blob_count": 2786,
+    "trace_errors": [],
+    "blob_sha_errors": [],
+    "stage_sha256": "941c3b224de806e941aba891cba2e270023922f3088f096c001b826f921401a7"
+  },
+  "unverified": [
+    "full-module race suites",
+    "PG integration",
+    "actual browser and isolation collection",
+    "bench/run_benchmark.sh and bench/diff_baseline.go",
+    "production activation",
+    "full online replay"
+  ],
+  "artifacts": "verification/http-ir-b1-b5/rebuild-clean",
+  "independent_recheck": "verification/http-ir-b1-b5/independent-recheck"
+}
