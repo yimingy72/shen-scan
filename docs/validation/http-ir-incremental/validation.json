@@ -1,0 +1,195 @@
+{
+  "baseline_commit": "ac3dc49a84a5fcdb1738065e97f9467b248b60bd",
+  "baseline_tree": "e903c4e8e850fd0eb2b80d85e615934334b1aa55",
+  "precommit_checkout": {
+    "head": "ac3dc49a84a5fcdb1738065e97f9467b248b60bd",
+    "tree": "e903c4e8e850fd0eb2b80d85e615934334b1aa55",
+    "worktree_dirty": true
+  },
+  "go_version": "go version go1.25.0 linux/amd64",
+  "bundle_sha256": "8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363",
+  "wapp_sha256": "349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc",
+  "first": {
+    "snapshot_id": "2ed3feaff4c0086c3ec3246d1ce99a8f34bd5ff7efb2a0077990b4a4f2976def",
+    "schema": "shen-http-fp-incremental-shadow-v1",
+    "compile_stamp": {
+      "Schema": "shen-http-fp-ir-v1",
+      "Canonicalization": "json-struct-framed-v1",
+      "Adapter": "offline-adapters-v1",
+      "Profile": "offline-baseline-9338281-v1",
+      "View": "http-offline-views-v1",
+      "RegexPolicy": "ValidateProgram-RE2-v1",
+      "SafetyPolicy": "passive-offline-only-v1",
+      "Toolchain": "go1.25.0",
+      "ConverterEpoch": "",
+      "PolicyEpoch": "",
+      "SelectionEpoch": "",
+      "AliasRevision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b"
+    },
+    "stats": {
+      "SourceItems": 27516,
+      "Added": 27516,
+      "Modified": 0,
+      "Unchanged": 0,
+      "Removed": 0,
+      "Reordered": 0,
+      "DuplicateOccurrences": 4376,
+      "Converted": 23141,
+      "AdapterCalls": 23140,
+      "Reused": 4375,
+      "Invalidated": 0,
+      "Rebuilt": 0,
+      "Rejected": 1,
+      "KeptLastGood": 0,
+      "Retried": 0,
+      "LocalPreserved": 0,
+      "Tombstones": 0,
+      "FullVerificationCalls": 27515
+    },
+    "sources": {
+      "ehole": {
+        "equivalent": 958
+      },
+      "fingerprinthub": {
+        "equivalent": 3133,
+        "retained_legacy": 6
+      },
+      "fingers": {
+        "equivalent": 7614,
+        "retained_legacy": 1113
+      },
+      "goby": {
+        "equivalent": 7083,
+        "rejected": 1,
+        "retained_legacy": 1
+      },
+      "wappalyzer": {
+        "catalog_only": 637,
+        "equivalent": 115,
+        "retained_legacy": 6855
+      }
+    },
+    "blocked_by_rejection": true,
+    "physical_target_requests": 0,
+    "boundary": "Local source decode, per-item offline conversion/cache verification, immutable shadow ledger only. No database, active templates, PoC, runtime index or publication."
+  },
+  "second": {
+    "snapshot_id": "041188bb91bd43e0a05695aaa3cc2a1ba929ef08d336bdaa1e17c741c9a4e1d8",
+    "schema": "shen-http-fp-incremental-shadow-v1",
+    "compile_stamp": {
+      "Schema": "shen-http-fp-ir-v1",
+      "Canonicalization": "json-struct-framed-v1",
+      "Adapter": "offline-adapters-v1",
+      "Profile": "offline-baseline-9338281-v1",
+      "View": "http-offline-views-v1",
+      "RegexPolicy": "ValidateProgram-RE2-v1",
+      "SafetyPolicy": "passive-offline-only-v1",
+      "Toolchain": "go1.25.0",
+      "ConverterEpoch": "",
+      "PolicyEpoch": "",
+      "SelectionEpoch": "",
+      "AliasRevision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b"
+    },
+    "stats": {
+      "SourceItems": 27516,
+      "Added": 0,
+      "Modified": 0,
+      "Unchanged": 27516,
+      "Removed": 0,
+      "Reordered": 0,
+      "DuplicateOccurrences": 4376,
+      "Converted": 1,
+      "AdapterCalls": 0,
+      "Reused": 27515,
+      "Invalidated": 0,
+      "Rebuilt": 0,
+      "Rejected": 1,
+      "KeptLastGood": 0,
+      "Retried": 1,
+      "LocalPreserved": 0,
+      "Tombstones": 0,
+      "FullVerificationCalls": 27515
+    },
+    "sources": {
+      "ehole": {
+        "equivalent": 958
+      },
+      "fingerprinthub": {
+        "equivalent": 3133,
+        "retained_legacy": 6
+      },
+      "fingers": {
+        "equivalent": 7614,
+        "retained_legacy": 1113
+      },
+      "goby": {
+        "equivalent": 7083,
+        "rejected": 1,
+        "retained_legacy": 1
+      },
+      "wappalyzer": {
+        "catalog_only": 637,
+        "equivalent": 115,
+        "retained_legacy": 6855
+      }
+    },
+    "blocked_by_rejection": true,
+    "physical_target_requests": 0,
+    "boundary": "Local source decode, per-item offline conversion/cache verification, immutable shadow ledger only. No database, active templates, PoC, runtime index or publication."
+  },
+  "snapshot_sha256": {
+    "first": "c0a3c9e11feb772c725ac885311c93bb07e810d03bbaa5fa8193a2e6a90f80bd",
+    "second": "61c6553658017d031d1bfeb52b70ff95072afecb59f072845c7a6108d50a3e65"
+  },
+  "checks": [
+    {
+      "check": "targeted-race",
+      "exit_code": 0
+    },
+    {
+      "check": "saved-corpus",
+      "exit_code": 0
+    },
+    {
+      "check": "build",
+      "exit_code": 0
+    },
+    {
+      "check": "first-import",
+      "exit_code": 0
+    },
+    {
+      "check": "second-import",
+      "exit_code": 0
+    },
+    {
+      "check": "targeted-race-final",
+      "exit_code": 0,
+      "basis": "Final integrity and toolchain-stamp code; saved corpus intentionally runs separately without race."
+    },
+    {
+      "check": "saved-corpus-final",
+      "exit_code": 1,
+      "status": "stopped_by_coordinator",
+      "reason": "Signal termination to free the shared-host validation window; not a pass or a functional failure."
+    }
+  ],
+  "corpus_matrix_basis": "15 scenarios passed before the final artifact-to-snapshot integrity binding and toolchain-stamp additions; final CLI imports and targeted race passed after those additions. Frozen-code matrix rerun awaits coordinator scheduling.",
+  "source_file_sha256": {
+    "internal/httpfpir/incremental.go": "f78e2116fb9039d85b014b3673097a6b553907170b5b841b4ac7c384e25227a3",
+    "internal/httpfpir/incremental_sources.go": "fd3884b4243e45ee2daf192ed1c7bc76cdeb83665b7c3789527116efa779a2e7",
+    "internal/httpfpir/incremental_test.go": "2fcafd8d64e7b64130e26ff4797d3be7c11395875683eaff4906b1f4a617a5fd",
+    "cmd/http-fp-incremental/main.go": "d6a51b02a9ff70a0500b7aba79796440167a1c02721257f5f61246a2f80c40e7",
+    "cmd/http-fp-incremental/main_test.go": "9242a9bc045de0f758c4d40cb8f6ad049fa1772b08879199ff91b5f72b2ab79f",
+    "tools/http_ir_incremental_validate.py": "4d0a17cfc3de49b5bcd4ff9cca5e548a4590cd61f48c604130d5ae19a3f67921"
+  },
+  "binary_sha256": "ff772827167622a8418c0b4d75c00ea3d5c360efb5b51fedc14c3d7696b2cd86",
+  "not_run": [
+    "full root and independent-module race suites",
+    "bench/run_benchmark.sh and bench/diff_baseline.go",
+    "PG integration/publication/CAS/rollback",
+    "browsers and isolation",
+    "external tools, active templates, PoC, target scanning, cloud resources"
+  ],
+  "performance": "Unmeasured; conversion/reuse counts are correctness observations. Cached portable IR still undergoes digest, version and regex validation; runtime compilation/index build is not cached here."
+}

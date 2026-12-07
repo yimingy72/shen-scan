@@ -1,0 +1,76 @@
+{
+  "complete_stage_bytes_equal": true,
+  "expected_stage_sha256": "88ce5e269547ea37a580cd9b3478fb0bd5fd25e4a84edd41630da178a008bf85",
+  "expected_evidence": "Reused approved full oracle from 5c00086 run, not regenerated in this P1 fix",
+  "snapshot_sha256": "a083bbda2648c518d89bdec76c7f0949a4dbbd5438bb5413ec96e86fe7290e2e",
+  "stats": {
+    "SourceItems": 27516,
+    "Added": 0,
+    "Modified": 0,
+    "Unchanged": 27516,
+    "Removed": 0,
+    "Reordered": 0,
+    "DuplicateOccurrences": 4376,
+    "Converted": 1,
+    "AdapterCalls": 0,
+    "Reused": 27515,
+    "Invalidated": 0,
+    "Rebuilt": 0,
+    "Rejected": 1,
+    "KeptLastGood": 0,
+    "Retried": 1,
+    "LocalPreserved": 0,
+    "Tombstones": 0,
+    "FullVerificationCalls": 27515
+  },
+  "sources": {
+    "ehole": {
+      "input": 958,
+      "reused": 958,
+      "equivalent": 958,
+      "adapter_calls": 0,
+      "admission_rechecks": 0,
+      "rejected": 0
+    },
+    "fingerprinthub": {
+      "input": 3139,
+      "reused": 3139,
+      "equivalent": 3133,
+      "retained_legacy": 6,
+      "adapter_calls": 0,
+      "admission_rechecks": 0,
+      "rejected": 0
+    },
+    "fingers": {
+      "input": 8727,
+      "reused": 8727,
+      "equivalent": 7614,
+      "retained_legacy": 1113,
+      "adapter_calls": 0,
+      "admission_rechecks": 0,
+      "rejected": 0
+    },
+    "goby": {
+      "input": 7085,
+      "reused": 7084,
+      "equivalent": 7083,
+      "retained_legacy": 1,
+      "converted": 1,
+      "rejected": 1,
+      "admission_rechecks": 1,
+      "adapter_calls": 0
+    },
+    "wappalyzer": {
+      "input": 7607,
+      "reused": 7607,
+      "retained_legacy": 6855,
+      "catalog_only": 637,
+      "equivalent": 115,
+      "adapter_calls": 0,
+      "admission_rechecks": 0,
+      "rejected": 0
+    }
+  },
+  "source_to_artifact_and_legacy_ids_unchanged": true,
+  "ambiguous_rows": 0
+}

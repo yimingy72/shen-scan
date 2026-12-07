@@ -1,0 +1,283 @@
+{
+  "complete_stage_bytes_equal": true,
+  "independent_full_stage_sha256": "88ce5e269547ea37a580cd9b3478fb0bd5fd25e4a84edd41630da178a008bf85",
+  "oracle_versions": {
+    "schema": "shen-http-fp-ir-v1",
+    "canonicalization": "json-struct-framed-v1",
+    "adapter_version": "offline-adapters-v2",
+    "semantics_profile": "offline-baseline-9338281-v2",
+    "evidence_view_version": "http-offline-views-v2"
+  },
+  "oracle_input_counts": {
+    "ehole": 958,
+    "fingerprinthub": 3139,
+    "fingers": 8727,
+    "goby": 7085,
+    "wappalyzer": 7607
+  },
+  "sources": {
+    "ehole": {
+      "first": {
+        "input": 958,
+        "converted": 958,
+        "equivalent": 958,
+        "adapter_calls": 958,
+        "legacy_context_invalidated": 958,
+        "reused": 0,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0,
+        "retained_legacy": 0,
+        "catalog_only": 0
+      },
+      "second": {
+        "input": 958,
+        "reused": 958,
+        "equivalent": 958,
+        "legacy_context_invalidated": 958,
+        "converted": 0,
+        "adapter_calls": 0,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0,
+        "retained_legacy": 0,
+        "catalog_only": 0
+      }
+    },
+    "fingerprinthub": {
+      "first": {
+        "input": 3139,
+        "converted": 3138,
+        "equivalent": 3133,
+        "adapter_calls": 3138,
+        "legacy_context_invalidated": 3139,
+        "retained_legacy": 6,
+        "reused": 1,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0,
+        "catalog_only": 0
+      },
+      "second": {
+        "input": 3139,
+        "reused": 3139,
+        "equivalent": 3133,
+        "legacy_context_invalidated": 3139,
+        "retained_legacy": 6,
+        "converted": 0,
+        "adapter_calls": 0,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0,
+        "catalog_only": 0
+      }
+    },
+    "fingers": {
+      "first": {
+        "input": 8727,
+        "converted": 4353,
+        "equivalent": 7614,
+        "adapter_calls": 4353,
+        "legacy_context_invalidated": 8727,
+        "retained_legacy": 1113,
+        "reused": 4374,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0,
+        "catalog_only": 0
+      },
+      "second": {
+        "input": 8727,
+        "reused": 8727,
+        "equivalent": 7614,
+        "legacy_context_invalidated": 8727,
+        "retained_legacy": 1113,
+        "converted": 0,
+        "adapter_calls": 0,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0,
+        "catalog_only": 0
+      }
+    },
+    "goby": {
+      "first": {
+        "input": 7085,
+        "converted": 7085,
+        "equivalent": 7083,
+        "adapter_calls": 7084,
+        "legacy_context_invalidated": 7085,
+        "retained_legacy": 1,
+        "rejected": 1,
+        "admission_rechecks": 1,
+        "reused": 0,
+        "retried": 0,
+        "catalog_only": 0
+      },
+      "second": {
+        "input": 7085,
+        "reused": 7084,
+        "equivalent": 7083,
+        "legacy_context_invalidated": 7085,
+        "retained_legacy": 1,
+        "converted": 1,
+        "rejected": 1,
+        "admission_rechecks": 1,
+        "retried": 1,
+        "adapter_calls": 0,
+        "catalog_only": 0
+      }
+    },
+    "wappalyzer": {
+      "first": {
+        "input": 7607,
+        "converted": 7607,
+        "retained_legacy": 6855,
+        "adapter_calls": 7607,
+        "legacy_context_invalidated": 7607,
+        "catalog_only": 637,
+        "equivalent": 115,
+        "reused": 0,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0
+      },
+      "second": {
+        "input": 7607,
+        "reused": 7607,
+        "retained_legacy": 6855,
+        "legacy_context_invalidated": 7607,
+        "catalog_only": 637,
+        "equivalent": 115,
+        "converted": 0,
+        "adapter_calls": 0,
+        "admission_rechecks": 0,
+        "rejected": 0,
+        "retried": 0
+      }
+    }
+  },
+  "materializations": {
+    "first": {
+      "snapshot_sha256": "3c75dd7bcf137547954d79f4708d1aa38b6258959488e06bfba4246b914d21bf",
+      "snapshot_id": "53739e08ae57e52eaa5587d8063e16c41d9eab2e7567db21584e8dd9601ef822",
+      "stage_sha256": "88ce5e269547ea37a580cd9b3478fb0bd5fd25e4a84edd41630da178a008bf85",
+      "compile_stamp": {
+        "Schema": "shen-http-fp-ir-v1",
+        "Canonicalization": "json-struct-framed-v1",
+        "Adapter": "offline-adapters-v2",
+        "Profile": "offline-baseline-9338281-v2",
+        "View": "http-offline-views-v2",
+        "RegexPolicy": "ValidateProgram-RE2-v1",
+        "SafetyPolicy": "passive-offline-only-v1",
+        "Toolchain": "go1.25.0",
+        "ConverterEpoch": "",
+        "PolicyEpoch": "",
+        "SelectionEpoch": "",
+        "AliasRevision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b"
+      },
+      "stats": {
+        "SourceItems": 27516,
+        "Added": 27516,
+        "Modified": 0,
+        "Unchanged": 0,
+        "Removed": 0,
+        "Reordered": 0,
+        "DuplicateOccurrences": 4376,
+        "Converted": 23141,
+        "AdapterCalls": 23140,
+        "Reused": 4375,
+        "Invalidated": 0,
+        "Rebuilt": 0,
+        "Rejected": 1,
+        "KeptLastGood": 0,
+        "Retried": 0,
+        "LocalPreserved": 0,
+        "Tombstones": 0,
+        "FullVerificationCalls": 27515
+      }
+    },
+    "second": {
+      "snapshot_sha256": "a083bbda2648c518d89bdec76c7f0949a4dbbd5438bb5413ec96e86fe7290e2e",
+      "snapshot_id": "12ca93156936a8e3cde207d1741182fa0ab3d29f92d02e2ed0b11b9b986d42e9",
+      "stage_sha256": "88ce5e269547ea37a580cd9b3478fb0bd5fd25e4a84edd41630da178a008bf85",
+      "compile_stamp": {
+        "Schema": "shen-http-fp-ir-v1",
+        "Canonicalization": "json-struct-framed-v1",
+        "Adapter": "offline-adapters-v2",
+        "Profile": "offline-baseline-9338281-v2",
+        "View": "http-offline-views-v2",
+        "RegexPolicy": "ValidateProgram-RE2-v1",
+        "SafetyPolicy": "passive-offline-only-v1",
+        "Toolchain": "go1.25.0",
+        "ConverterEpoch": "",
+        "PolicyEpoch": "",
+        "SelectionEpoch": "",
+        "AliasRevision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b"
+      },
+      "stats": {
+        "SourceItems": 27516,
+        "Added": 0,
+        "Modified": 0,
+        "Unchanged": 27516,
+        "Removed": 0,
+        "Reordered": 0,
+        "DuplicateOccurrences": 4376,
+        "Converted": 1,
+        "AdapterCalls": 0,
+        "Reused": 27515,
+        "Invalidated": 0,
+        "Rebuilt": 0,
+        "Rejected": 1,
+        "KeptLastGood": 0,
+        "Retried": 1,
+        "LocalPreserved": 0,
+        "Tombstones": 0,
+        "FullVerificationCalls": 27515
+      }
+    }
+  },
+  "legacy": {
+    "snapshot_sha256": "c0a3c9e11feb772c725ac885311c93bb07e810d03bbaa5fa8193a2e6a90f80bd",
+    "schema": "shen-http-fp-incremental-shadow-v1",
+    "compile_stamp": {
+      "Schema": "shen-http-fp-ir-v1",
+      "Canonicalization": "json-struct-framed-v1",
+      "Adapter": "offline-adapters-v1",
+      "Profile": "offline-baseline-9338281-v1",
+      "View": "http-offline-views-v1",
+      "RegexPolicy": "ValidateProgram-RE2-v1",
+      "SafetyPolicy": "passive-offline-only-v1",
+      "Toolchain": "go1.25.0",
+      "ConverterEpoch": "",
+      "PolicyEpoch": "",
+      "SelectionEpoch": "",
+      "AliasRevision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b"
+    }
+  },
+  "legacy_cache_objects_preserved": 23140,
+  "legacy_compiled_artifacts_reused": 0,
+  "failure_materializations": [
+    {
+      "scenario": "saved_failure",
+      "lineage_id": "3bf151d2f912c3717f4ec20ea7085f35335942a90d8b8a569f959cf9601a8de6",
+      "candidate_artifact_sha256": "e6fe2e660070aeb7b7d9ca766e55b60b2cfc5d2fae3885318bd9add4a6047063",
+      "reason": "unknown field \"not_a_source_field\" (staged, no program)",
+      "candidate_revision": "local-test-sha256:50ae240f3dea3a78a24411f410023b45a96613ed1466b72dc3057ff0ae55dd6e",
+      "last_good_artifact_sha256": "5a25516f224bf3b4cbd83c1d27e280da27cedad75504939581f0dafe9971f779",
+      "last_good_revision": "e870395e898422e43e271ec08f47ff2ccb4003ee",
+      "last_good_matches_full_oracle": true
+    },
+    {
+      "scenario": "saved_failure_retry",
+      "lineage_id": "3bf151d2f912c3717f4ec20ea7085f35335942a90d8b8a569f959cf9601a8de6",
+      "candidate_artifact_sha256": "e6fe2e660070aeb7b7d9ca766e55b60b2cfc5d2fae3885318bd9add4a6047063",
+      "reason": "unknown field \"not_a_source_field\" (staged, no program)",
+      "candidate_revision": "local-test-sha256:50ae240f3dea3a78a24411f410023b45a96613ed1466b72dc3057ff0ae55dd6e",
+      "last_good_artifact_sha256": "5a25516f224bf3b4cbd83c1d27e280da27cedad75504939581f0dafe9971f779",
+      "last_good_revision": "e870395e898422e43e271ec08f47ff2ccb4003ee",
+      "last_good_matches_full_oracle": true
+    }
+  ],
+  "physical_target_requests": 0
+}

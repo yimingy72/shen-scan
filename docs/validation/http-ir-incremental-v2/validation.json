@@ -1,0 +1,77 @@
+{
+  "base_commit": "5a946900a09ee2f5caa9db64c191d052e45bb4c0",
+  "base_tree": "da617b038c5b31831562017fa339c72a42e14fba",
+  "legacy_candidate_commit": "1a0ea49c89117ecf7a6ed22c492a49272acc8f62",
+  "head": "5c00086f36f673dcbbbb9abe62380248cb128d73",
+  "tree": "896913434175a493f2640554b3aeb8886c3c7457",
+  "worktree_dirty": false,
+  "go_version": "go version go1.25.0 linux/amd64",
+  "bundle_sha256": "8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363",
+  "wapp_sha256": "349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc",
+  "checks": [
+    {
+      "check": "targeted-race",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "saved-corpus",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "full-oracle",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "build",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "seed-legacy-cache",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "reject-legacy-snapshot",
+      "exit_code": 1,
+      "expected_exit_code": 1
+    },
+    {
+      "check": "first-import",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "second-import",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    },
+    {
+      "check": "artifact-audit",
+      "exit_code": 0,
+      "expected_exit_code": 0
+    }
+  ],
+  "system_flock_used_for_every_check": true,
+  "snapshot_sha256": {
+    "first": "3c75dd7bcf137547954d79f4708d1aa38b6258959488e06bfba4246b914d21bf",
+    "second": "a083bbda2648c518d89bdec76c7f0949a4dbbd5438bb5413ec96e86fe7290e2e"
+  },
+  "binary_sha256": "7dbe42c37f0110d46180a96d5f2c331079992b05da8764bd05da47fbb1d5d32c",
+  "not_run": [
+    "full root and independent-module race suites",
+    "bench/run_benchmark.sh and bench/diff_baseline.go",
+    "PG integration/publication/CAS/rollback",
+    "browsers and isolation",
+    "external tools, active templates, PoC, target scanning, cloud resources"
+  ],
+  "performance": "Unmeasured; conversion/reuse counts are correctness observations. Cached portable IR still undergoes digest, version and regex validation; runtime compilation/index build is not cached here.",
+  "evidence_refs": {
+    "artifact-audit.json": "170522bf7fba83d440df82529e5d01f0fbbc89de18ce3ece6e0a74e8549e9642",
+    "corpus-scenarios.json": "04ea63e32d92870202ef3f716ed7628d52d5493e478587e2135ec7b2b24f91b5"
+  },
+  "original_interrupted_rerun": "Preserved as interrupted in the 1a0ea49 evidence; the reviewed-v2 frozen matrix is a separate successful run."
+}

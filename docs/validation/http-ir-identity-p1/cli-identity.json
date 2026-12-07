@@ -1,0 +1,333 @@
+{
+  "content": {
+    "original_owner": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+    "incoming": [
+      "member-B-v2",
+      "member-A-v2"
+    ],
+    "conflict_exit_codes": [
+      1,
+      1
+    ],
+    "conflict_reasons": [
+      "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=fb2bb36a02f74add86495b11ff2c68efa1628963f11d93c9726a2db1c26edbe0 parent=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n",
+      "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=fb2bb36a02f74add86495b11ff2c68efa1628963f11d93c9726a2db1c26edbe0 parent=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n"
+    ],
+    "trusted_previous_sha256": "072979e15cbfaf94a35d84b55a26112dd5a508ca61aca1a2fca66b6f0e22c546",
+    "previous_and_cache_unchanged": true,
+    "retained_actual_state": [
+      {
+        "lineage": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+        "upstream": "member-A",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "local-a"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "870fe9e30e7d5986921b960a07ebf10594393426b004b68b540f5cb405302b9b",
+        "upstream": "member-B",
+        "enabled": true,
+        "deleted": false,
+        "program_words": [
+          "member-b"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "2373f5aaf554badcaecf2c5b5a2be5984f57799bedddb14b176c2eb8df420178",
+        "upstream": "other",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "other-local"
+        ],
+        "ambiguous": false
+      }
+    ],
+    "resolved_actual_state": [
+      {
+        "lineage": "870fe9e30e7d5986921b960a07ebf10594393426b004b68b540f5cb405302b9b",
+        "upstream": "member-B",
+        "enabled": true,
+        "deleted": false,
+        "program_words": [
+          "member-b"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+        "upstream": "member-A-v2",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "local-a"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "2373f5aaf554badcaecf2c5b5a2be5984f57799bedddb14b176c2eb8df420178",
+        "upstream": "other",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "other-local"
+        ],
+        "ambiguous": false
+      }
+    ],
+    "resolved_repeat_stats": {
+      "SourceItems": 4,
+      "Added": 0,
+      "Modified": 0,
+      "Unchanged": 4,
+      "Removed": 0,
+      "Reordered": 0,
+      "DuplicateOccurrences": 0,
+      "Converted": 0,
+      "AdapterCalls": 0,
+      "Reused": 4,
+      "Invalidated": 0,
+      "Rebuilt": 0,
+      "Rejected": 0,
+      "KeptLastGood": 0,
+      "Retried": 0,
+      "LocalPreserved": 0,
+      "Tombstones": 0,
+      "FullVerificationCalls": 4
+    },
+    "targeted_clear_preserved_unrelated_state": true
+  },
+  "switch": {
+    "original_owner": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+    "incoming": [
+      "member-B-v2",
+      "member-A-v2"
+    ],
+    "conflict_exit_codes": [
+      1,
+      1
+    ],
+    "conflict_reasons": [
+      "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=1a949aba0e1d565765f6d5efed1c81bcb47d7e2aeb7b80f6ea01949c76b8f1b2 parent=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n",
+      "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=1a949aba0e1d565765f6d5efed1c81bcb47d7e2aeb7b80f6ea01949c76b8f1b2 parent=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n"
+    ],
+    "trusted_previous_sha256": "55d439c229df878f1a4c82214704fb2d87ead4c9c6cb4cc7f5b422be78cb13ed",
+    "previous_and_cache_unchanged": true,
+    "retained_actual_state": [
+      {
+        "lineage": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+        "upstream": "member-A",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "member-a"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "870fe9e30e7d5986921b960a07ebf10594393426b004b68b540f5cb405302b9b",
+        "upstream": "member-B",
+        "enabled": true,
+        "deleted": false,
+        "program_words": [
+          "member-b"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "2373f5aaf554badcaecf2c5b5a2be5984f57799bedddb14b176c2eb8df420178",
+        "upstream": "other",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "other-local"
+        ],
+        "ambiguous": false
+      }
+    ],
+    "resolved_actual_state": [
+      {
+        "lineage": "870fe9e30e7d5986921b960a07ebf10594393426b004b68b540f5cb405302b9b",
+        "upstream": "member-B",
+        "enabled": true,
+        "deleted": false,
+        "program_words": [
+          "member-b"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+        "upstream": "member-A-v2",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "member-a-v2"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "2373f5aaf554badcaecf2c5b5a2be5984f57799bedddb14b176c2eb8df420178",
+        "upstream": "other",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "other-local"
+        ],
+        "ambiguous": false
+      }
+    ],
+    "resolved_repeat_stats": {
+      "SourceItems": 4,
+      "Added": 0,
+      "Modified": 0,
+      "Unchanged": 4,
+      "Removed": 0,
+      "Reordered": 0,
+      "DuplicateOccurrences": 0,
+      "Converted": 0,
+      "AdapterCalls": 0,
+      "Reused": 4,
+      "Invalidated": 0,
+      "Rebuilt": 0,
+      "Rejected": 0,
+      "KeptLastGood": 0,
+      "Retried": 0,
+      "LocalPreserved": 0,
+      "Tombstones": 0,
+      "FullVerificationCalls": 4
+    },
+    "targeted_clear_preserved_unrelated_state": true
+  },
+  "deleted": {
+    "original_owner": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+    "incoming": [
+      "member-B-v2",
+      "member-A-v2"
+    ],
+    "conflict_exit_codes": [
+      1,
+      1
+    ],
+    "conflict_reasons": [
+      "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=a332ef1265dbc8763a3365cebe8cd45c40e6f1c30d66900ac5230c87a99d25ec parent=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n",
+      "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=a332ef1265dbc8763a3365cebe8cd45c40e6f1c30d66900ac5230c87a99d25ec parent=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n"
+    ],
+    "trusted_previous_sha256": "897764a386f7853527fdabcec8c196f45beceebe8a104c5ec0396ed430cb68fe",
+    "previous_and_cache_unchanged": true,
+    "retained_actual_state": [
+      {
+        "lineage": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+        "upstream": "member-A",
+        "enabled": false,
+        "deleted": true,
+        "program_words": [
+          "member-a"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "870fe9e30e7d5986921b960a07ebf10594393426b004b68b540f5cb405302b9b",
+        "upstream": "member-B",
+        "enabled": true,
+        "deleted": false,
+        "program_words": [
+          "member-b"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "2373f5aaf554badcaecf2c5b5a2be5984f57799bedddb14b176c2eb8df420178",
+        "upstream": "other",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "other-local"
+        ],
+        "ambiguous": false
+      }
+    ],
+    "resolved_actual_state": [
+      {
+        "lineage": "870fe9e30e7d5986921b960a07ebf10594393426b004b68b540f5cb405302b9b",
+        "upstream": "member-B",
+        "enabled": true,
+        "deleted": false,
+        "program_words": [
+          "member-b"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08",
+        "upstream": "member-A-v2",
+        "enabled": false,
+        "deleted": true,
+        "program_words": [
+          "member-a-v2"
+        ],
+        "ambiguous": false
+      },
+      {
+        "lineage": "2373f5aaf554badcaecf2c5b5a2be5984f57799bedddb14b176c2eb8df420178",
+        "upstream": "other",
+        "enabled": false,
+        "deleted": false,
+        "program_words": [
+          "other-local"
+        ],
+        "ambiguous": false
+      }
+    ],
+    "resolved_repeat_stats": {
+      "SourceItems": 4,
+      "Added": 0,
+      "Modified": 0,
+      "Unchanged": 4,
+      "Removed": 0,
+      "Reordered": 0,
+      "DuplicateOccurrences": 0,
+      "Converted": 0,
+      "AdapterCalls": 0,
+      "Reused": 4,
+      "Invalidated": 0,
+      "Rebuilt": 0,
+      "Rejected": 0,
+      "KeptLastGood": 0,
+      "Retried": 0,
+      "LocalPreserved": 0,
+      "Tombstones": 1,
+      "FullVerificationCalls": 4
+    },
+    "targeted_clear_preserved_unrelated_state": true
+  },
+  "last_good": {
+    "exit_code": 1,
+    "reason": "ambiguous passive source identity: source=ehole path=resources/ehole.json.gz upstream_id=\"Same\" lineage=92e6dd80927e10b7fabeebbbd3cc94e6ae07bf684dea20a1b4a9aa9caa0bea08; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=187ea363ca4cda42c16634af7712839e2a4a6e820af5956de8af166842245d77 parent=), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written\n",
+    "no_candidate_snapshot": true
+  },
+  "legacy_v2": [
+    {
+      "variant": "content",
+      "visible_ambiguity_rejected_twice": true,
+      "visible_snapshot_sha256": "f0a3e63828dc0701d228957a4101219a681c18d656bced0e1d87d0bbaad14caa",
+      "trusted_restore_snapshot": "same-local-content/snapshot.json",
+      "trusted_restore_sha256": "0bef12e96bf86e66e1b1fdf5ec5f77fd89fc63ebf34f1988a46f8e34bae021df",
+      "lost_marker_snapshot_sha256": "003d57b315fd33bbd3158fe7b9144c6e88b1a4456afc104e420741a88fa0413b",
+      "lost_marker_recovery": "Not trusted or automatically repaired; restore the pre-ambiguity local snapshot above, not the already-misbound repeat."
+    },
+    {
+      "variant": "switch",
+      "visible_ambiguity_rejected_twice": true,
+      "visible_snapshot_sha256": "62b21f01fffddee4ab7bd7e1a983c53b61cf74d7d09c6d9db94b1b913215e35c",
+      "trusted_restore_snapshot": "same-local-switch/snapshot.json",
+      "trusted_restore_sha256": "a0e9d4343c1b689170639ceb23c2cb975fcca9a02ff47eb9d35f963ccc872364",
+      "lost_marker_snapshot_sha256": "87c91a56d30e343236fc2e05db87625ec2bc855aa7b4f5f5542889162ffc3302",
+      "lost_marker_recovery": "Not trusted or automatically repaired; restore the pre-ambiguity local snapshot above, not the already-misbound repeat."
+    }
+  ]
+}
