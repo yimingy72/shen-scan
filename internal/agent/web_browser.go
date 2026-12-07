@@ -111,6 +111,10 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		}
 		a.recordBrowserAvailability(result, p.WebScanOptions != nil && p.WebScanOptions.Screenshot)
 		result = compactBrowserEvidence(result)
+		obs.Browser.JSDOM = result.JSDOM
+		if result.WAF != nil && result.WAF.Blocked {
+			obs.Browser.StopReason = "waf-blocked"
+		}
 		raw, _ := json.Marshal(map[string]any{"browser": result})
 		obs.Evidence = string(raw)
 		return emit(obs)

@@ -70,6 +70,14 @@ func TestRenderClusterProofAndIsolation(t *testing.T) {
 	}
 }
 
+func TestWAFBlockPageNeverReusesStaticRender(t *testing.T) {
+	input := clusterFixture()
+	input.Seed.Headers.Set("Cf-Mitigated", "challenge")
+	if key, _ := renderClusterKey(input, true); key != "" {
+		t.Fatal("a WAF challenge reused a sibling screenshot")
+	}
+}
+
 func TestStaticDefaultPageStyleAndNavigation(t *testing.T) {
 	for _, plan := range []browserfp.Plan{
 		{JS: []browserfp.JSPath{{Key: "location.href"}}},

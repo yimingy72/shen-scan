@@ -180,6 +180,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		}
 	}()
 	result.BrowserVersion = observed.BrowserVersion
+	result.WAF = observed.WAF
 	result.BlockedCount = observed.BlockedCount
 	if shotEnabled && observed.Screenshot != nil {
 		result.Screenshot = observed.Screenshot
@@ -200,7 +201,22 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 	}
 	result.Requests = len(observed.Attempts)
 	for _, blocked := range observed.Blocked {
-		result.Blocked = append(result.Blocked, webevidence.BrowserBlockedRequest{URL: blocked.URL, Method: blocked.Method, Reason: blocked.Reason})
+		result.Blocked = append(result.Blocked, webevidence.BrowserBlockedRequest{Source: blocked.Source, URL: blocked.URL, Method: blocked.Method, Reason: blocked.Reason})
+	}
+	if result.WAF != nil && result.WAF.Blocked {
+		result.Complete = false
+		result.StopReason = "waf-blocked"
+		if shotEnabled && observed.NotApplicable {
+			result.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "not_applicable", StopReason: observed.NotApplicableReason}}
+		}
+		if jsEnabled {
+			result.JSDOM = &webevidence.WebStage{State: "partial", StopReason: "waf-blocked", Error: "WAF block page retained; challenge execution disabled"}
+		}
+		if result.Screenshot != nil && len(result.Screenshot.PNG) > 0 {
+			result.Screenshot.StopReason = "waf-blocked"
+		}
+		compactBrowserResult(&result)
+		return result, runErr
 	}
 	if observed.NotApplicable && runErr == nil {
 		reason := observed.NotApplicableReason

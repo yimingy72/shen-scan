@@ -197,7 +197,11 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 			return errors.New("invalid browser parent URL")
 		}
 		if redirectTo, crossOrigin := browserCrossOriginRedirect(u, probe.Response); crossOrigin {
-			if err := markBrowserCrossOriginNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, redirectTo); err != nil {
+			reason := "cross-origin-redirect"
+			if next, _ := url.Parse(redirectTo); next != nil && u.Scheme == "https" && next.Scheme == "http" {
+				reason = "tls-downgrade-blocked"
+			}
+			if err := markBrowserNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, reason, redirectTo); err != nil {
 				return err
 			}
 			continue
@@ -315,15 +319,9 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	enabled := jsRequired
 	b.JSDOMEnabled = &enabled
 	jsStage := webevidence.WebStage{State: "not_applicable"}
-	networkComplete := len(b.Blocked) == 0 && b.BlockedCount == 0
-	for _, r := range b.Attempts {
-		u, ok := observedEndpoint(taskEndpoint{IP: p.BrowserConnectIP, URL: p.BrowserURL}, r.URL)
-		if !ok || u.Scheme != mustBrowserScheme(p.BrowserURL) || r.ConnectIP != p.BrowserConnectIP || r.Host != p.BrowserHost {
-			return errors.New("browser response escaped fixed origin or Host")
-		}
-		if r.Completeness != "full" || r.Error != "" {
-			networkComplete = false
-		}
+	networkComplete, err := validateBrowserNetwork(p, b)
+	if err != nil {
+		return err
 	}
 	terminalComplete := b.Complete && b.Error == ""
 	if b.JSDOM != nil {
@@ -352,6 +350,13 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 			if jsStage.Error == "" && !jsComplete && b.JSDOM == nil {
 				jsStage.Error = b.Error
 			}
+		}
+	}
+	if b.WAF != nil && b.WAF.Blocked {
+		b.Complete, b.StopReason = false, "waf-blocked"
+		if jsRequired {
+			jsComplete = false
+			jsStage.State, jsStage.StopReason = "partial", "waf-blocked"
 		}
 	}
 	if p.BrowserDeadline.IsZero() {
@@ -434,7 +439,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if jsStage.State == "not_applicable" {
 		state = "not_applicable"
 	}
-	if jsComplete && screenshotComplete && baseComplete {
+	if jsComplete && screenshotComplete && baseComplete && (b.WAF == nil || !b.WAF.Blocked) {
 		base.Coverage, base.Outcome = "complete", "identified"
 	}
 	base.Browser = nil
@@ -465,7 +470,39 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	return nil
 }
 
-func mustBrowserScheme(raw string) string { u, _ := url.Parse(raw); return u.Scheme }
+func validateBrowserNetwork(p webevidence.BrowserAssignment, b webevidence.BrowserResult) (bool, error) {
+	base, err := url.Parse(p.BrowserURL)
+	if err != nil || !webevidence.BrowserURLAllowed(base, base) {
+		return false, errors.New("invalid fixed browser URL")
+	}
+	complete := len(b.Blocked) == 0 && b.BlockedCount == 0
+	httpsLocked := base.Scheme == "https"
+	for _, r := range b.Attempts {
+		u, err := url.Parse(r.URL)
+		host := p.BrowserHost
+		if err == nil && base.Scheme == "http" && urlPortNumber(base) == 80 && u.Scheme == "https" && urlPortNumber(u) == 443 {
+			if h, port, splitErr := net.SplitHostPort(host); splitErr == nil && port == "80" {
+				host = h
+			}
+		}
+		if err != nil || !webevidence.BrowserURLAllowed(base, u) || httpsLocked && u.Scheme == "http" || r.ConnectIP != p.BrowserConnectIP || r.Host != host {
+			return false, errors.New("browser response escaped fixed origin, IP, Host or HTTPS lock")
+		}
+		if u.Scheme == "https" {
+			httpsLocked = true
+		}
+		if r.Completeness != "full" || r.Error != "" {
+			complete = false
+		}
+	}
+	if b.WAF != nil {
+		u, err := url.Parse(b.WAF.URL)
+		if err != nil || !webevidence.BrowserURLAllowed(base, u) || len(b.WAF.DOM) > 64<<10 || len(b.WAF.ResponseHTML) > 64<<10 {
+			return false, errors.New("invalid WAF evidence scope or size")
+		}
+	}
+	return complete, nil
+}
 
 func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (string, bool) {
 	if base == nil || response.StatusCode < 300 || response.StatusCode >= 400 {
@@ -479,7 +516,7 @@ func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (s
 	if err != nil || dest.Hostname() == "" || (dest.Scheme != "http" && dest.Scheme != "https") {
 		return loc, true
 	}
-	if !strings.EqualFold(dest.Scheme, base.Scheme) || !strings.EqualFold(dest.Hostname(), base.Hostname()) || urlPortNumber(dest) != urlPortNumber(base) {
+	if !webevidence.BrowserURLAllowed(base, dest) {
 		return dest.String(), true
 	}
 	return "", false
@@ -497,11 +534,15 @@ func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, ba
 		}
 	}
 	if wantJS {
-		jsStage := webevidence.WebStage{State: "not_applicable", StopReason: stopReason}
+		stageReason := stopReason
+		if redirectTo != "" {
+			stageReason += ": " + redirectTo
+		}
+		jsStage := webevidence.WebStage{State: "not_applicable", StopReason: stageReason}
 		base.Browser = &webevidence.BrowserStage{
 			Profile:    webevidence.BrowserProfile,
 			State:      "not_applicable",
-			StopReason: stopReason,
+			StopReason: stageReason,
 			JSDOM:      &jsStage,
 		}
 	}

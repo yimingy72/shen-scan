@@ -23,7 +23,7 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 	for _, variant := range []struct {
 		name                                    string
 		browserComplete, baseError, crossOrigin bool
-	}{{"complete", true, false, false}, {"browser-unavailable", false, false, false}, {"base-error-preserved", true, true, false}, {"cross-origin", false, false, true}, {"cross-origin-base-error", false, true, true}} {
+	}{{"complete", true, false, false}, {"browser-unavailable", false, false, false}, {"base-error-preserved", true, true, false}, {"cross-origin", false, false, true}, {"cross-origin-base-error", false, true, true}, {"waf-blocked", false, false, false}} {
 		t.Run(variant.name, func(t *testing.T) {
 			s, h := newPolicyTestServer(t, "browser_phase")
 			ctx := context.Background()
@@ -248,6 +248,11 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 				result.StopReason = "browser-unavailable"
 				result.Error = "local fixture missing Chromium"
 			}
+			if variant.name == "waf-blocked" {
+				result.StopReason, result.Error, result.Matches = "waf-blocked", "", nil
+				result.WAF = &webevidence.WAFEvidence{URL: ep.URL, StatusCode: 403, Vendor: "Cloudflare", Blocked: true, Challenge: true}
+				result.JSDOM = &webevidence.WebStage{State: "partial", StopReason: "waf-blocked"}
+			}
 			resultRaw, _ := json.Marshal(map[string]any{"browser": result})
 			obs := Observation{Kind: "http", Target: ep.IP, IP: ep.IP, URL: ep.URL, Evidence: string(resultRaw)}
 			batch(&old, obs, 409)
@@ -268,6 +273,13 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			batch(child, obs, 200)
 			complete(child, 200)
 			assertResult(true)
+			if variant.name == "waf-blocked" {
+				var reason, savedWAF string
+				err := s.db.QueryRow(ctx, `SELECT observation->'browser'->>'stop_reason',((observation->>'evidence')::jsonb)->'browser'->'waf'->>'waf_vendor' FROM assets WHERE task_id=$1 AND attempt_no=$2`, child.ID, child.AttemptNo).Scan(&reason, &savedWAF)
+				if err != nil || reason != "waf-blocked" || savedWAF != "Cloudflare" {
+					t.Fatal("merge lost WAF reason or evidence", reason, savedWAF, err)
+				}
+			}
 			var status string
 			_ = s.db.QueryRow(ctx, `SELECT status FROM runs WHERE id='browser-run'`).Scan(&status)
 			wantStatus := "completed"
@@ -398,7 +410,7 @@ func TestBrowserCrossOriginRedirectHelper(t *testing.T) {
 		{"same-origin-relative", 302, "/login", false, ""},
 		{"same-origin-absolute", 301, "http://192.0.2.10:8080/dashboard", false, ""},
 		{"cross-host", 302, "http://other.example:8080/login", true, "http://other.example:8080/login"},
-		{"cross-scheme", 301, "https://192.0.2.10:8080/login", true, "https://192.0.2.10:8080/login"},
+		{"same-port-https-upgrade", 301, "https://192.0.2.10:8080/login", false, ""},
 		{"cross-port", 307, "http://192.0.2.10:8443/login", true, "http://192.0.2.10:8443/login"},
 		{"no-location", 302, "", false, ""},
 	}

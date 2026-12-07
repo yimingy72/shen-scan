@@ -293,3 +293,15 @@ KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.0653313
 
 最小修复：仅在 full-profile 原本有 SDK TLS dialer 时，以相同固定 TCP dialer、SDK TLS cipher/min-version/renegotiation 设置与 SNI，在既有 admission context 内显式 HandshakeContext；整个 dial+TLS 继续由同一 BeforeDial/AfterDial 跟踪，失败时同步 Close，再交还控制。新增取消回归保证物理 Close 未完成时 RoundTrip 不能结束。没有新增请求重试、延长 timeout 或修改 ownership/credit/SSRF/httpsLocked/完整 favicon 语义，也不将 nil TLS dialer 的既有分支改写。
 复现：Web module 中 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=20 -json . -run '^TestFull(TransportCanceledHandshakeWatchdogCannotCloseSuccessfulTLS|TLSCancellationJoinsPhysicalClose)$'`；根模块设置真实 TEST_WEB_PROBE_BINARY 后以相同参数执行 `./internal/agent -run '^TestFullWebRealNavigationEvidence$'`。父源码负对照、真实新建 PG 的全三模块 fresh 结果和全部具名 skip 见 `docs/validation/phase6-navigation-lifetime-fix.md` 及测试 JSON；本轮未把旧 benchmark 数字冒充修复后新性能，生产 Go 修改需独立 Round-3 Gate 决定重测双配置。
+
+## BROWSER-WAF-SCRIPT-001 — CSP / CDP 禁脚本不能单独约束 Obscura（KILL）
+
+- 日期：2026-12-07；分支：feat/browser-https-waf-ui。
+- 目标：识别 WAF 后仅截留静态页面，挑战脚本执行、验证接口请求和第三方请求均为零；本项没有加速宣称或阈值。
+- 背景与失败假设：认为响应 CSP 或 `Emulation.setScriptExecutionDisabled` 能在 Chrome 与 Obscura 上同时禁止挑战脚本。
+- 失败用例：`TestBrowserWAFStaticEvidenceNoChallengeExecution/obscura`，自有回环靶场返回 403、`cf-mitigated: challenge`，内联测试脚本仅设置标记并尝试访问自有 `/solve`。
+- 实测：Obscura 接受 CDP 禁脚本调用，但 `typeof window.WAFSolved` 仍为 `number`；CSP 单独使用也失败。两次测试中目标 HTTP=1、许可=1、第三方命中=0、验证接口命中=0，说明网络守卫有效，但不能证明脚本未执行；Chrome 的 CDP 禁脚本还使外部脚本不再产生 Fetch 事件，不能将未观察到的请求编造为已拦截请求。
+- 真实边界：固定版本 Obscura 的 CSP / Emulation 实现与 Chrome 不同，成功应答不等于限制生效；禁止以网络被拦住掩盖脚本已执行。
+- KILL：删除对上述限制作为唯一安全边界的依赖。识别出的拦截页先转为显式惰性静态 HTML（脚本、内嵌文档转为惰性文本，事件处理器与 Refresh 禁用），原始响应与摘要独立保留；固定源与固定 IP 准入继续有效，不切换引擎、不验证、不点击、不轮询挑战。
+- 复现：Chrome 在 PATH，`OBSCURA_TEST_LAUNCHER` 指向已有自有靶场入口；在 `cmd/web-probe-worker` 执行 `GOMAXPROCS=1 go test -p=1 -race -count=1 -run '^TestBrowserWAFStaticEvidenceNoChallengeExecution$' -v .`。复现已删除的不安全假设时，仅在忽略目录创建 `browser_waf.go` 的 Go overlay 副本，将 `browserStaticWAFBody` 的实现替换为原样返回 body、无 blocked 记录（副本只保留 `net/url` import），以 `go test -overlay "$WAF_UNSAFE_OVERLAY"` 运行同一测试；不得改变生产固定源、准入或 OS 隔离守卫。
+- 重跑前提：引擎实际执行 CSP / CDP 限制且上述永久测试证明内联脚本、事件处理器和内嵌文档均不执行。现行惰性渲染路径的通过证据另见 `docs/validation/browser-https-waf-ui.md`；它不推翻原始引擎失败。
