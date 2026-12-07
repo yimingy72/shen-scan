@@ -243,6 +243,61 @@ func TestPassiveIncrementalRejectsIncompleteAndCorruptState(t *testing.T) {
 	}
 }
 
+func TestIncrementalValidationMemoChecksMutableInputs(t *testing.T) {
+	stamp := CurrentCompileStamp(fb.Digest(nil))
+	base := runPassive(t, []PassiveInput{passiveFixture("mutable", "token", 0)}, nil, stamp, nil, t.TempDir())
+	encoded, err := EncodeIncremental(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := map[string]func(*IncrementalSnapshot) error{
+		"validate": func(s *IncrementalSnapshot) error { return s.ValidateIncremental() },
+		"encode":   func(s *IncrementalSnapshot) error { _, err := EncodeIncremental(s); return err },
+		"stage":    func(s *IncrementalSnapshot) error { _, err := s.CandidateStage(); return err },
+		"previous": func(s *IncrementalSnapshot) error {
+			_, err := ImportPassive([]PassiveInput{passiveFixture("mutable", "token", 0)}, s, stamp, nil, t.TempDir(), false)
+			return err
+		},
+	}
+	for name, entry := range entries {
+		for _, mutation := range []string{"source", "program", "overlay", "last-good"} {
+			t.Run(name+"/"+mutation, func(t *testing.T) {
+				s, err := DecodeIncremental(encoded)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch mutation {
+				case "source":
+					s.Records[0].Input.Item.CanonicalSHA256 = fb.Digest([]byte("wrong"))
+				case "program":
+					s.Artifacts[s.Records[0].Candidate].Program.ViewVersion = "http-offline-views-v1"
+				case "overlay":
+					no := false
+					s.Records[0].Overlay.Enabled = &no
+				case "last-good":
+					s.Records[0].LastGood = &LastGood{Input: s.Records[0].Input, Artifact: "missing"}
+				}
+				// Updating the public ID cannot make a changed mutable object reuse
+				// the private memo of its formerly valid contents.
+				s.ID = s.snapshotID()
+				if err := entry(s); err == nil {
+					t.Fatal("mutable input bypassed full validation")
+				}
+			})
+		}
+	}
+	// Public read-only operations may share the constructor's memo safely.
+	errors := make(chan error, 4)
+	for i := 0; i < cap(errors); i++ {
+		go func() { _, err := EncodeIncremental(base); errors <- err }()
+	}
+	for i := 0; i < cap(errors); i++ {
+		if err := <-errors; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestPassiveIncrementalWappGraphAndOrdinaryEdit(t *testing.T) {
 	load := func(raw string) []PassiveInput {
 		t.Helper()

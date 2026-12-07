@@ -103,11 +103,13 @@ func validatePassiveInput(in *PassiveInput) error {
 	if c.Repository == "" || c.Revision == "" || c.Path == "" || c.Notice == "" || len(c.SHA256) != 64 || len(c.DecodedSHA256) != 64 || in.Item.Selector == "" || in.Unit.UnitKey == "" || in.LoadStatus == "" || in.Item.UpstreamID == "" {
 		return fmt.Errorf("incomplete passive source identity")
 	}
-	var fields map[string]json.RawMessage
+	var fields map[string]any
 	if err := StrictJSON(in.Item.Raw, &fields); err != nil || fields == nil {
 		return fmt.Errorf("invalid passive item JSON: %v", err)
 	}
-	canonical, err := fb.CanonicalRecord(in.Item.Raw)
+	// StrictJSON already decoded the object. Its default number/string/map
+	// representation is the same one CanonicalRecord marshals; don't parse twice.
+	canonical, err := json.Marshal(fields)
 	if err != nil || fb.Digest(canonical) != in.Item.CanonicalSHA256 {
 		return fmt.Errorf("passive item canonical digest mismatch")
 	}
