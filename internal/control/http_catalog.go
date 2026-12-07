@@ -16,6 +16,25 @@ import (
 // Import uses the exact same compiler and atomic publisher as an online update.
 // No downloaded content selects executable paths or command arguments.
 func (s *Server) importHTTPBundle(w http.ResponseWriter, r *http.Request) {
+	// Admit before reading a full package: concurrent uploads must not retain
+	// several decoded libraries in the API process while one compiler runs.
+	s.sourceMu.Lock()
+	if s.sourceRunning["fingers"] {
+		s.sourceMu.Unlock()
+		writeError(w, 409, "fingers source is updating")
+		return
+	}
+	s.sourceRunning["fingers"] = true
+	s.sourceMu.Unlock()
+	defer s.finishSourceRun("fingers")
+	ctx, cancel := context.WithTimeout(r.Context(), sourceUpdateTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	publication, err := s.newSourceIRPublication(ctx, "fingers")
+	if err != nil {
+		writeError(w, 500, "load source publication base failed")
+		return
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, fingerprintbundle.MaxPackageBytes))
 	if err != nil {
 		writeError(w, 400, "fingerprint package exceeds size limit")
@@ -30,20 +49,12 @@ func (s *Server) importHTTPBundle(w http.ResponseWriter, r *http.Request) {
 	for path, file := range pkg.Files {
 		input.Files[path] = file.Raw
 	}
-	s.sourceMu.Lock()
-	if s.sourceRunning["fingers"] {
-		s.sourceMu.Unlock()
-		writeError(w, 409, "fingers source is updating")
-		return
-	}
-	s.sourceRunning["fingers"] = true
-	s.sourceMu.Unlock()
-	defer func() { s.sourceMu.Lock(); delete(s.sourceRunning, "fingers"); s.sourceMu.Unlock() }()
-	publication, err := s.newSourceIRPublication(r.Context(), "fingers")
+	release, err := s.sourceCompilerSlot(ctx)
 	if err != nil {
-		writeError(w, 500, "load source publication base failed")
+		writeError(w, 503, "source compiler admission failed")
 		return
 	}
+	defer release()
 	publication.Revision = input.SourceRevision
 	for path, raw := range input.Files {
 		publication.Files = append(publication.Files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})

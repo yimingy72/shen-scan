@@ -140,7 +140,12 @@ func sourceIRUpdateAPI(t *testing.T, s *Server, h http.Handler, id string) ruleS
 			t.Fatal(err)
 		}
 		if status.Status != "updating" {
-			return status
+			s.sourceMu.Lock()
+			running := s.sourceRunning[id]
+			s.sourceMu.Unlock()
+			if !running {
+				return status
+			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -402,6 +407,16 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 	sourceIREvidence(t, "fingers-unchanged", second)
 	if second.Status != "ready" || second.Incremental.Result.Stats.AdapterCalls != 0 || second.Incremental.Result.Stats.Reused != 1 {
 		t.Fatalf("fingers second=%+v", second)
+	}
+	_, data := fingerprintStorageFixture(t, input.SourceRevision)
+	callAPI(t, h, http.MethodPost, "/api/library/fingerprint-bundles/import", "admin-policy", json.RawMessage(data), 200, nil)
+	imported, err := s.loadRuleSource(context.Background(), "fingers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceIREvidence(t, "fingers-manual-import", imported)
+	if !imported.IRCurrent || imported.Incremental.Result.Stats.AdapterCalls != 0 || imported.Incremental.Result.Stats.Reused != 1 {
+		t.Fatalf("manual import did not share incremental publisher: %+v", imported)
 	}
 	// Alias-only invalidation reaches the real converter and keeps old bundles.
 	input.Files["resources/aliases.yaml"] = []byte(`[{"name":"renamed","alias":{"fingers":["fixture-native"]}}]`)

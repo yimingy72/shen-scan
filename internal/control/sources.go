@@ -156,17 +156,12 @@ func (s *Server) runRuleSourceUpdate(id string) {
 	ctx, cancel := context.WithTimeout(s.ctx, sourceUpdateTimeout)
 	defer cancel()
 	// Across control processes, admit only one memory-heavy source conversion.
-	connection, err := s.db.Acquire(ctx)
+	release, err := s.sourceCompilerSlot(ctx)
 	if err != nil {
 		s.failRuleSourceUpdate(id, err)
 		return
 	}
-	defer connection.Release()
-	if _, err = connection.Exec(ctx, `SELECT pg_advisory_lock(743291069)`); err != nil {
-		s.failRuleSourceUpdate(id, err)
-		return
-	}
-	defer connection.Exec(context.Background(), `SELECT pg_advisory_unlock(743291069)`)
+	defer release()
 	if id == rulesource.FingersID {
 		_ = s.updateFingerprintBundle(ctx)
 		return

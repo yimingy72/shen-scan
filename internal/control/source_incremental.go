@@ -62,6 +62,32 @@ func sourceCompilerEnvironment(dir string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "TMPDIR=" + dir, "GOMAXPROCS=2", "GOMEMLIMIT=512MiB"}
 }
 
+func (s *Server) sourceCompilerSlot(ctx context.Context) (func(), error) {
+	connection, err := s.db.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	closeConnection := func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = connection.Conn().Close(closeCtx)
+		connection.Release()
+	}
+	if _, err = connection.Exec(ctx, `SELECT pg_advisory_lock(743291069)`); err != nil {
+		closeConnection()
+		return nil, err
+	}
+	return func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if _, err := connection.Exec(unlockCtx, `SELECT pg_advisory_unlock(743291069)`); err != nil {
+			closeConnection()
+		} else {
+			connection.Release()
+		}
+	}, nil
+}
+
 func (s *Server) newSourceIRPublication(ctx context.Context, sourceID string) (*sourceIRPublication, error) {
 	p := &sourceIRPublication{ID: newID(), SourceID: sourceID}
 	if err := s.db.QueryRow(ctx, `SELECT generation,update_token,revision,digest,COALESCE(NULLIF(ir_candidate_id,''),ir_snapshot_id),license_text
