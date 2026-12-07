@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: WAF evidence distinguishes retained pixels from a missing screenshot
+ok 1 - WAF evidence distinguishes retained pixels from a missing screenshot
+  ---
+  duration_ms: 75.195002
+  type: 'test'
+  ...
+# Subtest: not-applicable rendering preserves cross-site destination and downgrade reasons
+ok 2 - not-applicable rendering preserves cross-site destination and downgrade reasons
+  ---
+  duration_ms: 0.917944
+  type: 'test'
+  ...
+# Subtest: partial active and browser stages show independent concrete causes
+ok 3 - partial active and browser stages show independent concrete causes
+  ---
+  duration_ms: 1.511291
+  type: 'test'
+  ...
+# Subtest: missing responses and missing active records do not imply completion
+ok 4 - missing responses and missing active records do not imply completion
+  ---
+  duration_ms: 1.744152
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3329.720829

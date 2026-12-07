@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Descriptions, Space, Tag, Typography } from 'antd'
 import { CheckOutlined, CopyOutlined } from '@ant-design/icons'
 import type { Asset, WebScanOptions, WebStage } from './api'
+import { activeFingerprintStatus, webResultReasons, webStopReason } from './webCollectionReasons'
 
 type Response = {
   url?: string
@@ -24,10 +25,9 @@ type Envelope = {
   requests_budget_used?: number; supplements?: Supplement[]
   supplement_plan?: { omitted_rules_count?: number }
   storage?: { headers_omitted?: boolean; omitted_supplements?: number; omitted_technologies?: number }
-  browser?: { js_dom_enabled?: boolean; js_dom?: WebStage; screenshot?: WebStage; complete: boolean; browser_version?: string; total_rules: number; evaluated_rules: number; unsupported_rules: number; incomplete_rules: number; requests: number; stop_reason?: string; error?: string; sample_window?: string; plan_sha256?: string; matches?: { name: string; version?: string; evidence?: unknown }[]; rules?: { rule_id: string; status: string; error?: string }[]; blocked?: { url: string; method: string; reason: string }[]; attempts?: Response[] }
+  browser?: { waf?: { waf_vendor?: string; waf_challenge?: boolean; blocked_by_waf?: boolean; signals?: string[]; dom?: string; dom_sha256?: string; dom_truncated?: boolean; dom_source?: string; response_html?: string; response_sha256?: string; response_truncated?: boolean }; js_dom_enabled?: boolean; js_dom?: WebStage; screenshot?: WebStage & { sha256?: string }; complete: boolean; browser_version?: string; total_rules: number; evaluated_rules: number; unsupported_rules: number; incomplete_rules: number; requests: number; stop_reason?: string; error?: string; sample_window?: string; plan_sha256?: string; matches?: { name: string; version?: string; evidence?: unknown }[]; rules?: { rule_id: string; status: string; error?: string }[]; blocked?: { url: string; method: string; reason: string }[]; attempts?: Response[] }
 }
 type BrowserStage = NonNullable<Asset['browser']>
-const browserReasons: Record<string, string> = { 'browser-unavailable': '浏览器依赖或隔离不可用', 'browser-timeout': '观测时间已用完', 'browser-error': '浏览器执行异常', 'browser-network-partial': '部分页面资源未取得', 'browser-rules-partial': '部分规则未完成', 'browser-output-partial': '证据超过存储上限', 'sample-window-complete': '观测窗口内完成', 'cumulative-budget': '累计请求额度已用完', 'cumulative-deadline': '执行截止时间已到' }
 
 const utf8Encoder = new TextEncoder()
 const utf8Decoder = new TextDecoder('utf-8', { fatal: false })
@@ -101,11 +101,11 @@ function BrowserEvidence({ value, stage }: { value?: Envelope['browser']; stage?
   if ((!value && !stage) || value?.js_dom_enabled === false) return null
   const state = value?.js_dom?.state || stage?.js_dom?.state || stage?.state || (value?.complete ? 'complete' : 'partial')
   if (state === 'not_selected') return null
-  if (state === 'not_applicable') return <div className="compact-note">此入口无需浏览器补充。</div>
+  if (state === 'not_applicable') return <div className="compact-note">JS / DOM：{webStopReason(value?.js_dom?.stop_reason || stage?.js_dom?.stop_reason || stage?.stop_reason || value?.stop_reason) || '此入口无需浏览器补充'}</div>
   return <section><div className="filter-bar"><strong>Wapp JS / DOM</strong><Space size={4}><Tag color={state === 'complete' ? 'success' : state === 'pending' ? 'processing' : 'warning'}>{{ pending: '等待补充', complete: '观测完成', partial: '部分完成' }[state] || state}</Tag>{value && <Tag>{value.requests} 次请求</Tag>}</Space></div>
     {state === 'pending' && <div className="compact-note">基础 HTTP 结果已就绪，浏览器使用独立并发槽继续识别。</div>}
     {value && <><div className="compact-note">已求值 {value.evaluated_rules} / {value.total_rules} 条 · 不兼容 {value.unsupported_rules} · 未完成 {value.incomplete_rules}{value.browser_version ? ` · ${value.browser_version}` : ''}</div>
-      {state !== 'complete' && <div className="compact-note amber">{value.js_dom?.error || value.error || browserReasons[value.js_dom?.stop_reason || value.stop_reason || ''] || value.stop_reason}</div>}
+      {state !== 'complete' && <div className="compact-note amber">{webStopReason(value.js_dom?.stop_reason || value.stop_reason, value.js_dom?.error || value.error)}</div>}
       <details className="verification-check"><summary>匹配与执行证据</summary><div className="compact-note">{value.sample_window} · 计划 {value.plan_sha256?.slice(0, 16)}</div><pre className="evidence-block">{JSON.stringify({ matches: value.matches || [], rules: value.rules || [] }, null, 2)}</pre></details>
       {!!value.blocked?.length && <details className="verification-check"><summary>未加载资源 · {value.blocked.length}</summary><pre className="evidence-block">{JSON.stringify(value.blocked, null, 2)}</pre></details>}
     </>}
@@ -155,12 +155,16 @@ function ResponseDetails({ response, requestTruncated, headersTruncated }: { res
   </>
 }
 
-export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?: string; finalURL?: string; stage?: BrowserStage; options?: WebScanOptions }) {
+export function WebCollectionEvidence({ raw, finalURL, stage, options, screenshot, statusCode, error, progress }: { raw?: string; finalURL?: string; stage?: BrowserStage; options?: WebScanOptions; screenshot?: Asset['screenshot']; statusCode?: number; error?: string; progress?: Asset['http_progress'] }) {
   let value: Envelope
-  try { value = JSON.parse(raw || '') as Envelope } catch { return null }
+  try { const parsed = JSON.parse(raw || ''); value = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Envelope : { probe: { requests: 0 } } } catch { value = { probe: { requests: 0 } } }
+  const reasons = webResultReasons({ browser: stage, screenshot, evidence: raw, status_code: statusCode, error, web_scan_options: options, http_progress: progress })
+  const waf = value.browser?.waf
+  const notes = <>{reasons.map(reason => <div className="compact-note amber" key={reason}>{reason}</div>)}{waf?.dom && <details className="verification-check"><summary>{waf.dom_source === 'static-inert-dom' ? 'WAF 拦截页静态 DOM 证据' : 'WAF 响应正文证据（未渲染）'}{waf.dom_truncated ? '（受大小限制截断）' : ''}</summary><div className="compact-note">{waf.dom_source === 'static-inert-dom' ? '静态取证模式：截图中的脚本与内嵌文档已置为惰性内容，不执行验证。' : '正文来自 HTTP 响应，未取得浏览器渲染 DOM。'}</div><div className="cell-secondary">{waf.signals?.join(' · ')} · {waf.dom_source} · SHA-256 {waf.dom_sha256}</div><pre className="evidence-block">{waf.dom}</pre></details>}{waf?.response_html && <details className="verification-check"><summary>原始 WAF 响应正文{waf.response_truncated ? '（受大小限制截断）' : ''}</summary><div className="cell-secondary">SHA-256 {waf.response_sha256}</div><pre className="evidence-block">{decodeResponseBody(waf.response_html).text}</pre></details>}</>
   if (value?.probe?.execution_profile === 'web-full-v2') {
     const active = value.fingerprint?.active
     const selected = options || value.probe.web_scan_options
+    const activeStatus = activeFingerprintStatus({ web_scan_options: selected, http_progress: progress }, active)
     const redirects = Array.isArray(value.probe.redirects) ? value.probe.redirects : []
     const followedCount = redirects.filter(step => step.outcome === 'followed').length
     const hasBlockedRedirect = redirects.some(step => step.outcome === 'blocked_cross_origin' || step.outcome === 'cross_origin' || step.outcome === 'blocked_downgrade')
@@ -169,7 +173,7 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?:
     const blockedSummary = hasDowngradeRedirect && hasCrossOriginRedirect ? ' · 含跨源与降级阻止' : hasDowngradeRedirect ? ' · 含降级阻止' : hasCrossOriginRedirect ? ' · 含跨源阻止' : ''
     const gaps = (value.probe.capability_gaps || []).filter(gap => !['http2-probe', 'unsafe', 'ztls', 'headless'].includes(gap) && !(gap === 'wappalyzer-browser-js-dom' && (selected?.js_dom === false || value.browser || stage)))
     const allResponses = [...(value.probe.attempts || []), ...(active?.responses || [])]
-    return <section><div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{!!redirects.length && <Tag color={hasBlockedRedirect ? 'orange' : 'green'}>跳转 {followedCount}/{redirects.length}</Tag>}{selected?.active === false ? <Tag>主动指纹未开启</Tag> : <Tag color={active?.complete ? 'success' : 'warning'}>主动指纹{active?.complete ? '完成' : '未完成'}</Tag>}{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
+    return <section>{notes}<div className="filter-bar"><strong>HTTP 执行记录</strong><Space size={4} wrap><Tag>httpx 完整 Runner</Tag><Tag>已授权请求 {value.requests_budget_used ?? value.probe.requests}</Tag>{!!redirects.length && <Tag color={hasBlockedRedirect ? 'orange' : 'green'}>跳转 {followedCount}/{redirects.length}</Tag>}<Tag color={activeStatus.state === "complete" ? "success" : activeStatus.state === "not_selected" ? undefined : "warning"}>{activeStatus.label}</Tag>{selected?.passive === false && <Tag>被动指纹未开启</Tag>}</Space></div>
       {value.probe.input_url && finalURL && value.probe.input_url !== finalURL && <Descriptions size="small" column={1} items={[{ key: 'entry', label: '原始入口', children: <Typography.Text copyable className="mono break-text">{value.probe.input_url}</Typography.Text> }]} />}
       {!!redirects.length && <div className="redirect-chain">
         <div className="compact-note">跳转链 · 共 {redirects.length} 跳（已跟随 {followedCount} 跳{blockedSummary}）</div>
@@ -178,7 +182,7 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?:
           <ResponseDetails response={value.probe.attempts?.[step.attempt_index]} />
         </details>)}
       </div>}
-      {selected?.active !== false && <div className="compact-note">主动执行单元：已完成 {active?.completed_rule_ids?.length || 0} · 剩余 {active?.remaining_rule_ids?.length || 0} · 本段网络请求 {active?.requests || 0}{active?.stop_reason ? ` · ${active.stop_reason}` : ''}</div>}
+      {selected?.active !== false && <div className="compact-note">主动执行单元：已完成 {active?.completed_rule_ids?.length || 0} · 剩余 {active?.remaining_rule_ids?.length || 0} · 本段网络请求 {active?.requests || 0}{active?.stop_reason ? ` · ${webStopReason(active.stop_reason)}` : ''}</div>}
       {!!gaps.length && <div className="compact-note amber">{gaps.map(gap => gap === 'wappalyzer-browser-js-dom' ? 'Wappalyzer 的浏览器 JS / DOM 条件未执行；已取得的响应指纹仍然有效。' : gap).join(' · ')}</div>}
       {selected?.js_dom !== false && <BrowserEvidence value={value.browser} stage={stage} />}
       {!!value.fingerprint?.matches?.some(match => match.candidate) && <div className="compact-note amber">候选指纹不触发 PoC：{value.fingerprint.matches.filter(match => match.candidate).map(match => `${match.name}（${match.candidate_reason === 'goby_rdp_inside_word_required' ? '仅命中单词内部 rdp 子串' : match.candidate_reason || '需独立证据确认'}）`).join(' · ')}</div>}
@@ -187,10 +191,10 @@ export function WebCollectionEvidence({ raw, finalURL, stage, options }: { raw?:
       <details className="verification-check"><summary>逐请求报文 · {allResponses.length} 条</summary>{allResponses.map((response, index) => <details className="verification-check" key={index}><summary><Space size={4} wrap><Tag>{response.status_code || '异常'}</Tag>{bodyStorageTag(response)}<span className="mono break-text">{response.url}</span></Space></summary><ResponseDetails response={response} /></details>)}</details>
     </section>
   }
-  if (value?.probe?.enrichment_profile !== 'bounded-enrichment-v1') return null
+  if (value?.probe?.enrichment_profile !== 'bounded-enrichment-v1') return <>{notes}<BrowserEvidence value={value.browser} stage={stage} /></>
   const redirects = Array.isArray(value.probe.redirects) ? value.probe.redirects : []
   const supplements = Array.isArray(value.supplements) ? value.supplements : []
-  return <section>
+  return <section>{notes}
     <div className="filter-bar"><strong>采集路径</strong><Space size={4} wrap>
       <Tag>请求预算 {value.requests_budget_used ?? value.probe.requests} / 8</Tag>
       <Tag>跟随 {redirects.filter(step => step.outcome === 'followed').length} 跳</Tag>

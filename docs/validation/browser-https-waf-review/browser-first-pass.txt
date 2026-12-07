@@ -1,0 +1,54 @@
+=== RUN   TestBrowserUpgradeOriginsAndHTTPSLock
+--- PASS: TestBrowserUpgradeOriginsAndHTTPSLock (0.00s)
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls13
+    browser_https_test.go:207: TLS screenshot failed: context deadline exceeded complete=false stop=browser-error js=&{State:failed Error:context deadline exceeded StopReason:} shot=&{WebStage:{State:partial Error:some page resources were blocked or incomplete StopReason:} PNG:[5172 bytes omitted] Width:1280 Height:720 SHA256:e2b3d3516480dead9b83ab1c63e01faa6e2fb035bcc0bf8bd24841bb1afd9160 MediaType:image/webp DHash:0000000000000000 ReferenceOnly:false} blocked=[{Source: URL:browser://request-drain Method: Reason:controlled request drain deadline exceeded}]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/expired-tls12
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/san-mismatch-tls11
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls10
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/unauthenticated-401
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-ip-target
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/http-https-self-signed
+    browser_https_test.go:207: TLS screenshot failed: browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory complete=false stop=browser-unavailable js=&{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:} shot=&{WebStage:{State:failed Error:browser runtime unavailable: browser isolation launcher unavailable: stat <production-browser-launcher>: no such file or directory StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} blocked=[]
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/obscura
+    browser_https_test.go:109: set OBSCURA_TEST_LAUNCHER for owned local Obscura fixtures
+--- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots (23.70s)
+    --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome (23.69s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls13 (19.09s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/expired-tls12 (0.00s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/san-mismatch-tls11 (0.01s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls10 (0.01s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/unauthenticated-401 (0.06s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-ip-target (0.01s)
+        --- FAIL: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/http-https-self-signed (0.01s)
+    --- SKIP: TestBrowserTLSCertificatesAndUpgradeScreenshots/obscura (0.01s)
+=== RUN   TestBrowserRedirectSafetyRealRequests
+=== RUN   TestBrowserRedirectSafetyRealRequests/chrome
+    browser_https_test.go:266: engine=chrome stop=cross-origin-redirect HTTP=1 permits=1 outside=0
+    browser_https_test.go:264: unsafe redirect followed: error=context deadline exceeded stop=screenshot-partial screenshot=&{WebStage:{State:failed Error:context deadline exceeded StopReason:browser-error} PNG:[] Width:0 Height:0 SHA256: MediaType: DHash: ReferenceOnly:false} HTTP=1 permits=2 outside=0
+=== RUN   TestBrowserRedirectSafetyRealRequests/obscura
+    browser_https_test.go:109: set OBSCURA_TEST_LAUNCHER for owned local Obscura fixtures
+--- FAIL: TestBrowserRedirectSafetyRealRequests (14.80s)
+    --- FAIL: TestBrowserRedirectSafetyRealRequests/chrome (14.80s)
+    --- SKIP: TestBrowserRedirectSafetyRealRequests/obscura (0.00s)
+=== RUN   TestBrowserWAFInertMarkup
+--- PASS: TestBrowserWAFInertMarkup (0.01s)
+=== RUN   TestBrowserWAFNonHTMLKeepsBlockReason
+--- PASS: TestBrowserWAFNonHTMLKeepsBlockReason (0.00s)
+=== RUN   TestBrowserWAFStaticEvidenceNoChallengeExecution
+=== RUN   TestBrowserWAFStaticEvidenceNoChallengeExecution/chrome
+    browser_waf_test.go:114: engine=chrome WAF=Cloudflare challenge=true stop=waf-blocked HTTP=1 permits=1 external_hits=0 solve_hits=0 WebP=4152
+=== RUN   TestBrowserWAFStaticEvidenceNoChallengeExecution/obscura
+    browser_https_test.go:109: set OBSCURA_TEST_LAUNCHER for owned local Obscura fixtures
+--- PASS: TestBrowserWAFStaticEvidenceNoChallengeExecution (35.00s)
+    --- PASS: TestBrowserWAFStaticEvidenceNoChallengeExecution/chrome (35.00s)
+    --- SKIP: TestBrowserWAFStaticEvidenceNoChallengeExecution/obscura (0.00s)
+FAIL
+FAIL	scanplatform/webprobe	89.921s
+FAIL

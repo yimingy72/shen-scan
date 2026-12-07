@@ -1,0 +1,40 @@
+{
+  "fix_commit": "fe4e36c8fd43c28945264e689f906c4aa3d1b445",
+  "fix_tree": "98c95cfc967d49d1ee879c5c20179c35c74d5f74",
+  "main_parent": "ced0ba229f506e7f1100686ef9877d567034fd2c",
+  "integration_branch": "integrate/browser-https-waf-ui-main-67",
+  "staged_code_tree": "f8adb90a1abe4529e0775153d93fe8ee66832fc7",
+  "files": {
+    "internal/webevidence/waf.go": "7e124b7c3cc148d4406499c2e3ceadce4b2a871c9b0e091ce2e1d63f71d78f1e",
+    "internal/webevidence/protocol.go": "29eb7e7db65572b82645e4c6a2a5392aed160ef2e2accd86a8dbea25107dc310",
+    "internal/webevidence/waf_test.go": "c50f702cb95f7f53a5d728d7e7279909b450589e3858c40ef544f712f67eb5b4",
+    "internal/control/web_waf_body_test.go": "7939fe72d1b66bc8ece304727d95496ff7f67ba7b82b7136a0d3d4624c6207f6",
+    "internal/control/web_browser.go": "44a302fa3916de21377b96f7303ed104b0e920830d33ddf41639f67dcbad17c5",
+    "internal/agent/web_waf_body_test.go": "438808a0185f01bcf271ed96657c5482e56d428badfd27bbff0cee2976d82bef",
+    "internal/agent/web_probe.go": "e0f3a49dcf57e9a674f074b850cf8bbc3044cc5f0911c1b14729659eba3ee8a5",
+    "internal/agent/web_full.go": "21839e2a70665282a0f2fc09f2d7ba8d09b78adb1f096c0b0c761b6ace8050e5",
+    "cmd/web-probe-worker/browser.go": "bbe226077bce429a8cf31f1a82d14e66d8f1077ae2c2881db907c06263da23d3",
+    "cmd/web-probe-worker/browser_waf_test.go": "7bca8a5827cf8dbe4d4a8b878d0152d72ded7101b5a9779b5525de32a7e1b164"
+  },
+  "web_tree": "4f139e44ed2f0c5598518baabb83fc261638cf00",
+  "integration_code_commit": "44d9b79d8accef3c375e773ec9465d54132b9969",
+  "integration_code_tree": "f8adb90a1abe4529e0775153d93fe8ee66832fc7",
+  "merge_parents": [
+    "fe4e36c8fd43c28945264e689f906c4aa3d1b445",
+    "ced0ba229f506e7f1100686ef9877d567034fd2c"
+  ],
+  "ledger": {
+    "common_prefix_sha256": "eb9e30d7402085b5a11c9c6bf56240a98a1814fbdf84776142c5554aeaf22592",
+    "main_tail_lines": 17,
+    "screenshot_tail_lines": 12,
+    "main_tail_sha256": "a34677bf3795c005510a6fcfbf209b11b19297bbbbd2ba4dec17889446851b8c",
+    "screenshot_tail_sha256": "84ebba50319a872ea0ccac5a931c67d15238bcfe3015b4cd24a040935cce75d5",
+    "order": "common prefix, main 17-line tail, screenshot 12-line tail",
+    "merged_sha256": "b7e0e2c204fef0f2e515c03319691449ad821608b03ddec31200436ca71f5fd5",
+    "main_prefix_preserved": true,
+    "screenshot_tail_preserved": true
+  },
+  "validated_code_tree_matches_merge_tree": true,
+  "merge_command": "git merge --no-ff --no-commit ced0ba229f506e7f1100686ef9877d567034fd2c",
+  "merge_command_exit": 1
+}

@@ -69,6 +69,7 @@ func storeBrowserScreenshot(ctx context.Context, tx pgx.Tx, taskID string, attem
 			return nil, err
 		}
 		if !found {
+			s.SHA256 = ""
 			s.State = "partial"
 			s.StopReason = "screenshot-reference-missing"
 			s.Error = "durable screenshot reference is unavailable"
@@ -77,6 +78,7 @@ func storeBrowserScreenshot(ctx context.Context, tx pgx.Tx, taskID string, attem
 		}
 	}
 	if len(s.PNG) == 0 {
+		s.SHA256 = ""
 		metadata.State = "partial"
 		if metadata.StopReason == "" {
 			metadata.StopReason = "screenshot-missing"
@@ -95,6 +97,7 @@ func storeBrowserScreenshot(ctx context.Context, tx pgx.Tx, taskID string, attem
 	decoded, err := validateScreenshotPNG(s)
 	if err != nil {
 		s.PNG = nil
+		s.SHA256 = ""
 		s.State = "partial"
 		s.Error = err.Error()
 		s.StopReason = "invalid-screenshot"

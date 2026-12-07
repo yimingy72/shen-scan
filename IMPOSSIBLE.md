@@ -310,3 +310,15 @@ KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.0653313
 - 修订：离线 adapter/profile/evidence view 升为 v2；精确匹配声明 JSON key；必需视图缺失给 Unknown；Hub/Neutron 取首个非空 occurrence，Fingers 保留首 capture；Nuclei 使用独立 decoded replay 视图。原六项测试修正后 6 PASS / 0 FAIL，原测试源码不变；额外完整 Frame/Match、编码头/all/raw 视图与 typed missing 回归另列。
 - 复现：保持原独立材料只读，运行 `python3 tools/http_ir_review_check.py --review-dir "$HTTP_IR_REVIEW_DIR" --artifacts "$HTTP_IR_ARTIFACTS" --out "$HTTP_IR_RECHECK_OUT"`；它仅生成当前工作区的 overlay 与调整审计输出路径的脚本副本，保留源文件 SHA，检查运行前后原件一致。修复前/后日志和单边/成对分母更正见 `docs/validation/http-ir-offline/VERIFICATION.md`。
 - 重跑 / 推翻前提：新版本只能据独立反例与完整可核查逐输入结果重新审核，不能声称所有输入空间或生产重放已证明。B5 的旧 181,121 实际为 181,006 paired 加 115 单侧断言；本轮 missing-header 双方实际执行，Nuclei/Wapp 全部正负输出持久保存并独立计数，原错误声明留在旧提交可复查。
+
+## BROWSER-WAF-SCRIPT-001 — CSP / CDP 禁脚本不能单独约束 Obscura（KILL）
+
+- 日期：2026-12-07；分支：feat/browser-https-waf-ui。
+- 目标：识别 WAF 后仅截留静态页面，挑战脚本执行、验证接口请求和第三方请求均为零；本项没有加速宣称或阈值。
+- 背景与失败假设：认为响应 CSP 或 `Emulation.setScriptExecutionDisabled` 能在 Chrome 与 Obscura 上同时禁止挑战脚本。
+- 失败用例：`TestBrowserWAFStaticEvidenceNoChallengeExecution/obscura`，自有回环靶场返回 403、`cf-mitigated: challenge`，内联测试脚本仅设置标记并尝试访问自有 `/solve`。
+- 实测：Obscura 接受 CDP 禁脚本调用，但 `typeof window.WAFSolved` 仍为 `number`；CSP 单独使用也失败。两次测试中目标 HTTP=1、许可=1、第三方命中=0、验证接口命中=0，说明网络守卫有效，但不能证明脚本未执行；Chrome 的 CDP 禁脚本还使外部脚本不再产生 Fetch 事件，不能将未观察到的请求编造为已拦截请求。
+- 真实边界：固定版本 Obscura 的 CSP / Emulation 实现与 Chrome 不同，成功应答不等于限制生效；禁止以网络被拦住掩盖脚本已执行。
+- KILL：删除对上述限制作为唯一安全边界的依赖。识别出的拦截页先转为显式惰性静态 HTML（脚本、内嵌文档转为惰性文本，事件处理器与 Refresh 禁用），原始响应与摘要独立保留；固定源与固定 IP 准入继续有效，不切换引擎、不验证、不点击、不轮询挑战。
+- 复现：Chrome 在 PATH，`OBSCURA_TEST_LAUNCHER` 指向已有自有靶场入口；在 `cmd/web-probe-worker` 执行 `GOMAXPROCS=1 go test -p=1 -race -count=1 -run '^TestBrowserWAFStaticEvidenceNoChallengeExecution$' -v .`。复现已删除的不安全假设时，仅在忽略目录创建 `browser_waf.go` 的 Go overlay 副本，将 `browserStaticWAFBody` 的实现替换为原样返回 body、无 blocked 记录（副本只保留 `net/url` import），以 `go test -overlay "$WAF_UNSAFE_OVERLAY"` 运行同一测试；不得改变生产固定源、准入或 OS 隔离守卫。
+- 重跑前提：引擎实际执行 CSP / CDP 限制且上述永久测试证明内联脚本、事件处理器和内嵌文档均不执行。现行惰性渲染路径的通过证据另见 `docs/validation/browser-https-waf-ui.md`；它不推翻原始引擎失败。

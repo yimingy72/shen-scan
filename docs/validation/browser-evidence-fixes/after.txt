@@ -1,0 +1,493 @@
+Code candidate: 6307f639072a7b27135c465ab8e7bad86edf37dd
+Tree: c7ca34406a565d3f629007a5396eceabdd67347c
+These are scoped local correctness checks, not full repository or performance results.
+Root aggregate exec session returned 143 after webevidence and agent PASS; no Control result or shell exit record was emitted by that aggregate. Remaining Control was run separately and passed. Signal sender/cause is unknown.
+
+===== document.txt (raw SHA-256 44567ce4e59702d0c147467522f361e0d9a7aec2d93b3326f7a047586a519cbc) =====
+=== RUN   TestScreenshotDocumentIdentity
+=== RUN   TestScreenshotDocumentIdentity/redirect-waf
+    browser_document_test.go:66: input=http://127.0.0.1:46461/start actual screenshot=http://127.0.0.1:46461/captured#actual-fragment result stop=waf-blocked screenshot={State:partial Error:some page resources were blocked or incomplete StopReason:waf-blocked} requests=2
+--- PASS: TestScreenshotDocumentIdentity (4.86s)
+    --- PASS: TestScreenshotDocumentIdentity/redirect-waf (4.86s)
+PASS
+ok  	scanplatform/webprobe	6.801s
+
+===== root.txt (raw SHA-256 ee119433f83a1684d42f28e1caf5982562520f945c7760aebfa3651ed7c520a3) =====
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:80/->https://FIXTURE.test/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:8080/->https://fixture.test:8080/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->https://fixture.test:443/path
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://[::1]/->https://[::1]/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:8443/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->http://fixture.test/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://login.other.example/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://127.0.0.1/->https://127.0.0.2/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test.evil.example/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://user@fixture.test/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:0/
+=== RUN   TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:65536/
+--- PASS: TestBrowserFixedHTTPSUpgradePolicy (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:80/->https://FIXTURE.test/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test:8080/->https://fixture.test:8080/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->https://fixture.test:443/path (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://[::1]/->https://[::1]/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:8443/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/https://fixture.test/->http://fixture.test/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://login.other.example/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://127.0.0.1/->https://127.0.0.2/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test.evil.example/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://user@fixture.test/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:0/ (0.00s)
+    --- PASS: TestBrowserFixedHTTPSUpgradePolicy/http://fixture.test/->https://fixture.test:65536/ (0.00s)
+=== RUN   TestRenderSkipConservative
+--- PASS: TestRenderSkipConservative (0.00s)
+=== RUN   TestRenderSkipRefreshRemainsEligible
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/200/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/403/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/404/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/200/text/plain
+=== RUN   TestRenderSkipRefreshRemainsEligible/Refresh/200/application/json
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/200/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/403/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/404/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/200/text/plain
+=== RUN   TestRenderSkipRefreshRemainsEligible/refresh/200/application/json
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/403/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/404/text/html
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/plain
+=== RUN   TestRenderSkipRefreshRemainsEligible/rEfReSh/200/application/json
+--- PASS: TestRenderSkipRefreshRemainsEligible (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/200/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/403/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/404/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/200/text/plain (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/Refresh/200/application/json (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/200/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/403/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/404/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/200/text/plain (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/refresh/200/application/json (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/403/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/404/text/html (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/200/text/plain (0.00s)
+    --- PASS: TestRenderSkipRefreshRemainsEligible/rEfReSh/200/application/json (0.00s)
+=== RUN   TestDocumentURLPrivacy
+--- PASS: TestDocumentURLPrivacy (0.00s)
+=== RUN   TestWAFReadOnlyClassification
+=== RUN   TestWAFReadOnlyClassification/cf-header-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-html-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-200-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-block
+=== RUN   TestWAFReadOnlyClassification/sucuri
+=== RUN   TestWAFReadOnlyClassification/aws-waf
+=== RUN   TestWAFReadOnlyClassification/generic-waf
+=== RUN   TestWAFReadOnlyClassification/cdn-normal
+=== RUN   TestWAFReadOnlyClassification/normal-turnstile-widget
+=== RUN   TestWAFReadOnlyClassification/ordinary-forbidden
+=== RUN   TestWAFReadOnlyClassification/ordinary-access-denied
+=== RUN   TestWAFReadOnlyClassification/ordinary-ratelimit
+=== RUN   TestWAFReadOnlyClassification/ordinary-unavailable
+--- PASS: TestWAFReadOnlyClassification (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-header-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-html-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-200-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-block (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/sucuri (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/aws-waf (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/generic-waf (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cdn-normal (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/normal-turnstile-widget (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-forbidden (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-access-denied (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-ratelimit (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-unavailable (0.00s)
+=== RUN   TestWAFHTMLBlockRemainsRenderable
+--- PASS: TestWAFHTMLBlockRemainsRenderable (0.00s)
+=== RUN   TestWAFRawBytesAndUTF8PreviewBounds
+--- PASS: TestWAFRawBytesAndUTF8PreviewBounds (0.07s)
+PASS
+ok  	scanplatform/internal/webevidence	1.104s
+=== RUN   TestBrowserTaskHTTPSUpgradeAdmission
+=== RUN   TestBrowserTaskHTTPSUpgradeAdmission/80
+    web_browser_test.go:96: Agent task admitted HTTP + HTTPS; logical=2 grants=3; third-party/port/userinfo/fragment/downgrade/changed-sequence/token rejected; fixed IP charged at assignment port 80
+=== RUN   TestBrowserTaskHTTPSUpgradeAdmission/18080
+    web_browser_test.go:96: Agent task admitted HTTP + HTTPS; logical=2 grants=3; third-party/port/userinfo/fragment/downgrade/changed-sequence/token rejected; fixed IP charged at assignment port 18080
+--- PASS: TestBrowserTaskHTTPSUpgradeAdmission (0.71s)
+    --- PASS: TestBrowserTaskHTTPSUpgradeAdmission/80 (0.36s)
+    --- PASS: TestBrowserTaskHTTPSUpgradeAdmission/18080 (0.34s)
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/initial
+    web_browser_test.go:186: logical_requests=1 acknowledged_grants=2 prior_grants=0
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/retry
+    web_browser_test.go:186: logical_requests=1 acknowledged_grants=7 prior_grants=5
+=== RUN   TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal
+--- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount (0.86s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/initial (0.32s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/retry (0.32s)
+    --- PASS: TestBrowserRenewedPermitsKeepLogicalRequestCount/cancel_pending_renewal (0.23s)
+PASS
+ok  	scanplatform/internal/agent	2.609s
+
+===== control.txt (raw SHA-256 ccbda272bbbd9f5b20c473d59eb9a0cd9a45db70538d98b95cd3e23730a4e464) =====
+=== RUN   TestRunExportEncoding
+--- PASS: TestRunExportEncoding (0.00s)
+=== RUN   TestPostgresWAFNonHTMLDispatchEvidence
+=== RUN   TestPostgresWAFNonHTMLDispatchEvidence/json
+    web_browser_evidence_test.go:53: coverage=partial outcome=incomplete screenshot=&{WebStage:{State:not_applicable Error: StopReason:non-html-content-type} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":403,"waf_vendor":"Cloudflare","waf_challenge":true,"blocked_by_waf":true,"signals":["cf-mitigated-challenge","block-status"],"dom":"{\"error\":\"blocked\"}","dom_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","dom_source":"response-html","response_html":"eyJlcnJvciI6ImJsb2NrZWQifQ==","response_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04"},"js_dom_enabled":false,"screenshot":{"state":"not_applicable","stop_reason":"non-html-content-type"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false,"stop_reason":"waf-blocked"},"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body":"eyJlcnJvciI6ImJsb2NrZWQifQ==","body_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","encoded_bytes":0,"decoded_bytes":19,"completeness":"full"},"requests":0}}
+    web_browser_evidence_test.go:83: committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=non-html-content-type browser tasks=0
+=== RUN   TestPostgresWAFNonHTMLDispatchEvidence/empty
+    web_browser_evidence_test.go:53: coverage=partial outcome=incomplete screenshot=&{WebStage:{State:not_applicable Error: StopReason:empty-response} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":403,"waf_vendor":"Cloudflare","waf_challenge":true,"blocked_by_waf":true,"signals":["cf-mitigated-challenge","block-status"],"dom_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","dom_source":"response-html","response_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"js_dom_enabled":false,"screenshot":{"state":"not_applicable","stop_reason":"empty-response"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false,"stop_reason":"waf-blocked"},"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","encoded_bytes":0,"decoded_bytes":0,"completeness":"full"},"requests":0}}
+    web_browser_evidence_test.go:83: committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=empty-response browser tasks=0
+--- PASS: TestPostgresWAFNonHTMLDispatchEvidence (1.62s)
+    --- PASS: TestPostgresWAFNonHTMLDispatchEvidence/json (0.98s)
+    --- PASS: TestPostgresWAFNonHTMLDispatchEvidence/empty (0.63s)
+=== RUN   TestPostgresHTTPStageSummaryProjection
+    web_browser_evidence_test.go:127: list projects only accepted complete/stop_reason; complete, partial, disabled and historical records read without decoding raw evidence
+--- PASS: TestPostgresHTTPStageSummaryProjection (0.62s)
+=== RUN   TestPostgresScreenshotDocumentAndArtifactEvidence
+=== RUN   TestPostgresScreenshotDocumentAndArtifactEvidence/captured
+    web_browser_evidence_test.go:161: using actual screenshot-only redirect WAF helper artifact and verified document URL
+    web_browser_evidence_test.go:256: list/detail agree: durable=true image API=200 screenshot=&{WebStage:{State:partial Error:some page resources were blocked or incomplete StopReason:waf-blocked} ID:54806601-2416-49e3-83ad-92d0385bb6a4 URL:http://127.0.0.1:46461/captured#actual-fragment Width:1280 Height:720 SHA256:6e3b7fc3e127fa2c385b036f7ae5077d3cd765f5f7c4e86fc5d9236ef7cd7ed1 Bytes:4544 MediaType:image/webp DHash:8000000000000000} block=waf-blocked final_url="http://127.0.0.1:46461/captured#actual-fragment"
+=== RUN   TestPostgresScreenshotDocumentAndArtifactEvidence/invalid
+    web_browser_evidence_test.go:256: list/detail agree: durable=false image API=404 screenshot=&{WebStage:{State:partial Error:screenshot must be a complete PNG StopReason:invalid-screenshot} ID: URL:http://fixture.test/captured#actual-fragment Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} block=waf-blocked final_url="http://fixture.test/captured#actual-fragment"
+=== RUN   TestPostgresScreenshotDocumentAndArtifactEvidence/summary-only
+    web_browser_evidence_test.go:256: list/detail agree: durable=false image API=404 screenshot=&{WebStage:{State:partial Error: StopReason:screenshot-missing} ID: URL:http://fixture.test/captured#actual-fragment Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} block=waf-blocked final_url="http://fixture.test/captured#actual-fragment"
+=== RUN   TestPostgresScreenshotDocumentAndArtifactEvidence/missing
+    web_browser_evidence_test.go:256: list/detail agree: durable=false image API=404 screenshot=&{WebStage:{State:partial Error: StopReason:screenshot-missing} ID: URL:http://fixture.test/captured#actual-fragment Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} block=waf-blocked final_url="http://fixture.test/captured#actual-fragment"
+=== RUN   TestPostgresScreenshotDocumentAndArtifactEvidence/legacy
+    web_browser_evidence_test.go:256: list/detail agree: durable=true image API=200 screenshot=&{WebStage:{State:complete Error: StopReason:} ID:b0daa132-934e-4a55-8e1f-c9b03891d4c9 URL: Width:1280 Height:720 SHA256:d1e10b1759b5b504d1264bc494df314156962c1ff9fd30cbd79f63babf8d83e7 Bytes:10619 MediaType:image/png DHash:8060404000000000} block=waf-blocked final_url=""
+--- PASS: TestPostgresScreenshotDocumentAndArtifactEvidence (3.68s)
+    --- PASS: TestPostgresScreenshotDocumentAndArtifactEvidence/captured (1.10s)
+    --- PASS: TestPostgresScreenshotDocumentAndArtifactEvidence/invalid (0.45s)
+    --- PASS: TestPostgresScreenshotDocumentAndArtifactEvidence/summary-only (0.43s)
+    --- PASS: TestPostgresScreenshotDocumentAndArtifactEvidence/missing (0.42s)
+    --- PASS: TestPostgresScreenshotDocumentAndArtifactEvidence/legacy (1.28s)
+=== RUN   TestRejectedWAFImageEvidence
+    web_browser_evidence_test.go:268: durable metadata=&{WebStage:{State:partial Error:invalid or oversized WebP frame/container StopReason:invalid-screenshot} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} indexed browser screenshot=&{WebStage:{State:partial Error:invalid or oversized WebP frame/container StopReason:invalid-screenshot} PNG:[] Width:1280 Height:720 SHA256: MediaType:image/webp DHash: ReferenceOnly:false}
+    web_browser_evidence_test.go:274: persisted evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":0,"waf_vendor":"Cloudflare","blocked_by_waf":true,"signals":null},"screenshot":{"state":"partial","error":"invalid or oversized WebP frame/container","stop_reason":"invalid-screenshot","width":1280,"height":720,"media_type":"image/webp"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false}}
+--- PASS: TestRejectedWAFImageEvidence (0.00s)
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/downgrade
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-ip
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/third-party
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-port
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/changed-host
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/waf-scope
+--- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/downgrade (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-ip (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/third-party (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-port (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/changed-host (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/waf-scope (0.00s)
+=== RUN   TestPostgresRenderReuseSourceFences
+=== RUN   TestPostgresRenderReuseSourceFences/other-run
+=== RUN   TestPostgresRenderReuseSourceFences/scope-spoof
+=== RUN   TestPostgresRenderReuseSourceFences/old-child-attempt
+=== RUN   TestPostgresRenderReuseSourceFences/changed-source
+=== RUN   TestPostgresRenderReuseSourceFences/old-parent-attempt
+=== RUN   TestPostgresRenderReuseSourceFences/legacy-cross-parent
+=== RUN   TestPostgresRenderReuseSourceFences/unknown-source-child
+--- PASS: TestPostgresRenderReuseSourceFences (0.48s)
+    --- PASS: TestPostgresRenderReuseSourceFences/other-run (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/scope-spoof (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/old-child-attempt (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/changed-source (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/old-parent-attempt (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/legacy-cross-parent (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/unknown-source-child (0.00s)
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/complete
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/browser-unavailable
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/base-error-preserved
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin-base-error
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/waf-blocked
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+--- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence (4.92s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/complete (1.03s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/browser-unavailable (0.91s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/base-error-preserved (1.00s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin (0.57s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin-base-error (0.49s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/waf-blocked (0.92s)
+=== RUN   TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable
+--- PASS: TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable (0.68s)
+=== RUN   TestPostgresScreenshotArtifactServing
+=== RUN   TestPostgresScreenshotArtifactServing/png
+=== RUN   TestPostgresScreenshotArtifactServing/webp
+--- PASS: TestPostgresScreenshotArtifactServing (4.29s)
+    --- PASS: TestPostgresScreenshotArtifactServing/png (3.85s)
+    --- PASS: TestPostgresScreenshotArtifactServing/webp (0.44s)
+PASS
+ok  	scanplatform/internal/control	17.342s
+
+===== tls-selfsigned.txt (raw SHA-256 3bd6a5b461a289631a77479334b5721ebdb4fb765799f7db5c0753a4949d9f8d) =====
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls13
+    browser_https_test.go:225: engine=chrome case=self-signed-tls13 HTTP=1 permits=1 WebP=5172 dimensions=1280x720
+--- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots (4.80s)
+    --- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome (4.80s)
+        --- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/self-signed-tls13 (2.74s)
+PASS
+ok  	scanplatform/webprobe	7.581s
+
+===== tls-expired.txt (raw SHA-256 88823cd766e784acdab40c543cf921bcdeb63494554631c4608c04582a4bc11d) =====
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/expired-tls12
+    browser_https_test.go:225: engine=chrome case=expired-tls12 HTTP=1 permits=1 WebP=5172 dimensions=1280x720
+--- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots (4.01s)
+    --- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome (4.01s)
+        --- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/expired-tls12 (2.48s)
+PASS
+ok  	scanplatform/webprobe	5.985s
+
+===== tls-401.txt (raw SHA-256 5bf7cb3fde4c66b21544fb6caa92357165e932e57eb0fa9ba3120d737c9a3dc4) =====
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome
+=== RUN   TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/unauthenticated-401
+    browser_https_test.go:225: engine=chrome case=unauthenticated-401 HTTP=1 permits=1 WebP=5172 dimensions=1280x720
+--- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots (3.69s)
+    --- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome (3.69s)
+        --- PASS: TestBrowserTLSCertificatesAndUpgradeScreenshots/chrome/unauthenticated-401 (2.23s)
+PASS
+ok  	scanplatform/webprobe	5.560s
+
+===== web-build.txt (raw SHA-256 20b2873f27a7f981cd3955ad8b47dfcddbdcfe612be33ae39f8c1618658bdefc) =====
+
+> scan-platform-web@0.1.0 build
+> tsc --noEmit -p tsconfig.app.json && vite build && node scripts/compress.mjs
+
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 3107 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.75 kB │ gzip:   0.39 kB
+dist/assets/index-CplSaXyz.css             23.79 kB │ gzip:   5.61 kB
+dist/assets/rolldown-runtime-XKyaHtl9.js    0.72 kB │ gzip:   0.42 kB
+dist/assets/descriptions-BLDxRlaa.js        7.88 kB │ gzip:   2.79 kB
+dist/assets/typography-40SxXraQ.js         19.70 kB │ gzip:   7.85 kB
+dist/assets/Results-C-ayATUW.js            57.23 kB │ gzip:  18.29 kB
+dist/assets/Workers-NQRBmw9a.js            64.50 kB │ gzip:  21.53 kB
+dist/assets/index-M-TbTcBk.js              85.28 kB │ gzip:  30.25 kB
+dist/assets/Library-CMUFbTM5.js            91.56 kB │ gzip:  28.12 kB
+dist/assets/react-vendor-DcLrkILy.js      218.76 kB │ gzip:  68.26 kB
+dist/assets/ui-vz8LEp83.js                743.09 kB │ gzip: 240.63 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 3.19s
+
+===== web-test.txt (raw SHA-256 c1bd182c3a9b195aecec192a1bdcd42df489ccee07f3f0c2273c3bd811c547b5) =====
+
+> scan-platform-web@0.1.0 test
+> tsc src/api.ts --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --outDir ../.cache/platform-auth-api && node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: verification requires the protected API response, not an HTML 200 or empty body
+ok 1 - verification requires the protected API response, not an HTML 200 or empty body
+  ---
+  duration_ms: 113.875037
+  type: 'test'
+  ...
+# Subtest: concurrent JSON/image 401 invalidates once and aborts all requests
+ok 2 - concurrent JSON/image 401 invalidates once and aborts all requests
+  ---
+  duration_ms: 2.417714
+  type: 'test'
+  ...
+# Subtest: request: old session response cannot affect a new login with the same token
+ok 3 - request: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 13.254545
+  type: 'test'
+  ...
+# Subtest: request: caller cancellation and delayed body completion cannot return stale data
+ok 4 - request: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.876225
+  type: 'test'
+  ...
+# Subtest: request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 5 - request: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 63.619762
+  type: 'test'
+  ...
+# Subtest: blob: old session response cannot affect a new login with the same token
+ok 6 - blob: old session response cannot affect a new login with the same token
+  ---
+  duration_ms: 6.163924
+  type: 'test'
+  ...
+# Subtest: blob: caller cancellation and delayed body completion cannot return stale data
+ok 7 - blob: caller cancellation and delayed body completion cannot return stale data
+  ---
+  duration_ms: 0.732412
+  type: 'test'
+  ...
+# Subtest: blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+ok 8 - blob: 403, cloud 422, 5xx and network failures retain the session and are not retried
+  ---
+  duration_ms: 2.373313
+  type: 'test'
+  ...
+# Subtest: image-only 401 also invalidates the current session
+ok 9 - image-only 401 also invalidates the current session
+  ---
+  duration_ms: 0.764735
+  type: 'test'
+  ...
+# Subtest: protected screenshot thumbnails and full-size modal
+    # Subtest: WebP full-size modal
+    ok 1 - WebP full-size modal
+      ---
+      duration_ms: 1.481823
+      type: 'test'
+      ...
+    # Subtest: legacy PNG full-size modal
+    ok 2 - legacy PNG full-size modal
+      ---
+      duration_ms: 0.175996
+      type: 'test'
+      ...
+    # Subtest: PNG thumbnail
+    ok 3 - PNG thumbnail
+      ---
+      duration_ms: 0.164843
+      type: 'test'
+      ...
+    # Subtest: WebP MIME parameters
+    ok 4 - WebP MIME parameters
+      ---
+      duration_ms: 0.222496
+      type: 'test'
+      ...
+    # Subtest: reject image/svg+xml
+    ok 5 - reject image/svg+xml
+      ---
+      duration_ms: 0.259974
+      type: 'test'
+      ...
+    # Subtest: reject text/html
+    ok 6 - reject text/html
+      ---
+      duration_ms: 0.170866
+      type: 'test'
+      ...
+    # Subtest: reject application/octet-stream
+    ok 7 - reject application/octet-stream
+      ---
+      duration_ms: 0.173952
+      type: 'test'
+      ...
+    # Subtest: reject empty MIME
+    ok 8 - reject empty MIME
+      ---
+      duration_ms: 0.318517
+      type: 'test'
+      ...
+    # Subtest: reject image/jpeg
+    ok 9 - reject image/jpeg
+      ---
+      duration_ms: 0.436074
+      type: 'test'
+      ...
+    # Subtest: reject image/webp-extra
+    ok 10 - reject image/webp-extra
+      ---
+      duration_ms: 0.346009
+      type: 'test'
+      ...
+    # Subtest: unavailable digest-only
+    ok 11 - unavailable digest-only
+      ---
+      duration_ms: 0.233004
+      type: 'test'
+      ...
+    # Subtest: unavailable invalid-screenshot
+    ok 12 - unavailable invalid-screenshot
+      ---
+      duration_ms: 0.131446
+      type: 'test'
+      ...
+    # Subtest: unavailable screenshot-reference-missing
+    ok 13 - unavailable screenshot-reference-missing
+      ---
+      duration_ms: 0.111018
+      type: 'test'
+      ...
+    # Subtest: unavailable screenshot-missing
+    ok 14 - unavailable screenshot-missing
+      ---
+      duration_ms: 0.110816
+      type: 'test'
+      ...
+    1..14
+ok 10 - protected screenshot thumbnails and full-size modal
+  ---
+  duration_ms: 15679.821563
+  type: 'test'
+  ...
+# Subtest: WAF evidence distinguishes retained pixels from a missing screenshot
+ok 11 - WAF evidence distinguishes retained pixels from a missing screenshot
+  ---
+  duration_ms: 1.98716
+  type: 'test'
+  ...
+# Subtest: not-applicable rendering preserves cross-site destination and downgrade reasons
+ok 12 - not-applicable rendering preserves cross-site destination and downgrade reasons
+  ---
+  duration_ms: 0.655633
+  type: 'test'
+  ...
+# Subtest: partial active and browser stages show independent concrete causes
+ok 13 - partial active and browser stages show independent concrete causes
+  ---
+  duration_ms: 1.257239
+  type: 'test'
+  ...
+# Subtest: missing responses and missing active records do not imply completion
+ok 14 - missing responses and missing active records do not imply completion
+  ---
+  duration_ms: 1.573825
+  type: 'test'
+  ...
+# Subtest: light list and detailed active stages share complete, partial, disabled and unknown meanings
+ok 15 - light list and detailed active stages share complete, partial, disabled and unknown meanings
+  ---
+  duration_ms: 0.63249
+  type: 'test'
+  ...
+# Subtest: only durable readable metadata can claim a saved WAF image and failures stay visible
+ok 16 - only durable readable metadata can claim a saved WAF image and failures stay visible
+  ---
+  duration_ms: 0.867708
+  type: 'test'
+  ...
+# Subtest: non HTML WAF reasons distinguish the block from renderer applicability
+ok 17 - non HTML WAF reasons distinguish the block from renderer applicability
+  ---
+  duration_ms: 0.433935
+  type: 'test'
+  ...
+1..17
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18469.074232

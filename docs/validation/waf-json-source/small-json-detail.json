@@ -1,0 +1,53 @@
+{
+  "web_scan_options": {
+    "passive": false,
+    "active": false,
+    "js_dom": false,
+    "screenshot": true
+  },
+  "screenshot": {
+    "state": "not_applicable",
+    "stop_reason": "non-html-content-type"
+  },
+  "browser": {
+    "profile": "wapp-browser-v1",
+    "state": "not_applicable",
+    "stop_reason": "waf-blocked"
+  },
+  "http_progress": {
+    "reserved_requests": 0,
+    "reserved_segment": 0,
+    "segment_request_limit": 0,
+    "segment_requests_used": 0,
+    "segment": 0,
+    "max_segments": 0,
+    "deadline": "0001-01-01T00:00:00Z",
+    "max_requests": 0,
+    "requests_used": 0,
+    "complete": true
+  },
+  "kind": "http",
+  "target": "https://fixture.test/",
+  "ip": "127.0.0.1",
+  "port": 443,
+  "protocol": "https",
+  "url": "https://fixture.test/",
+  "status_code": 403,
+  "headers": {
+    "Cf-Mitigated": [
+      "challenge"
+    ],
+    "Content-Type": [
+      "application/json"
+    ]
+  },
+  "body_excerpt": "{\"error\":\"blocked\"}",
+  "response_raw": "HTTP/1.1 403 Forbidden\r\nCf-Mitigated: challenge\r\nContent-Type: application/json\r\n\r\n{\"error\":\"blocked\"}",
+  "execution_profile": "web-full-v2",
+  "content_sha256": "35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04",
+  "work_key": "small-json",
+  "outcome": "incomplete",
+  "coverage": "partial",
+  "evidence_profile": "bounded-excerpt-v1",
+  "evidence": "{\"browser\":{\"waf\":{\"url\":\"https://fixture.test/\",\"status_code\":403,\"waf_vendor\":\"Cloudflare\",\"waf_challenge\":true,\"blocked_by_waf\":true,\"signals\":[\"cf-mitigated-challenge\",\"block-status\"],\"response_html\":\"eyJlcnJvciI6ImJsb2NrZWQifQ==\",\"response_sha256\":\"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04\",\"response_body_storage\":\"inline\"},\"js_dom_enabled\":false,\"screenshot\":{\"state\":\"not_applicable\",\"stop_reason\":\"non-html-content-type\"},\"id\":\"\",\"protocol\":\"\",\"profile\":\"\",\"identity\":{},\"parent\":{\"task_id\":\"\",\"attempt_no\":0,\"completion_id\":\"\",\"observation_id\":\"\",\"observation_sha256\":\"\",\"identity\":{}},\"cff_sha256\":\"\",\"engine\":\"\",\"total_rules\":0,\"evaluated_rules\":0,\"unsupported_rules\":0,\"incomplete_rules\":0,\"requests\":0,\"complete\":false,\"stop_reason\":\"waf-blocked\"},\"fingerprint\":{\"identity\":{},\"active\":{\"requests\":0,\"complete\":true},\"protocol\":\"\",\"id\":\"\",\"bundle\":\"\"},\"probe\":{\"identity\":{},\"id\":\"\",\"protocol\":\"\",\"engine\":\"\",\"profile\":\"web-full-v2\",\"response\":{\"url\":\"https://fixture.test/\",\"connect_ip\":\"127.0.0.1\",\"host\":\"fixture.test\",\"observed_at\":\"0001-01-01T00:00:00Z\",\"status_code\":403,\"headers\":{\"Cf-Mitigated\":[\"challenge\"],\"Content-Type\":[\"application/json\"]},\"body_storage\":\"hash_only\",\"body_sha256\":\"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04\",\"encoded_bytes\":0,\"decoded_bytes\":19,\"completeness\":\"full\"},\"requests\":0}}"
+}

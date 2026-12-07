@@ -3,8 +3,9 @@ import { Button, Modal, Tooltip } from 'antd'
 import { PictureOutlined, ReloadOutlined } from '@ant-design/icons'
 import { ApiClient, type Asset } from './api'
 import { usePageActive } from './ui'
+import { hasStoredScreenshot, webStopReason } from './webCollectionReasons'
 
-const states: Record<string, string> = { pending: '截图排队中', complete: '截图完成', partial: '页面加载不完整', error: '截图失败', not_applicable: '不适用', not_selected: '未开启' }
+const states: Record<string, string> = { pending: '截图排队中', complete: '截图完成', partial: '页面加载不完整', error: '截图失败', failed: '截图失败', not_applicable: '跳过截图', not_selected: '未开启' }
 
 function ProtectedImage({ api, id, digest, thumbnail, alt }: { api: ApiClient; id: string; digest: string; thumbnail: boolean; alt: string }) {
   const holder = useRef<HTMLDivElement>(null)
@@ -46,17 +47,18 @@ export function HTTPScreenshot({ api, asset, detail = false }: { api: ApiClient;
   useEffect(() => { if (!active) setOpen(false) }, [active])
   const shot = asset.screenshot
   if (!shot) return detail ? null : <span className="muted">—</span>
-  const available = !!shot.sha256 && ['complete', 'partial'].includes(shot.state)
-  const status = states[shot.state] || shot.state
-  if (!available) return <Tooltip title={shot.error || shot.stop_reason}><span className={`screenshot-status ${shot.state === 'error' ? 'amber' : 'muted'}`}>{shot.state === 'partial' ? '截图未完成' : status}</span></Tooltip>
+  const available = hasStoredScreenshot(shot)
+  const status = !available && ['complete', 'partial'].includes(shot.state) ? '未保存截图' : states[shot.state] || shot.state
+  if (!available) return <span className={`screenshot-status ${shot.state === 'error' ? 'amber' : 'muted'}`}>{status}{(shot.stop_reason || shot.error) && <span className="cell-secondary">{webStopReason(shot.stop_reason, shot.error)}</span>}</span>
   return <><div className={detail ? 'screenshot-detail' : 'screenshot-cell'}>
     <div className="screenshot-trigger" role="button" tabIndex={0} aria-label={`查看首页截图：${asset.title || asset.url || asset.target}`} onClick={() => setOpen(true)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setOpen(true) } }}>
       <ProtectedImage api={api} id={asset.id} digest={shot.sha256!} thumbnail alt={`${asset.title || asset.url || asset.target} 首页截图`} />
     </div>
     {detail && <div><Button type="link" size="small" onClick={() => setOpen(true)}>查看首页截图</Button><span className="cell-secondary">{shot.width} × {shot.height} · {Math.ceil((shot.bytes || 0) / 1024)} KB</span></div>}
-    {shot.state === 'partial' && <Tooltip title={shot.error || shot.stop_reason}><span className="screenshot-status amber">加载不完整</span></Tooltip>}
+    {shot.state === 'partial' && <span className="screenshot-status amber">{webStopReason(shot.stop_reason, shot.error) || '部分页面资源未能加载，保留已渲染内容'}</span>}
   </div><Modal open={open && active} onCancel={() => setOpen(false)} title={asset.title || '首页截图'} footer={null} width={1120} destroyOnHidden>
-    <div className="screenshot-address mono">{asset.url || asset.target}</div>
+    <div className="screenshot-address mono">入口：{asset.url || asset.target}</div>
+    <div className="screenshot-address mono">截图页：{shot.url || '未记录（历史结果或旧版采集器）'}</div>
     {shot.state === 'partial' && <div className="compact-note amber">{shot.stop_reason === 'screenshot-partial' ? '部分页面资源未能加载，截图保留已渲染内容。' : shot.error || '截图未完整完成，保留已渲染内容。'}</div>}
     {open && <ProtectedImage api={api} id={asset.id} digest={shot.sha256!} thumbnail={false} alt={`${asset.title || asset.target} 首页截图`} />}
   </Modal></>

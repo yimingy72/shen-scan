@@ -51,7 +51,7 @@ for (const fixture of [
   }
   URL.revokeObjectURL = url => { revoked.push(url); originalRevoke.call(URL, url) }
   try {
-    const asset: Asset = { id: 'fixture/shot?', run_id: 'fixture', observed_at: '', kind: 'http', target: 'screenshot.invalid', ip: '', port: 443, protocol: 'https', title: 'Fixture', screenshot: { state: 'complete', sha256: 'fixture-digest' } }
+    const asset: Asset = { id: 'fixture/shot?', run_id: 'fixture', observed_at: '', kind: 'http', target: 'screenshot.invalid', url: 'http://screenshot.invalid/start', ip: '', port: 443, protocol: 'https', title: 'Fixture', screenshot: { state: 'complete', id: 'accepted-artifact', sha256: 'fixture-digest', bytes: png.size, url: fixture.type === 'image/png' ? undefined : 'https://screenshot.invalid/captured#actual-fragment' } }
     flushSync(() => root.render(<HTTPScreenshot api={api} asset={asset} />))
     await waitFor(() => {
       const image = holder.querySelector<HTMLImageElement>('.http-screenshot-thumb img')
@@ -62,6 +62,9 @@ for (const fixture of [
     if (!('thumbnail' in fixture && fixture.thumbnail)) {
       holder.querySelector<HTMLElement>('.screenshot-trigger')!.click()
       await waitFor(() => requests.includes(fullPath), 'opening the modal did not request the original image')
+      const addresses = [...document.querySelectorAll('.screenshot-address')].map(node => node.textContent).join(' ')
+      assert(addresses.includes('入口：http://screenshot.invalid/start'), 'modal lost the entry label')
+      assert(addresses.includes(asset.screenshot?.url ? '截图页：https://screenshot.invalid/captured#actual-fragment' : '截图页：未记录'), 'modal invented or lost the actual screenshot page')
       if (fixture.allowed) {
         await waitFor(() => {
           const image = document.querySelector<HTMLImageElement>('.http-screenshot-full img')
@@ -90,5 +93,24 @@ for (const fixture of [
     URL.revokeObjectURL = originalRevoke
     holder.remove()
   }
+}
+
+for (const shot of [
+  { state: 'complete', sha256: 'reported-only' },
+  { state: 'partial', stop_reason: 'invalid-screenshot', error: 'invalid image' },
+  { state: 'partial', stop_reason: 'screenshot-reference-missing' },
+  { state: 'partial', stop_reason: 'screenshot-missing' },
+]) {
+  const holder = document.createElement('div'); document.body.append(holder)
+  const root = createRoot(holder), api = new ApiClient('/api', 'screenshot-fixture')
+  try {
+    const asset = { id: 'missing', kind: 'http', target: 'fixture.invalid', screenshot: shot } as Asset
+    flushSync(() => root.render(<HTTPScreenshot api={api} asset={asset} />))
+    assert(holder.textContent?.includes('未保存截图'), 'unaccepted metadata claimed saved image')
+    assert(!holder.querySelector('.screenshot-trigger') && !holder.querySelector('img'), 'missing artifact offered image access')
+    results.push({ name: `unavailable ${shot.stop_reason || 'digest-only'}`, passed: true })
+  } catch (error) {
+    results.push({ name: `unavailable ${shot.stop_reason || 'digest-only'}`, passed: false, error: String(error) })
+  } finally { flushSync(() => root.unmount()); api.dispose(); holder.remove() }
 }
 document.body.dataset.screenshotResults = encodeURIComponent(JSON.stringify(results))

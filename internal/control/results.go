@@ -157,7 +157,9 @@ const portResultPageQuery = portResultBase + `, page AS (SELECT * FROM ports WHE
  SELECT count(*) FILTER(WHERE is_open),COALESCE((SELECT jsonb_agg(item ORDER BY port) FROM items),'[]'::jsonb) FROM ports`
 
 const httpResultPageQuery = httpResultBase + `, page AS (SELECT * FROM filtered ORDER BY target_key,observation->>'url',id LIMIT $5 OFFSET $6)
- SELECT count(*),COALESCE((SELECT jsonb_agg((observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress') || jsonb_build_object('id',id,'source_target',target_key,'observed_at',observed_at) ORDER BY target_key,observation->>'url',id) FROM page),'[]'::jsonb) FROM filtered`
+ SELECT count(*),COALESCE((SELECT jsonb_agg((observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress') ||
+ CASE WHEN jsonb_typeof(observation->'http_progress'->'complete')='boolean' THEN jsonb_build_object('http_progress',jsonb_build_object('complete',observation->'http_progress'->'complete','stop_reason',observation->'http_progress'->'stop_reason')) ELSE '{}'::jsonb END ||
+ jsonb_build_object('id',id,'source_target',target_key,'observed_at',observed_at) ORDER BY target_key,observation->>'url',id) FROM page),'[]'::jsonb) FROM filtered`
 
 const findingResultPageQuery = findingResultBase + `, page AS (SELECT * FROM filtered ORDER BY observed_at DESC,id DESC LIMIT $6 OFFSET $7)
 	 SELECT (SELECT count(*) FROM filtered),count(*) FILTER(WHERE observation->>'finding_status'='matched'),

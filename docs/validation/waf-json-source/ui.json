@@ -1,0 +1,21 @@
+{
+  "errors": [],
+  "stored_waf": {
+    "url": "https://fixture.test/",
+    "status_code": 403,
+    "waf_vendor": "Cloudflare",
+    "waf_challenge": true,
+    "blocked_by_waf": true,
+    "signals": [
+      "cf-mitigated-challenge",
+      "block-status"
+    ],
+    "response_html": "eyJlcnJvciI6ImJsb2NrZWQifQ==",
+    "response_sha256": "35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04",
+    "response_body_storage": "inline"
+  },
+  "row": "\tfixture.test\t\nhttps://fixture.test/\n127.0.0.1:443 · HTTPS\n\t\n403\n\t跳过截图\n非 HTML 响应，跳过渲染\n\t\nActual stored JSON WAF response\n—\n\t—\t\n主动指纹未开启\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：非 HTML 响应，跳过渲染\n查看报文",
+  "dom_panels": 0,
+  "raw_panel": "原始 WAF 响应正文\nSHA-256 35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04\n{\"error\":\"blocked\"}",
+  "drawer": "https://fixture.test/\n403\n来源任务\nBrowser evidence fixes review\n\n\n探测目标\nhttps://fixture.test/\n\t\n连接地址\n127.0.0.1:443\n\n\n页面标题\nActual stored JSON WAF response\n\n\nServer\n—\n\t\n发现时间\n2026/12/7 00:00:00\n跳过截图\n非 HTML 响应，跳过渲染\nWAF / Cloudflare 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：非 HTML 响应，跳过渲染\n原始 WAF 响应正文\nSHA-256 35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04\n{\"error\":\"blocked\"}\n响应报文 (102 B)\n响应正文 (19 B)\n响应头 (91 B)\n大小 102 B\n原始解码正文 19 B\n复制报文\nHTTP/1.1 403 Forbidden\r\nCf-Mitigated: challenge\r\nContent-Type: application/json\r\n\r\n{\"error\":\"blocked\"}"
+}

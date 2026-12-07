@@ -187,12 +187,18 @@ type BrowserRequest struct {
 }
 
 type BrowserBlockedRequest struct {
+	// A suppressed static declaration is not an observed network attempt.
+	Source string `json:"source,omitempty"`
 	URL    string `json:"url"`
 	Method string `json:"method"`
 	Reason string `json:"reason"`
 }
 
 type BrowserResult struct {
+	// FinalURL is read from the verified live document at capture, independent
+	// of positive JS/DOM matches. It includes routing fragments, with secrets redacted.
+	FinalURL               string                  `json:"final_url,omitempty"`
+	WAF                    *WAFEvidence            `json:"waf,omitempty"`
 	RenderSource           *RenderSource           `json:"render_source,omitempty"`
 	JSDOMEnabled           *bool                   `json:"js_dom_enabled,omitempty"`
 	JSDOM                  *WebStage               `json:"js_dom,omitempty"`

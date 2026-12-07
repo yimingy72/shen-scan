@@ -1,0 +1,50 @@
+package control
+
+import (
+ "context"
+ "encoding/json"
+ "net/http"
+ "testing"
+
+ "scanplatform/internal/webevidence"
+)
+
+func TestReviewWAFNonHTMLDispatch(t *testing.T) {
+ for _, body := range []string{`{"error":"blocked"}`, ""} {
+  t.Run(map[bool]string{true:"empty",false:"json"}[body==""], func(t *testing.T) {
+   s, _ := newPolicyTestServer(t, "review_waf_dispatch")
+   ctx := context.Background()
+   tx, err := s.db.Begin(ctx); if err != nil {t.Fatal(err)}; defer tx.Rollback(ctx)
+   _, err = tx.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('review','review','[]','{http}','completed','{}'); INSERT INTO tasks(id,run_id,type,payload,state,derived_key,attempt_no,accepted_attempt_no,completion_id) VALUES('parent','review','http','{}','completed','parent',1,1,'done')`)
+   if err != nil {t.Fatal(err)}
+   options := &webevidence.WebScanOptions{Screenshot:true}
+   response := webevidence.Response{URL:"https://fixture.test/", Host:"fixture.test", ConnectIP:"127.0.0.1", StatusCode:403, Completeness:"full", Headers:http.Header{"Content-Type":{"application/json"},"Cf-Mitigated":{"challenge"}}, Body:[]byte(body), DecodedBytes:len(body), BodySHA256:webevidence.SHA256([]byte(body))}
+   if webevidence.DetectWAF(response)==nil {t.Fatal("review fixture must be a detected WAF block")}
+   rawEvidence, _ := json.Marshal(map[string]any{"probe":webevidence.ProbeResult{Response:response},"fingerprint":webevidence.MatchResult{Active:&webevidence.ActiveResult{Complete:true}}})
+   base := Observation{Kind:"http", URL:response.URL, Target:"fixture.test", StatusCode:403, BodyExcerpt:body, WebScanOptions:options, HTTPProgress:&webevidence.EntryProgress{Complete:true}, Evidence:string(rawEvidence), Coverage:"partial", Outcome:"incomplete"}
+   rawBase,_ := json.Marshal(base)
+   _,err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation) VALUES('asset','review','parent',1,0,0,$1)`,rawBase); if err!=nil {t.Fatal(err)}
+   payload,_ := json.Marshal(webevidence.BrowserAssignment{WebBrowserProfile:webevidence.BrowserProfile, WebScanOptions:options})
+   if err=deriveBrowserTasks(ctx,tx,"parent","review",1,"done",payload);err!=nil {t.Fatal(err)}
+   var saved []byte
+   if err=tx.QueryRow(ctx,`SELECT observation FROM assets WHERE id='asset'`).Scan(&saved);err!=nil {t.Fatal(err)}
+   var result Observation;_ =json.Unmarshal(saved,&result)
+   t.Logf("coverage=%s outcome=%s screenshot=%+v evidence=%s",result.Coverage,result.Outcome,result.Screenshot,result.Evidence)
+   var envelope struct{Browser webevidence.BrowserResult `json:"browser"`};_ =json.Unmarshal([]byte(result.Evidence),&envelope)
+   if envelope.Browser.WAF==nil || !envelope.Browser.WAF.Blocked {t.Error("detected WAF block must survive dispatch skip into visible evidence")}
+   if result.Coverage=="complete" {t.Error("WAF block must not promote site coverage to complete")}
+  })
+ }
+}
+
+func TestReviewRejectedWAFImageEvidence(t *testing.T) {
+ data:=[]byte("invalid screenshot")
+ shot:=&webevidence.BrowserScreenshot{WebStage:webevidence.WebStage{State:"complete",StopReason:"waf-blocked"},PNG:data,SHA256:webevidence.SHA256(data),Width:1280,Height:720,MediaType:"image/webp"}
+ metadata,err:=storeBrowserScreenshot(context.Background(),nil,"",1,webevidence.BrowserAssignment{},shot)
+ if err!=nil {t.Fatal(err)}
+ t.Logf("durable metadata=%+v indexed browser screenshot=%+v",metadata,shot)
+ if metadata.SHA256!=""||len(shot.PNG)!=0||metadata.StopReason!="invalid-screenshot" {t.Fatal("invalid image accepted")}
+ // Mirrors the envelope serialized by mergeBrowserObservation after storage.
+ raw,_:=json.Marshal(map[string]any{"browser":webevidence.BrowserResult{WAF:&webevidence.WAFEvidence{URL:"https://fixture.test/",Blocked:true,Vendor:"Cloudflare"},Screenshot:shot}})
+ t.Logf("persisted evidence=%s",raw)
+}

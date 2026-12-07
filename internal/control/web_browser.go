@@ -197,7 +197,11 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 			return errors.New("invalid browser parent URL")
 		}
 		if redirectTo, crossOrigin := browserCrossOriginRedirect(u, probe.Response); crossOrigin {
-			if err := markBrowserCrossOriginNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, redirectTo); err != nil {
+			reason := "cross-origin-redirect"
+			if next, _ := url.Parse(redirectTo); next != nil && u.Scheme == "https" && next.Scheme == "http" {
+				reason = "tls-downgrade-blocked"
+			}
+			if err := markBrowserNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, reason, redirectTo); err != nil {
 				return err
 			}
 			continue
@@ -315,16 +319,11 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	enabled := jsRequired
 	b.JSDOMEnabled = &enabled
 	jsStage := webevidence.WebStage{State: "not_applicable"}
-	networkComplete := len(b.Blocked) == 0 && b.BlockedCount == 0
-	for _, r := range b.Attempts {
-		u, ok := observedEndpoint(taskEndpoint{IP: p.BrowserConnectIP, URL: p.BrowserURL}, r.URL)
-		if !ok || u.Scheme != mustBrowserScheme(p.BrowserURL) || r.ConnectIP != p.BrowserConnectIP || r.Host != p.BrowserHost {
-			return errors.New("browser response escaped fixed origin or Host")
-		}
-		if r.Completeness != "full" || r.Error != "" {
-			networkComplete = false
-		}
+	networkComplete, err := validateBrowserNetwork(p, b)
+	if err != nil {
+		return err
 	}
+	b.FinalURL = webevidence.RedactURL(b.FinalURL)
 	terminalComplete := b.Complete && b.Error == ""
 	if b.JSDOM != nil {
 		terminalComplete = b.JSDOM.State == "complete" && b.JSDOM.Error == ""
@@ -354,6 +353,13 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 			}
 		}
 	}
+	if b.WAF != nil && b.WAF.Blocked {
+		b.Complete, b.StopReason = false, "waf-blocked"
+		if jsRequired {
+			jsComplete = false
+			jsStage.State, jsStage.StopReason = "partial", "waf-blocked"
+		}
+	}
 	if p.BrowserDeadline.IsZero() {
 		return errors.New("browser assignment has no fixed deadline")
 	}
@@ -381,6 +387,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 			}
 			screenshotComplete = screenshot.State == "complete"
 		}
+		screenshot.URL = b.FinalURL
 	} else {
 		b.Screenshot = nil
 	}
@@ -434,7 +441,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if jsStage.State == "not_applicable" {
 		state = "not_applicable"
 	}
-	if jsComplete && screenshotComplete && baseComplete {
+	if jsComplete && screenshotComplete && baseComplete && (b.WAF == nil || !b.WAF.Blocked) {
 		base.Coverage, base.Outcome = "complete", "identified"
 	}
 	base.Browser = nil
@@ -465,7 +472,61 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	return nil
 }
 
-func mustBrowserScheme(raw string) string { u, _ := url.Parse(raw); return u.Scheme }
+func validateBrowserNetwork(p webevidence.BrowserAssignment, b webevidence.BrowserResult) (bool, error) {
+	base, err := url.Parse(p.BrowserURL)
+	if err != nil || !webevidence.BrowserURLAllowed(base, base) {
+		return false, errors.New("invalid fixed browser URL")
+	}
+	complete := len(b.Blocked) == 0 && b.BlockedCount == 0
+	httpsLocked := base.Scheme == "https"
+	for _, r := range b.Attempts {
+		u, err := url.Parse(r.URL)
+		host := p.BrowserHost
+		if err == nil && base.Scheme == "http" && urlPortNumber(base) == 80 && u.Scheme == "https" && urlPortNumber(u) == 443 {
+			if h, port, splitErr := net.SplitHostPort(host); splitErr == nil && port == "80" {
+				host = h
+			}
+		}
+		if err != nil || !webevidence.BrowserURLAllowed(base, u) || httpsLocked && u.Scheme == "http" || r.ConnectIP != p.BrowserConnectIP || r.Host != host {
+			return false, errors.New("browser response escaped fixed origin, IP, Host or HTTPS lock")
+		}
+		if u.Scheme == "https" {
+			httpsLocked = true
+		}
+		if r.Completeness != "full" || r.Error != "" {
+			complete = false
+		}
+	}
+	if b.WAF != nil {
+		u, err := url.Parse(b.WAF.URL)
+		if err != nil || !webevidence.BrowserURLAllowed(base, u) || len(b.WAF.DOM) > 64<<10 || len(b.WAF.ResponseHTML) > 64<<10 {
+			return false, errors.New("invalid WAF evidence scope or size")
+		}
+	}
+	// Reused pixels are attributed to the actual accepted source document;
+	// validateRenderSource checks that document against its own frozen scope.
+	if b.RenderSource == nil {
+		if err := validateBrowserDocumentURL(p.BrowserURL, b.FinalURL, httpsLocked); err != nil {
+			return false, err
+		}
+	}
+	return complete, nil
+}
+
+func validateBrowserDocumentURL(baseURL, documentURL string, httpsLocked bool) error {
+	if documentURL == "" { // legacy collectors did not record document identity
+		return nil
+	}
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return errors.New("invalid document base URL")
+	}
+	u, err := url.Parse(documentURL)
+	if err != nil || len(documentURL) > 4096 || !webevidence.BrowserURLAllowed(base, u) || httpsLocked && u.Scheme == "http" {
+		return errors.New("browser document escaped fixed scope or HTTPS lock")
+	}
+	return nil
+}
 
 func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (string, bool) {
 	if base == nil || response.StatusCode < 300 || response.StatusCode >= 400 {
@@ -479,7 +540,7 @@ func browserCrossOriginRedirect(base *url.URL, response webevidence.Response) (s
 	if err != nil || dest.Hostname() == "" || (dest.Scheme != "http" && dest.Scheme != "https") {
 		return loc, true
 	}
-	if !strings.EqualFold(dest.Scheme, base.Scheme) || !strings.EqualFold(dest.Hostname(), base.Hostname()) || urlPortNumber(dest) != urlPortNumber(base) {
+	if !webevidence.BrowserURLAllowed(base, dest) {
 		return dest.String(), true
 	}
 	return "", false
@@ -497,11 +558,15 @@ func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, ba
 		}
 	}
 	if wantJS {
-		jsStage := webevidence.WebStage{State: "not_applicable", StopReason: stopReason}
+		stageReason := stopReason
+		if redirectTo != "" {
+			stageReason += ": " + redirectTo
+		}
+		jsStage := webevidence.WebStage{State: "not_applicable", StopReason: stageReason}
 		base.Browser = &webevidence.BrowserStage{
 			Profile:    webevidence.BrowserProfile,
 			State:      "not_applicable",
-			StopReason: stopReason,
+			StopReason: stageReason,
 			JSDOM:      &jsStage,
 		}
 	}
@@ -510,23 +575,47 @@ func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, ba
 		Fingerprint webevidence.MatchResult `json:"fingerprint"`
 	}
 	if json.Unmarshal([]byte(base.Evidence), &original) == nil {
-		baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
-		for _, gap := range original.Probe.CapabilityGaps {
-			switch gap {
-			case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
-			default:
-				baseComplete = false
-			}
+		response := original.Probe.Response
+		body := []byte(base.BodyExcerpt)
+		if len(body) == response.DecodedBytes && webevidence.SHA256(body) == response.BodySHA256 {
+			response.Body = body
 		}
-		if original.Fingerprint.Active != nil {
-			for _, r := range original.Fingerprint.Active.Rules {
-				if r.Status == "failed" || r.Status == "partial" {
+		if waf := webevidence.DetectWAF(response); waf != nil {
+			// Rendering applicability is independent of site coverage: even an
+			// empty/JSON challenge is an observed block, not a successful scan.
+			base.Coverage, base.Outcome = "partial", "incomplete"
+			if base.Browser == nil {
+				base.Browser = &webevidence.BrowserStage{Profile: webevidence.BrowserProfile, State: "not_applicable"}
+			}
+			base.Browser.StopReason = "waf-blocked"
+			var envelope map[string]json.RawMessage
+			_ = json.Unmarshal([]byte(base.Evidence), &envelope)
+			b := webevidence.BrowserResult{WAF: waf, StopReason: "waf-blocked", JSDOMEnabled: &wantJS, JSDOM: base.Browser.JSDOM}
+			if base.Screenshot != nil {
+				b.Screenshot = &webevidence.BrowserScreenshot{WebStage: base.Screenshot.WebStage}
+			}
+			envelope["browser"], _ = json.Marshal(b)
+			raw, _ := json.Marshal(envelope)
+			base.Evidence = string(raw)
+		} else {
+			baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
+			for _, gap := range original.Probe.CapabilityGaps {
+				switch gap {
+				case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
+				default:
 					baseComplete = false
 				}
 			}
-		}
-		if baseComplete {
-			base.Coverage, base.Outcome = "complete", "identified"
+			if original.Fingerprint.Active != nil {
+				for _, r := range original.Fingerprint.Active.Rules {
+					if r.Status == "failed" || r.Status == "partial" {
+						baseComplete = false
+					}
+				}
+			}
+			if baseComplete {
+				base.Coverage, base.Outcome = "complete", "identified"
+			}
 		}
 	}
 	raw, err := json.Marshal(base)

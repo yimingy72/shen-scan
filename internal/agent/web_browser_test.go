@@ -10,12 +10,93 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"scanplatform/internal/webevidence"
 )
+
+func TestBrowserTaskHTTPSUpgradeAdmission(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "browser-admission-fixture")
+	program := `#!` + python + `
+import sys,json,time,urllib.request,urllib.error,urllib.parse
+for line in sys.stdin:
+    p=json.loads(line); base=urllib.parse.urlsplit(p['url'])
+    port=base.port; secureport=443 if port==80 else port
+    secure='https://'+base.hostname+':'+str(secureport)+'/captured'
+    def admit(url,seq,expected=200,token=None):
+        body=json.dumps({'id':p['id'],'url':url,'request_seq':seq}).encode()
+        req=urllib.request.Request(p['admission_url'],body,{'Authorization':'Bearer '+(token or p['admission_token'])})
+        try:
+            with urllib.request.urlopen(req) as r: code=r.status
+        except urllib.error.HTTPError as e: code=e.code
+        assert code==expected,(url,code,expected)
+    admit(p['url'],1); admit(secure,2)
+    time.sleep(.15); admit(secure,2)
+    for url,seq in [('https://127.0.0.3:'+str(secureport)+'/',3),('https://'+base.hostname+':8443/',3),('https://user:pass@'+base.hostname+':'+str(secureport)+'/',3),(p['url'],3),(secure+'#fragment',3),(secure+'/changed',2),(secure,0)]:
+        admit(url,seq,400)
+    admit(secure,3,401,'wrong-token')
+    result={k:p[k] for k in ['id','protocol','profile','identity','parent','cff_sha256']}
+    result.update(requests=2,complete=False,stop_reason='fixture-complete')
+    print(json.dumps(result),flush=True)
+`
+	if err := os.WriteFile(path, []byte(program), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEB_PROBE_BINARY", path)
+	for _, port := range []int{80, 18080} {
+		t.Run(fmt.Sprint(port), func(t *testing.T) {
+			var grants atomic.Int32
+			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request struct {
+					IP   string `json:"connect_ip"`
+					Host string `json:"host"`
+					Port int    `json:"port"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Error(err)
+				}
+				if request.IP != "127.0.0.2" || request.Host != "127.0.0.2" || request.Port != port {
+					t.Errorf("permit escaped original assignment: %+v", request)
+				}
+				if !strings.HasSuffix(r.URL.Path, "/http-permit") {
+					t.Error("unexpected control request", r.URL)
+				}
+				grants.Add(1)
+				now := time.Now()
+				json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(100 * time.Millisecond)})
+			}))
+			defer control.Close()
+			a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "fixture", Hostname: "local", SessionID: "session", AllowPrivateTargets: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.browser.stop()
+			entry := fmt.Sprintf("http://127.0.0.2:%d/start", port)
+			p := httpPayload{BrowserAssignment: webevidence.BrowserAssignment{Phase: "browser", WebBrowserProfile: webevidence.BrowserProfile, WebScanOptions: &webevidence.WebScanOptions{Screenshot: true}, BrowserCFFSHA256: webevidence.SHA256(nil), BrowserURL: entry, BrowserConnectIP: "127.0.0.2", BrowserHost: fmt.Sprintf("127.0.0.2:%d", port), BrowserDeadline: time.Now().Add(time.Minute)}, Endpoints: []Endpoint{{IP: "127.0.0.2", URL: entry, Port: port}}}
+			payload, _ := json.Marshal(p)
+			var result webevidence.BrowserResult
+			err = a.runBrowserTask(context.Background(), Task{ID: "browser", AttemptNo: 1, Payload: payload}, func(o Observation) error {
+				var e struct {
+					Browser webevidence.BrowserResult `json:"browser"`
+				}
+				err := json.Unmarshal([]byte(o.Evidence), &e)
+				result = e.Browser
+				return err
+			})
+			if err != nil || result.Error != "" || result.Requests != 2 || grants.Load() != 3 || result.PermitGrants == nil || *result.PermitGrants != 3 {
+				t.Fatalf("actual Agent admission failed: err=%v result=%+v grants=%d", err, result, grants.Load())
+			}
+			t.Logf("Agent task admitted HTTP + HTTPS; logical=2 grants=3; third-party/port/userinfo/fragment/downgrade/changed-sequence/token rejected; fixed IP charged at assignment port %d", port)
+		})
+	}
+}
 
 func TestBrowserRenewedPermitsKeepLogicalRequestCount(t *testing.T) {
 	python, err := exec.LookPath("python3")

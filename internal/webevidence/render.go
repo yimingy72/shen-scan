@@ -41,6 +41,9 @@ func RenderSkipReason(r Response) string {
 	if !BrowserApplicable(r) {
 		return "non-html-content-type"
 	}
+	if DetectWAF(r) != nil {
+		return ""
+	}
 	if (r.StatusCode == 403 || r.StatusCode == 404) && len(r.Body) <= 512 {
 		text := strings.TrimSpace(string(r.Body))
 		if text != "" && !strings.ContainsAny(text, "<>") {

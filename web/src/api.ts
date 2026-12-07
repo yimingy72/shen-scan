@@ -43,6 +43,7 @@ export interface Verification {
 export type WebStage = { state: string; error?: string; stop_reason?: string }
 export interface Asset {
   web_scan_options?: WebScanOptions
+  http_progress?: { complete: boolean; stop_reason?: string }
   screenshot?: WebStage & { id?: string; url?: string; width?: number; height?: number; sha256?: string; bytes?: number }
   browser?: { profile: string; state: string; stop_reason?: string; requests?: number; js_dom?: WebStage; screenshot?: WebStage }
   positive_port_receipt?: { id: string; source_task_id: string; source_attempt_no: number; batch_seq: number; batch_sha256: string; accepted_at: string; coverage_independent: boolean }

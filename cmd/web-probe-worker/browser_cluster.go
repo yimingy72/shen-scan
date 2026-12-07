@@ -21,7 +21,7 @@ import (
 
 func validateBrowserTarget(input webevidence.ProbeRequest) (*url.URL, error) {
 	u, err := url.Parse(input.URL)
-	if err != nil || u == nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || net.ParseIP(input.ConnectIP) == nil || u.Fragment != "" || len(u.String()) > 4096 {
+	if err != nil || !webevidence.BrowserURLAllowed(u, u) || net.ParseIP(input.ConnectIP) == nil || u.Fragment != "" || len(u.String()) > 4096 {
 		return nil, fmt.Errorf("invalid fixed browser target")
 	}
 	return u, nil
@@ -40,6 +40,13 @@ func browserFixedIdentity(input webevidence.ProbeRequest, target *url.URL) (host
 	}
 	if sni == "" {
 		sni = target.Hostname()
+	}
+	if net.ParseIP(sni) == nil {
+		normalized, normalizeErr := idna.Lookup.ToASCII(strings.ToLower(sni))
+		if normalizeErr != nil {
+			return "", "", fmt.Errorf("invalid fixed browser SNI")
+		}
+		sni = normalized
 	}
 	if len(host) > 1024 || len(sni) > 253 || strings.ContainsAny(host, "\r\n/\t ") || (strings.ContainsAny(sni, "\r\n/:\t ") && net.ParseIP(sni) == nil) {
 		err = fmt.Errorf("invalid fixed browser Host/SNI")
@@ -205,6 +212,9 @@ func staticBrowserPlan(plan browserfp.Plan) bool {
 
 func renderClusterKey(input webevidence.BrowserRequest, jsStatic bool) (string, string) {
 	s := input.Seed
+	if s != nil && webevidence.DetectWAF(*s) != nil {
+		return "", ""
+	}
 	if s == nil || !jsStatic || s.Completeness != "full" || s.URL != input.URL || s.DecodedBytes != len(s.Body) || s.BodySHA256 != webevidence.SHA256(s.Body) || s.StatusCode < 200 || s.StatusCode >= 300 || input.Parent.TaskID == "" || input.Parent.CompletionID == "" || s.Headers.Get("Set-Cookie") != "" || webevidence.RenderSkipReason(*s) != "" {
 		return "", ""
 	}

@@ -67,6 +67,8 @@ API 前缀为 `/api`，请求及响应使用 JSON。除健康检查外，管理�
 
 创建 HTTP 任务可传 `web_scan_options:{"passive":true,"active":true,"js_dom":false,"screenshot":false}`。省略该对象采用上述默认；显式全 false 表示仅采集。四项互不依赖，截图不要求开启 JS/DOM 指纹。策略冻结在任务中，Run 与 HTTP 结果均返回选择范围；历史快照保留原执行。列表的 `screenshot` 只含状态、尺寸、摘要和标识，不含图像字节；详情和图像地址都按接受的执行凭证鉴权。见 [HTTP 浏览器能力](HTTP_BROWSER.md)。
 
+HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason`，不发送规则数组或原始报文。缺少摘要表示主动阶段未知，不能据此推断未执行或未完成。`screenshot.id/sha256/bytes` 来自存储校验接受的图片；worker evidence 中的摘要不代表已保存。`screenshot.url` 与 `evidence.browser.final_url` 保存截图时经实际文档核对的页面 URL（包含路由 fragment，敏感参数按导出摘要规则脱敏），独立于 JS / DOM 是否命中。与 HTTP 入口 `url` 分开展示；旧采集器缺字段时显示未记录，不能从网络 attempts 拼造 fragment。复用截图的 URL 归属于已接受的实际来源文档，由来源父证据另行校验范围。
+
 列表使用 `limit`、`offset` 分页。完整端口覆盖按被接受的完成版本计算。P1新增独立的阳性端口凭证及Nuclei逐模板凭证：在有效执行中确认收到的这些证据可跨attempt保留；它们不替代完整端口区间覆盖。目标结果增加 `port_coverage`，端口列表增加 `port_observation_id/positive_port_receipt_id`，端口观测详情的 `positive_port_receipt` 包含来源task、attempt、batch和完整摘要。`task_total` 是内部执行批次数，派生任务后会增加；目标完成进度使用 `target_done / target_count`。
 
 ## 任务导出与清理

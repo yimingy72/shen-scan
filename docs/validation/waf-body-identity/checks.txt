@@ -1,0 +1,183 @@
+
+===== before/frozen-replay.txt raw_sha256=aa7fb80eda967bce7f22c76e9c72fcadbec1bcb2d38b6823219b19706be7b2b3 =====
+VALIDATION_LOCK_ACQUIRED mode=before
+waiting for server to start.... done
+server started
+GO_COMMAND=go test -p=1 -race -count=1 -v -overlay $REPO/.cache/waf-body-identity/review-overlay.json ./internal/control -run ^TestReviewNonHTMLHashOnlyEvidence$
+=== RUN   TestReviewNonHTMLHashOnlyEvidence
+=== RUN   TestReviewNonHTMLHashOnlyEvidence/json
+    review_hash_only_test.go:39: coverage=partial outcome=incomplete screenshot=&{WebStage:{State:not_applicable Error: StopReason:non-html-content-type} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":403,"waf_vendor":"Cloudflare","waf_challenge":true,"blocked_by_waf":true,"signals":["cf-mitigated-challenge","block-status"],"dom_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","dom_source":"response-html","response_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"js_dom_enabled":false,"screenshot":{"state":"not_applicable","stop_reason":"non-html-content-type"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false,"stop_reason":"waf-blocked"},"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body_storage":"hash_only","body_sha256":"1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d","encoded_bytes":0,"decoded_bytes":163872,"completeness":"full"},"requests":0}}
+    review_hash_only_test.go:51: wrong stored WAF digest: got=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 expected=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d decoded_bytes=163872 preview=0 DOMsource=response-html
+    review_hash_only_test.go:69: committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=non-html-content-type browser tasks=0
+--- FAIL: TestReviewNonHTMLHashOnlyEvidence (0.69s)
+    --- FAIL: TestReviewNonHTMLHashOnlyEvidence/json (0.68s)
+FAIL
+FAIL	scanplatform/internal/control	0.755s
+FAIL
+GO_TEST_EXIT=1
+waiting for server to shut down.... done
+server stopped
+PRIVATE_PG_STOP_EXIT=0
+
+===== after/root-pg.txt raw_sha256=396db58ede22a5d1487d7049336cb695f533448148964093e7a5302c0a13a4f0 =====
+VALIDATION_LOCK_ACQUIRED mode=after
+SHARED_COMMAND=go test -p=1 -race -count=1 -v ./internal/webevidence ./internal/agent -run ^Test(WAF.*|CompactProbeDoesNotDiscardMatcherInput)$
+=== RUN   TestWAFReadOnlyClassification
+=== RUN   TestWAFReadOnlyClassification/cf-header-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-html-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-200-challenge
+=== RUN   TestWAFReadOnlyClassification/cf-block
+=== RUN   TestWAFReadOnlyClassification/sucuri
+=== RUN   TestWAFReadOnlyClassification/aws-waf
+=== RUN   TestWAFReadOnlyClassification/generic-waf
+=== RUN   TestWAFReadOnlyClassification/cdn-normal
+=== RUN   TestWAFReadOnlyClassification/normal-turnstile-widget
+=== RUN   TestWAFReadOnlyClassification/ordinary-forbidden
+=== RUN   TestWAFReadOnlyClassification/ordinary-access-denied
+=== RUN   TestWAFReadOnlyClassification/ordinary-ratelimit
+=== RUN   TestWAFReadOnlyClassification/ordinary-unavailable
+--- PASS: TestWAFReadOnlyClassification (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-header-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-html-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-200-challenge (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cf-block (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/sucuri (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/aws-waf (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/generic-waf (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/cdn-normal (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/normal-turnstile-widget (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-forbidden (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-access-denied (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-ratelimit (0.00s)
+    --- PASS: TestWAFReadOnlyClassification/ordinary-unavailable (0.00s)
+=== RUN   TestWAFHTMLBlockRemainsRenderable
+--- PASS: TestWAFHTMLBlockRemainsRenderable (0.00s)
+=== RUN   TestWAFRawBytesAndUTF8PreviewBounds
+--- PASS: TestWAFRawBytesAndUTF8PreviewBounds (0.04s)
+=== RUN   TestWAFResponseBodyIdentity
+=== RUN   TestWAFResponseBodyIdentity/hash-only-long
+=== RUN   TestWAFResponseBodyIdentity/hash-only-small
+=== RUN   TestWAFResponseBodyIdentity/small-complete
+=== RUN   TestWAFResponseBodyIdentity/empty-proven
+=== RUN   TestWAFResponseBodyIdentity/empty-unproven
+=== RUN   TestWAFResponseBodyIdentity/missing-hash
+=== RUN   TestWAFResponseBodyIdentity/invalid-hash
+=== RUN   TestWAFResponseBodyIdentity/prefix-known-digest
+=== RUN   TestWAFResponseBodyIdentity/prefix-no-digest
+=== RUN   TestWAFResponseBodyIdentity/unknown-byte-count
+--- PASS: TestWAFResponseBodyIdentity (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/hash-only-long (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/hash-only-small (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/small-complete (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/empty-proven (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/empty-unproven (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/missing-hash (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/invalid-hash (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/prefix-known-digest (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/prefix-no-digest (0.00s)
+    --- PASS: TestWAFResponseBodyIdentity/unknown-byte-count (0.00s)
+PASS
+ok  	scanplatform/internal/webevidence	1.093s
+=== RUN   TestCompactProbeDoesNotDiscardMatcherInput
+--- PASS: TestCompactProbeDoesNotDiscardMatcherInput (0.00s)
+=== RUN   TestWAFCompactedParentFixtures
+    web_waf_body_test.go:37: long-json: decoded_bytes=163872 excerpt_bytes=131072 body_storage=hash_only parent_sha256=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d
+    web_waf_body_test.go:37: small-json: decoded_bytes=19 excerpt_bytes=19 body_storage=hash_only parent_sha256=35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04
+    web_waf_body_test.go:37: empty: decoded_bytes=0 excerpt_bytes=0 body_storage=hash_only parent_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+--- PASS: TestWAFCompactedParentFixtures (0.06s)
+PASS
+ok  	scanplatform/internal/agent	1.088s
+SHARED_TEST_EXIT=0
+The files belonging to this database system will be owned by user "orca".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "C".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+creating directory $REPO/.cache/waf-body-identity/after-pgdata ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default max_connections ... 100
+selecting default shared_buffers ... 128MB
+selecting default time zone ... Etc/UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+Success. You can now start the database server using:
+
+    $PG_BIN/pg_ctl -D $REPO/.cache/waf-body-identity/after-pgdata -l logfile start
+
+waiting for server to start.... done
+server started
+GO_COMMAND=go test -p=1 -race -count=1 -v -overlay $REPO/.cache/waf-body-identity/review-overlay.json ./internal/control -run ^Test(ReviewNonHTMLHashOnlyEvidence|PostgresWAF(NonHTMLDispatchEvidence|CompactedBodyIdentity))$
+=== RUN   TestReviewNonHTMLHashOnlyEvidence
+=== RUN   TestReviewNonHTMLHashOnlyEvidence/json
+    review_hash_only_test.go:39: coverage=partial outcome=incomplete screenshot=&{WebStage:{State:not_applicable Error: StopReason:non-html-content-type} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":403,"waf_vendor":"Cloudflare","waf_challenge":true,"blocked_by_waf":true,"signals":["cf-mitigated-challenge","block-status"],"response_sha256":"1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d","response_body_storage":"hash_only"},"js_dom_enabled":false,"screenshot":{"state":"not_applicable","stop_reason":"non-html-content-type"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false,"stop_reason":"waf-blocked"},"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body_storage":"hash_only","body_sha256":"1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d","encoded_bytes":0,"decoded_bytes":163872,"completeness":"full"},"requests":0}}
+    review_hash_only_test.go:69: committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=non-html-content-type browser tasks=0
+--- PASS: TestReviewNonHTMLHashOnlyEvidence (0.54s)
+    --- PASS: TestReviewNonHTMLHashOnlyEvidence/json (0.54s)
+=== RUN   TestPostgresWAFNonHTMLDispatchEvidence
+=== RUN   TestPostgresWAFNonHTMLDispatchEvidence/json
+    web_browser_evidence_test.go:53: coverage=partial outcome=incomplete screenshot=&{WebStage:{State:not_applicable Error: StopReason:non-html-content-type} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":403,"waf_vendor":"Cloudflare","waf_challenge":true,"blocked_by_waf":true,"signals":["cf-mitigated-challenge","block-status"],"dom":"{\"error\":\"blocked\"}","dom_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","dom_source":"response-html","response_html":"eyJlcnJvciI6ImJsb2NrZWQifQ==","response_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","response_body_storage":"inline"},"js_dom_enabled":false,"screenshot":{"state":"not_applicable","stop_reason":"non-html-content-type"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false,"stop_reason":"waf-blocked"},"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body":"eyJlcnJvciI6ImJsb2NrZWQifQ==","body_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","encoded_bytes":0,"decoded_bytes":19,"completeness":"full"},"requests":0}}
+    web_browser_evidence_test.go:83: committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=non-html-content-type browser tasks=0
+=== RUN   TestPostgresWAFNonHTMLDispatchEvidence/empty
+    web_browser_evidence_test.go:53: coverage=partial outcome=incomplete screenshot=&{WebStage:{State:not_applicable Error: StopReason:empty-response} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":403,"waf_vendor":"Cloudflare","waf_challenge":true,"blocked_by_waf":true,"signals":["cf-mitigated-challenge","block-status"],"response_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","response_body_storage":"inline"},"js_dom_enabled":false,"screenshot":{"state":"not_applicable","stop_reason":"empty-response"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false,"stop_reason":"waf-blocked"},"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","encoded_bytes":0,"decoded_bytes":0,"completeness":"full"},"requests":0}}
+    web_browser_evidence_test.go:83: committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=empty-response browser tasks=0
+--- PASS: TestPostgresWAFNonHTMLDispatchEvidence (0.82s)
+    --- PASS: TestPostgresWAFNonHTMLDispatchEvidence/json (0.38s)
+    --- PASS: TestPostgresWAFNonHTMLDispatchEvidence/empty (0.44s)
+=== RUN   TestPostgresWAFCompactedBodyIdentity
+    web_waf_body_test.go:33: loading actual Agent webProbeObservation/fullWebObservation/compactProbe output
+=== RUN   TestPostgresWAFCompactedBodyIdentity/long-json
+    web_waf_body_test.go:156: committed/read parent_sha=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d WAF_sha=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d decoded_bytes=163872 excerpt_bytes=131072 preview_bytes=0 storage=hash_only DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/small-json
+    web_waf_body_test.go:156: committed/read parent_sha=35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04 WAF_sha=35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04 decoded_bytes=19 excerpt_bytes=19 preview_bytes=19 storage=inline DOMsource="response-html" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/empty
+    web_waf_body_test.go:156: committed/read parent_sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 WAF_sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 decoded_bytes=0 excerpt_bytes=0 preview_bytes=0 storage=inline DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/missing-bytes
+    web_waf_body_test.go:156: committed/read parent_sha=35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04 WAF_sha=35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04 decoded_bytes=19 excerpt_bytes=0 preview_bytes=0 storage=hash_only DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/short-excerpt
+    web_waf_body_test.go:156: committed/read parent_sha=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d WAF_sha=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d decoded_bytes=163872 excerpt_bytes=32 preview_bytes=0 storage=hash_only DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/missing-hash
+    web_waf_body_test.go:156: committed/read parent_sha= WAF_sha= decoded_bytes=19 excerpt_bytes=19 preview_bytes=0 storage=unknown DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/invalid-hash
+    web_waf_body_test.go:156: committed/read parent_sha=invalid WAF_sha= decoded_bytes=163872 excerpt_bytes=131072 preview_bytes=0 storage=unknown DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/missing-metadata
+    web_waf_body_test.go:156: committed/read parent_sha= WAF_sha= decoded_bytes=0 excerpt_bytes=0 preview_bytes=0 storage=unknown DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+=== RUN   TestPostgresWAFCompactedBodyIdentity/stored-prefix
+    web_waf_body_test.go:156: committed/read parent_sha=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d WAF_sha=1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d decoded_bytes=163872 excerpt_bytes=131072 preview_bytes=65536 storage=prefix DOMsource="" coverage=partial outcome=incomplete block=waf-blocked children=0
+--- PASS: TestPostgresWAFCompactedBodyIdentity (5.11s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/long-json (0.60s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/small-json (0.48s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/empty (0.45s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/missing-bytes (0.48s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/short-excerpt (0.53s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/missing-hash (0.46s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/invalid-hash (0.70s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/missing-metadata (0.41s)
+    --- PASS: TestPostgresWAFCompactedBodyIdentity/stored-prefix (0.95s)
+PASS
+ok  	scanplatform/internal/control	7.549s
+GO_TEST_EXIT=0
+waiting for server to shut down.... done
+server stopped
+PRIVATE_PG_STOP_EXIT=0
+
+===== after/helper-nonhtml.txt raw_sha256=646b77ca1b8330688ca4dd834dc30312a0a632f9a8afef6fc004ac928f5e2bcd =====
+=== RUN   TestBrowserWAFNonHTMLKeepsBlockReason
+--- PASS: TestBrowserWAFNonHTMLKeepsBlockReason (0.00s)
+PASS
+ok  	scanplatform/webprobe	1.909s
+
+===== after/helper-static.txt raw_sha256=848b4f4f975f272be209f2f421d3430ec111efdac5012b325be593c41b970d52 =====
+=== RUN   TestBrowserWAFStaticEvidenceNoChallengeExecution
+=== RUN   TestBrowserWAFStaticEvidenceNoChallengeExecution/chrome
+    browser_waf_test.go:114: engine=chrome WAF=Cloudflare challenge=true stop=waf-blocked HTTP=1 permits=1 external_hits=0 solve_hits=0 WebP=4152
+--- PASS: TestBrowserWAFStaticEvidenceNoChallengeExecution (4.12s)
+    --- PASS: TestBrowserWAFStaticEvidenceNoChallengeExecution/chrome (4.12s)
+PASS
+ok  	scanplatform/webprobe	6.008s

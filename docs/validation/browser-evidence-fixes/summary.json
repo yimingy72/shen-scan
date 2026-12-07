@@ -1,0 +1,38 @@
+{
+  "code_commit": "6307f639072a7b27135c465ab8e7bad86edf37dd",
+  "code_tree": "c7ca34406a565d3f629007a5396eceabdd67347c",
+  "helper_input": "http://127.0.0.1:46461/start",
+  "actual_screenshot_url": "http://127.0.0.1:46461/captured#actual-fragment",
+  "helper_final_url": "http://127.0.0.1:46461/captured#actual-fragment",
+  "helper_matches": [],
+  "requests": 2,
+  "durable_screenshot": {
+    "state": "partial",
+    "error": "some page resources were blocked or incomplete",
+    "stop_reason": "waf-blocked",
+    "id": "54806601-2416-49e3-83ad-92d0385bb6a4",
+    "url": "http://127.0.0.1:46461/captured#actual-fragment",
+    "width": 1280,
+    "height": 720,
+    "sha256": "6e3b7fc3e127fa2c385b036f7ae5077d3cd765f5f7c4e86fc5d9236ef7cd7ed1",
+    "bytes": 4544,
+    "media_type": "image/webp",
+    "dhash": "8000000000000000"
+  },
+  "persisted_coverage": "partial",
+  "ui_modal_address": "入口：http://127.0.0.1:46461/start\n截图页：http://127.0.0.1:46461/captured#actual-fragment",
+  "ui_errors": [],
+  "exits": {
+    "document": "0",
+    "control": "0",
+    "tls-selfsigned": "0",
+    "tls-expired": "0",
+    "tls-401": "0",
+    "web-build": "0",
+    "web-test": "0",
+    "ui": "0"
+  },
+  "artifact_sha256": "6e3b7fc3e127fa2c385b036f7ae5077d3cd765f5f7c4e86fc5d9236ef7cd7ed1",
+  "artifact_bytes": 4544,
+  "window_released": true
+}

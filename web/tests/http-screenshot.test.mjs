@@ -24,7 +24,7 @@ test('protected screenshot thumbnails and full-size modal', { timeout: 90000 }, 
     await page.waitForFunction(() => !!document.body.dataset.screenshotResults)
     const results = await page.evaluate(() => JSON.parse(decodeURIComponent(document.body.dataset.screenshotResults)))
     assert.deepEqual(errors, [], 'unexpected browser execution errors')
-    assert.equal(results.length, 10, JSON.stringify(results))
+    assert.equal(results.length, 14, JSON.stringify(results))
     for (const result of results) await t.test(result.name, () => assert.equal(result.passed, true, result.error))
   } finally {
     try { await browser?.close() } finally { await server?.close() }

@@ -1,0 +1,75 @@
+=== RUN   TestReviewWAFNonHTMLDispatch
+=== RUN   TestReviewWAFNonHTMLDispatch/json
+    review_browser_test.go:32: coverage=complete outcome=identified screenshot=&{WebStage:{State:not_applicable Error: StopReason:non-html-content-type} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body":"eyJlcnJvciI6ImJsb2NrZWQifQ==","body_sha256":"35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04","encoded_bytes":0,"decoded_bytes":19,"completeness":"full"},"requests":0}}
+    review_browser_test.go:34: detected WAF block must survive dispatch skip into visible evidence
+    review_browser_test.go:35: WAF block must not promote site coverage to complete
+=== RUN   TestReviewWAFNonHTMLDispatch/empty
+    review_browser_test.go:32: coverage=complete outcome=identified screenshot=&{WebStage:{State:not_applicable Error: StopReason:empty-response} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} evidence={"fingerprint":{"identity":{},"active":{"requests":0,"complete":true},"protocol":"","id":"","bundle":""},"probe":{"identity":{},"id":"","protocol":"","engine":"","profile":"","response":{"url":"https://fixture.test/","connect_ip":"127.0.0.1","host":"fixture.test","observed_at":"0001-01-01T00:00:00Z","status_code":403,"headers":{"Cf-Mitigated":["challenge"],"Content-Type":["application/json"]},"body_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","encoded_bytes":0,"decoded_bytes":0,"completeness":"full"},"requests":0}}
+    review_browser_test.go:34: detected WAF block must survive dispatch skip into visible evidence
+    review_browser_test.go:35: WAF block must not promote site coverage to complete
+--- FAIL: TestReviewWAFNonHTMLDispatch (11.69s)
+    --- FAIL: TestReviewWAFNonHTMLDispatch/json (8.79s)
+    --- FAIL: TestReviewWAFNonHTMLDispatch/empty (2.90s)
+=== RUN   TestReviewRejectedWAFImageEvidence
+    review_browser_test.go:45: durable metadata=&{WebStage:{State:partial Error:invalid or oversized WebP frame/container StopReason:invalid-screenshot} ID: URL: Width:0 Height:0 SHA256: Bytes:0 MediaType: DHash:} indexed browser screenshot=&{WebStage:{State:partial Error:invalid or oversized WebP frame/container StopReason:invalid-screenshot} PNG:[] Width:1280 Height:720 SHA256:c11c98f0067e0c770d6e4f051850c5abf9fa1420a117bc2298d43710b6208d66 MediaType:image/webp DHash: ReferenceOnly:false}
+    review_browser_test.go:49: persisted evidence={"browser":{"waf":{"url":"https://fixture.test/","status_code":0,"waf_vendor":"Cloudflare","blocked_by_waf":true,"signals":null},"screenshot":{"state":"partial","error":"invalid or oversized WebP frame/container","stop_reason":"invalid-screenshot","width":1280,"height":720,"sha256":"c11c98f0067e0c770d6e4f051850c5abf9fa1420a117bc2298d43710b6208d66","media_type":"image/webp"},"id":"","protocol":"","profile":"","identity":{},"parent":{"task_id":"","attempt_no":0,"completion_id":"","observation_id":"","observation_sha256":"","identity":{}},"cff_sha256":"","engine":"","total_rules":0,"evaluated_rules":0,"unsupported_rules":0,"incomplete_rules":0,"requests":0,"complete":false}}
+--- PASS: TestReviewRejectedWAFImageEvidence (0.00s)
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/downgrade
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-ip
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/third-party
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-port
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/changed-host
+=== RUN   TestBrowserHTTPSUpgradeDispatchAndMergeScope/waf-scope
+--- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope (0.01s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/downgrade (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-ip (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/third-party (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/different-port (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/changed-host (0.00s)
+    --- PASS: TestBrowserHTTPSUpgradeDispatchAndMergeScope/waf-scope (0.00s)
+=== RUN   TestPostgresRenderReuseSourceFences
+=== RUN   TestPostgresRenderReuseSourceFences/other-run
+=== RUN   TestPostgresRenderReuseSourceFences/scope-spoof
+=== RUN   TestPostgresRenderReuseSourceFences/old-child-attempt
+=== RUN   TestPostgresRenderReuseSourceFences/changed-source
+=== RUN   TestPostgresRenderReuseSourceFences/old-parent-attempt
+=== RUN   TestPostgresRenderReuseSourceFences/legacy-cross-parent
+=== RUN   TestPostgresRenderReuseSourceFences/unknown-source-child
+--- PASS: TestPostgresRenderReuseSourceFences (4.12s)
+    --- PASS: TestPostgresRenderReuseSourceFences/other-run (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/scope-spoof (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/old-child-attempt (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/changed-source (0.01s)
+    --- PASS: TestPostgresRenderReuseSourceFences/old-parent-attempt (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/legacy-cross-parent (0.00s)
+    --- PASS: TestPostgresRenderReuseSourceFences/unknown-source-child (0.00s)
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/complete
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/browser-unavailable
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/base-error-preserved
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin-base-error
+=== RUN   TestPostgresBrowserPhaseMergeBudgetAndFence/waf-blocked
+    web_browser_test.go:297: PASS browser claim reference/inline and replay retained; no rule persistence; parent visible before browser; independent claim; cumulative budget; stale, paused, expired and changed-parent fences; merged positive preservation; one endpoint; effective final coverage
+--- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence (49.07s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/complete (6.07s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/browser-unavailable (7.19s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/base-error-preserved (9.50s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin (5.10s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/cross-origin-base-error (8.52s)
+    --- PASS: TestPostgresBrowserPhaseMergeBudgetAndFence/waf-blocked (12.68s)
+=== RUN   TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable
+--- PASS: TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable (7.41s)
+=== RUN   TestPostgresScreenshotArtifactServing
+=== RUN   TestPostgresScreenshotArtifactServing/png
+=== RUN   TestPostgresScreenshotArtifactServing/webp
+--- PASS: TestPostgresScreenshotArtifactServing (57.98s)
+    --- PASS: TestPostgresScreenshotArtifactServing/png (51.49s)
+    --- PASS: TestPostgresScreenshotArtifactServing/webp (6.48s)
+FAIL
+FAIL	scanplatform/internal/control	130.806s
+FAIL
