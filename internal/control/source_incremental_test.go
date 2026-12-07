@@ -471,10 +471,15 @@ func TestSourceIRPassiveProfileFreezingAndClaim(t *testing.T) {
 	if claim.Task == nil || claim.Task.RunID != legacy.ID {
 		t.Fatal("legacy empty-profile task became unavailable")
 	}
+	// A hostname can expand into several HTTP seeds. Exclude the remaining
+	// legacy seeds so the next claim isolates the new-profile admission check.
+	if _, err := s.db.Exec(ctx, `UPDATE runs SET status='paused' WHERE id=$1`, legacy.ID); err != nil {
+		t.Fatal(err)
+	}
 	claim.Task = nil
 	callAPI(t, h, http.MethodPost, "/api/tasks/claim", oldToken, request(oldID, "legacy-profile-worker", "old-cannot-ignore-new-profile", ""), 200, &claim)
 	if claim.Task != nil {
-		t.Fatal("legacy worker claimed new profile")
+		t.Fatalf("legacy worker claimed new profile: run=%s expected blocked=%s payload=%s", claim.Task.RunID, fresh.ID, claim.Task.Payload)
 	}
 	newID, newToken := register("ir-profile-worker")
 	callAPI(t, h, http.MethodPost, "/api/tasks/claim", newToken, request(newID, "ir-profile-worker", "unknown-profile", "unknown"), 400, nil)
