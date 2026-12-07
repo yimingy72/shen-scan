@@ -282,3 +282,14 @@ KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.0653313
 
 失败二：FingerprintHub 直接 JSON decode 快路径虽然通过原靶场，但 JSON 会接纳 YAML tag decoder 忽略的大小写/Unicode 折叠字段。外部负对照移除兼容 guard 后，`TestHubBatchNeutronParity/yaml-uppercase-condition-ignored` 和 `yaml-unicode-field-ignored` 确定性失败，batch=false、历史 neutron=true，存在规则语义漏报。该无 guard 版本 KILL；12.743563158 秒等早期普通候选只能作为探索数据，不能充作最终可交付版本验收。
 修正及复现：非 ASCII 小写规范字段、非 JSON 值以及 scalar coercion 均回到历史 YAML 路径；canonical JSON source hash 不变。运行 Fingerprint module 的 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./... -run '^TestHubBatchNeutronParity$'`，包含 numeric-word、uppercase-condition、Unicode-status 三项与真实 neutron matcher 对照。移除 `jsonFieldsPreserveYAML` 检查可复现上述两个失败，保留检查则全通过。最终修正代码的双配置基准与三模块 fresh race 单独记录，早期 PASS 不能覆盖这两个非靶场反例。
+
+## P6-TLS-WATCHDOG — 成功握手取消 watchdog 不能同时启用其关闭分支（KILL）
+
+日期：2026-12-07。失败冻结对象：`f598a70e795d59df5b25dc450ff8fccfa7318092`，Tree `0f2d5cd03b06f75f6d6ffafcac069d61987e3b8b`；独立 Round-2 Stage 1 已 0-BLOCKER，双配置官方及独立 diff PASS，但根 fresh race 中 `TestFullWebRealNavigationEvidence/multihop_resources` 在 0.30 秒失败，父子共 2 个失败事件、0 data race。原错误为 HTTP start 重定向到同一回环端口的 HTTPS secure 时出现 `readLoopPeekFailLocked: read tcp ...: use of closed network connection`。随后同一冻结对象、同一真实 helper 的隔离 `-count=20` 为 20/20 子项通过、40 通过事件、0 fail/skip/race、wall 21.206281 秒；这些通过不能覆盖或解释首次失败。
+
+根因：固定 full-profile 使用的 fastdialer v0.5.19 `closeAfterTimeout` 在成功握手取消时，先取消 handshake-done context，再取消 timeout context；其 goroutine 若此后才进入 select，两个 Done 都已关闭，仍可选择 timeout 分支并 Close 已成功返回的 TLS socket。该取消不表示真实 deadline 到期；错误发生在客户端本地，net/http 的空闲 readLoop 可以在登记首个待收响应前观察到关闭。测试 listener 的 deferred Close 尚未执行，2 秒 peek deadline、1 秒网络预算和 5 秒 entry deadline 均不能解释 0.30 秒内的这次提前本端关闭；保持 listener 与 admission 状态机原样。
+
+确定性反例：新回归以 channel barrier 把成功取消的两个 Done 都置为 ready，确定选择 SDK 可达的 timeout 分支，再等待 transport 的第二次 Close，强制复现上述精确 readLoopPeekFailLocked 错误，不用 sleep 或随机命中次数决定结果。将新回归与父提交的原 full.go 经仓外 overlay 组合，20 次均在 admitted=true 子项失败；修正源码的同项和 TLS 取消/物理 Close barrier 回归均 20 次通过。旧首次失败没有事件栈，不能声称重建了那一次的全部调度；本轮通过可达故障机制、相同错误路径及前后确定性对照验证修复，不把隔离重跑成功当根因证明。
+
+最小修复：仅在 full-profile 原本有 SDK TLS dialer 时，以相同固定 TCP dialer、SDK TLS cipher/min-version/renegotiation 设置与 SNI，在既有 admission context 内显式 HandshakeContext；整个 dial+TLS 继续由同一 BeforeDial/AfterDial 跟踪，失败时同步 Close，再交还控制。新增取消回归保证物理 Close 未完成时 RoundTrip 不能结束。没有新增请求重试、延长 timeout 或修改 ownership/credit/SSRF/httpsLocked/完整 favicon 语义，也不将 nil TLS dialer 的既有分支改写。
+复现：Web module 中 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=20 -json . -run '^TestFull(TransportCanceledHandshakeWatchdogCannotCloseSuccessfulTLS|TLSCancellationJoinsPhysicalClose)$'`；根模块设置真实 TEST_WEB_PROBE_BINARY 后以相同参数执行 `./internal/agent -run '^TestFullWebRealNavigationEvidence$'`。父源码负对照、真实新建 PG 的全三模块 fresh 结果和全部具名 skip 见 `docs/validation/phase6-navigation-lifetime-fix.md` 及测试 JSON；本轮未把旧 benchmark 数字冒充修复后新性能，生产 Go 修改需独立 Round-3 Gate 决定重测双配置。

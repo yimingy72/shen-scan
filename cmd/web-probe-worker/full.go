@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -363,7 +364,29 @@ func (capture *fullCapture) wrap(base http.RoundTripper) http.RoundTripper {
 	}
 	transport.DialContext = wrapDial(dial)
 	if dialTLS != nil {
-		transport.DialTLSContext = wrapDial(dialTLS)
+		// The SDK TLS dialer cancels both arms of its handshake watchdog on
+		// success. A late watchdog can select the timeout arm and close the
+		// returned connection. Own the handshake under the admission context
+		// instead, preserving the SDK's TLS settings and fixed TCP dialer.
+		transport.DialTLSContext = wrapDial(func(ctx context.Context, network, address string) (net.Conn, error) {
+			config := fastdialer.DefaultTLSConfig.Clone()
+			if transport.TLSClientConfig != nil {
+				config.ServerName = transport.TLSClientConfig.ServerName
+			}
+			if config.ServerName == "" {
+				config.ServerName, _, _ = net.SplitHostPort(address)
+			}
+			conn, err := dial(ctx, network, address)
+			if err != nil {
+				return nil, err
+			}
+			secured := tls.Client(conn, config)
+			if err := secured.HandshakeContext(ctx); err != nil {
+				secured.Close()
+				return nil, err
+			}
+			return secured, nil
+		})
 	}
 	return fullRoundTripper(func(request *http.Request) (*http.Response, error) { return capture.roundTrip(transport, request) })
 }
