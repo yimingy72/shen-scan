@@ -69,4 +69,42 @@ func TestTwoLocalImportsAndImmutableOutputs(t *testing.T) {
 	if err := run([]string{"--bundle", bundle, "--cache", root, "--out", filepath.Join(root, "invalid"), "--wapp", wapp}, &stdout); err == nil {
 		t.Fatal("unversioned optional source accepted")
 	}
+	// The new optional sidecar must leave the old ledger and Stage byte-exact.
+	nuclei := filepath.Join(root, "nuclei")
+	for _, dir := range []string{"http/technologies", "http/exposed-panels"} {
+		if err := os.MkdirAll(filepath.Join(nuclei, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(nuclei, "LICENSE.md"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nuclei, "http/technologies/a.yaml"), []byte("opaque; not parsed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	combinedOut := filepath.Join(root, "combined")
+	combinedArgs := append(append([]string(nil), args...), "--previous", filepath.Join(firstOut, "snapshot.json"), "--out", combinedOut, "--nuclei-root", nuclei, "--nuclei-revision", "fixture-v1")
+	if err := run(combinedArgs, &stdout); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"snapshot.json", "stage.json"} {
+		before, err := os.ReadFile(filepath.Join(secondOut, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.ReadFile(filepath.Join(combinedOut, name))
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("optional inventory changed old %s: %v", name, err)
+		}
+	}
+	fileOnly := []string{"--nuclei-root", nuclei, "--nuclei-revision", "fixture-v1", "--out", filepath.Join(root, "files")}
+	if err := run(fileOnly, &stdout); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "files", "snapshot.json")); !os.IsNotExist(err) {
+		t.Fatal("file-only mode produced a conversion ledger")
+	}
+	if err := run(append(fileOnly, "--write-stage"), &stdout); err == nil {
+		t.Fatal("file-only mode accepted executable projection flags")
+	}
 }

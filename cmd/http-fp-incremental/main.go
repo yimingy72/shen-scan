@@ -35,11 +35,17 @@ func run(args []string, stdout io.Writer) error {
 	selectionEpoch := flags.String("selection-epoch", "", "extra selection invalidation epoch; does not select runtime rules")
 	verify := flags.Bool("verify-full", false, "also convert every item afresh and require identical artifact content")
 	writeStage := flags.Bool("write-stage", false, "also write stage.json for independent full-stage comparison; requires no overlays/new failures")
+	nuclei := flags.String("nuclei-root", "", "optional saved Nuclei root; file metadata only in http/technologies and http/exposed-panels")
+	nucleiRevision := flags.String("nuclei-revision", "", "caller-verified source revision, or unverified-local-directory (required with --nuclei-root)")
+	previousFiles := flags.String("previous-files", "", "previous immutable file-inventory.json; separate from the five-source --previous ledger")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if *bundle == "" || *cache == "" || *out == "" || flags.NArg() != 0 || (*wapp == "") != (*wappRevision == "") {
-		return fmt.Errorf("--bundle --cache --out required; --wapp requires --wapp-revision")
+	if *out == "" || flags.NArg() != 0 || (*bundle == "" && *nuclei == "") || (*bundle != "" && *cache == "") || (*wapp == "") != (*wappRevision == "") || (*nuclei == "") != (*nucleiRevision == "") || (*previousFiles != "" && *nuclei == "") {
+		return fmt.Errorf("--out and either --bundle --cache or --nuclei-root --nuclei-revision required; --wapp requires --wapp-revision; --previous-files requires --nuclei-root")
+	}
+	if *bundle == "" && (*cache != "" || *wapp != "" || *previous != "" || *overlayPath != "" || *verify || *writeStage || *epoch != "" || *policyEpoch != "" || *selectionEpoch != "") {
+		return fmt.Errorf("five-source conversion flags require --bundle; file-only inventory has no converter/cache/overlay")
 	}
 	// Reserve one immutable review run, also excluding concurrent writers.
 	if err := os.MkdirAll(filepath.Dir(*out), 0700); err != nil {
@@ -47,6 +53,42 @@ func run(args []string, stdout io.Writer) error {
 	}
 	if err := os.Mkdir(*out, 0700); err != nil {
 		return fmt.Errorf("choose a new --out directory: %w", err)
+	}
+	var files *ir.FileInventorySnapshot
+	var fileSummary *fileInventorySummary
+	if *nuclei != "" {
+		var prior *ir.FileInventorySnapshot
+		if *previousFiles != "" {
+			b, err := ir.ReadOfflineFile(*previousFiles, ir.MaxBytes)
+			if err != nil {
+				return err
+			}
+			prior, err = ir.DecodeFileInventory(b)
+			if err != nil {
+				return err
+			}
+		}
+		var err error
+		files, err = ir.ImportNucleiFileInventory(*nuclei, *nucleiRevision, prior)
+		if err != nil {
+			return err
+		}
+		fileSummary = &fileInventorySummary{files.ID, files.Source, []string{"http/technologies", "http/exposed-panels"}, files.Stats, "File bytes are read and hashed on every import; only changed catalog metadata is regenerated. No template decoding, rule conversion or execution; all entries catalog_only/pending_review."}
+		if *bundle == "" {
+			if err := writeFileInventory(*out, files); err != nil {
+				return err
+			}
+			b, err := json.MarshalIndent(fileSummary, "", "  ")
+			if err != nil {
+				return err
+			}
+			b = append(b, '\n')
+			if err = ir.WriteOfflineFile(filepath.Join(*out, "summary.json"), b); err != nil {
+				return err
+			}
+			_, err = stdout.Write(b)
+			return err
+		}
 	}
 	b, err := ir.ReadOfflineFile(*bundle, fb.MaxPackageBytes)
 	if err != nil {
@@ -144,6 +186,11 @@ func run(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	if files != nil {
+		if err = writeFileInventory(*out, files); err != nil {
+			return err
+		}
+	}
 	counts := map[string]map[string]int{}
 	for _, row := range snapshot.Records {
 		if !row.UpstreamPresent {
@@ -164,7 +211,8 @@ func run(args []string, stdout io.Writer) error {
 		BlockedByRejection     bool                      `json:"blocked_by_rejection"`
 		PhysicalTargetRequests int                       `json:"physical_target_requests"`
 		Boundary               string                    `json:"boundary"`
-	}{snapshot.ID, snapshot.Schema, stamp, snapshot.Stats, counts, snapshot.Blocked, 0, "Local source decode, per-item offline conversion/cache verification, immutable shadow ledger only. No database, active templates, PoC, runtime index or publication."}
+		FileInventory          *fileInventorySummary     `json:"file_inventory,omitempty"`
+	}{snapshot.ID, snapshot.Schema, stamp, snapshot.Stats, counts, snapshot.Blocked, 0, "Local source decode, per-item offline conversion/cache verification, immutable shadow ledger only. No database, active templates, PoC, runtime index or publication.", fileSummary}
 	b, err = json.MarshalIndent(summary, "", "  ")
 	if err != nil {
 		return err
@@ -175,4 +223,20 @@ func run(args []string, stdout io.Writer) error {
 	}
 	_, err = stdout.Write(b)
 	return err
+}
+
+type fileInventorySummary struct {
+	SnapshotID string                 `json:"snapshot_id"`
+	Source     ir.FileInventorySource `json:"source"`
+	Scope      []string               `json:"scope"`
+	Stats      ir.FileInventoryStats  `json:"stats"`
+	Boundary   string                 `json:"boundary"`
+}
+
+func writeFileInventory(out string, files *ir.FileInventorySnapshot) error {
+	b, err := ir.EncodeFileInventory(files)
+	if err != nil {
+		return err
+	}
+	return ir.WriteOfflineFile(filepath.Join(out, "file-inventory.json"), b)
 }
