@@ -24,13 +24,13 @@ type passiveTemplate struct {
 }
 
 type passiveRequest struct {
-	Method      string   `yaml:"method"`
-	Path        []string `yaml:"path"`
+	Method      string   `json:"method" yaml:"method"`
+	Path        []string `json:"path" yaml:"path"`
 	independent bool
 
-	Matchers          []*operators.Matcher   `yaml:"matchers"`
-	MatchersCondition string                 `yaml:"matchers-condition"`
-	Extractors        []*operators.Extractor `yaml:"extractors"`
+	Matchers          []*operators.Matcher   `json:"matchers" yaml:"matchers"`
+	MatchersCondition string                 `json:"matchers-condition" yaml:"matchers-condition"`
+	Extractors        []*operators.Extractor `json:"extractors" yaml:"extractors"`
 	compiledOperators *operators.Operators
 }
 
@@ -41,8 +41,7 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 			return nil, fmt.Errorf("non-HTTP protocol field %q in HTTP template", field)
 		}
 	}
-	canonical, _ := json.Marshal(raw)
-	pt := &passiveTemplate{sourceHash: common.SourceRecordHash(canonical)}
+	pt := &passiveTemplate{sourceHash: common.SourceRecordValueHash(raw)}
 
 	if id, ok := raw["id"].(string); ok {
 		pt.id = id
@@ -68,7 +67,7 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 			continue
 		}
 
-		yamlBytes, err := yaml.Marshal(reqMap)
+		requestJSON, err := json.Marshal(reqMap)
 		if err != nil {
 			continue
 		}
@@ -81,8 +80,17 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 				pr.independent = false
 			}
 		}
-		if err := yaml.Unmarshal(yamlBytes, pr); err != nil {
-			continue
+		// The catalog is already decoded JSON. Keep YAML's historical scalar
+		// coercions only for records that cannot decode directly.
+		if !jsonFieldsPreserveYAML(reqMap) || json.Unmarshal(requestJSON, pr) != nil {
+			yamlBytes, err := yaml.Marshal(reqMap)
+			if err != nil {
+				continue
+			}
+			pr = &passiveRequest{independent: pr.independent}
+			if err := yaml.Unmarshal(yamlBytes, pr); err != nil {
+				continue
+			}
 		}
 
 		ops := &operators.Operators{
@@ -98,6 +106,34 @@ func parsePassiveTemplate(raw map[string]interface{}) (*passiveTemplate, error) 
 	}
 
 	return pt, nil
+}
+
+// JSON accepts case-folded field names that YAML's tagged decoder ignores.
+// Noncanonical names retain the historical decoder, including Unicode folds.
+func jsonFieldsPreserveYAML(value interface{}) bool {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		for key, child := range v {
+			for _, c := range key {
+				if (c < 'a' || c > 'z') && c != '-' && (c < '0' || c > '9') {
+					return false
+				}
+			}
+			if !jsonFieldsPreserveYAML(child) {
+				return false
+			}
+		}
+	case []interface{}:
+		for _, child := range v {
+			if !jsonFieldsPreserveYAML(child) {
+				return false
+			}
+		}
+	case nil, bool, string, float64:
+	default:
+		return false
+	}
+	return true
 }
 
 func parseRawHTTPEvent(content []byte, caseInsensitive bool) (protocols.InternalEvent, bool) {

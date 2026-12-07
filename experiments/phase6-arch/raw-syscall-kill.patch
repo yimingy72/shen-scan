@@ -1,0 +1,75 @@
+--- a/internal/agent/connect_linux.go
++++ b/internal/agent/connect_linux.go
+@@ -38 +38 @@
+-			syscall.Close(fd)
++			scanCloseSocket(fd)
+@@ -43,0 +44 @@
++	issuedInTurn:=0
+@@ -46 +47 @@
+-		syscall.Close(fd)
++		scanCloseSocket(fd)
+@@ -53,0 +55 @@
++			if issuedInTurn==32 {runtime.Gosched();issuedInTurn=0};issuedInTurn++
+@@ -69 +71 @@
+-			e = syscall.Connect(fd, &syscall.SockaddrInet4{Addr: ip.As4(), Port: port})
++			e = scanConnectSocket(fd, ip.As4(), port)
+@@ -71 +73 @@
+-				syscall.Close(fd)
++				scanCloseSocket(fd)
+@@ -78 +80 @@
+-				syscall.Close(fd)
++				scanCloseSocket(fd)
+@@ -87 +89 @@
+-			status, readErr := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_ERROR)
++			status, readErr := scanSocketError(fd)
+@@ -89 +91 @@
+-				syscall.Close(fd)
++				scanCloseSocket(fd)
+@@ -93 +95 @@
+-				syscall.Close(fd)
++				scanCloseSocket(fd)
+@@ -101 +103 @@
+-				syscall.Close(fd)
++				scanCloseSocket(fd)
+@@ -120 +122 @@
+-			status, e := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_ERROR)
++			status, e := scanSocketError(fd)
+--- /dev/null
++++ b/internal/agent/connect_syscalls_linux.go
+@@ -0,0 +1,24 @@
++//go:build linux && (amd64 || arm64)
++
++package agent
++
++import (
++ "syscall"
++ "unsafe"
++)
++
++// Killed experiment: only explicitly NONBLOCK TCP sockets without SO_LINGER.
++func scanConnectSocket(fd int, ip [4]byte, port int) error {
++ address:=syscall.RawSockaddrInet4{Family:syscall.AF_INET,Addr:ip}
++ networkPort:=(*[2]byte)(unsafe.Pointer(&address.Port))
++ networkPort[0],networkPort[1]=byte(port>>8),byte(port)
++ _,_,err:=syscall.RawSyscall(syscall.SYS_CONNECT,uintptr(fd),uintptr(unsafe.Pointer(&address)),syscall.SizeofSockaddrInet4)
++ if err!=0 {return err};return nil
++}
++func scanSocketError(fd int) (int,error) {
++ var status int32
++ size:=uint32(4)
++ _,_,err:=syscall.RawSyscall6(syscall.SYS_GETSOCKOPT,uintptr(fd),syscall.SOL_SOCKET,syscall.SO_ERROR,uintptr(unsafe.Pointer(&status)),uintptr(unsafe.Pointer(&size)),0)
++ if err!=0 {return 0,err};return int(status),nil
++}
++func scanCloseSocket(fd int) {syscall.RawSyscall(syscall.SYS_CLOSE,uintptr(fd),0,0)}
+--- /dev/null
++++ b/internal/agent/connect_syscalls_other_linux.go
+@@ -0,0 +1,9 @@
++//go:build linux && !amd64 && !arm64
++
++package agent
++
++import "syscall"
++
++func scanConnectSocket(fd int,ip [4]byte,port int) error {return syscall.Connect(fd,&syscall.SockaddrInet4{Addr:ip,Port:port})}
++func scanSocketError(fd int) (int,error) {return syscall.GetsockoptInt(fd,syscall.SOL_SOCKET,syscall.SO_ERROR)}
++func scanCloseSocket(fd int) {syscall.Close(fd)}

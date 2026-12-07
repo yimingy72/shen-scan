@@ -1,0 +1,1482 @@
+{
+  "outcome": "KILL; rejected architecture kept only as a patch; baseline sources restored",
+  "run_roles": {
+    "root-race": "development; source changed during execution; missing checker and maintenance failure",
+    "root-final-race": "development; missing explicit fingerprint checker; not final acceptance",
+    "root-accepted-race": "ordinary candidate suite before appended epoch-ACK counterexample; not evidence candidate is correct",
+    "fingerprint-race": "candidate Fingerprint (unchanged production module)",
+    "web-race": "candidate Web (known launcher failures)",
+    "rollback-root-race": "final restored baseline root, real fresh PG and race helper",
+    "rollback-fingerprint-race": "final restored baseline independent module",
+    "rollback-web-race": "final restored baseline independent module; known launcher boundary"
+  },
+  "runs": {
+    "root-race": {
+      "input_sha256": "270216458269dbe244e894f059a93bce6f2fac00ed0d357f0aff8e0c977e289b",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 1104,
+      "passed_top_level": 492,
+      "passed_subtests": 612,
+      "failed_test_events": 5,
+      "failed_top_level_groups": [
+        "TestAgentPoolPauseControlResume",
+        "TestIntegrationHTTPToNucleiClosure"
+      ],
+      "failure_details": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestAgentPoolPauseControlResume",
+          "messages": [
+            "pool_pause_control_integration_test.go:166: /api/tasks/claim status= action= reason=\"\" blocked= task=false",
+            "pool_pause_control_integration_test.go:166: /api/tasks/claim status= action= reason=\"\" blocked= task=false",
+            "pool_pause_control_integration_test.go:166: timed out waiting for maintenance claim fence"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+          "messages": [
+            "http_nuclei_integration_test.go:128: bundle import: 400 {\"error\":\"fingerprint package compatibility check failed: fingerprint checker failed: fork/exec <local-path> no such file or directory: \"}"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+          "messages": [
+            "http_nuclei_integration_test.go:128: bundle import: 400 {\"error\":\"fingerprint package compatibility check failed: fingerprint checker failed: fork/exec <local-path> no such file or directory: \"}"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+          "messages": [
+            "http_nuclei_integration_test.go:128: bundle import: 400 {\"error\":\"fingerprint package compatibility check failed: fingerprint checker failed: fork/exec <local-path> no such file or directory: \"}"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure",
+          "messages": []
+        }
+      ],
+      "skip_test_events": 18,
+      "skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": "http_nuclei_integration_test.go:536: set INTEGRATION_UI_NODE after building web/dist"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/bench",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/amdahl",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/harness",
+          "action": "pass",
+          "elapsed": 2.242
+        },
+        {
+          "package": "scanplatform/bench/judge",
+          "action": "pass",
+          "elapsed": 1.456
+        },
+        {
+          "package": "scanplatform/bench/model",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/native-tool",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/prepare",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/agent",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "action": "pass",
+          "elapsed": 1.051
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "action": "fail",
+          "elapsed": 200.184
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "action": "pass",
+          "elapsed": 19.345
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "action": "fail",
+          "elapsed": 147.593
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "action": "pass",
+          "elapsed": 1.027
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "action": "pass",
+          "elapsed": 5.947
+        },
+        {
+          "package": "scanplatform/internal/httpcredit",
+          "action": "pass",
+          "elapsed": 1.022
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "action": "pass",
+          "elapsed": 1.534
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "action": "pass",
+          "elapsed": 1.021
+        },
+        {
+          "package": "scanplatform/internal/renderimage",
+          "action": "pass",
+          "elapsed": 1.041
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "action": "pass",
+          "elapsed": 1.283
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "action": "pass",
+          "elapsed": 1.341
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "action": "pass",
+          "elapsed": 1.022
+        }
+      ]
+    },
+    "root-final-race": {
+      "input_sha256": "8f9a8aae0c16c01b67e5c174cb2d74ed79f09a343afa15e154afd9dda2108af9",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 1107,
+      "passed_top_level": 495,
+      "passed_subtests": 612,
+      "failed_test_events": 4,
+      "failed_top_level_groups": [
+        "TestIntegrationHTTPToNucleiClosure"
+      ],
+      "failure_details": [
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/explicit_unknown",
+          "messages": [
+            "http_nuclei_integration_test.go:128: bundle import: 400 {\"error\":\"fingerprint package compatibility check failed: fingerprint checker failed: fork/exec <local-path> no such file or directory: \"}"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/automatic_exposure",
+          "messages": [
+            "http_nuclei_integration_test.go:128: bundle import: 400 {\"error\":\"fingerprint package compatibility check failed: fingerprint checker failed: fork/exec <local-path> no such file or directory: \"}"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure/no_product_no_dispatch",
+          "messages": [
+            "http_nuclei_integration_test.go:128: bundle import: 400 {\"error\":\"fingerprint package compatibility check failed: fingerprint checker failed: fork/exec <local-path> no such file or directory: \"}"
+          ]
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationHTTPToNucleiClosure",
+          "messages": []
+        }
+      ],
+      "skip_test_events": 18,
+      "skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": "http_nuclei_integration_test.go:536: set INTEGRATION_UI_NODE after building web/dist"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/bench",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/amdahl",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/harness",
+          "action": "pass",
+          "elapsed": 2.168
+        },
+        {
+          "package": "scanplatform/bench/judge",
+          "action": "pass",
+          "elapsed": 1.439
+        },
+        {
+          "package": "scanplatform/bench/model",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/native-tool",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/prepare",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/agent",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "action": "pass",
+          "elapsed": 1.054
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "action": "pass",
+          "elapsed": 196.758
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "action": "pass",
+          "elapsed": 19.89
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "action": "fail",
+          "elapsed": 147.668
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "action": "pass",
+          "elapsed": 1.024
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "action": "pass",
+          "elapsed": 5.941
+        },
+        {
+          "package": "scanplatform/internal/httpcredit",
+          "action": "pass",
+          "elapsed": 1.022
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "action": "pass",
+          "elapsed": 1.533
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "action": "pass",
+          "elapsed": 1.015
+        },
+        {
+          "package": "scanplatform/internal/renderimage",
+          "action": "pass",
+          "elapsed": 1.036
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "action": "pass",
+          "elapsed": 1.254
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "action": "pass",
+          "elapsed": 1.331
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "action": "pass",
+          "elapsed": 1.02
+        }
+      ]
+    },
+    "root-accepted-race": {
+      "input_sha256": "581f813aedea100da978ea54bcdd7c007b0b541dea6b3cd6260e916b91d9c4ab",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 1113,
+      "passed_top_level": 498,
+      "passed_subtests": 615,
+      "failed_test_events": 0,
+      "failed_top_level_groups": [],
+      "failure_details": [],
+      "skip_test_events": 18,
+      "skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": "http_nuclei_integration_test.go:536: set INTEGRATION_UI_NODE after building web/dist"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/bench",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/amdahl",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/harness",
+          "action": "pass",
+          "elapsed": 2.188
+        },
+        {
+          "package": "scanplatform/bench/judge",
+          "action": "pass",
+          "elapsed": 1.438
+        },
+        {
+          "package": "scanplatform/bench/model",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/native-tool",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/prepare",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/agent",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "action": "pass",
+          "elapsed": 1.051
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "action": "pass",
+          "elapsed": 196.23
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "action": "pass",
+          "elapsed": 19.904
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "action": "pass",
+          "elapsed": 157.996
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "action": "pass",
+          "elapsed": 1.024
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "action": "pass",
+          "elapsed": 5.943
+        },
+        {
+          "package": "scanplatform/internal/httpcredit",
+          "action": "pass",
+          "elapsed": 1.023
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "action": "pass",
+          "elapsed": 1.509
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "action": "pass",
+          "elapsed": 1.017
+        },
+        {
+          "package": "scanplatform/internal/renderimage",
+          "action": "pass",
+          "elapsed": 1.039
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "action": "pass",
+          "elapsed": 1.2770000000000001
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "action": "pass",
+          "elapsed": 1.343
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "action": "pass",
+          "elapsed": 1.022
+        }
+      ]
+    },
+    "fingerprint-race": {
+      "input_sha256": "ff5e79b474740e8a4b48f3d14726d4e6079b4b415e3ca435a65bc828033e20eb",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 170,
+      "passed_top_level": 66,
+      "passed_subtests": 104,
+      "failed_test_events": 0,
+      "failed_top_level_groups": [],
+      "failure_details": [],
+      "skip_test_events": 4,
+      "skips": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestNucleiCorpusInventory",
+          "reason": "inventory_test.go:18: set NUCLEI_FINGERPRINT_CORPUS to a pinned original source tree"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPassivePipelineProfile",
+          "reason": "passive_profile_test.go:21: set FP_PROFILE=1 to profile the embedded passive pipeline"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPerformanceRealBundle",
+          "reason": "performance_test.go:19: set FINGERPRINT_PERF_BUNDLE for the real bundle benchmark"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestStageAFingerprintMicrobenchmark",
+          "reason": "pipeline_benchmark_test.go:22: opt-in controlled stage A experiment"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "action": "pass",
+          "elapsed": 238.582
+        }
+      ]
+    },
+    "web-race": {
+      "input_sha256": "3cba5d101f7e9d0f51df9efc77d7d09b37cf78e2053a0f917d2722692a2334f5",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 211,
+      "passed_top_level": 59,
+      "passed_subtests": 152,
+      "failed_test_events": 17,
+      "failed_top_level_groups": [
+        "TestBrowserCanonicalNavigationURL",
+        "TestBrowserControlledExecution",
+        "TestBrowserDenyProxyWithoutFetch",
+        "TestBrowserProtocolRecollection",
+        "TestBrowserScreenshotModes",
+        "TestBrowserScreenshotOtherFavicon",
+        "TestBrowserWholeSelectedCFF"
+      ],
+      "failure_details": [
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotOtherFavicon",
+          "messages": [
+            "browser_favicon_test.go:101: favicon downgraded screenshot: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/screenshot-only",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc0034d6f6f JSDOM:0xc0049ddda0 Screenshot:0xc0037b3dd0 ID:screenshot-only Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:989f1a1740b651541bdc2ed0357ef11c86b5fade0da48732ec47285a20092d46 Engine:rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[] BlockedCount:0 EvidenceSHA256: Requests:0 PermitGrants:<nil> Compl"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/js-dom-only",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc0034d736f JSDOM:0xc0002b80f0 Screenshot:<nil> ID:js-dom-only Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:1e0725366ab469239a0a7e508e86c3a58b446782780fcedbb28e1b703008391d Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom BrowserVersion: PlanSHA256:c20f06785a958edd5c84dcc61bff81aab74ee26aebb7b6f042e4debc26bad4b2 TotalRules:2 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:2 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f1116120"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/both-enabled",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc0034d79ff JSDOM:0xc0002b8510 Screenshot:0xc000b4a480 ID:both-enabled Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:1e0725366ab469239a0a7e508e86c3a58b446782780fcedbb28e1b703008391d Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom+rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256:c20f06785a958edd5c84dcc61bff81aab74ee26aebb7b6f042e4debc26bad4b2 TotalRules:2 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:2 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f53cda18c2ba"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/png-byte-limit-keeps-js",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc0034d7e7f JSDOM:0xc0002b88d0 Screenshot:0xc000b4a750 ID:png-byte-limit-keeps-js Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:1e0725366ab469239a0a7e508e86c3a58b446782780fcedbb28e1b703008391d Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom+rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256:c20f06785a958edd5c84dcc61bff81aab74ee26aebb7b6f042e4debc26bad4b2 TotalRules:2 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:2 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/tall-page-first-screen",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc0035c038f JSDOM:0xc0002b8a80 Screenshot:0xc000b4aa20 ID:tall-page-first-screen Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:989f1a1740b651541bdc2ed0357ef11c86b5fade0da48732ec47285a20092d46 Engine:rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[] BlockedCount:0 EvidenceSHA256: Requests:0 PermitGrants:<nil"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/bad-js-library-still-screenshot",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc0035c079f JSDOM:0xc0002b8db0 Screenshot:0xc000b4ac60 ID:bad-js-library-still-screenshot Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:989f1a1740b651541bdc2ed0357ef11c86b5fade0da48732ec47285a20092d46 Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom+rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[]"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes",
+          "messages": []
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserControlledExecution",
+          "messages": [
+            "browser_test.go:211: cold browser failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserDenyProxyWithoutFetch",
+          "messages": [
+            "browser_test.go:339: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserProtocolRecollection",
+          "messages": [
+            "browser_test.go:427: browser protocol/recollection failed: {\"js_dom_enabled\":true,\"js_dom\":{\"state\":\"failed\",\"error\":\"browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory\"},\"id\":\"browser-protocol-local\",\"protocol\":\"shen-web-v1\",\"profile\":\"wapp-browser-v1\",\"identity\":{},\"parent\":{\"task_id\":\"\",\"attempt_no\":0,\"completion_id\":\"\",\"observation_id\":\"\",\"observation_sha256\":\"\",\"identity\":{}},\"cff_sha256\":\"a927e35adc898601c1215b74107a39ddd2e67e9a1fb92d9520ac458d2bf035e7\",\"engine\":\"chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom\",\"plan_sha256\":\"11617f48487eea29927999b5c5269c83652df2b47cabca7819a7150041755cf4\",\"total_rules\":5,\"evaluated_rules\":0,\"unsupported_rules\":0,\"incomplete_rules\":5,\"negative_outcomes_sha256\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"sample_window\":\"DOMContentLoaded and settled load/in-flight window (up to 2.5s); later asynchronous mutations outside sampled coverage\",\"rules\":[{\"rule"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserWholeSelectedCFF",
+          "messages": [
+            "browser_test.go:501: whole browser CFF failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc000f4007f JSDOM:0xc00422f530 Screenshot:<nil> ID:whole-cff-local Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom BrowserVersion: PlanSHA256:3d3d11e365e06b112fd5f3066d3f57fb6e14c1bc44e9855779ec2f01bf86635e TotalRules:7075 EvaluatedRules:0 UnsupportedRules:2 IncompleteRules:7073 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt:80",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/https://FiXtUrE.TeSt:443",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt:80/sub?q=1",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL",
+          "messages": [
+            "browser_url_test.go:85: nil-seed admission escaped original target: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:} permits=0"
+          ]
+        }
+      ],
+      "skip_test_events": 14,
+      "skips": [
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScriptExceptionLifecycle",
+          "reason": "browser_exceptions_test.go:16: set OBSCURA_TEST_LAUNCHER for owned local exception fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderPoolOwnedLocalIsolationAndTimeout",
+          "reason": "browser_pool_test.go:68: uses existing owned-local renderer harness; production isolation tested separately"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderPoolOwnedLocalRecycleAndCanceledQueue",
+          "reason": "browser_pool_test.go:192: uses existing owned-local renderer harness"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderHelperGroupKillOwnedLocal",
+          "reason": "browser_process_linux_test.go:29: uses existing owned-local IPC harness"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestIntegrationBrowserIPC",
+          "reason": "integration_browser_test.go:14: explicit local integration entry point"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraModuleGate",
+          "reason": "obscura_modules_test.go:134: set OBSCURA_TEST_LAUNCHER for owned local modules"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestScreenshotRevisionComparison",
+          "reason": "obscura_modules_test.go:218: set SCREENSHOT_REVISION_DIR and OBSCURA_TEST_LAUNCHER"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalScreenshot",
+          "reason": "obscura_screenshot_test.go:271: set OBSCURA_TEST_LAUNCHER for owned local-fixture compatibility"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestScreenshotEngineComparison",
+          "reason": "obscura_screenshot_test.go:398: set SCREENSHOT_BENCH_DIR and OBSCURA_TEST_LAUNCHER"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalRequestBoundary",
+          "reason": "obscura_screenshot_test.go:575: set OBSCURA_TEST_LAUNCHER for local compatibility"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraResourceConcurrency",
+          "reason": "obscura_screenshot_test.go:636: set OBSCURA_TEST_LAUNCHER for owned local fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraProductionProxyBoundary",
+          "reason": "obscura_screenshot_test.go:694: requires explicit OBSCURA_PRODUCTION_TEST=1 and installed root runtime"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalScreenshotProtocol",
+          "reason": "obscura_screenshot_test.go:727: set OBSCURA_TEST_LAUNCHER for owned local fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderEngineMatrix",
+          "reason": "render_matrix_test.go:25: controlled render experiment only"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/webprobe",
+          "action": "fail",
+          "elapsed": 96.612
+        },
+        {
+          "package": "scanplatform/webprobe/browserfp",
+          "action": "pass",
+          "elapsed": 3.123
+        }
+      ]
+    },
+    "rollback-root-race": {
+      "input_sha256": "56c3925e807da3118a17efd612b1039e8e4655001daea2f6f28b21be67bd0d71",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 1103,
+      "passed_top_level": 488,
+      "passed_subtests": 615,
+      "failed_test_events": 0,
+      "failed_top_level_groups": [],
+      "failure_details": [],
+      "skip_test_events": 18,
+      "skips": [
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestConnectSweepMicro",
+          "reason": "connect_test.go:65: set STAGE_B_CONNECT_MICRO for actual full-range TCP micro"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFrozenNucleiRealHelperSwitches",
+          "reason": "fingerprint_review_test.go:22: set HTTP_FROZEN_RULES_OUTPUT and both TEST helper binaries"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestRealHTTPXCFFDiscovery",
+          "reason": "httpx_test.go:160: set TEST_HTTPX_BINARY to the official httpx executable"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapLoopbackHTTP",
+          "reason": "nmap_test.go:182: set SCAN_NMAP_INTEGRATION=1 for installed Nmap against a loopback-only HTTP fixture"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestNmapRealSilentDeadline",
+          "reason": "nmap_test.go:206: set SCAN_NMAP_INTEGRATION=1 for real loopback Nmap"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestFastPathRealNmapMicro",
+          "reason": "service_fast_test.go:260: set STAGE_A_NMAP_BINARY for real Nmap service comparison"
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "test": "TestServiceThroughputRealNmapCoverage",
+          "reason": "service_throughput_integration_test.go:23: set SERVICE_THROUGHPUT_NMAP_BINARY for real loopback Nmap coverage"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintExportFrozenNuclei",
+          "reason": "fingerprint_review_test.go:21: set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFingerprintReimportChangedPublicSemantics",
+          "reason": "fingerprint_review_test.go:218: set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestFullHTTPRealNavigationEvidence",
+          "reason": "http_navigation_test.go:153: set TEST_FULL_NAVIGATION_EVIDENCE_DIR to Agent fixture output"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationBrowserAPI",
+          "reason": "http_nuclei_integration_test.go:536: set INTEGRATION_UI_NODE after building web/dist"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestIntegrationRendererAgentControl",
+          "reason": "obscura_integration_test.go:33: set TEST_BROWSER_FIXTURE_HELPER to the owned-local harness"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestServiceThroughputAcceptRealNmap",
+          "reason": "service_batch_test.go:221: set SERVICE_THROUGHPUT_NMAP_RESULTS after the real loopback fixture"
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "test": "TestLiveRuleSourcesAndClaimCapacity",
+          "reason": "source_live_test.go:21: RULESOURCE_LIVE_TEST is not set"
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "test": "TestAuditOfficialNucleiArchive",
+          "reason": "catalog_archive_test.go:18: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertOfficialNucleiArchive",
+          "reason": "nuclei_test.go:173: set TEST_NUCLEI_TEMPLATES_DIR to an extracted official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestFetchOfficialNuclei",
+          "reason": "nuclei_test.go:210: set TEST_RULESOURCE_LIVE=1 to download the official archive"
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "test": "TestConvertWappalyzerCorpus",
+          "reason": "wappalyzer_test.go:50: set WAPPALYZER_FIXTURE to run the upstream corpus check"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/bench",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/amdahl",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/harness",
+          "action": "pass",
+          "elapsed": 1.316
+        },
+        {
+          "package": "scanplatform/bench/judge",
+          "action": "pass",
+          "elapsed": 1.474
+        },
+        {
+          "package": "scanplatform/bench/model",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/native-tool",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/bench/prepare",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/agent",
+          "action": "skip",
+          "elapsed": 0
+        },
+        {
+          "package": "scanplatform/cmd/server",
+          "action": "pass",
+          "elapsed": 1.054
+        },
+        {
+          "package": "scanplatform/internal/agent",
+          "action": "pass",
+          "elapsed": 197.903
+        },
+        {
+          "package": "scanplatform/internal/cloud",
+          "action": "pass",
+          "elapsed": 19.691
+        },
+        {
+          "package": "scanplatform/internal/control",
+          "action": "pass",
+          "elapsed": 155.5
+        },
+        {
+          "package": "scanplatform/internal/fingerprintbundle",
+          "action": "pass",
+          "elapsed": 1.025
+        },
+        {
+          "package": "scanplatform/internal/httpadmission",
+          "action": "pass",
+          "elapsed": 5.944
+        },
+        {
+          "package": "scanplatform/internal/httpcredit",
+          "action": "pass",
+          "elapsed": 1.02
+        },
+        {
+          "package": "scanplatform/internal/pocpolicy",
+          "action": "pass",
+          "elapsed": 1.512
+        },
+        {
+          "package": "scanplatform/internal/productcatalog",
+          "action": "pass",
+          "elapsed": 1.016
+        },
+        {
+          "package": "scanplatform/internal/renderimage",
+          "action": "pass",
+          "elapsed": 1.037
+        },
+        {
+          "package": "scanplatform/internal/rulelib",
+          "action": "pass",
+          "elapsed": 1.254
+        },
+        {
+          "package": "scanplatform/internal/rulesource",
+          "action": "pass",
+          "elapsed": 1.474
+        },
+        {
+          "package": "scanplatform/internal/webevidence",
+          "action": "pass",
+          "elapsed": 1.021
+        }
+      ]
+    },
+    "rollback-fingerprint-race": {
+      "input_sha256": "f474d6bbb355509fa40003e7ddb3fd99afd49cba82a84bed0f87f3501026c2d6",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 170,
+      "passed_top_level": 66,
+      "passed_subtests": 104,
+      "failed_test_events": 0,
+      "failed_top_level_groups": [],
+      "failure_details": [],
+      "skip_test_events": 4,
+      "skips": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestNucleiCorpusInventory",
+          "reason": "inventory_test.go:18: set NUCLEI_FINGERPRINT_CORPUS to a pinned original source tree"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPassivePipelineProfile",
+          "reason": "passive_profile_test.go:21: set FP_PROFILE=1 to profile the embedded passive pipeline"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestPerformanceRealBundle",
+          "reason": "performance_test.go:19: set FINGERPRINT_PERF_BUNDLE for the real bundle benchmark"
+        },
+        {
+          "package": "scanplatform/fingerprintworker",
+          "test": "TestStageAFingerprintMicrobenchmark",
+          "reason": "pipeline_benchmark_test.go:22: opt-in controlled stage A experiment"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/fingerprintworker",
+          "action": "pass",
+          "elapsed": 213.631
+        }
+      ]
+    },
+    "rollback-web-race": {
+      "input_sha256": "c57abf4f56138cd25f473f294b7a1127376731f08854f846cce4fda32afcba06",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "passed_test_events": 210,
+      "passed_top_level": 58,
+      "passed_subtests": 152,
+      "failed_test_events": 17,
+      "failed_top_level_groups": [
+        "TestBrowserCanonicalNavigationURL",
+        "TestBrowserControlledExecution",
+        "TestBrowserDenyProxyWithoutFetch",
+        "TestBrowserProtocolRecollection",
+        "TestBrowserScreenshotModes",
+        "TestBrowserScreenshotOtherFavicon",
+        "TestBrowserWholeSelectedCFF"
+      ],
+      "failure_details": [
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotOtherFavicon",
+          "messages": [
+            "browser_favicon_test.go:101: favicon downgraded screenshot: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/screenshot-only",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc003cd852f JSDOM:0xc0002b5110 Screenshot:0xc003c92480 ID:screenshot-only Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:989f1a1740b651541bdc2ed0357ef11c86b5fade0da48732ec47285a20092d46 Engine:rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[] BlockedCount:0 EvidenceSHA256: Requests:0 PermitGrants:<nil> Compl"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/js-dom-only",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc003cd891f JSDOM:0xc0002b5ad0 Screenshot:<nil> ID:js-dom-only Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:1e0725366ab469239a0a7e508e86c3a58b446782780fcedbb28e1b703008391d Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom BrowserVersion: PlanSHA256:c20f06785a958edd5c84dcc61bff81aab74ee26aebb7b6f042e4debc26bad4b2 TotalRules:2 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:2 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f1116120"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/both-enabled",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc003cd8eef JSDOM:0xc0002638c0 Screenshot:0xc003c92a20 ID:both-enabled Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:1e0725366ab469239a0a7e508e86c3a58b446782780fcedbb28e1b703008391d Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom+rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256:c20f06785a958edd5c84dcc61bff81aab74ee26aebb7b6f042e4debc26bad4b2 TotalRules:2 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:2 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f53cda18c2ba"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/png-byte-limit-keeps-js",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc003cd937f JSDOM:0xc000430210 Screenshot:0xc003c92cf0 ID:png-byte-limit-keeps-js Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:1e0725366ab469239a0a7e508e86c3a58b446782780fcedbb28e1b703008391d Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom+rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256:c20f06785a958edd5c84dcc61bff81aab74ee26aebb7b6f042e4debc26bad4b2 TotalRules:2 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:2 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/tall-page-first-screen",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc003cd981f JSDOM:0xc000233740 Screenshot:0xc003c92fc0 ID:tall-page-first-screen Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:989f1a1740b651541bdc2ed0357ef11c86b5fade0da48732ec47285a20092d46 Engine:rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[] BlockedCount:0 EvidenceSHA256: Requests:0 PermitGrants:<nil"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes/bad-js-library-still-screenshot",
+          "messages": [
+            "browser_screenshot_test.go:151: browser mode failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc003cd9bff JSDOM:0xc000278360 Screenshot:0xc003c93200 ID:bad-js-library-still-screenshot Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:989f1a1740b651541bdc2ed0357ef11c86b5fade0da48732ec47285a20092d46 Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom+rod-v0.116.2/screenshot/system-chrome BrowserVersion: PlanSHA256: TotalRules:0 EvaluatedRules:0 UnsupportedRules:0 IncompleteRules:0 OmittedNegativeRules:0 NegativeOutcomesSHA256: SampleWindow: Matches:[] Rules:[] Attempts:[] Blocked:[]"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScreenshotModes",
+          "messages": []
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserControlledExecution",
+          "messages": [
+            "browser_test.go:211: cold browser failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserDenyProxyWithoutFetch",
+          "messages": [
+            "browser_test.go:339: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserProtocolRecollection",
+          "messages": [
+            "browser_test.go:427: browser protocol/recollection failed: {\"js_dom_enabled\":true,\"js_dom\":{\"state\":\"failed\",\"error\":\"browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory\"},\"id\":\"browser-protocol-local\",\"protocol\":\"shen-web-v1\",\"profile\":\"wapp-browser-v1\",\"identity\":{},\"parent\":{\"task_id\":\"\",\"attempt_no\":0,\"completion_id\":\"\",\"observation_id\":\"\",\"observation_sha256\":\"\",\"identity\":{}},\"cff_sha256\":\"a927e35adc898601c1215b74107a39ddd2e67e9a1fb92d9520ac458d2bf035e7\",\"engine\":\"chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom\",\"plan_sha256\":\"11617f48487eea29927999b5c5269c83652df2b47cabca7819a7150041755cf4\",\"total_rules\":5,\"evaluated_rules\":0,\"unsupported_rules\":0,\"incomplete_rules\":5,\"negative_outcomes_sha256\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"sample_window\":\"DOMContentLoaded and settled load/in-flight window (up to 2.5s); later asynchronous mutations outside sampled coverage\",\"rules\":[{\"rule"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserWholeSelectedCFF",
+          "messages": [
+            "browser_test.go:501: whole browser CFF failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {RenderSource:<nil> JSDOMEnabled:0xc000e9003f JSDOM:0xc0045f4b10 Screenshot:<nil> ID:whole-cff-local Protocol:shen-web-v1 Profile:wapp-browser-v1 Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0} Parent:{TaskID: AttemptNo:0 CompletionID: ObservationID: ObservationSHA256: Identity:{EntryURL: RulesRef: SelectionProfileHash: ManifestHash: TaskID: AttemptNo:0 EntryID: Segment:0}} CFFSHA256:349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc Engine:chromium-rod-v0.116.2/wappalyzergo-v0.2.96-js-dom BrowserVersion: PlanSHA256:3d3d11e365e06b112fd5f3066d3f57fb6e14c1bc44e9855779ec2f01bf86635e TotalRules:7075 EvaluatedRules:0 UnsupportedRules:2 IncompleteRules:7073 OmittedNegativeRules:0 NegativeOutcomesSHA256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt:80",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/https://FiXtUrE.TeSt:443",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL/http://FiXtUrE.TeSt:80/sub?q=1",
+          "messages": [
+            "browser_url_test.go:53: canonical seed failed: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:}"
+          ]
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserCanonicalNavigationURL",
+          "messages": [
+            "browser_url_test.go:85: nil-seed admission escaped original target: browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory {Observation:[] Samples:[] Attempts:[] Blocked:[] BlockedCount:0 Partial:true Error:browser runtime unavailable: browser isolation launcher unavailable: stat /usr/local/libexec/shen-browser-chrome: no such file or directory BrowserVersion: JSDOMError: Screenshot:<nil> ResourceTypes:map[] FinalURL: NotApplicable:false NotApplicableReason: RedirectTarget:} permits=0"
+          ]
+        }
+      ],
+      "skip_test_events": 14,
+      "skips": [
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestBrowserScriptExceptionLifecycle",
+          "reason": "browser_exceptions_test.go:16: set OBSCURA_TEST_LAUNCHER for owned local exception fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderPoolOwnedLocalIsolationAndTimeout",
+          "reason": "browser_pool_test.go:68: uses existing owned-local renderer harness; production isolation tested separately"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderPoolOwnedLocalRecycleAndCanceledQueue",
+          "reason": "browser_pool_test.go:192: uses existing owned-local renderer harness"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderHelperGroupKillOwnedLocal",
+          "reason": "browser_process_linux_test.go:29: uses existing owned-local IPC harness"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestIntegrationBrowserIPC",
+          "reason": "integration_browser_test.go:14: explicit local integration entry point"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraModuleGate",
+          "reason": "obscura_modules_test.go:134: set OBSCURA_TEST_LAUNCHER for owned local modules"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestScreenshotRevisionComparison",
+          "reason": "obscura_modules_test.go:218: set SCREENSHOT_REVISION_DIR and OBSCURA_TEST_LAUNCHER"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalScreenshot",
+          "reason": "obscura_screenshot_test.go:271: set OBSCURA_TEST_LAUNCHER for owned local-fixture compatibility"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestScreenshotEngineComparison",
+          "reason": "obscura_screenshot_test.go:398: set SCREENSHOT_BENCH_DIR and OBSCURA_TEST_LAUNCHER"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalRequestBoundary",
+          "reason": "obscura_screenshot_test.go:575: set OBSCURA_TEST_LAUNCHER for local compatibility"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraResourceConcurrency",
+          "reason": "obscura_screenshot_test.go:636: set OBSCURA_TEST_LAUNCHER for owned local fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraProductionProxyBoundary",
+          "reason": "obscura_screenshot_test.go:694: requires explicit OBSCURA_PRODUCTION_TEST=1 and installed root runtime"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestObscuraLocalScreenshotProtocol",
+          "reason": "obscura_screenshot_test.go:727: set OBSCURA_TEST_LAUNCHER for owned local fixtures"
+        },
+        {
+          "package": "scanplatform/webprobe",
+          "test": "TestRenderEngineMatrix",
+          "reason": "render_matrix_test.go:25: controlled render experiment only"
+        }
+      ],
+      "missing_pg_skip_events": 0,
+      "data_race_markers": 0,
+      "packages": [
+        {
+          "package": "scanplatform/webprobe",
+          "action": "fail",
+          "elapsed": 97.012
+        },
+        {
+          "package": "scanplatform/webprobe/browserfp",
+          "action": "pass",
+          "elapsed": 3.164
+        }
+      ]
+    }
+  },
+  "epoch_ack_counterexample": {
+    "test": "TestInitialGrantDuringReleaseAcknowledgementRemainsTracked",
+    "exit_code": 1,
+    "elapsed_seconds": 0.033,
+    "data_races": 0,
+    "input_sha256": "192bd0541e2e87cd01a340d264abffaf382f910c3be8e2a2a18b03bd4d5f8639",
+    "message": "new committed epoch was discarded while old release acknowledgement was pending",
+    "scope": "deterministic in-memory ordering, not live PG packet-loss or wire-overlap injection"
+  },
+  "final_code_source": {
+    "go_source_files": 648,
+    "sha256": "b770a20f87aac0a9a0ec04a5fffff3898718929b77fa78958d3aca5e3cc366d4"
+  }
+}

@@ -13,7 +13,7 @@ func (a *Agent) concurrentProbe(ctx context.Context, binary string) bool {
 		var cap struct {
 			Items int `json:"concurrent_probe_items"`
 		}
-		if err == nil && json.Unmarshal(raw, &cap) == nil && cap.Items == 8 {
+		if err == nil && json.Unmarshal(raw, &cap) == nil && (cap.Items == 8 || cap.Items == 16) {
 			a.probeRPCEnabled.Store(true)
 		}
 	})

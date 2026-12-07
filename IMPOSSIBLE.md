@@ -222,3 +222,74 @@ KILL范围：废弃“模板worker已join且CloseIdleConnections返回即所有s
 复现：配置运行时Go工具链和真实helper/CLI测试变量；Fingerprint module内GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=3 ./... -run 'TestActive(TLSCancellationJoinsPhysicalCloseBeforeNextIPRequest|LifetimeBarrierKeepsSameIPAndAllowsIndependentIP|PlanClosureProofOnPartialTLS|WorkersSerializeActualIP|KeepAliveAndSeededPath|TrackedTLSNegotiationAndKeepAlive|PoolRedialJoinsPreviousPhysicalClose)$'，根模块配置新建私有PG及race测试helper后以相同参数运行TestPostgresFingerprintTLSClosureCertificateAndHandoff，再分别全包-count=1。后续仅凭物理关闭及完整Wait证据追加推翻，不能删原失败。
 
 P5-P1 最终验证（追加）：实际设置真实CLI变量后Fingerprint全包fresh race为170通过（66顶层/104子项）、4具名可选skip、0失败/0race，1包201.437s；全新私有PG根模块15包PASS、1103通过（488顶层/615子项）、18具名可选skip、0失败/0race/0缺PGskip，Agent206.032s、Control155.743s。新增PG证书回归既在-count=3中9事件通过，也在根全包实际执行；四worker八URL仍8请求/8命中/peak1，HTTP/1.1与h2保持2请求/1连接的正常复用。首次FP全包因未传真实CLI变量多出一个可选skip的167/5结果也保留在测试JSON；最终结果没有将该skip充作通过。独立Round-2需按验证报告构建race测试helper并设置TEST_FINGERPRINT_LIFETIME_BINARY，重新审核及统一运行Stage 2；本轮不宣称已独立通过性能Kill Gate。
+
+## P6-RAW-CONNECT — 非阻塞 RawSyscall 微测不能替代全链路收益（KILL）
+
+日期：2026-12-06。分支：`exp/10x-phase6-arch`，起点 `f90eb11b0031f5c22e8baedeb00ec1c8d0a66356`。
+事前目标：完整端口阶段不超过 2.5 秒、全场景不超过 10.8 秒；仅保留端口微测至少 1.25 倍的候选进入全链路验证。
+背景：Linux 非阻塞 TCP socket 的 connect、SO_ERROR 和无 linger close 频繁进出 Go 的 syscall 调度器；尝试对 amd64/arm64 直接使用 RawSyscall，并每 32 次拨号让出 Go P。仍扫描完整区间、完成真实 TCP 握手，不推断开放端口。
+
+实测：固定单核、65,535 端口、槽宽 1/16，原样分别 `1.614821248s / 1.313504889s`，候选 `0.972235443s / 1.022862544s`，开放端口召回和停止回归 PASS。
+但进入官方全链路的开发样本为 `15.39527224s`、port `9.429s`，远未满足端口目标；此前样本 port `7.997s`。该轮同时启用了三个 slow service 槽，不能把全部差值归因于 RawSyscall；微测也没有包含 namespace、服务、PG、多个 helper 与 Chrome 的 CPU 竞争。因此没有可审核的全链路端口加速证明，不以微测宣传系统加速。
+
+KILL 原因：没有兑现端口事前目标，额外 ABI/unsafe 与非阻塞假设的维护成本缺乏足够收益支撑；编译路径已撤回到标准 syscall，只保留有界让出调度。被否定候选保存在 `experiments/phase6-arch/raw-syscall-kill.patch`，不是生产实现。
+复现：在干净隔离分支执行 `git apply --unidiff-zero experiments/phase6-arch/raw-syscall-kill.patch`，再执行 `GOMAXPROCS=1 GOFLAGS=-p=1 STAGE_B_CONNECT_MICRO=1 go test -p 1 -count=1 -v ./internal/agent -run '^TestConnectSweep(Micro|PositiveRecallAndStoppedExecutor)$'`，以及环境发现工具后的 `GOFLAGS=-p=1 bench/run_benchmark.sh`。补丁在本次最终源码上的 apply 检查通过；重跑已包含后续调度修复，不能冒充原开发版本的逐位重建。
+重跑/推翻条件：在相同冻结版本对照，双配置官方裁判、完整端口覆盖和生命周期 race 全部通过，并同时证明端口阶段改善及主线程/Control 不被 syscall burst 饥饿；保留本条失败。
+
+## P6-BATCH-DEVELOPMENT — 批量协议与共享锁升级的失败版本（KILL）
+
+日期：2026-12-06。目标：批量控制面仍须保持完整端口、HTTP、Nuclei、DOM 召回和 maintenance/attempt/session 围栏，不能只看总时长或写事务。
+失败用例一：旧 benchmark adapter 只解析单项 `task`，批量 `tasks` 中五项端口任务未收到完整 `test_ports`，官方开发样本 `13.918s`、port 0、core 2，明确 FAIL。修复仅对每项应用原有完整区间转换，并观察冷信用的真实 lease schedule；未改靶场、内容、延迟或裁判。该样本不提供性能证明。
+失败用例二：合并信用结算后，同一 worker 的多事务持有 SHARE 锁再升级诊断汇总 UPDATE，存在互等结构；开发样本 `24.673s`、PG 501、core 18/22、HTTP 222，裁判 FAIL。原样日志还出现 completion 500 重试和 service deadline，未保存具体 PG deadlock PID，不能把每个 500 的唯一原因都写成已证实。诊断汇总改为 `FOR UPDATE SKIP LOCKED`；它只影响显示摘要，task/quota/epoch 围栏仍独立持锁，新增真实 PG 双 SHARE 持有者回归。
+失败用例三：开发期全包 race 中 `TestAgentPoolPauseControlResume` 超时，批量空响应没有转发 `worker_maintenance` 原因字段；已补齐原因，并让测试的响应闸门识别 `tasks`，保留旧 `task` 兼容。该开发期运行中源码仍在变化，不计最终冻结代码验收；结果和失败名称单独保留。
+复现命令：配置真实私有 `CONTROL_TEST_DATABASE_URL` 后执行 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./internal/control ./internal/agent -run 'Test(Postgres(BatchClaimReplayAndColdOwnership|AtomicFinalBatchAndHTTPRelease|CompletionWaveAtomicReplayAndSharedWorkerSummary)|AgentPoolPauseControlResume)$'`，再运行官方双配置基准。具体样本指标及输入哈希见 `docs/validation/phase6-arch-10x-metrics.json`；最终验证见同名前缀报告。
+KILL 范围：淘汰遗漏批量适配、遗漏 maintenance 原因和阻塞式诊断锁升级的版本；不能将 errors 数组为空、安全计数零或某一阶段为零冒充完整召回 PASS。后续只追加真实复验，不删除这些失败。
+
+## P6-EPOCH-ACK-GAP — 领取的新 epoch 不能因旧释放确认延迟而失去跟踪（KILL）
+
+日期：2026-12-06。目标：批量领取、初始所有权和合并释放必须在丢包、取消及重放下保持每个已授 epoch 可排空，不能牺牲状态机隔离以减少 RPC。
+具体失败：`TestInitialGrantDuringReleaseAcknowledgementRemainsTracked` 模拟旧 epoch 的数据库释放已提交、但本地 HTTP ACK 尚未递送，此间领取到同 IP 的新 epoch；`installInitialHTTP` 因旧池项仍为 `releasing` 而跳过新项，旧 ACK 到达后删除旧项，新领取任务也没有 `releaseInitial`。取消发生在拨号前时便没有已登记的新 epoch 可用于显式排空。
+实际回归：`GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./internal/agent -run '^TestInitialGrantDuringReleaseAcknowledgementRemainsTracked$'` 退出 1、包耗时 `0.033s`，输出 `new committed epoch was discarded while old release acknowledgement was pending`，无 data race。该用例是确定性的内存状态机交错，不冒充真实 PG 丢包注入、wire 重叠或云实例泄漏实测。
+协议边界：数据库释放提交与本地确认并非同一个时刻；一个以 IP 为唯一键、只保存一个本地 epoch 的池，不能随意丢弃确认间隙中的新授予。普通成功基准的五类违规为零也不能覆盖这个反例。
+KILL 原因及处理：组合方案同时未达到 5.0/10.8 秒、PG 少于 200、permit P95 低于 20ms 等预定门槛，又增加了上述正确性缺口；停止扩建该方案，全部生产代码回退基线，完整失败候选和回归保存在 `experiments/phase6-arch/architecture-kill.patch`，没有删除失败。
+复现：在基线独立实验分支执行 `python3 experiments/phase6-arch/materialize.py`、`git apply --unidiff-zero bench/.cache/phase6-architecture-kill.patch`，再运行上述命令。素材化只复用固定基线已有的 metadata 拒绝值，公开模板不新增非回环地址字面量。后续重跑必须显式跟踪已授但尚未可安装的 epoch，证明 ACK/领取/取消交错、迟到帧、FIFO、会话轮换和真实 PG 交接全部通过，再附双配置官方性能输出；不以延长 TTL 或确认进程未停时提前释放补洞。
+
+## P6-PROTOCOL-5 — 完整主动规则与既有信用时隙下的 5 秒目标（条件 KILL）
+
+日期：2026-12-07。起点仍为 `f90eb11b0031f5c22e8baedeb00ec1c8d0a66356`，保留归档提交 `775066b49d950d02c951a11a1125016972616c3e` 及上述全部失败记录。
+目标及前提：A+B+C+D 全部完成不超过 5.0 秒；主人明确保留零漏报 `web-full-v2`、冻结完整规则、110ms 信用 slot、90ms 执行窗口、实际 IP 并发不超过 1，以及全部关闭和所有权证明。
+
+真实请求证据：外部只读观测记录 B-vulnerable 的 48 次实际 HTTP：采集 2、主动 matcher 45、PoC 1；共 38 个 method/path、42 个 method/path/header identity。六个额外同 method/path 出现不能直接等同于六个可删请求：主动层 48 次 SDK 调用已通过既有缓存复用三次，其余重复 GET 所属单元关闭缓存，POST 不复用响应。未证明可以在一般有状态目标上安全再合并，未使用靶场内容或 IP 特判。
+条件下界：单独 10 RPS 对 48 请求只给出 4.70 秒发送跨度，不能写成普遍大于 5 秒。保留 110ms slot 和 90ms 窗口时，即便给予首尾窗口最有利偏移，发送跨度仍至少为 `(48-1)*0.110-0.090=5.080s`，尚不计初始化、响应及完成。该结论依赖当前协议和完整请求图，不是任意 10 RPS 实现的算法下界。协调者已在决策门控明确同意此条件 KILL，未授权改变时隙或省略采集。
+
+完整慢目标边界：E0/E1 均继续请求根页与未链接的通用 favicon fallback；5 秒目标的两次串行请求仍有 10.0 秒网络等待下界。后续观测中两次请求全部存在，未把领取时间冒充实际起飞时间。
+复现：工具通过 PATH / SHEN 环境变量发现，运行 `GOFLAGS=-p=1 bench/run_benchmark.sh` 及 `go run ./bench/diff_baseline.go --baseline bench/golden_baseline.json --report bench/report.json`；外部 Go overlay 仅记录现有 handler 收到的 method/path/时刻及 SDK 缓存决策，不改靶场行为。脱敏请求清单、原始 profile 哈希与方法见 `docs/validation/phase6-pprof-sprint-metrics.json` 及同名前缀报告。
+后续推翻前提：主人改变信用协议或规则语义，并独立证明新协议配速、安全与完整召回；或者证明通用、无状态机退化的额外响应复用成立。不能删除本条，不能以降低速率精度、扩大窗口或跳过 favicon 取代证明。
+
+## P6-PPROF-CPU — 计算工作量、等待与尚未达到的完整流水线目标
+
+日期：2026-12-07。目标：在既有协议和完整采集下压向约 10.5 秒，先真实剖析再定点优化，拒绝盲目重建所有权/ACK 状态机。
+实测：洁净源码 traced 诊断总计 30.334540507 scheduler CPU-s（CPU PROF 的 user+system 为 30.939923342s），最终修正候选为 24.142702288 scheduler CPU-s（user+system 24.261197886s）；同一可执行文件内的 Control、Agent、harness 只能合并计进程 CPU，不能伪造独立三进程数值。traced 样本有观测开销，洁净样本还短暂重叠过一次外部 pprof 摘要命令，不用其 20.780 秒作为空闲宿主时延对照。
+边界：前一候选的 24.781358240 CPU-s 除以两核约 12.39 秒，最终样本的 24.142702288 除以两核约 12.07 秒，都只是相应实现工作量的理想两核执行时间，不是不可跨越的算法物理极限；诊断 CPU 也不能与另一次未剖析时延相除冒充精确利用率。pprof 同时显示 CPU 竞争、helper 启动、IPC 及 permit 等待，不能把全部时间归给 PG 写事务。
+
+已按剖析定点减少非阻塞 connect 扫描 syscall 调度及失败 socket 分配、FingerprintHub 重复 JSON/YAML 转换，并修复 probe/browser 的独立 IP 槽位限制。新 AF_UNSPEC 复用只针对已失败断开的 TCP socket，成功连接和超时连接均物理关闭，完整区间和跨目标回归保留；单核 65,535 端口微测为 0.588951218/0.563350608 秒（宽度 1/16）。这改变了旧 P6-RAW-CONNECT 的前提，但最终端口阶段仍为 5.335/5.533 秒，不能删旧 KILL 或声称端口 <=2.5 秒达标，也不能外推为 Masscan/raw SYN 性能证明。
+未实施的额外尝试：协调者限一次低风险减 CPU 评估；permit precheck 仅投影 endpoint 字段没有 3–4 CPU-s 的可审核净收益，未实施、未编造加速样本。共享 matcher 引擎及批量 ACK/释放需要更大生命周期改动，未进入生产 diff。旧 ACK 间隙失败原型仍封存，不能称其回归被当前版本修复。
+KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.065331373 秒，均完整裁判 PASS，但约 10.5 秒、PG <200、permit P95 <20ms、HTTP 排队中位 <1 秒和 browser <=2.5 秒均未达到。不能把未达标归结为普遍不可能；收敛范围及剩余准确数字见验证报告，后续只能追加新的同语义实测。
+
+## P6-POOL-AND-DECODER — 并行候选的召回缺口不能被 errors=[] 掩盖
+
+日期：2026-12-07。失败一：首个并行浏览器开发样本 total 15.855438445 秒，errors=[]，但 DOM/截图只有 2/3，裁判明确 FAIL。该轮没有记录 partial 原因，时间线和 busy RSS 与旧逻辑永久标记池 retire 相符，不能写成直接捕获了唯一因果。修正只在无活动 context 时应用既有 idle RSS 回收，保留动态内存/PSI 准入和 context heap cap；新增 busy lease 退役回归，后续真实官方双配置 DOM/截图均 3/3。
+
+失败二：FingerprintHub 直接 JSON decode 快路径虽然通过原靶场，但 JSON 会接纳 YAML tag decoder 忽略的大小写/Unicode 折叠字段。外部负对照移除兼容 guard 后，`TestHubBatchNeutronParity/yaml-uppercase-condition-ignored` 和 `yaml-unicode-field-ignored` 确定性失败，batch=false、历史 neutron=true，存在规则语义漏报。该无 guard 版本 KILL；12.743563158 秒等早期普通候选只能作为探索数据，不能充作最终可交付版本验收。
+修正及复现：非 ASCII 小写规范字段、非 JSON 值以及 scalar coercion 均回到历史 YAML 路径；canonical JSON source hash 不变。运行 Fingerprint module 的 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./... -run '^TestHubBatchNeutronParity$'`，包含 numeric-word、uppercase-condition、Unicode-status 三项与真实 neutron matcher 对照。移除 `jsonFieldsPreserveYAML` 检查可复现上述两个失败，保留检查则全通过。最终修正代码的双配置基准与三模块 fresh race 单独记录，早期 PASS 不能覆盖这两个非靶场反例。
+
+## P6-TLS-WATCHDOG — 成功握手取消 watchdog 不能同时启用其关闭分支（KILL）
+
+日期：2026-12-07。失败冻结对象：`f598a70e795d59df5b25dc450ff8fccfa7318092`，Tree `0f2d5cd03b06f75f6d6ffafcac069d61987e3b8b`；独立 Round-2 Stage 1 已 0-BLOCKER，双配置官方及独立 diff PASS，但根 fresh race 中 `TestFullWebRealNavigationEvidence/multihop_resources` 在 0.30 秒失败，父子共 2 个失败事件、0 data race。原错误为 HTTP start 重定向到同一回环端口的 HTTPS secure 时出现 `readLoopPeekFailLocked: read tcp ...: use of closed network connection`。随后同一冻结对象、同一真实 helper 的隔离 `-count=20` 为 20/20 子项通过、40 通过事件、0 fail/skip/race、wall 21.206281 秒；这些通过不能覆盖或解释首次失败。
+
+根因：固定 full-profile 使用的 fastdialer v0.5.19 `closeAfterTimeout` 在成功握手取消时，先取消 handshake-done context，再取消 timeout context；其 goroutine 若此后才进入 select，两个 Done 都已关闭，仍可选择 timeout 分支并 Close 已成功返回的 TLS socket。该取消不表示真实 deadline 到期；错误发生在客户端本地，net/http 的空闲 readLoop 可以在登记首个待收响应前观察到关闭。测试 listener 的 deferred Close 尚未执行，2 秒 peek deadline、1 秒网络预算和 5 秒 entry deadline 均不能解释 0.30 秒内的这次提前本端关闭；保持 listener 与 admission 状态机原样。
+
+确定性反例：新回归以 channel barrier 把成功取消的两个 Done 都置为 ready，确定选择 SDK 可达的 timeout 分支，再等待 transport 的第二次 Close，强制复现上述精确 readLoopPeekFailLocked 错误，不用 sleep 或随机命中次数决定结果。将新回归与父提交的原 full.go 经仓外 overlay 组合，20 次均在 admitted=true 子项失败；修正源码的同项和 TLS 取消/物理 Close barrier 回归均 20 次通过。旧首次失败没有事件栈，不能声称重建了那一次的全部调度；本轮通过可达故障机制、相同错误路径及前后确定性对照验证修复，不把隔离重跑成功当根因证明。
+
+最小修复：仅在 full-profile 原本有 SDK TLS dialer 时，以相同固定 TCP dialer、SDK TLS cipher/min-version/renegotiation 设置与 SNI，在既有 admission context 内显式 HandshakeContext；整个 dial+TLS 继续由同一 BeforeDial/AfterDial 跟踪，失败时同步 Close，再交还控制。新增取消回归保证物理 Close 未完成时 RoundTrip 不能结束。没有新增请求重试、延长 timeout 或修改 ownership/credit/SSRF/httpsLocked/完整 favicon 语义，也不将 nil TLS dialer 的既有分支改写。
+复现：Web module 中 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=20 -json . -run '^TestFull(TransportCanceledHandshakeWatchdogCannotCloseSuccessfulTLS|TLSCancellationJoinsPhysicalClose)$'`；根模块设置真实 TEST_WEB_PROBE_BINARY 后以相同参数执行 `./internal/agent -run '^TestFullWebRealNavigationEvidence$'`。父源码负对照、真实新建 PG 的全三模块 fresh 结果和全部具名 skip 见 `docs/validation/phase6-navigation-lifetime-fix.md` 及测试 JSON；本轮未把旧 benchmark 数字冒充修复后新性能，生产 Go 修改需独立 Round-3 Gate 决定重测双配置。

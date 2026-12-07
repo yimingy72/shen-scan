@@ -20,6 +20,18 @@ func workerPortCapacity(spec []byte, concurrentConnect bool) int {
 	return max(1, min(8, p.Capacity.Port))
 }
 
+func workerBrowserCapacity(spec []byte) int {
+	var p struct {
+		Capacity struct {
+			Browser int `json:"browser"`
+		} `json:"stage_capacity"`
+	}
+	if json.Unmarshal(spec, &p) != nil {
+		return 1
+	}
+	return max(1, min(3, p.Capacity.Browser))
+}
+
 // The caller holds the worker claim advisory lock. Negotiated empty polls must
 // not even attempt an INSERT; a successful assignment writes its receipt in
 // the same transaction as the task lease. Legacy empty receipts remain sticky.

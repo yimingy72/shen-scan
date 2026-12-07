@@ -23,7 +23,7 @@ func serveConcurrentProbes(input io.Reader, output io.Writer) error {
 	var workers sync.WaitGroup
 	var mu sync.Mutex
 	var writeErr error
-	slots := make(chan struct{}, 8)
+	slots := make(chan struct{}, 16)
 	var peers httpadmission.IPGate
 	for scanner.Scan() {
 		var request webevidence.ProbeRequest

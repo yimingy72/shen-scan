@@ -823,12 +823,15 @@ func discoverWebCapabilities() (string, string, string) {
 	return p, b, s
 }
 func discoverWebCapabilitiesFull() (string, string, string, string) {
+	return discoverWebCapabilitiesWith(func(binary, argument string) ([]byte, error) {
+		return runHelperCapabilities(context.Background(), binary, argument)
+	})
+}
+
+func discoverWebCapabilitiesWith(identity func(string, string) ([]byte, error)) (string, string, string, string) {
 	binary, present := webProbeBinary()
 	if !present {
 		return "", "", "", ""
-	}
-	identity := func(binary, argument string) ([]byte, error) {
-		return runHelperCapabilities(context.Background(), binary, argument)
 	}
 	raw, err := identity(binary, "--capabilities")
 	if err != nil {
@@ -872,6 +875,12 @@ func supportedFingerprintSchema(schema string) bool {
 // Advertise v2 only when both installed helpers explicitly attest it. Legacy
 // profile/schema advertisement remains independent and continues to claim v1.
 func discoverFullExecutionProfile() string {
+	return discoverFullExecutionWith(func(binary, argument string) ([]byte, error) {
+		return runHelperCapabilities(context.Background(), binary, argument)
+	})
+}
+
+func discoverFullExecutionWith(identity func(string, string) ([]byte, error)) string {
 	probe, ok := webProbeBinary()
 	if !ok {
 		return ""
@@ -881,7 +890,7 @@ func discoverFullExecutionProfile() string {
 		matcher = "fingerprint-worker"
 	}
 	for _, binary := range []string{probe, matcher} {
-		rawCap, err := runHelperCapabilities(context.Background(), binary, "--capabilities")
+		rawCap, err := identity(binary, "--capabilities")
 		var cap struct {
 			ExecutionProfile string `json:"execution_profile"`
 			FullProfile      string `json:"full_profile"`

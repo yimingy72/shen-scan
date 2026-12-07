@@ -14,9 +14,35 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
 	"github.com/shirou/gopsutil/v4/process"
 	"scanplatform/internal/webevidence"
 )
+
+func TestBusyBrowserLeaseDoesNotApplyIdleRSSRetirement(t *testing.T) {
+	t.Setenv("WEB_BROWSER_CONTEXTS", "2")
+	if browserContextLimit() < 2 {
+		t.Skip("two contexts require the existing memory admission budget")
+	}
+	// A live lease already owns the runtime. Its transient/unavailable RSS
+	// reading must not make a second lease wait for the first one to finish.
+	// No CDP method or renderer launch is needed to exercise pool admission.
+	b := browserRuntime{engine: rod.New(), launcher: launcher.New(), backend: "chrome", active: 1}
+	ctx, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer stop()
+	lease, err := b.acquire(ctx, "chrome")
+	if err != nil {
+		t.Fatal("idle RSS retirement blocked an independent busy lease", err)
+	}
+	if b.active != 2 || b.retire {
+		t.Fatalf("busy lease accounting: active=%d retired=%v", b.active, b.retire)
+	}
+	lease.release(false)
+	if b.active != 1 {
+		t.Fatal("lease released its sibling")
+	}
+}
 
 // WebP75 is lossy: retain the fixture's pixel/feature gate with a small,
 // explicit quantization tolerance rather than requiring PNG bit equality.

@@ -1,0 +1,2823 @@
+diff --git a/bench/harness/observe.go b/bench/harness/observe.go
+index 05b6e80..4f421e3 100644
+--- a/bench/harness/observe.go
++++ b/bench/harness/observe.go
+@@ -70,0 +71,18 @@ func (o *observer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++		// Batch claims carry real rate leases in their committed receipts. Count
++		// the same returned slot schedule as the standalone permit observer.
++		var reply struct {
++			Task  *control.Task  `json:"task"`
++			Tasks []control.Task `json:"tasks"`
++		}
++		if rec.Code == 200 && json.Unmarshal(data, &reply) == nil {
++			if reply.Task != nil {
++				reply.Tasks = append(reply.Tasks, *reply.Task)
++			}
++			o.mu.Lock()
++			for _, task := range reply.Tasks {
++				if task.InitialHTTP != nil && task.InitialHTTP.Credit != nil {
++					o.observeCredit(task.InitialHTTP.Owner.IP, task.InitialHTTP.Credit)
++				}
++			}
++			o.mu.Unlock()
++		}
+@@ -121,7 +139 @@ func (o *observer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+-			o.creditLeases++
+-			if c.SessionPool {
+-				o.sessionLeases++
+-			}
+-			for i := 0; i < c.Count; i++ {
+-				o.grants[request.IP] = append(o.grants[request.IP], c.Start.Add(time.Duration(i)*time.Duration(c.IntervalMS)*time.Millisecond))
+-			}
++			o.observeCredit(request.IP, c)
+@@ -137,0 +150,16 @@ func (o *observer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++// Called under o.mu; grant replay is not another reservation.
++func (o *observer) observeCredit(ip string, c *httpcredit.Lease) {
++	key := "credit:" + c.ID
++	if o.seen[key] {
++		return
++	}
++	o.seen[key] = true
++	o.creditLeases++
++	if c.SessionPool {
++		o.sessionLeases++
++	}
++	for i := 0; i < c.Count; i++ {
++		o.grants[ip] = append(o.grants[ip], c.Start.Add(time.Duration(i)*time.Duration(c.IntervalMS)*time.Millisecond))
++	}
++}
++
+@@ -142,0 +171,20 @@ func connectClaim(data []byte) ([]byte, error) {
++	if raw, ok := response["tasks"]; ok {
++		var tasks []json.RawMessage
++		if err := json.Unmarshal(raw, &tasks); err != nil {
++			return nil, err
++		}
++		for i, task := range tasks {
++			one, _ := json.Marshal(map[string]json.RawMessage{"task": task})
++			adapted, err := connectClaim(one)
++			if err != nil {
++				return nil, err
++			}
++			var item map[string]json.RawMessage
++			if err = json.Unmarshal(adapted, &item); err != nil {
++				return nil, err
++			}
++			tasks[i] = item["task"]
++		}
++		response["tasks"], _ = json.Marshal(tasks)
++		return json.Marshal(response)
++	}
+diff --git a/bench/harness/observe_test.go b/bench/harness/observe_test.go
+index f041122..e85688b 100644
+--- a/bench/harness/observe_test.go
++++ b/bench/harness/observe_test.go
+@@ -94,0 +95,33 @@ func TestGrantWindowIsHalfOpen(t *testing.T) {
++
++func TestBatchClaimAdapterEnumeratesEveryPortAndObservesColdCreditOnce(t *testing.T) {
++	t.Setenv("SHEN_BENCH_OWNED_LOCAL", "1")
++	lease := httpcredit.Lease{ID: "cold", Count: 4, IntervalMS: 110, Start: time.Unix(100, 0), SessionPool: true}
++	frame := map[string]any{"tasks": []any{
++		map[string]any{"id": "port", "type": "port", "payload": map[string]any{"targets": []string{"127.0.0.2"}, "ports": "1-65535"}},
++		map[string]any{"id": "http", "type": "http", "payload": map[string]any{"endpoints": []string{"unchanged"}}, "initial_http": map[string]any{"owner": map[string]any{"actual_ip": "127.0.0.3"}, "credit": lease}},
++	}}
++	o := newObserver(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(frame) }))
++	for i := 0; i < 2; i++ {
++		w := httptest.NewRecorder()
++		o.ServeHTTP(w, httptest.NewRequest("POST", "/api/tasks/claim", nil))
++		var got struct {
++			Tasks []struct {
++				ID      string
++				Payload struct {
++					Ports     string
++					TestPorts []int `json:"test_ports"`
++					Endpoints []string
++				}
++			}
++		}
++		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
++			t.Fatal(err)
++		}
++		if len(got.Tasks) != 2 || len(got.Tasks[0].Payload.TestPorts) != 65535 || got.Tasks[0].Payload.TestPorts[65534] != 65535 || got.Tasks[1].Payload.Endpoints[0] != "unchanged" {
++			t.Fatal("batch seam changed dispatched scope")
++		}
++	}
++	if len(o.grants["127.0.0.3"]) != 4 || o.creditLeases != 1 || o.sessionLeases != 1 {
++		t.Fatal("cold credit observation duplicated", o.grants)
++	}
++}
+diff --git a/cmd/web-probe-worker/browser_capabilities.go b/cmd/web-probe-worker/browser_capabilities.go
+index 800c64d..d8a1f80 100644
+--- a/cmd/web-probe-worker/browser_capabilities.go
++++ b/cmd/web-probe-worker/browser_capabilities.go
+@@ -17,0 +18 @@ func webProbeCapabilities(ctx context.Context) map[string]any {
++	capabilities["browser_warm_version"] = 1
+diff --git a/cmd/web-probe-worker/browser_pool.go b/cmd/web-probe-worker/browser_pool.go
+index 6d9a4b3..4ccefdd 100644
+--- a/cmd/web-probe-worker/browser_pool.go
++++ b/cmd/web-probe-worker/browser_pool.go
+@@ -29,2 +29,2 @@ func browserContextLimit() int {
+-	limit := max(1, min(4, n))
+-	return min(limit, browserIntOption("WEB_BROWSER_CONTEXTS", limit, 1, 4))
++	limit := max(1, min(3, n))
++	return min(limit, browserIntOption("WEB_BROWSER_CONTEXTS", limit, 1, 3))
+diff --git a/cmd/web-probe-worker/browser_protocol.go b/cmd/web-probe-worker/browser_protocol.go
+index bb438cf..452a38a 100644
+--- a/cmd/web-probe-worker/browser_protocol.go
++++ b/cmd/web-probe-worker/browser_protocol.go
+@@ -96,0 +97,18 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
++	if input.Warm {
++		if input.URL != "" || input.ConnectIP != "" || input.AdmissionURL != "" || input.AdmissionToken != "" || input.MaxRequests != 0 || input.Seed != nil || len(input.CFF) != 0 {
++			return result, errors.New("browser warmup must have no target or network admission")
++		}
++		backend, backendErr := screenshotBackend(shotEnabled)
++		if backendErr != nil {
++			return result, backendErr
++		}
++		lease, warmErr := controlledBrowser.acquire(ctx, backend)
++		if warmErr != nil {
++			return result, warmErr
++		}
++		result.BrowserVersion = lease.version
++		lease.release(false)
++		result.Complete = true
++		result.StopReason = "warmed"
++		return result, nil
++	}
+diff --git a/cmd/web-probe-worker/browser_warm_test.go b/cmd/web-probe-worker/browser_warm_test.go
+new file mode 100644
+index 0000000..5e5389e
+--- /dev/null
++++ b/cmd/web-probe-worker/browser_warm_test.go
+@@ -0,0 +1,25 @@
++package main
++
++import (
++	"context"
++	"strings"
++	"testing"
++
++	"scanplatform/internal/webevidence"
++)
++
++func TestBrowserWarmRejectsTargetAndAdmission(t *testing.T) {
++	for _, change := range []func(*webevidence.BrowserRequest){
++		func(r *webevidence.BrowserRequest) { r.URL = "http://127.0.0.1/" },
++		func(r *webevidence.BrowserRequest) { r.ConnectIP = "127.0.0.1" },
++		func(r *webevidence.BrowserRequest) { r.AdmissionURL = "http://127.0.0.1/" },
++		func(r *webevidence.BrowserRequest) { r.MaxRequests = 1 },
++		func(r *webevidence.BrowserRequest) { r.Seed = &webevidence.Response{} },
++	} {
++		r := webevidence.BrowserRequest{Warm: true, ProbeRequest: webevidence.ProbeRequest{ID: "warm", Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile}}
++		change(&r)
++		if _, err := probeBrowser(context.Background(), r); err == nil || !strings.Contains(err.Error(), "must have no target") {
++			t.Fatal("warmup accepted target/admission", err)
++		}
++	}
++}
+diff --git a/internal/agent/agent.go b/internal/agent/agent.go
+index a02d443..164cb5b 100644
+--- a/internal/agent/agent.go
++++ b/internal/agent/agent.go
+@@ -21,0 +22 @@ import (
++	"scanplatform/internal/httpcredit"
+@@ -113,0 +115 @@ type Agent struct {
++	browserWarm           sync.Once
+@@ -125,0 +128,2 @@ type Agent struct {
++	claimQueue            []Task
++	nativeWave            bool
+@@ -227 +231 @@ func New(cfg Config) (*Agent, error) {
+-		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(), serviceFastSlots: make(chan struct{}, max(1, 2*cfg.MaxServiceTasks-1)), serviceSlowSlots: make(chan struct{}, 1),
++		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(), serviceFastSlots: make(chan struct{}, max(1, 2*cfg.MaxServiceTasks-1)), serviceSlowSlots: make(chan struct{}, max(1, min(3, cfg.MaxServiceTasks, cfg.EndpointConcurrency/4))),
+@@ -235,0 +240,8 @@ func (a *Agent) Run(ctx context.Context) error {
++	// Inspect independent tools concurrently while registration runs. This
++	// work stays inside Run and is joined before shutdown; no task work moves
++	// to configuration or benchmark setup.
++	if a.portExecutor == "connect" {
++		a.wg.Add(2)
++		go func() { defer a.wg.Done(); a.client.prepareWebCapability() }()
++		go func() { defer a.wg.Done(); a.supportsNucleiOriginal() }()
++	}
+@@ -238,0 +251,2 @@ func (a *Agent) Run(ctx context.Context) error {
++		stop()
++		a.wg.Wait()
+@@ -241,0 +256,5 @@ func (a *Agent) Run(ctx context.Context) error {
++	if a.client.pipelineVersion >= 3 {
++		a.client.completionQueue = make(chan queuedCompletion, 16)
++		a.wg.Add(1)
++		go func() { defer a.wg.Done(); a.client.batchCompletions(ctx) }()
++	}
+@@ -255,0 +275,6 @@ func (a *Agent) Run(ctx context.Context) error {
++			for _, task := range a.claimQueue {
++				if task.releaseInitial != nil {
++					task.releaseInitial()
++				}
++			}
++			a.claimQueue = nil
+@@ -375,0 +401,5 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
++	if len(a.claimQueue) > 0 {
++		task := a.claimQueue[0]
++		a.claimQueue = a.claimQueue[1:]
++		return &task, nil
++	}
+@@ -381,0 +412,3 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
++	if a.client.pipelineVersion >= 2 {
++		return a.claimBatchAvailable(ctx)
++	}
+@@ -545,0 +579,3 @@ func (a *Agent) startTask(parent context.Context, task Task) {
++		if task.releaseInitial != nil {
++			task.releaseInitial()
++		}
+@@ -571,0 +608 @@ func (a *Agent) startTask(parent context.Context, task Task) {
++	a.warmBrowserFor(task, parent)
+@@ -587,0 +625,3 @@ func (a *Agent) runTask(ctx context.Context, cancel context.CancelCauseFunc, tas
++	if task.releaseInitial != nil {
++		defer task.releaseInitial()
++	}
+@@ -755 +795 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
+-			if obs.HTTPProgress != nil {
++			if obs.HTTPProgress != nil && !(a.client.pipelineVersion >= 2 && obs.HTTPProgress.Complete) {
+@@ -869,3 +908,0 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
+-	if err := flush(); err != nil {
+-		return err
+-	}
+@@ -872,0 +910,3 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
++		if err := flush(); err != nil {
++			return err
++		}
+@@ -874,0 +915,17 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
++	if a.client.pipelineVersion < 2 {
++		if err := flush(); err != nil {
++			return err
++		}
++	} else if len(batch) > 0 {
++		seq++
++	}
++	if task.releaseInitial != nil {
++		task.releaseInitial()
++	}
++	finish := httpcredit.Completion{}
++	completed := false
++	if a.client.pipelineVersion >= 2 {
++		var settle func(bool)
++		finish, settle = a.prepareHTTPCompletion(ctx, task)
++		defer func() { settle(completed) }()
++	}
+@@ -876 +933,2 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
+-		if err := a.client.Complete(ctx, a.workerID, a.cfg.SessionID, task, seq); err == nil {
++		if err := a.client.completeHTTP(ctx, a.workerID, a.cfg.SessionID, task, seq, finish, batch); err == nil {
++			completed = true
+diff --git a/internal/agent/browser_capability.go b/internal/agent/browser_capability.go
+index f234d19..00b07f8 100644
+--- a/internal/agent/browser_capability.go
++++ b/internal/agent/browser_capability.go
+@@ -45,0 +46 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
++				status.WarmVersion = cap.WarmVersion
+diff --git a/internal/agent/browser_rpc.go b/internal/agent/browser_rpc.go
+index ea4756f..2ffa0f4 100644
+--- a/internal/agent/browser_rpc.go
++++ b/internal/agent/browser_rpc.go
+@@ -22 +22 @@ func browserConcurrency(availableMiB float64) int {
+-	limit := max(1, min(4, int((availableMiB-512)/256)))
++	limit := max(1, min(3, int((availableMiB-512)/256)))
+@@ -24 +24 @@ func browserConcurrency(availableMiB float64) int {
+-		limit = min(limit, max(1, min(4, value)))
++		limit = min(limit, max(1, min(3, value)))
+diff --git a/internal/agent/browser_warm.go b/internal/agent/browser_warm.go
+new file mode 100644
+index 0000000..c309afd
+--- /dev/null
++++ b/internal/agent/browser_warm.go
+@@ -0,0 +1,61 @@
++package agent
++
++import (
++	"context"
++	"encoding/json"
++	"time"
++
++	"scanplatform/internal/webevidence"
++)
++
++func (a *Agent) warmBrowserFor(task Task, parent context.Context) {
++	if task.Type != "http" || browserTask(task.Payload) || !a.canStartReservedWork() {
++		return
++	}
++	var p struct {
++		Options *webevidence.WebScanOptions `json:"web_scan_options"`
++	}
++	if json.Unmarshal(task.Payload, &p) != nil || p.Options == nil || !p.Options.JSDOM && !p.Options.Screenshot {
++		return
++	}
++	status := a.browserAvailability()
++	if status.WarmVersion != 1 || !status.Ready {
++		return
++	}
++	m := a.resources.metrics()
++	available, known := m["mem_available_mib"].(float64)
++	// Reserve the existing renderer floor plus one context before background
++	// startup. Small/unknown nodes retain task-driven initialization.
++	if !known || available < browserMinAvailableMiB+256 {
++		return
++	}
++	binary, ok := webProbeBinary()
++	if !ok {
++		return
++	}
++	a.browserWarm.Do(func() {
++		a.wg.Add(1)
++		go func() {
++			defer a.wg.Done()
++			ctx, cancel := context.WithTimeout(parent, 8*time.Second)
++			defer cancel()
++			id, err := RandomID()
++			if err != nil {
++				return
++			}
++			input := webevidence.BrowserRequest{Warm: true, ProbeRequest: webevidence.ProbeRequest{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, WebScanOptions: p.Options}}
++			a.httpHelpers.RLock()
++			defer a.httpHelpers.RUnlock()
++			output, err := a.browser.run(ctx, binary, input, a.resources)
++			var result webevidence.BrowserResult
++			if err == nil {
++				err = json.Unmarshal(output, &result)
++			}
++			if err != nil || result.ID != id || !result.Complete || result.StopReason != "warmed" {
++				a.log.Warn("browser warmup unavailable", "error", err)
++				return
++			}
++			a.log.Info("browser warmup finished", "version", result.BrowserVersion)
++		}()
++	})
++}
+diff --git a/internal/agent/claim_batch.go b/internal/agent/claim_batch.go
+new file mode 100644
+index 0000000..ea245c8
+--- /dev/null
++++ b/internal/agent/claim_batch.go
+@@ -0,0 +1,103 @@
++package agent
++
++import (
++	"context"
++	"time"
++)
++
++func (a *Agent) claimBatchAvailable(ctx context.Context) (*Task, error) {
++	phase := ""
++	options := a.claimOptions()
++	discovery := false
++	if !a.nativeWave {
++		a.nativeWave = true
++		for _, option := range options {
++			if containsStage(option, "port") {
++				options = [][]string{{"port"}}
++				discovery = true
++				break
++			}
++		}
++	}
++	if !discovery && a.canAdmitBrowser() && !time.Now().Before(a.nextBrowserPoll) {
++		phase = "browser"
++		options = [][]string{{"http"}}
++	}
++	a.mu.Lock()
++	free := min(16, a.cfg.MaxTasks-len(a.active))
++	a.mu.Unlock()
++	if free <= 0 {
++		return nil, nil
++	}
++	var kinds []string
++	capacity := map[string]int{}
++	if phase == "browser" {
++		m := a.resources.metrics()
++		available, _ := m["mem_available_mib"].(float64)
++		capacity["http"] = min(free, max(0, min(3, browserConcurrency(available))-a.activeBrowserCount()))
++		kinds = []string{"http"}
++	} else {
++		maxima := map[string]int{"port": a.portTaskLimit() - a.activeStageCount("port"), "service": a.cfg.MaxServiceTasks - a.activeStageCount("service"), "http": a.httpTaskLimit() - a.activeStageCount("http"), "poc": 1 - a.activePoCCount()}
++		seen := map[string]bool{}
++		for _, option := range options {
++			for _, kind := range option {
++				if !seen[kind] && maxima[kind] > 0 {
++					seen[kind] = true
++					kinds = append(kinds, kind)
++				}
++			}
++		}
++		for _, kind := range kinds {
++			capacity[kind] = min(16, maxima[kind])
++		}
++	}
++	total := 0
++	for _, n := range capacity {
++		total += n
++	}
++	if total == 0 || len(kinds) == 0 {
++		return nil, nil
++	}
++	id, err := RandomID()
++	if err != nil {
++		return nil, err
++	}
++	reserved := capacity["port"] > 0
++	if reserved {
++		if !a.portStartReserved.CompareAndSwap(false, true) {
++			return nil, nil
++		}
++		defer a.portStartReserved.Store(false)
++	}
++	var tasks []Task
++	nuclei, cluster := false, false
++	if containsStage(kinds, "http") || containsStage(kinds, "poc") {
++		nuclei = a.supportsNucleiOriginal()
++		cluster = a.supportsNucleiBatch()
++	}
++	for {
++		tasks, err = a.client.claimTasks(ctx, a.workerID, a.cfg.SessionID, id, kinds, nuclei, phase, capacity, free, a.creditNonce, reserved, cluster)
++		if err == nil {
++			break
++		}
++		select {
++		case <-ctx.Done():
++			return nil, context.Cause(ctx)
++		case <-time.After(200 * time.Millisecond):
++		}
++	}
++	if phase == "browser" {
++		a.nextBrowserPoll = time.Now().Add(200 * time.Millisecond)
++	}
++	if len(tasks) == 0 && phase == "browser" {
++		return a.claimBatchAvailable(ctx)
++	}
++	for i := range tasks {
++		a.installInitialHTTP(&tasks[i])
++	}
++	if len(tasks) == 0 {
++		return nil, nil
++	}
++	a.claimQueue = tasks[1:]
++	return &tasks[0], nil
++}
+diff --git a/internal/agent/client.go b/internal/agent/client.go
+index 321b981..d6f2726 100644
+--- a/internal/agent/client.go
++++ b/internal/agent/client.go
+@@ -15,0 +16 @@ import (
++	"scanplatform/internal/httpcredit"
+@@ -43,0 +45 @@ type Client struct {
++	completionQueue         chan queuedCompletion
+@@ -113,0 +116,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
++	tasks, err := c.claimTasks(ctx, workerID, sessionID, requestID, types, supportsNucleiOriginal, phase, nil, 0, "", portStartReserved...)
++	if len(tasks) > 0 {
++		return &tasks[0], err
++	}
++	return nil, err
++}
++func (c *Client) claimTasks(ctx context.Context, workerID, sessionID, requestID string, types []string, supportsNucleiOriginal bool, phase string, limits map[string]int, maximum int, nonce string, portStartReserved ...bool) ([]Task, error) {
+@@ -115 +124,2 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-		Task *Task `json:"task"`
++		Task  *Task  `json:"task"`
++		Tasks []Task `json:"tasks"`
+@@ -118,19 +128,10 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-	c.serviceCapabilityOnce.Do(func() {
+-		binary := c.nmapBinary
+-		if binary == "" {
+-			binary = "nmap"
+-		}
+-		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+-		defer cancel()
+-		cmd := exec.CommandContext(probeCtx, binary, "--version")
+-		cmd.Env = scanToolEnvironment()
+-		setProcessGroup(cmd)
+-		output, err := cmd.CombinedOutput()
+-		if err == nil && strings.Contains(string(output), "Nmap version ") {
+-			c.serviceProfile = "nmap-light-v1"
+-		}
+-	})
+-	c.webCapabilityOnce.Do(func() {
+-		c.webEvidenceProfile, c.fingerprintBundle, c.fingerprintBundleSchema, c.webEnrichmentProfile = discoverWebCapabilitiesFull()
+-		c.webExecutionProfile = discoverFullExecutionProfile()
+-	})
++	if containsStage(types, "service") {
++		c.prepareServiceCapability(ctx)
++	}
++	if containsStage(types, "http") || containsStage(types, "poc") {
++		c.prepareWebCapability()
++	}
++	webExecution, webEvidence, bundle, bundleSchema, enrichment := "", "", "", "", ""
++	if containsStage(types, "http") || containsStage(types, "poc") {
++		webExecution, webEvidence, bundle, bundleSchema, enrichment = c.webExecutionProfile, c.webEvidenceProfile, c.fingerprintBundle, c.fingerprintBundleSchema, c.webEnrichmentProfile
++	}
+@@ -148 +149 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-		"web_execution_profile": c.webExecutionProfile,
++		"web_execution_profile": webExecution,
+@@ -150,2 +151,2 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-		"web_evidence_profile": c.webEvidenceProfile, "fingerprint_bundle": c.fingerprintBundle,
+-		"fingerprint_bundle_schema": c.fingerprintBundleSchema,
++		"web_evidence_profile": webEvidence, "fingerprint_bundle": bundle,
++		"fingerprint_bundle_schema": bundleSchema,
+@@ -158,2 +159,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-	if c.webEnrichmentProfile != "" {
+-		claim["web_enrichment_profile"] = c.webEnrichmentProfile
++	if enrichment != "" {
++		claim["web_enrichment_profile"] = enrichment
++	}
++	if limits != nil {
++		claim["batch_limits"] = limits
++		claim["batch_max"] = maximum
++		claim["issuer_nonce"] = nonce
+@@ -163 +169 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-		out.Task.requestSentAt = sentAt
++		out.Tasks = append(out.Tasks, *out.Task)
+@@ -165 +171,5 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID
+-	return out.Task, err
++	for i := range out.Tasks {
++		out.Tasks[i].requestSentAt = sentAt
++		out.Tasks[i].receivedAt = time.Now()
++	}
++	return out.Tasks, err
+@@ -209 +219,8 @@ func (c *Client) Batch(ctx context.Context, workerID, sessionID string, task Tas
+-func (c *Client) Complete(ctx context.Context, workerID, sessionID string, task Task, lastSeq int) error {
++func (c *Client) Complete(ctx context.Context, workerID, sessionID string, task Task, lastSeq int, finalItems ...Observation) error {
++	return c.completeHTTP(ctx, workerID, sessionID, task, lastSeq, httpcredit.Completion{}, finalItems)
++}
++
++func (c *Client) completeHTTP(ctx context.Context, workerID, sessionID string, task Task, lastSeq int, finish httpcredit.Completion, finalItems []Observation) error {
++	if c.completionQueue != nil {
++		return c.queueCompletion(ctx, workerID, sessionID, task, lastSeq, finish, finalItems)
++	}
+@@ -213 +230 @@ func (c *Client) Complete(ctx context.Context, workerID, sessionID string, task
+-	_, err := c.do(ctx, c.upload, http.MethodPost, "/api/tasks/"+url.PathEscape(task.ID)+"/complete", c.workerToken, map[string]any{
++	request := map[string]any{
+@@ -215 +232,5 @@ func (c *Client) Complete(ctx context.Context, workerID, sessionID string, task
+-	}, &out)
++	}
++	if c.pipelineVersion >= 2 {
++		request["final_items"], request["http_finish"] = finalItems, finish
++	}
++	_, err := c.do(ctx, c.upload, http.MethodPost, "/api/tasks/"+url.PathEscape(task.ID)+"/complete", c.workerToken, request, &out)
+@@ -289,0 +311,34 @@ func (c *Client) doLimit(ctx context.Context, client *http.Client, method, reque
++
++func containsStage(types []string, kind string) bool {
++	for _, stage := range types {
++		if stage == kind {
++			return true
++		}
++	}
++	return false
++}
++func (c *Client) prepareServiceCapability(ctx context.Context) {
++	c.serviceCapabilityOnce.Do(func() {
++		binary := c.nmapBinary
++		if binary == "" {
++			binary = "nmap"
++		}
++		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
++		defer cancel()
++		cmd := exec.CommandContext(probeCtx, binary, "--version")
++		cmd.Env = scanToolEnvironment()
++		setProcessGroup(cmd)
++		output, err := cmd.CombinedOutput()
++		if err == nil && strings.Contains(string(output), "Nmap version ") {
++			c.serviceProfile = "nmap-light-v1"
++		}
++	})
++
++}
++func (c *Client) prepareWebCapability() {
++	c.webCapabilityOnce.Do(func() {
++		c.webEvidenceProfile, c.fingerprintBundle, c.fingerprintBundleSchema, c.webEnrichmentProfile = discoverWebCapabilitiesFull()
++		c.webExecutionProfile = discoverFullExecutionProfile()
++	})
++
++}
+diff --git a/internal/agent/completion_batch.go b/internal/agent/completion_batch.go
+new file mode 100644
+index 0000000..057f1b5
+--- /dev/null
++++ b/internal/agent/completion_batch.go
+@@ -0,0 +1,110 @@
++package agent
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"net/http"
++	"time"
++
++	"scanplatform/internal/httpcredit"
++)
++
++type queuedCompletion struct {
++	frame map[string]any
++	bytes int
++	done  chan error
++}
++
++func (c *Client) queueCompletion(ctx context.Context, worker, session string, task Task, last int, finish httpcredit.Completion, items []Observation) error {
++	frame := map[string]any{"worker_id": worker, "session_id": session, "task_id": task.ID, "attempt_no": task.AttemptNo, "last_batch_seq": last, "http_finish": finish, "final_items": items}
++	raw, err := json.Marshal(frame)
++	if err != nil {
++		return err
++	}
++	q := queuedCompletion{frame: frame, bytes: len(raw), done: make(chan error, 1)}
++	select {
++	case c.completionQueue <- q:
++	case <-ctx.Done():
++		return context.Cause(ctx)
++	}
++	select {
++	case err = <-q.done:
++		return err
++	case <-ctx.Done():
++		return context.Cause(ctx)
++	}
++}
++
++func (c *Client) batchCompletions(ctx context.Context) {
++	var pending *queuedCompletion
++	for {
++		var first queuedCompletion
++		if pending != nil {
++			first = *pending
++			pending = nil
++		} else {
++			select {
++			case first = <-c.completionQueue:
++			case <-ctx.Done():
++				return
++			}
++		}
++		wave := []queuedCompletion{first}
++		size := first.bytes
++		// A small fixed coalescing window bounds extra completion latency. No
++		// executor starts another request while awaiting its completion receipt.
++		timer := time.NewTimer(3 * time.Millisecond)
++	collect:
++		for len(wave) < 16 {
++			select {
++			case next := <-c.completionQueue:
++				if size+next.bytes > maxBatchBytes {
++					pending = &next
++					break collect
++				}
++				wave = append(wave, next)
++				size += next.bytes
++			case <-timer.C:
++				break collect
++			case <-ctx.Done():
++				for _, q := range wave {
++					q.done <- context.Cause(ctx)
++				}
++				timer.Stop()
++				return
++			}
++		}
++		timer.Stop()
++		frames := make([]map[string]any, len(wave))
++		for i, q := range wave {
++			frames[i] = q.frame
++		}
++		var out struct {
++			Completed bool `json:"completed"`
++		}
++		_, err := c.do(ctx, c.upload, http.MethodPost, "/api/tasks/completions", c.workerToken, map[string]any{"worker_id": first.frame["worker_id"], "session_id": first.frame["session_id"], "items": frames}, &out)
++		if err == nil && !out.Completed {
++			err = errors.New("completion wave was not accepted")
++		}
++		var apiErr *controlAPIError
++		if len(wave) > 1 && errors.As(err, &apiErr) && (apiErr.status == 400 || apiErr.status == 409 || apiErr.status == 413 || apiErr.status == 422) {
++			// A stale/malformed sibling cannot fail valid executions. The wave
++			// rolled back atomically; replay each exact receipt independently.
++			for _, q := range wave {
++				var result struct {
++					Completed bool `json:"completed"`
++				}
++				_, oneErr := c.do(ctx, c.upload, http.MethodPost, "/api/tasks/completions", c.workerToken, map[string]any{"worker_id": q.frame["worker_id"], "session_id": q.frame["session_id"], "items": []map[string]any{q.frame}}, &result)
++				if oneErr == nil && !result.Completed {
++					oneErr = errors.New("task completion was not accepted")
++				}
++				q.done <- oneErr
++			}
++			continue
++		}
++		for _, q := range wave {
++			q.done <- err
++		}
++	}
++}
+diff --git a/internal/agent/completion_batch_test.go b/internal/agent/completion_batch_test.go
+new file mode 100644
+index 0000000..5f12437
+--- /dev/null
++++ b/internal/agent/completion_batch_test.go
+@@ -0,0 +1,160 @@
++package agent
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"scanplatform/internal/httpcredit"
++)
++
++func TestCompletionWaveAcknowledgesEachTaskAndCancellation(t *testing.T) {
++	var rpcs, items atomic.Int32
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		var request struct {
++			Items []struct {
++				ID      string `json:"task_id"`
++				Attempt int    `json:"attempt_no"`
++			}
++		}
++		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
++			t.Error(err)
++		}
++		if r.URL.Path != "/api/tasks/completions" || len(request.Items) > 16 {
++			t.Error("unbounded or wrong completion route")
++		}
++		for _, item := range request.Items {
++			if item.ID == "" || item.Attempt != 2 {
++				t.Error("lost task fence")
++			}
++		}
++		rpcs.Add(1)
++		items.Add(int32(len(request.Items)))
++		json.NewEncoder(w).Encode(map[string]bool{"completed": true})
++	}))
++	defer server.Close()
++	c, err := NewClient(server.URL, "fixture", "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	c.completionQueue = make(chan queuedCompletion, 16)
++	ctx, cancel := context.WithCancel(context.Background())
++	done := make(chan struct{})
++	go func() { defer close(done); c.batchCompletions(ctx) }()
++	start := make(chan struct{})
++	var wg sync.WaitGroup
++	for i := 0; i < 16; i++ {
++		wg.Add(1)
++		go func(i int) {
++			defer wg.Done()
++			<-start
++			if err := c.completeHTTP(ctx, "worker", "session", Task{ID: fmt.Sprint(i), AttemptNo: 2}, -1, httpcredit.Completion{}, nil); err != nil {
++				t.Error(err)
++			}
++		}(i)
++	}
++	close(start)
++	wg.Wait()
++	cancel()
++	<-done
++	if items.Load() != 16 || rpcs.Load() >= 16 {
++		t.Fatal("completions not coalesced or acknowledged", items.Load(), rpcs.Load())
++	}
++	// Cancellation before a queue write must finish even without a batcher.
++	c.completionQueue = make(chan queuedCompletion)
++	stopped, stop := context.WithTimeout(context.Background(), 10*time.Millisecond)
++	defer stop()
++	if err := c.completeHTTP(stopped, "worker", "session", Task{ID: "stopped", AttemptNo: 2}, -1, httpcredit.Completion{}, nil); err == nil {
++		t.Fatal("cancelled completion blocked")
++	}
++}
++
++func TestCompletionWaveIsolatesStaleSibling(t *testing.T) {
++	var calls atomic.Int32
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		var request struct {
++			Items []struct {
++				ID string `json:"task_id"`
++			}
++		}
++		json.NewDecoder(r.Body).Decode(&request)
++		calls.Add(1)
++		if len(request.Items) > 1 || request.Items[0].ID == "stale" {
++			http.Error(w, "stale execution", 409)
++			return
++		}
++		json.NewEncoder(w).Encode(map[string]bool{"completed": true})
++	}))
++	defer server.Close()
++	c, err := NewClient(server.URL, "fixture", "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	c.completionQueue = make(chan queuedCompletion, 2)
++	valid := queuedCompletion{frame: map[string]any{"worker_id": "worker", "session_id": "session", "task_id": "valid"}, bytes: 100, done: make(chan error, 1)}
++	stale := queuedCompletion{frame: map[string]any{"worker_id": "worker", "session_id": "session", "task_id": "stale"}, bytes: 100, done: make(chan error, 1)}
++	c.completionQueue <- valid
++	c.completionQueue <- stale
++	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
++	defer cancel()
++	done := make(chan struct{})
++	go func() { defer close(done); c.batchCompletions(ctx) }()
++	select {
++	case err = <-valid.done:
++		if err != nil {
++			t.Fatal("stale sibling failed valid receipt", err)
++		}
++	case <-ctx.Done():
++		t.Fatal("valid receipt not acknowledged")
++	}
++	select {
++	case err = <-stale.done:
++		if err == nil {
++			t.Fatal("stale receipt accepted")
++		}
++	case <-ctx.Done():
++		t.Fatal("stale receipt not rejected")
++	}
++	cancel()
++	<-done
++	if calls.Load() != 3 {
++		t.Fatal("wave was not split after conflict", calls.Load())
++	}
++}
++
++func TestLegacyCompletionKeepsStrictOriginalWire(t *testing.T) {
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		var request struct {
++			Worker  string `json:"worker_id"`
++			Session string `json:"session_id"`
++			Attempt int    `json:"attempt_no"`
++			Last    int    `json:"last_batch_seq"`
++		}
++		decoder := json.NewDecoder(r.Body)
++		decoder.DisallowUnknownFields()
++		if err := decoder.Decode(&request); err != nil {
++			http.Error(w, err.Error(), 400)
++			return
++		}
++		if request.Worker != "worker" || request.Session != "session" || request.Attempt != 2 || request.Last != -1 {
++			http.Error(w, "changed legacy identity", 400)
++			return
++		}
++		json.NewEncoder(w).Encode(map[string]bool{"completed": true})
++	}))
++	defer server.Close()
++	c, err := NewClient(server.URL, "fixture", "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	c.pipelineVersion = 1
++	if err = c.Complete(context.Background(), "worker", "session", Task{ID: "legacy", AttemptNo: 2}, -1); err != nil {
++		t.Fatal("strict old Control rejected new optional fields", err)
++	}
++}
+diff --git a/internal/agent/connect_linux.go b/internal/agent/connect_linux.go
+index 71d4045..ae23910 100644
+--- a/internal/agent/connect_linux.go
++++ b/internal/agent/connect_linux.go
+@@ -43,0 +44 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
++	issuedInTurn := 0
+@@ -53,0 +55,8 @@ func (a *Agent) scanConnect(ctx context.Context, payload portPayload, emit func(
++			// An all-refused range may never enter EpollWait. Yield the Go P
++			// after a bounded syscall burst so Control, streaming uploads and
++			// unrelated IP admission do not wait for the entire interval.
++			if issuedInTurn == 32 {
++				runtime.Gosched()
++				issuedInTurn = 0
++			}
++			issuedInTurn++
+diff --git a/internal/agent/http_budget.go b/internal/agent/http_budget.go
+index 17e2937..7eb8705 100644
+--- a/internal/agent/http_budget.go
++++ b/internal/agent/http_budget.go
+@@ -68,0 +69,19 @@ func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
++	if initial := task.InitialHTTP; initial != nil && initial.Credit != nil {
++		budget.seq = initial.Credit.SeqEnd
++		if budget.shared != nil && initial.Credit.SessionPool && initial.Credit.IssuerNonce == a.creditNonce {
++			key := httpPermitKey{ip: initial.Owner.IP, host: initial.Owner.Host, port: strconv.Itoa(initial.Owner.Port)}
++			if budget.reservation != nil {
++				key.segment = budget.reservation.Segment
++			}
++			p := budget.shared.forIP(key.ip)
++			select {
++			case p.lock <- struct{}{}:
++				if _, ok := p.ips[key.ip]; !ok {
++					local := &localHTTPCredit{lease: *initial.Credit, sent: task.requestSentAt, received: task.receivedAt, server: initial.ServerTime}
++					p.ips[key.ip] = pooledHTTPCredit{owner: &httpTaskBudget{agent: a, task: task}, key: key, local: local}
++				}
++				<-p.lock
++			case <-ctx.Done():
++			}
++		}
++	}
+diff --git a/internal/agent/http_completion.go b/internal/agent/http_completion.go
+new file mode 100644
+index 0000000..606f557
+--- /dev/null
++++ b/internal/agent/http_completion.go
+@@ -0,0 +1,63 @@
++package agent
++
++import (
++	"context"
++	"strconv"
++	"time"
++
++	"scanplatform/internal/httpcredit"
++)
++
++// Reserve only epochs for which every native lifetime ended and every helper
++// explicitly proved physical socket closure (or was killed and waited). New
++// borrowers wait for done; a failed completion restores the epoch for retries.
++func (a *Agent) prepareHTTPCompletion(ctx context.Context, task Task) (httpcredit.Completion, func(bool)) {
++	finish := httpcredit.Completion{}
++	a.httpOwners.mu.Lock()
++	var owners []*httpOwner
++	for _, o := range a.httpOwners.ips {
++		if len(owners) < 32 && o.runID == task.RunID && o.id != "" && o.users == 0 && !o.pinned && !o.releasing {
++			o.releasing = true
++			owners = append(owners, o)
++			req := o.req
++			req.ID = o.id
++			req.Release = true
++			req.Quiescent = true
++			finish.Owners = append(finish.Owners, httpcredit.OwnerClose{TaskID: o.taskID, Owner: req})
++		}
++	}
++	a.httpOwners.mu.Unlock()
++	if a.httpCredits != nil {
++		for _, o := range owners {
++			p := a.httpCredits.forIP(o.req.IP)
++			select {
++			case p.lock <- struct{}{}:
++				if credit, ok := p.ips[o.req.IP]; ok && credit.owner.task.RunID == task.RunID {
++					port, _ := strconv.Atoi(credit.key.port)
++					finish.Credits = append(finish.Credits, httpcredit.CreditClose{TaskID: credit.owner.task.ID, AttemptNo: credit.owner.task.AttemptNo, IP: credit.key.ip, Host: credit.key.host, Port: port, Segment: credit.key.segment, Seq: credit.local.lease.SeqStart, Credit: httpcredit.Request{LeaseID: credit.local.lease.ID, Consumed: credit.local.consumed, IssuerNonce: credit.local.lease.IssuerNonce, SessionPool: true}})
++					delete(p.ips, o.req.IP)
++				}
++				<-p.lock
++			case <-ctx.Done():
++			}
++		}
++	}
++	return finish, func(committed bool) {
++		a.httpOwners.mu.Lock()
++		defer a.httpOwners.mu.Unlock()
++		for _, o := range owners {
++			if committed {
++				if a.httpOwners.closed == nil {
++					a.httpOwners.closed = map[string]bool{}
++				}
++				a.httpOwners.closed[o.id] = true
++				delete(a.httpOwners.ips, o.req.IP)
++				close(o.done)
++			} else {
++				o.releasing = false
++				o.draining = true
++				o.last = time.Now()
++			}
++		}
++	}
++}
+diff --git a/internal/agent/http_completion_test.go b/internal/agent/http_completion_test.go
+new file mode 100644
+index 0000000..deb438a
+--- /dev/null
++++ b/internal/agent/http_completion_test.go
+@@ -0,0 +1,86 @@
++package agent
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	"scanplatform/internal/httpcredit"
++)
++
++func TestInitialHTTPOwnershipPendingTaskAndCompletionProof(t *testing.T) {
++	a := newHTTPXTestAgent(t, "unused")
++	a.workerID = "worker"
++	a.creditNonce = "process"
++	task := Task{ID: "task", RunID: "run", AttemptNo: 1, InitialHTTP: &httpcredit.Initial{TaskID: "task", Owner: httpcredit.OwnershipRequest{ID: "epoch", IP: "127.0.0.2", Host: "fixture.test", Port: 80, Nonce: a.creditNonce, WorkerID: a.workerID, SessionID: a.cfg.SessionID, AttemptNo: 1}}}
++	a.installInitialHTTP(&task)
++	finish, settle := a.prepareHTTPCompletion(context.Background(), task)
++	if len(finish.Owners) != 0 {
++		t.Fatal("queued task released ownership")
++	}
++	settle(true)
++	task.releaseInitial()
++	o := a.httpOwners.ips["127.0.0.2"]
++	o.pinned = true
++	finish, settle = a.prepareHTTPCompletion(context.Background(), task)
++	if len(finish.Owners) != 0 {
++		t.Fatal("unproven helper socket released")
++	}
++	settle(true)
++	o.pinned = false
++	finish, settle = a.prepareHTTPCompletion(context.Background(), task)
++	if len(finish.Owners) != 1 || !finish.Owners[0].Owner.Quiescent {
++		t.Fatal("missing physical-close receipt", finish)
++	}
++	settle(false)
++	if !o.draining || o.releasing {
++		t.Fatal("failed completion lost ownership")
++	}
++	finish, settle = a.prepareHTTPCompletion(context.Background(), task)
++	settle(true)
++	select {
++	case <-o.done:
++	case <-time.After(time.Second):
++		t.Fatal("committed release did not wake borrowers")
++	}
++	if a.httpOwners.ips["127.0.0.2"] != nil {
++		t.Fatal("released ownership retained")
++	}
++	// A late claim response cannot reinstall the just-closed epoch.
++	task.releaseInitial = nil
++	a.installInitialHTTP(&task)
++	if task.releaseInitial != nil || a.httpOwners.ips["127.0.0.2"] != nil {
++		t.Fatal("late bootstrap resurrected epoch")
++	}
++}
++
++func TestInitialGrantDuringReleaseAcknowledgementRemainsTracked(t *testing.T) {
++	a := newHTTPXTestAgent(t, "unused")
++	a.workerID = "worker"
++	a.creditNonce = "process"
++	grant := func(id, epoch string) Task {
++		return Task{ID: id, RunID: "run", AttemptNo: 1, InitialHTTP: &httpcredit.Initial{TaskID: id, Owner: httpcredit.OwnershipRequest{ID: epoch, IP: "127.0.0.2", Host: "fixture.test", Port: 80, Nonce: a.creditNonce, WorkerID: a.workerID, SessionID: a.cfg.SessionID, AttemptNo: 1}}}
++	}
++	old := grant("old-task", "old-epoch")
++	a.installInitialHTTP(&old)
++	old.releaseInitial()
++	finish, acknowledge := a.prepareHTTPCompletion(context.Background(), old)
++	if len(finish.Owners) != 1 {
++		t.Fatal("fixture did not enter release acknowledgement gap")
++	}
++	// Model a committed DB release whose HTTP response is delayed. A subsequent
++	// claim can validly grant a new epoch before this Agent sees the old ACK.
++	next := grant("next-task", "next-epoch")
++	a.installInitialHTTP(&next)
++	acknowledge(true)
++	if next.releaseInitial == nil {
++		t.Fatal("new committed epoch was discarded while old release acknowledgement was pending")
++	}
++	// Cancellation before dialing still needs a known, releasable epoch.
++	next.releaseInitial()
++	remaining, settle := a.prepareHTTPCompletion(context.Background(), next)
++	defer settle(false)
++	if len(remaining.Owners) != 1 || remaining.Owners[0].Owner.ID != "next-epoch" {
++		t.Fatal("cancelled initial grant could not be explicitly released", remaining)
++	}
++}
+diff --git a/internal/agent/http_ownership.go b/internal/agent/http_ownership.go
+index 28938e3..2286321 100644
+--- a/internal/agent/http_ownership.go
++++ b/internal/agent/http_ownership.go
+@@ -22,0 +23 @@ type httpOwner struct {
++	runID                       string
+@@ -35,2 +36,31 @@ type httpOwnerPool struct {
+-	mu  sync.Mutex
+-	ips map[string]*httpOwner
++	mu     sync.Mutex
++	ips    map[string]*httpOwner
++	closed map[string]bool
++}
++
++func (a *Agent) installInitialHTTP(task *Task) {
++	initial := task.InitialHTTP
++	if initial == nil || initial.Owner.ID == "" || initial.Owner.Nonce != a.creditNonce || initial.Owner.WorkerID != a.workerID || initial.Owner.SessionID != a.cfg.SessionID {
++		return
++	}
++	a.httpOwners.mu.Lock()
++	defer a.httpOwners.mu.Unlock()
++	if a.httpOwners.closed[initial.Owner.ID] {
++		return
++	}
++	if a.httpOwners.ips == nil {
++		a.httpOwners.ips = make(map[string]*httpOwner)
++	}
++	o := a.httpOwners.ips[initial.Owner.IP]
++	if o == nil {
++		o = &httpOwner{req: initial.Owner, taskID: initial.TaskID, runID: task.RunID, id: initial.Owner.ID, ready: make(chan struct{}), done: make(chan struct{}), last: time.Now()}
++		close(o.ready)
++		a.httpOwners.ips[initial.Owner.IP] = o
++	}
++	if o.id != initial.Owner.ID || o.releasing || o.draining {
++		return
++	}
++	// Protect a granted but not yet running task against a concurrent idle
++	// completion. Releasing an epoch never invalidates a queued local borrower.
++	o.users++
++	task.releaseInitial = a.httpOwnerUse(o)
+@@ -82 +112 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
+-		o := &httpOwner{taskID: b.task.ID, req: httpcredit.OwnershipRequest{WorkerID: a.workerID, SessionID: a.cfg.SessionID, AttemptNo: b.task.AttemptNo, IP: key.ip, Host: key.host, Nonce: a.creditNonce}, ready: make(chan struct{}), done: make(chan struct{}), users: 1, pinned: pin, last: time.Now()}
++		o := &httpOwner{taskID: b.task.ID, runID: b.task.RunID, req: httpcredit.OwnershipRequest{WorkerID: a.workerID, SessionID: a.cfg.SessionID, AttemptNo: b.task.AttemptNo, IP: key.ip, Host: key.host, Nonce: a.creditNonce}, ready: make(chan struct{}), done: make(chan struct{}), users: 1, pinned: pin, last: time.Now()}
+@@ -407,0 +438,4 @@ func (a *Agent) releaseIdleHTTPOwners(ctx context.Context, all bool) {
++				if a.httpOwners.closed == nil {
++					a.httpOwners.closed = make(map[string]bool)
++				}
++				a.httpOwners.closed[o.id] = true
+diff --git a/internal/agent/pipeline.go b/internal/agent/pipeline.go
+index 0779da3..e89e730 100644
+--- a/internal/agent/pipeline.go
++++ b/internal/agent/pipeline.go
+@@ -51 +51,5 @@ func (a *Agent) httpTaskLimit() int {
+-	return max(a.cfg.HTTPXMaxProcesses, a.fingerprintTaskLimit()-a.cfg.MaxServiceTasks-1)
++	limit := max(a.cfg.HTTPXMaxProcesses, a.fingerprintTaskLimit()-a.cfg.MaxServiceTasks-1)
++	// Concurrent discovery can occupy more than the historical one port slot.
++	// Keep service and PoC reservations available during that wave; otherwise
++	// ready streamed ports wait behind the first HTTP helper initialization.
++	return max(1, min(limit, a.cfg.MaxTasks-a.activeStageCount("port")-a.cfg.MaxServiceTasks-1))
+diff --git a/internal/agent/pipeline_reservation_test.go b/internal/agent/pipeline_reservation_test.go
+new file mode 100644
+index 0000000..60b635b
+--- /dev/null
++++ b/internal/agent/pipeline_reservation_test.go
+@@ -0,0 +1,23 @@
++package agent
++
++import (
++	"fmt"
++	"testing"
++)
++
++func TestHTTPWaveKeepsRoomForStreamingServiceAndPoC(t *testing.T) {
++	a, err := New(Config{ControlURL: "http://127.0.0.1:1", JoinToken: "fixture", InstanceID: "fixture", Hostname: "fixture", SessionID: "fixture", MaxTasks: 17, MaxServiceTasks: 3, PortExecutor: "connect"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	for i := 0; i < 5; i++ {
++		a.active[fmt.Sprint(i)] = activeTask{typeName: "port"}
++	}
++	if limit := a.httpTaskLimit(); limit != 8 || limit+5+3+1 > a.cfg.MaxTasks {
++		t.Fatal("HTTP filled the streamed service reservations", limit)
++	}
++	clear(a.active)
++	if limit := a.httpTaskLimit(); limit != 12 {
++		t.Fatal("finished discovery did not restore HTTP capacity", limit)
++	}
++}
+diff --git a/internal/agent/pool_pause_control_integration_test.go b/internal/agent/pool_pause_control_integration_test.go
+index 547ffc1..55f61d6 100644
+--- a/internal/agent/pool_pause_control_integration_test.go
++++ b/internal/agent/pool_pause_control_integration_test.go
+@@ -71,0 +72 @@ func TestAgentPoolPauseControlResume(t *testing.T) {
++			Tasks         []Task `json:"tasks"`
+@@ -105,0 +107,3 @@ func TestAgentPoolPauseControlResume(t *testing.T) {
++		if x.out.Task == nil && len(x.out.Tasks) > 0 {
++			x.out.Task = &x.out.Tasks[0]
++		}
+diff --git a/internal/agent/service_lanes.go b/internal/agent/service_lanes.go
+index 800598a..fa13592 100644
+--- a/internal/agent/service_lanes.go
++++ b/internal/agent/service_lanes.go
+@@ -10 +10,3 @@ import (
+-// tasks one slow probe can run, leaving the fast lane its own connection slots.
++// tasks a bounded slow pool runs independently of the fast lane. The native
++// executor retains actual-IP ownership until Wait, so independent peers can
++// overlap while same-IP work remains physically serial.
+diff --git a/internal/agent/types.go b/internal/agent/types.go
+index 62fbbf4..1d3fa37 100644
+--- a/internal/agent/types.go
++++ b/internal/agent/types.go
+@@ -4,0 +5 @@ import (
++	"scanplatform/internal/httpcredit"
+@@ -48,13 +49,16 @@ type Task struct {
+-	HTTPOwnershipVersion int             `json:"http_ownership_version,omitempty"`
+-	HTTPServicePool      bool            `json:"http_service_rate_pool,omitempty"`
+-	HTTPPassivePool      bool            `json:"http_passive_rate_pool,omitempty"`
+-	HTTPCreditVersion    int             `json:"http_credit_version,omitempty"`
+-	ID                   string          `json:"id"`
+-	RunID                string          `json:"run_id"`
+-	Type                 string          `json:"type"`
+-	AttemptNo            int             `json:"attempt_no"`
+-	Payload              json.RawMessage `json:"payload"`
+-	LeaseUntil           time.Time       `json:"lease_until"`
+-	RateUntil            time.Time       `json:"rate_until"`
+-	ServerTime           time.Time       `json:"server_time"`
+-	ControlGeneration    int64           `json:"control_generation"`
++	receivedAt           time.Time
++	releaseInitial       func()
++	InitialHTTP          *httpcredit.Initial `json:"initial_http,omitempty"`
++	HTTPOwnershipVersion int                 `json:"http_ownership_version,omitempty"`
++	HTTPServicePool      bool                `json:"http_service_rate_pool,omitempty"`
++	HTTPPassivePool      bool                `json:"http_passive_rate_pool,omitempty"`
++	HTTPCreditVersion    int                 `json:"http_credit_version,omitempty"`
++	ID                   string              `json:"id"`
++	RunID                string              `json:"run_id"`
++	Type                 string              `json:"type"`
++	AttemptNo            int                 `json:"attempt_no"`
++	Payload              json.RawMessage     `json:"payload"`
++	LeaseUntil           time.Time           `json:"lease_until"`
++	RateUntil            time.Time           `json:"rate_until"`
++	ServerTime           time.Time           `json:"server_time"`
++	ControlGeneration    int64               `json:"control_generation"`
+diff --git a/internal/control/agent.go b/internal/control/agent.go
+index f52bb8e..c5783af 100644
+--- a/internal/control/agent.go
++++ b/internal/control/agent.go
+@@ -90 +90 @@ func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
+-	writeJSON(w, http.StatusOK, map[string]any{"worker_id": workerID, "worker_token": workerToken, "heartbeat_seconds": heartbeatInterval, "pipeline_version": 1})
++	writeJSON(w, http.StatusOK, map[string]any{"worker_id": workerID, "worker_token": workerToken, "heartbeat_seconds": heartbeatInterval, "pipeline_version": 3})
+@@ -302,0 +303,39 @@ func validateWorkerMetrics(raw json.RawMessage) (map[string]float64, error) {
++type taskClaimRequest struct {
++	WorkerID                   string         `json:"worker_id"`
++	SessionID                  string         `json:"session_id"`
++	RequestID                  string         `json:"request_id"`
++	TransientEmptyClaims       bool           `json:"transient_empty_claims"`
++	ConcurrentConnect          bool           `json:"concurrent_connect"`
++	ConcurrentServiceHTTP      bool           `json:"concurrent_service_http"`
++	Types                      []string       `json:"types"`
++	UseRuleSets                bool           `json:"use_rule_sets"`
++	SupportsHTTPXCFF           bool           `json:"supports_httpx_cff"`
++	SupportsNucleiHTTPOriginal bool           `json:"supports_nuclei_http_original"`
++	NucleiClusterProfile       string         `json:"nuclei_cluster_profile"`
++	SupportsNucleiHTTPBatch    bool           `json:"supports_nuclei_http_batch"`
++	SupportsPortRanges         bool           `json:"supports_port_ranges"`
++	SupportsConfirmedStop      bool           `json:"supports_confirmed_stop"`
++	SupportsHTTPRequestBudget  bool           `json:"supports_http_request_budget"`
++	PortStartReserved          bool           `json:"port_start_reserved"`
++	ServiceProfile             string         `json:"service_profile"`
++	WebExecutionProfile        string         `json:"web_execution_profile"`
++	HTTPPhase                  string         `json:"http_phase"`
++	WebBrowserProfile          string         `json:"web_browser_profile"`
++	SupportsWebScanOptions     bool           `json:"supports_web_scan_options"`
++	WebEvidenceProfile         string         `json:"web_evidence_profile"`
++	WebEnrichmentProfile       string         `json:"web_enrichment_profile"`
++	FingerprintBundleSchema    string         `json:"fingerprint_bundle_schema"`
++	FingerprintBundle          string         `json:"fingerprint_bundle"`
++	BatchLimits                map[string]int `json:"batch_limits,omitempty"`
++	BatchMax                   int            `json:"batch_max,omitempty"`
++	IssuerNonce                string         `json:"issuer_nonce,omitempty"`
++	excludedIPs                []string
++}
++type claimResult struct {
++	Task          *Task  `json:"task"`
++	Expired       bool   `json:"expired,omitempty"`
++	BlockedReason string `json:"blocked_reason,omitempty"`
++	Commit        bool   `json:"-"`
++}
++
++func valueString(v any) string { s, _ := v.(string); return s }
+@@ -304,27 +343 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	var request struct {
+-		WorkerID                   string   `json:"worker_id"`
+-		SessionID                  string   `json:"session_id"`
+-		RequestID                  string   `json:"request_id"`
+-		TransientEmptyClaims       bool     `json:"transient_empty_claims"`
+-		ConcurrentConnect          bool     `json:"concurrent_connect"`
+-		ConcurrentServiceHTTP      bool     `json:"concurrent_service_http"`
+-		Types                      []string `json:"types"`
+-		UseRuleSets                bool     `json:"use_rule_sets"`
+-		SupportsHTTPXCFF           bool     `json:"supports_httpx_cff"`
+-		SupportsNucleiHTTPOriginal bool     `json:"supports_nuclei_http_original"`
+-		NucleiClusterProfile       string   `json:"nuclei_cluster_profile"`
+-		SupportsNucleiHTTPBatch    bool     `json:"supports_nuclei_http_batch"`
+-		SupportsPortRanges         bool     `json:"supports_port_ranges"`
+-		SupportsConfirmedStop      bool     `json:"supports_confirmed_stop"`
+-		SupportsHTTPRequestBudget  bool     `json:"supports_http_request_budget"`
+-		PortStartReserved          bool     `json:"port_start_reserved"`
+-		ServiceProfile             string   `json:"service_profile"`
+-		WebExecutionProfile        string   `json:"web_execution_profile"`
+-		HTTPPhase                  string   `json:"http_phase"`
+-		WebBrowserProfile          string   `json:"web_browser_profile"`
+-		SupportsWebScanOptions     bool     `json:"supports_web_scan_options"`
+-		WebEvidenceProfile         string   `json:"web_evidence_profile"`
+-		WebEnrichmentProfile       string   `json:"web_enrichment_profile"`
+-		FingerprintBundleSchema    string   `json:"fingerprint_bundle_schema"`
+-		FingerprintBundle          string   `json:"fingerprint_bundle"`
+-	}
++	var request taskClaimRequest
+@@ -375,2 +388 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	httpxCapable := request.SupportsHTTPXCFF && request.UseRuleSets
+-	originalNucleiCapable := request.SupportsNucleiHTTPOriginal
++
+@@ -379 +391 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
++		writeError(w, 503, "database unavailable")
+@@ -383,4 +395,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	var poolEnabled bool
+-	var generation int64
+-	if err = tx.QueryRow(r.Context(), `SELECT enabled,generation FROM worker_pool WHERE singleton FOR SHARE`).Scan(&poolEnabled, &generation); err != nil {
+-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
++	if len(request.BatchLimits) > 0 {
++		s.claimBatch(w, r, tx, request, types)
+@@ -389,3 +399,3 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workerClaimLockNamespace, request.WorkerID); err != nil {
+-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+-		return
++	result, err := s.claimTaskTx(r.Context(), tx, request, types)
++	if err == nil && result.Commit {
++		err = tx.Commit(r.Context())
+@@ -393,2 +403,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	if err = expireQuotas(r.Context(), tx); err != nil {
+-		writeError(w, 503, "quota reconciliation failed")
++	if err != nil {
++		writeTaskError(w, err)
+@@ -396,0 +407,17 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
++	writeJSON(w, 200, result)
++}
++func (s *Server) claimTaskTx(ctx context.Context, tx pgx.Tx, request taskClaimRequest, types []string) (claimResult, error) {
++	httpxCapable := request.SupportsHTTPXCFF && request.UseRuleSets
++	originalNucleiCapable := request.SupportsNucleiHTTPOriginal
++	var err error
++	var poolEnabled bool
++	var generation int64
++	if err = tx.QueryRow(ctx, `SELECT enabled,generation FROM worker_pool WHERE singleton FOR SHARE`).Scan(&poolEnabled, &generation); err != nil {
++		return claimResult{}, taskAPIError{http.StatusServiceUnavailable, "database unavailable"}
++	}
++	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workerClaimLockNamespace, request.WorkerID); err != nil {
++		return claimResult{}, taskAPIError{http.StatusServiceUnavailable, "database unavailable"}
++	}
++	if err = expireQuotas(ctx, tx); err != nil {
++		return claimResult{}, taskAPIError{503, "quota reconciliation failed"}
++	}
+@@ -401 +428 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	if err = tx.QueryRow(r.Context(), `SELECT status,maintenance,COALESCE(spec->>'port_cost_profile',''),spec FROM workers WHERE id=$1 AND session_id=$2`,
++	if err = tx.QueryRow(ctx, `SELECT status,maintenance,COALESCE(spec->>'port_cost_profile',''),spec FROM workers WHERE id=$1 AND session_id=$2`,
+@@ -403,2 +430 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusUnauthorized, "worker session is invalid")
+-		return
++		return claimResult{}, taskAPIError{http.StatusUnauthorized, "worker session is invalid"}
+@@ -407,3 +433,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM target_quotas WHERE worker_id=$1 AND state IN('suspect','revoking'))`, request.WorkerID).Scan(&sessionSuspect); err != nil {
+-		writeError(w, 503, "quota reconciliation failed")
+-		return
++	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM target_quotas WHERE worker_id=$1 AND state IN('suspect','revoking'))`, request.WorkerID).Scan(&sessionSuspect); err != nil {
++		return claimResult{}, taskAPIError{503, "quota reconciliation failed"}
+@@ -411 +436 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	newReceipt, err := prepareClaimReceipt(r.Context(), tx, request.WorkerID, request.SessionID, request.RequestID, request.TransientEmptyClaims)
++	newReceipt, err := prepareClaimReceipt(ctx, tx, request.WorkerID, request.SessionID, request.RequestID, request.TransientEmptyClaims)
+@@ -413,2 +438 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "claim task failed")
+-		return
++		return claimResult{}, taskAPIError{http.StatusInternalServerError, "claim task failed"}
+@@ -417,4 +440,0 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
+-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
+-			return
+-		}
+@@ -429,2 +449 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeJSON(w, http.StatusOK, response)
+-		return
++		return claimResult{BlockedReason: valueString(response["blocked_reason"]), Commit: !request.TransientEmptyClaims}, nil
+@@ -436 +455 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		err = tx.QueryRow(r.Context(), `SELECT task_id,attempt_no,response FROM claim_requests
++		err = tx.QueryRow(ctx, `SELECT task_id,attempt_no,response FROM claim_requests
+@@ -439,2 +458 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusInternalServerError, "claim task failed")
+-			return
++			return claimResult{}, taskAPIError{http.StatusInternalServerError, "claim task failed"}
+@@ -448,3 +466,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				if err := tx.QueryRow(r.Context(), `SELECT type IN('http','poc') FROM tasks WHERE id=$1`, *previousTaskID).Scan(&needsBudget); err != nil {
+-					writeError(w, 500, "load HTTP budget compatibility failed")
+-					return
++				if err := tx.QueryRow(ctx, `SELECT type IN('http','poc') FROM tasks WHERE id=$1`, *previousTaskID).Scan(&needsBudget); err != nil {
++					return claimResult{}, taskAPIError{500, "load HTTP budget compatibility failed"}
+@@ -456,3 +473,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				if err := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->>'nuclei_batch_profile','')<>'' FROM tasks WHERE id=$1`, *previousTaskID).Scan(&needsBatch); err != nil {
+-					writeError(w, 500, "load batch compatibility failed")
+-					return
++				if err := tx.QueryRow(ctx, `SELECT COALESCE(payload->>'nuclei_batch_profile','')<>'' FROM tasks WHERE id=$1`, *previousTaskID).Scan(&needsBatch); err != nil {
++					return claimResult{}, taskAPIError{500, "load batch compatibility failed"}
+@@ -464,3 +480,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				if err := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->>'nuclei_batch_profile','')=$2 FROM tasks WHERE id=$1`, *previousTaskID, rulelib.NucleiClusteredBatchProfile).Scan(&requiresCluster); err != nil {
+-					writeError(w, 500, "load cluster compatibility failed")
+-					return
++				if err := tx.QueryRow(ctx, `SELECT COALESCE(payload->>'nuclei_batch_profile','')=$2 FROM tasks WHERE id=$1`, *previousTaskID, rulelib.NucleiClusteredBatchProfile).Scan(&requiresCluster); err != nil {
++					return claimResult{}, taskAPIError{500, "load cluster compatibility failed"}
+@@ -472 +487 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				checkErr := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->'rules'->0->'nuclei'->>'execution_profile','')='http-basic-v1'
++				checkErr := tx.QueryRow(ctx, `SELECT COALESCE(payload->'rules'->0->'nuclei'->>'execution_profile','')='http-basic-v1'
+@@ -480 +495 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				checkErr := tx.QueryRow(r.Context(), `SELECT type='http' AND (COALESCE(payload->>'phase','')<>$7 OR ($7='browser' AND $8<>'wapp-browser-v1') OR ((payload ? 'web_scan_options') AND NOT $9) OR
++				checkErr := tx.QueryRow(ctx, `SELECT type='http' AND (COALESCE(payload->>'phase','')<>$7 OR ($7='browser' AND $8<>'wapp-browser-v1') OR ((payload ? 'web_scan_options') AND NOT $9) OR
+@@ -486,2 +501 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-					writeError(w, 500, "load claim compatibility failed")
+-					return
++					return claimResult{}, taskAPIError{500, "load claim compatibility failed"}
+@@ -492 +506 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				valid, validErr := claimStillValid(r.Context(), tx, *previousTaskID, *previousAttempt, request.WorkerID, request.SessionID)
++				valid, validErr := claimStillValid(ctx, tx, *previousTaskID, *previousAttempt, request.WorkerID, request.SessionID)
+@@ -494,2 +508 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-					writeError(w, http.StatusInternalServerError, "load idempotent claim failed")
+-					return
++					return claimResult{}, taskAPIError{http.StatusInternalServerError, "load idempotent claim failed"}
+@@ -503,2 +516 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, http.StatusInternalServerError, "load idempotent claim failed")
+-				return
++				return claimResult{}, taskAPIError{http.StatusInternalServerError, "load idempotent claim failed"}
+@@ -509 +521 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			loaded, loadErr := loadTask(r.Context(), tx, *previousTaskID, *previousAttempt)
++			loaded, loadErr := loadTask(ctx, tx, *previousTaskID, *previousAttempt)
+@@ -511,2 +523 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, http.StatusInternalServerError, "load idempotent claim failed")
+-				return
++				return claimResult{}, taskAPIError{http.StatusInternalServerError, "load idempotent claim failed"}
+@@ -518 +529 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			task.Payload, err = remainingPOCRules(r.Context(), tx, task.ID, task.Payload)
++			task.Payload, err = remainingPOCRules(ctx, tx, task.ID, task.Payload)
+@@ -520,2 +531 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, 500, "filter accepted PoC templates failed")
+-				return
++				return claimResult{}, taskAPIError{500, "filter accepted PoC templates failed"}
+@@ -524,10 +534 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		if err := tx.Commit(r.Context()); err != nil {
+-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
+-			return
+-		}
+-		response := map[string]any{"task": task}
+-		if expired {
+-			response["expired"] = true
+-		}
+-		writeJSON(w, http.StatusOK, response)
+-		return
++		return claimResult{Task: task, Expired: expired}, nil
+@@ -541 +542 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	reserveErr := tx.QueryRow(r.Context(), `SELECT t.run_id FROM port_start_tickets p JOIN tasks t ON t.id=p.task_id
++	reserveErr := tx.QueryRow(ctx, `SELECT t.run_id FROM port_start_tickets p JOIN tasks t ON t.id=p.task_id
+@@ -544,2 +545 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, 503, "load startup reservation failed")
+-		return
++		return claimResult{}, taskAPIError{503, "load startup reservation failed"}
+@@ -548 +548 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		err = tx.QueryRow(r.Context(), `SELECT id,last_claim_target_key,last_service_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running') FOR UPDATE`, reservedRunID).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
++		err = tx.QueryRow(ctx, `SELECT id,last_claim_target_key,last_service_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running') FOR UPDATE`, reservedRunID).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
+@@ -550 +550 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		err = tx.QueryRow(r.Context(), `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff FROM runs r
++		err = tx.QueryRow(ctx, `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff FROM runs r
+@@ -585,6 +585 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
+-			writeError(w, http.StatusInternalServerError, "record empty claim failed")
+-			return
+-		}
+-		writeJSON(w, http.StatusOK, map[string]any{"task": nil})
+-		return
++		return claimResult{Commit: !request.TransientEmptyClaims}, nil
+@@ -593,2 +588 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "claim task failed")
+-		return
++		return claimResult{}, taskAPIError{http.StatusInternalServerError, "claim task failed"}
+@@ -609 +603 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		err = tx.QueryRow(r.Context(), `SELECT next.id,next.run_id,next.type,next.payload,next.target_key
++		err = tx.QueryRow(ctx, `SELECT next.id,next.run_id,next.type,next.payload,next.target_key
+@@ -665,2 +659 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, 500, "claim task failed")
+-			return
++			return claimResult{}, taskAPIError{500, "claim task failed"}
+@@ -668,0 +662,4 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
++		if ip := batchTaskIP(typeName, payload); ip != "" && contains(request.excludedIPs, ip) {
++			excludedIDs = append(excludedIDs, taskID)
++			continue
++		}
+@@ -670,3 +667,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		if err = tx.QueryRow(r.Context(), `SELECT attempt_no FROM tasks WHERE id=$1`, taskID).Scan(&previousAttemptNo); err != nil {
+-			writeError(w, 500, "load execution identity failed")
+-			return
++		if err = tx.QueryRow(ctx, `SELECT attempt_no FROM tasks WHERE id=$1`, taskID).Scan(&previousAttemptNo); err != nil {
++			return claimResult{}, taskAPIError{500, "load execution identity failed"}
+@@ -675 +671 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			payload, err = resizeUnclaimedServiceBatch(r.Context(), tx, taskID, runID, targetKey, payload)
++			payload, err = resizeUnclaimedServiceBatch(ctx, tx, taskID, runID, targetKey, payload)
+@@ -677,2 +673 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, 500, "resize unclaimed service batch failed")
+-				return
++				return claimResult{}, taskAPIError{500, "resize unclaimed service batch failed"}
+@@ -684 +679 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		quotaTx, quotaErr := tx.Begin(r.Context())
++		quotaTx, quotaErr := tx.Begin(ctx)
+@@ -686,2 +681 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, 500, "reserve target quota failed")
+-			return
++			return claimResult{}, taskAPIError{500, "reserve target quota failed"}
+@@ -689 +683 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		allowed, quotaErr := acquireTaskQuota(r.Context(), quotaTx, taskID, previousAttemptNo+1, request.WorkerID, request.SessionID, typeName, payload, rateUntil)
++		allowed, quotaErr := acquireTaskQuota(ctx, quotaTx, taskID, previousAttemptNo+1, request.WorkerID, request.SessionID, typeName, payload, rateUntil, len(request.BatchLimits) > 0)
+@@ -691 +685 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			quotaErr = quotaTx.Commit(r.Context())
++			quotaErr = quotaTx.Commit(ctx)
+@@ -693 +687 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			rollbackErr := quotaTx.Rollback(r.Context())
++			rollbackErr := quotaTx.Rollback(ctx)
+@@ -699,2 +693 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, 500, "reserve target quota failed")
+-			return
++			return claimResult{}, taskAPIError{500, "reserve target quota failed"}
+@@ -721 +714 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			_, err = tx.Exec(r.Context(), `UPDATE runs SET last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3 WHERE id=$1`, runID, lastTargetKey, lastServiceTargetKey)
++			_, err = tx.Exec(ctx, `UPDATE runs SET last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3 WHERE id=$1`, runID, lastTargetKey, lastServiceTargetKey)
+@@ -725,3 +718,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		if err != nil || finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims && !blocked) != nil {
+-			writeError(w, 503, "record empty claim failed")
+-			return
++		if err != nil {
++			return claimResult{}, taskAPIError{503, "record empty claim failed"}
+@@ -733,2 +725 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		writeJSON(w, 200, response)
+-		return
++		return claimResult{BlockedReason: valueString(response["blocked_reason"]), Commit: blocked || !request.TransientEmptyClaims}, nil
+@@ -740 +731 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	err = tx.QueryRow(r.Context(), `UPDATE tasks SET state='leased' ,attempt_no=attempt_no+1,worker_id=$1,session_id=$2,
++	err = tx.QueryRow(ctx, `UPDATE tasks SET state='leased' ,attempt_no=attempt_no+1,worker_id=$1,session_id=$2,
+@@ -745 +736 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		_, err = tx.Exec(r.Context(), `UPDATE runs SET status='running',last_claim_at=now(),
++		_, err = tx.Exec(ctx, `UPDATE runs SET status='running',last_claim_at=now(),
+@@ -749 +740 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		payload, err = attachClaimRules(r.Context(), tx, runID, typeName, payload, request.UseRuleSets)
++		payload, err = attachClaimRules(ctx, tx, runID, typeName, payload, request.UseRuleSets)
+@@ -752 +743 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		payload, err = initializeHTTPProgress(r.Context(), tx, taskID, payload)
++		payload, err = initializeHTTPProgress(ctx, tx, taskID, payload)
+@@ -754 +745 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-			payload, err = initializeBrowserAssignment(r.Context(), tx, taskID, payload)
++			payload, err = initializeBrowserAssignment(ctx, tx, taskID, payload)
+@@ -758 +749 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		payload, err = remainingPOCRules(r.Context(), tx, taskID, payload)
++		payload, err = remainingPOCRules(ctx, tx, taskID, payload)
+@@ -769,0 +761,3 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
++	if err == nil && request.IssuerNonce != "" && task.HTTPOwnershipVersion == 1 {
++		err = s.attachInitialHTTP(ctx, tx, &task, request.WorkerID, request.SessionID, request.IssuerNonce)
++	}
+@@ -777 +771 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-		_, err = tx.Exec(r.Context(), query, request.WorkerID, request.SessionID, request.RequestID, taskID, attempt, response)
++		_, err = tx.Exec(ctx, query, request.WorkerID, request.SessionID, request.RequestID, taskID, attempt, response)
+@@ -779,3 +773,2 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	if err != nil || tx.Commit(r.Context()) != nil {
+-		writeError(w, http.StatusInternalServerError, "claim task failed")
+-		return
++	if err != nil {
++		return claimResult{}, taskAPIError{http.StatusInternalServerError, "claim task failed"}
+@@ -783 +776 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	_, _ = s.db.Exec(r.Context(), `UPDATE workers SET status='running',current_task_id=$1
++	_, err = tx.Exec(ctx, `UPDATE workers SET status='running',current_task_id=$1
+@@ -785 +778 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+-	writeJSON(w, http.StatusOK, map[string]any{"task": task})
++	return claimResult{Task: &task, Commit: true}, err
+@@ -976,5 +969,26 @@ func (s *Server) decodeTaskIdentity(w http.ResponseWriter, r *http.Request) (tas
+-func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	var request struct {
+-		taskIdentity
+-		BatchSeq int           `json:"batch_seq"`
+-		Items    []Observation `json:"items"`
++type taskAPIError struct {
++	status  int
++	message string
++}
++
++func (e taskAPIError) Error() string { return e.message }
++
++type taskBatchRequest struct {
++	taskIdentity
++	BatchSeq int           `json:"batch_seq"`
++	Items    []Observation `json:"items"`
++}
++type taskCompleteRequest struct {
++	taskIdentity
++	LastBatchSeq int                   `json:"last_batch_seq"`
++	FinalItems   []Observation         `json:"final_items,omitempty"`
++	HTTPFinish   httpcredit.Completion `json:"http_finish,omitempty"`
++}
++
++func writeTaskError(w http.ResponseWriter, err error) {
++	var api taskAPIError
++	if errors.As(err, &api) {
++		writeError(w, api.status, api.message)
++	} else {
++		slog.Error("task transaction failed", "error", err)
++		writeError(w, 500, "task transaction failed")
+@@ -981,0 +996,3 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
++}
++func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
++	var request taskBatchRequest
+@@ -983 +1000 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusBadRequest, err.Error())
++		writeError(w, 400, err.Error())
+@@ -987 +1004 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusUnauthorized, err.Error())
++		writeError(w, 401, err.Error())
+@@ -990,2 +1007,3 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	if request.AttemptNo < 1 || request.BatchSeq < 0 || len(request.Items) == 0 || len(request.Items) > maxBatchItems {
+-		writeError(w, http.StatusBadRequest, fmt.Sprintf("attempt_no must be positive; batch_seq non-negative; items must contain 1 to %d observations", maxBatchItems))
++	tx, err := s.db.Begin(r.Context())
++	if err != nil {
++		writeError(w, 503, "database unavailable")
+@@ -993,0 +1012,14 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
++	defer tx.Rollback(r.Context())
++	if err = storeTaskBatch(r.Context(), tx, r.PathValue("id"), request); err == nil {
++		err = tx.Commit(r.Context())
++	}
++	if err != nil {
++		writeTaskError(w, err)
++		return
++	}
++	writeJSON(w, 200, map[string]bool{"accepted": true})
++}
++func storeTaskBatch(ctx context.Context, tx pgx.Tx, taskID string, request taskBatchRequest) error {
++	if request.AttemptNo < 1 || request.BatchSeq < 0 || len(request.Items) == 0 || len(request.Items) > maxBatchItems {
++		return taskAPIError{http.StatusBadRequest, fmt.Sprintf("attempt_no must be positive; batch_seq non-negative; items must contain 1 to %d observations", maxBatchItems)}
++	}
+@@ -996,2 +1028 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusBadRequest, fmt.Sprintf("items[%d].kind is invalid", index))
+-			return
++			return taskAPIError{http.StatusBadRequest, fmt.Sprintf("items[%d].kind is invalid", index)}
+@@ -1000,2 +1031 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusBadRequest, fmt.Sprintf("items[%d].port is out of range", index))
+-			return
++			return taskAPIError{http.StatusBadRequest, fmt.Sprintf("items[%d].port is out of range", index)}
+@@ -1008,7 +1038 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusBadRequest, "invalid observation JSON")
+-		return
+-	}
+-	tx, err := s.db.Begin(r.Context())
+-	if err != nil {
+-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+-		return
++		return taskAPIError{http.StatusBadRequest, "invalid observation JSON"}
+@@ -1016 +1039,0 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	defer tx.Rollback(r.Context())
+@@ -1018 +1041 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	err = tx.QueryRow(r.Context(), `SELECT b.content_hash FROM task_batches b WHERE b.task_id=$1 AND b.attempt_no=$2 AND b.batch_seq=$3
++	err = tx.QueryRow(ctx, `SELECT b.content_hash FROM task_batches b WHERE b.task_id=$1 AND b.attempt_no=$2 AND b.batch_seq=$3
+@@ -1020 +1043 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			AND c.worker_id=$4 AND c.session_id=$5)`, r.PathValue("id"), request.AttemptNo, request.BatchSeq,
++			AND c.worker_id=$4 AND c.session_id=$5)`, taskID, request.AttemptNo, request.BatchSeq,
+@@ -1024,2 +1047 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusConflict, "batch_seq was already committed with different content")
+-			return
++			return taskAPIError{http.StatusConflict, "batch_seq was already committed with different content"}
+@@ -1027,6 +1049 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		if err := tx.Commit(r.Context()); err != nil {
+-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
+-			return
+-		}
+-		writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
+-		return
++		return nil
+@@ -1035,2 +1052 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "store batch failed")
+-		return
++		return taskAPIError{http.StatusInternalServerError, "store batch failed"}
+@@ -1040,3 +1056,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	if err = tx.QueryRow(r.Context(), `SELECT run_id FROM tasks WHERE id=$1`, r.PathValue("id")).Scan(&lockedRunID); err != nil {
+-		writeError(w, http.StatusConflict, "task execution is stale")
+-		return
++	if err = tx.QueryRow(ctx, `SELECT run_id FROM tasks WHERE id=$1`, taskID).Scan(&lockedRunID); err != nil {
++		return taskAPIError{http.StatusConflict, "task execution is stale"}
+@@ -1044,3 +1059,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, lockedRunID).Scan(&lockedRunID); err != nil {
+-		writeError(w, http.StatusInternalServerError, "lock source run failed")
+-		return
++	if err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, lockedRunID).Scan(&lockedRunID); err != nil {
++		return taskAPIError{http.StatusInternalServerError, "lock source run failed"}
+@@ -1051 +1065 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	err = tx.QueryRow(r.Context(), `SELECT run_id,type,state,payload,target_key,lease_until FROM tasks
++	err = tx.QueryRow(ctx, `SELECT run_id,type,state,payload,target_key,lease_until FROM tasks
+@@ -1053 +1067 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		r.PathValue("id"), request.WorkerID, request.SessionID, request.AttemptNo).Scan(
++		taskID, request.WorkerID, request.SessionID, request.AttemptNo).Scan(
+@@ -1056,2 +1070 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusConflict, "task execution is stale")
+-		return
++		return taskAPIError{http.StatusConflict, "task execution is stale"}
+@@ -1060,2 +1073 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "store batch failed")
+-		return
++		return taskAPIError{http.StatusInternalServerError, "store batch failed"}
+@@ -1063,2 +1075,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	err = tx.QueryRow(r.Context(), `SELECT content_hash FROM task_batches WHERE task_id=$1 AND attempt_no=$2 AND batch_seq=$3`,
+-		r.PathValue("id"), request.AttemptNo, request.BatchSeq).Scan(&priorHash)
++	err = tx.QueryRow(ctx, `SELECT content_hash FROM task_batches WHERE task_id=$1 AND attempt_no=$2 AND batch_seq=$3`,
++		taskID, request.AttemptNo, request.BatchSeq).Scan(&priorHash)
+@@ -1067,6 +1079 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusConflict, "batch_seq was already committed with different content")
+-			return
+-		}
+-		if err := tx.Commit(r.Context()); err != nil {
+-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
+-			return
++			return taskAPIError{http.StatusConflict, "batch_seq was already committed with different content"}
+@@ -1074,2 +1081 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
+-		return
++		return nil
+@@ -1078,2 +1084 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "store batch failed")
+-		return
++		return taskAPIError{http.StatusInternalServerError, "store batch failed"}
+@@ -1082,2 +1087 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusConflict, "task execution is stale")
+-		return
++		return taskAPIError{http.StatusConflict, "task execution is stale"}
+@@ -1085,3 +1089,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	if typeName == "http" && !fullHTTPRunLive(r.Context(), tx, runID, payload) {
+-		writeError(w, 409, "full HTTP run is stopped or paused")
+-		return
++	if typeName == "http" && !fullHTTPRunLive(ctx, tx, runID, payload) {
++		return taskAPIError{409, "full HTTP run is stopped or paused"}
+@@ -1095,2 +1098 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, 422, "browser requires one endpoint outcome")
+-				return
++				return taskAPIError{422, "browser requires one endpoint outcome"}
+@@ -1098,3 +1100,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			if err := mergeBrowserObservation(r.Context(), tx, r.PathValue("id"), request.AttemptNo, payload, item); err != nil {
+-				writeError(w, 422, err.Error())
+-				return
++			if err := mergeBrowserObservation(ctx, tx, taskID, request.AttemptNo, payload, item); err != nil {
++				return taskAPIError{422, err.Error()}
+@@ -1105,2 +1106 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, 422, "duplicate PoC template outcome in one batch")
+-				return
++				return taskAPIError{422, "duplicate PoC template outcome in one batch"}
+@@ -1112,2 +1112 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("items[%d]: %v", index, err))
+-			return
++			return taskAPIError{http.StatusUnprocessableEntity, fmt.Sprintf("items[%d]: %v", index, err)}
+@@ -1117,3 +1116,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM poc_template_receipts WHERE task_id=$1 AND rule_id=$2)`, r.PathValue("id"), item.RuleID).Scan(&alreadyAccepted); err != nil {
+-				writeError(w, 500, "check accepted template failed")
+-				return
++			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM poc_template_receipts WHERE task_id=$1 AND rule_id=$2)`, taskID, item.RuleID).Scan(&alreadyAccepted); err != nil {
++				return taskAPIError{500, "check accepted template failed"}
+@@ -1122,2 +1120 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-				writeError(w, 422, "PoC template already has an immutable completion receipt")
+-				return
++				return taskAPIError{422, "PoC template already has an immutable completion receipt"}
+@@ -1127,3 +1124,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			if err := validateFullHTTPIdentity(*item, r.PathValue("id"), request.AttemptNo, payload); err != nil && !browserTaskPayload(payload) {
+-				writeError(w, 422, err.Error())
+-				return
++			if err := validateFullHTTPIdentity(*item, taskID, request.AttemptNo, payload); err != nil && !browserTaskPayload(payload) {
++				return taskAPIError{422, err.Error()}
+@@ -1131,3 +1127,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			if err := preserveFullHTTPPositive(r.Context(), tx, r.PathValue("id"), payload, item); err != nil {
+-				writeError(w, 500, "preserve full HTTP response failed")
+-				return
++			if err := preserveFullHTTPPositive(ctx, tx, taskID, payload, item); err != nil {
++				return taskAPIError{500, "preserve full HTTP response failed"}
+@@ -1139,2 +1134 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusBadRequest, "invalid observation JSON")
+-			return
++			return taskAPIError{http.StatusBadRequest, "invalid observation JSON"}
+@@ -1142 +1136 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		assetRows[index] = []any{newID(), runID, r.PathValue("id"), request.AttemptNo, request.BatchSeq, index, targetKey, stored, original}
++		assetRows[index] = []any{newID(), runID, taskID, request.AttemptNo, request.BatchSeq, index, targetKey, stored, original}
+@@ -1148,2 +1142 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, 422, "invalid browser index")
+-			return
++			return taskAPIError{422, "invalid browser index"}
+@@ -1152,2 +1145,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	_, err = tx.Exec(r.Context(), `INSERT INTO task_batches(task_id,attempt_no,batch_seq,content_hash,items) VALUES ($1,$2,$3,$4,$5)`,
+-		r.PathValue("id"), request.AttemptNo, request.BatchSeq, hash[:], batchIndex)
++	_, err = tx.Exec(ctx, `INSERT INTO task_batches(task_id,attempt_no,batch_seq,content_hash,items) VALUES ($1,$2,$3,$4,$5)`,
++		taskID, request.AttemptNo, request.BatchSeq, hash[:], batchIndex)
+@@ -1155 +1148 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		err = acceptHTTPProgress(r.Context(), tx, r.PathValue("id"), request.AttemptNo, payload, request.Items)
++		err = acceptHTTPProgress(ctx, tx, taskID, request.AttemptNo, payload, request.Items)
+@@ -1159 +1152 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		copied, err = tx.CopyFrom(r.Context(), pgx.Identifier{"assets"},
++		copied, err = tx.CopyFrom(ctx, pgx.Identifier{"assets"},
+@@ -1167 +1160 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		err = acceptPOCTemplates(r.Context(), tx, r.PathValue("id"), request.AttemptNo, request.BatchSeq, payload)
++		err = acceptPOCTemplates(ctx, tx, taskID, request.AttemptNo, request.BatchSeq, payload)
+@@ -1170 +1163 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		err = acceptPortPositives(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, request.BatchSeq)
++		err = acceptPortPositives(ctx, tx, taskID, runID, request.AttemptNo, request.BatchSeq)
+@@ -1172 +1165 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-			err = derivePortTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, payload, request.BatchSeq)
++			err = derivePortTasks(ctx, tx, taskID, runID, request.AttemptNo, payload, request.BatchSeq)
+@@ -1175,3 +1167,0 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	if err == nil {
+-		err = tx.Commit(r.Context())
+-	}
+@@ -1179,3 +1169,2 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-		slog.Error("store task batch failed", "task_id", r.PathValue("id"), "attempt_no", request.AttemptNo, "batch_seq", request.BatchSeq, "error", err)
+-		writeError(w, http.StatusInternalServerError, "store batch failed")
+-		return
++		slog.Error("store task batch failed", "task_id", taskID, "attempt_no", request.AttemptNo, "batch_seq", request.BatchSeq, "error", err)
++		return taskAPIError{http.StatusInternalServerError, "store batch failed"}
+@@ -1183 +1172 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-	writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
++	return nil
+@@ -1185 +1173,0 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
+-
+@@ -1187,4 +1175 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	var request struct {
+-		taskIdentity
+-		LastBatchSeq int `json:"last_batch_seq"`
+-	}
++	var request taskCompleteRequest
+@@ -1192 +1177 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusBadRequest, err.Error())
++		writeError(w, 400, err.Error())
+@@ -1196 +1181 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusUnauthorized, err.Error())
++		writeError(w, 401, err.Error())
+@@ -1199,2 +1184,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	if request.AttemptNo < 1 || request.LastBatchSeq < -1 {
+-		writeError(w, http.StatusBadRequest, "attempt_no must be positive and last_batch_seq must be at least -1")
++	if request.AttemptNo < 1 || request.LastBatchSeq < -1 || len(request.FinalItems) > 0 && request.LastBatchSeq < 0 {
++		writeError(w, 400, "invalid final batch identity")
+@@ -1205 +1190 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
++		writeError(w, 503, "database unavailable")
+@@ -1209,4 +1194,15 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	var runID string
+-	if err = tx.QueryRow(r.Context(), `SELECT run_id FROM tasks WHERE id=$1 AND worker_id=$2 AND session_id=$3`,
+-		r.PathValue("id"), request.WorkerID, request.SessionID).Scan(&runID); errors.Is(err, pgx.ErrNoRows) {
+-		writeError(w, http.StatusNotFound, "task not found")
++	if len(request.FinalItems) > 0 {
++		err = storeTaskBatch(r.Context(), tx, r.PathValue("id"), taskBatchRequest{taskIdentity: request.taskIdentity, BatchSeq: request.LastBatchSeq, Items: request.FinalItems})
++	}
++	var completion *string
++	if err == nil {
++		err = finishHTTPCompletion(r.Context(), tx, request.taskIdentity, request.HTTPFinish)
++	}
++	if err == nil {
++		completion, err = completeTaskTx(r.Context(), tx, r.PathValue("id"), request)
++	}
++	if err == nil {
++		err = tx.Commit(r.Context())
++	}
++	if err != nil {
++		writeTaskError(w, err)
+@@ -1213,0 +1210,9 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
++	}
++	writeJSON(w, 200, map[string]any{"completed": true, "completion_id": completion})
++}
++func completeTaskTx(ctx context.Context, tx pgx.Tx, taskID string, request taskCompleteRequest) (*string, error) {
++	var err error
++	var runID string
++	if err = tx.QueryRow(ctx, `SELECT run_id FROM tasks WHERE id=$1 AND worker_id=$2 AND session_id=$3`,
++		taskID, request.WorkerID, request.SessionID).Scan(&runID); errors.Is(err, pgx.ErrNoRows) {
++		return nil, taskAPIError{http.StatusNotFound, "task not found"}
+@@ -1215,2 +1220 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "complete task failed")
+-		return
++		return nil, taskAPIError{http.StatusInternalServerError, "complete task failed"}
+@@ -1218,3 +1222,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, runID).Scan(&runID); err != nil {
+-		writeError(w, http.StatusInternalServerError, "complete task failed")
+-		return
++	if err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, runID).Scan(&runID); err != nil {
++		return nil, taskAPIError{http.StatusInternalServerError, "complete task failed"}
+@@ -1227 +1230 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	err = tx.QueryRow(r.Context(), `SELECT type,state,attempt_no,payload,target_key,lease_until,last_batch_seq,completion_id FROM tasks
++	err = tx.QueryRow(ctx, `SELECT type,state,attempt_no,payload,target_key,lease_until,last_batch_seq,completion_id FROM tasks
+@@ -1229 +1232 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		r.PathValue("id"), runID, request.WorkerID, request.SessionID).Scan(&typeName, &state, &attempt, &payload, &sourceTarget, &leaseUntil, &committedLastSeq, &acceptedCompletionID)
++		taskID, runID, request.WorkerID, request.SessionID).Scan(&typeName, &state, &attempt, &payload, &sourceTarget, &leaseUntil, &committedLastSeq, &acceptedCompletionID)
+@@ -1231,2 +1234 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusNotFound, "task not found")
+-		return
++		return nil, taskAPIError{http.StatusNotFound, "task not found"}
+@@ -1235,2 +1237 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusInternalServerError, "complete task failed")
+-		return
++		return nil, taskAPIError{http.StatusInternalServerError, "complete task failed"}
+@@ -1240,2 +1241 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-			writeError(w, http.StatusConflict, "completion receipt has a different final batch")
+-			return
++			return nil, taskAPIError{http.StatusConflict, "completion receipt has a different final batch"}
+@@ -1243,3 +1243 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		_ = tx.Commit(r.Context())
+-		writeJSON(w, http.StatusOK, map[string]any{"completed": true, "completion_id": acceptedCompletionID})
+-		return
++		return acceptedCompletionID, nil
+@@ -1248,2 +1246 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusConflict, "task execution is stale")
+-		return
++		return nil, taskAPIError{http.StatusConflict, "task execution is stale"}
+@@ -1253,4 +1250,3 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	if err := tx.QueryRow(r.Context(), `SELECT count(*),min(batch_seq),max(batch_seq) FROM task_batches WHERE task_id=$1 AND attempt_no=$2`,
+-		r.PathValue("id"), request.AttemptNo).Scan(&count, &minSeq, &maxSeq); err != nil {
+-		writeError(w, http.StatusInternalServerError, "verify batches failed")
+-		return
++	if err := tx.QueryRow(ctx, `SELECT count(*),min(batch_seq),max(batch_seq) FROM task_batches WHERE task_id=$1 AND attempt_no=$2`,
++		taskID, request.AttemptNo).Scan(&count, &minSeq, &maxSeq); err != nil {
++		return nil, taskAPIError{http.StatusInternalServerError, "verify batches failed"}
+@@ -1260,2 +1256 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusConflict, "complete batch sequence is not committed")
+-		return
++		return nil, taskAPIError{http.StatusConflict, "complete batch sequence is not committed"}
+@@ -1263,3 +1258,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	if typeName == "http" && !fullHTTPRunLive(r.Context(), tx, runID, payload) {
+-		writeError(w, 409, "full HTTP run is stopped or paused")
+-		return
++	if typeName == "http" && !fullHTTPRunLive(ctx, tx, runID, payload) {
++		return nil, taskAPIError{409, "full HTTP run is stopped or paused"}
+@@ -1267,3 +1261,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	if err = finishTaskQuota(r.Context(), tx, r.PathValue("id"), request.AttemptNo, request.WorkerID, request.SessionID, true, "agent completed after process exit"); err != nil {
+-		writeError(w, 500, "release completion quota failed")
+-		return
++	if err = finishTaskQuota(ctx, tx, taskID, request.AttemptNo, request.WorkerID, request.SessionID, true, "agent completed after process exit"); err != nil {
++		return nil, taskAPIError{500, "release completion quota failed"}
+@@ -1272,3 +1265,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		if err := derivePortTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, payload); err != nil {
+-			writeError(w, http.StatusUnprocessableEntity, err.Error())
+-			return
++		if err := derivePortTasks(ctx, tx, taskID, runID, request.AttemptNo, payload); err != nil {
++			return nil, taskAPIError{http.StatusUnprocessableEntity, err.Error()}
+@@ -1278,3 +1270,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		if err := deriveServiceWebTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, payload); err != nil {
+-			writeError(w, http.StatusUnprocessableEntity, err.Error())
+-			return
++		if err := deriveServiceWebTasks(ctx, tx, taskID, runID, request.AttemptNo, payload); err != nil {
++			return nil, taskAPIError{http.StatusUnprocessableEntity, err.Error()}
+@@ -1285,3 +1276,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		if err := deriveBrowserTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, completionID, payload); err != nil {
+-			writeError(w, 422, err.Error())
+-			return
++		if err := deriveBrowserTasks(ctx, tx, taskID, runID, request.AttemptNo, completionID, payload); err != nil {
++			return nil, taskAPIError{422, err.Error()}
+@@ -1291,3 +1281,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		if err := validateBrowserParent(r.Context(), tx, payload); err != nil {
+-			writeError(w, 409, err.Error())
+-			return
++		if err := validateBrowserParent(ctx, tx, payload); err != nil {
++			return nil, taskAPIError{409, err.Error()}
+@@ -1299 +1288 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	outcome, coverage, err := completeOutcome(r.Context(), tx, r.PathValue("id"), typeName, request.AttemptNo, payload)
++	outcome, coverage, err := completeOutcome(ctx, tx, taskID, typeName, request.AttemptNo, payload)
+@@ -1301,2 +1290 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		writeError(w, http.StatusUnprocessableEntity, err.Error())
+-		return
++		return nil, taskAPIError{http.StatusUnprocessableEntity, err.Error()}
+@@ -1305,3 +1293,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		if err := derivePOCTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, typeName, sourceTarget, payload); err != nil {
+-			writeError(w, http.StatusUnprocessableEntity, err.Error())
+-			return
++		if err := derivePOCTasks(ctx, tx, taskID, runID, request.AttemptNo, typeName, sourceTarget, payload); err != nil {
++			return nil, taskAPIError{http.StatusUnprocessableEntity, err.Error()}
+@@ -1310,2 +1297,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	_, err = tx.Exec(r.Context(), `UPDATE tasks SET state='completed',last_batch_seq=$1,lease_until=NULL,rate_until=NULL,
+-		completed_at=now(),updated_at=now(),accepted_attempt_no=attempt_no,completion_id=$3,outcome=$4,coverage=$5 WHERE id=$2`, request.LastBatchSeq, r.PathValue("id"), completionID, outcome, coverage)
++	_, err = tx.Exec(ctx, `UPDATE tasks SET state='completed',last_batch_seq=$1,lease_until=NULL,rate_until=NULL,
++		completed_at=now(),updated_at=now(),accepted_attempt_no=attempt_no,completion_id=$3,outcome=$4,coverage=$5 WHERE id=$2`, request.LastBatchSeq, taskID, completionID, outcome, coverage)
+@@ -1313 +1300 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		err = sealCompletionEvidence(r.Context(), tx, r.PathValue("id"), typeName, request.AttemptNo, payload)
++		err = sealCompletionEvidence(ctx, tx, taskID, typeName, request.AttemptNo, payload)
+@@ -1316 +1303 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		err = sealPOCBatchReceipts(r.Context(), tx, r.PathValue("id"), payload)
++		err = sealPOCBatchReceipts(ctx, tx, taskID, payload)
+@@ -1319,2 +1306,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		_, err = tx.Exec(r.Context(), `UPDATE tasks SET payload=payload||jsonb_build_object('source_completion_id',$3::text)
+-      WHERE run_id=$1 AND payload->>'source_task_id'=$2 AND state='queued'`, runID, r.PathValue("id"), completionID)
++		_, err = tx.Exec(ctx, `UPDATE tasks SET payload=payload||jsonb_build_object('source_completion_id',$3::text)
++      WHERE run_id=$1 AND payload->>'source_task_id'=$2 AND state='queued'`, runID, taskID, completionID)
+@@ -1323 +1310 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		err = summarizeWorkerTasks(r.Context(), tx, request.WorkerID, request.SessionID)
++		err = summarizeWorkerTasks(ctx, tx, request.WorkerID, request.SessionID)
+@@ -1326 +1313 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-		err = finalizeRun(r.Context(), tx, runID)
++		err = finalizeRun(ctx, tx, runID)
+@@ -1328,3 +1315,2 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	if err != nil || tx.Commit(r.Context()) != nil {
+-		writeError(w, http.StatusInternalServerError, "complete task failed")
+-		return
++	if err != nil {
++		return nil, taskAPIError{http.StatusInternalServerError, "complete task failed"}
+@@ -1332 +1318 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
+-	writeJSON(w, http.StatusOK, map[string]any{"completed": true, "completion_id": completionID})
++	return &completionID, nil
+diff --git a/internal/control/claim_batch.go b/internal/control/claim_batch.go
+new file mode 100644
+index 0000000..4ac1b8b
+--- /dev/null
++++ b/internal/control/claim_batch.go
+@@ -0,0 +1,262 @@
++package control
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"net/http"
++	"net/netip"
++	"net/url"
++	"strconv"
++
++	"github.com/jackc/pgx/v5"
++	"scanplatform/internal/httpcredit"
++)
++
++const batchClaimSchema = `CREATE TABLE IF NOT EXISTS task_claim_batches (
++ worker_id text NOT NULL, session_id text NOT NULL, request_id text NOT NULL,
++ request jsonb NOT NULL, response jsonb NOT NULL,
++ PRIMARY KEY(worker_id,session_id,request_id)
++);`
++
++type batchClaimResult struct {
++	Tasks         []Task `json:"tasks"`
++	BlockedReason string `json:"blocked_reason,omitempty"`
++}
++
++// Each item goes through the ordinary task, run, worker and quota fences in
++// this transaction. A batch has one durable receipt; a lost response cannot
++// turn a retry into another wave of assignments or ownership epochs.
++func (s *Server) claimBatch(w http.ResponseWriter, r *http.Request, tx pgx.Tx, request taskClaimRequest, types []string) {
++	ctx := r.Context()
++	total := 0
++	for kind, count := range request.BatchLimits {
++		if !contains(types, kind) || count < 0 || count > 16 {
++			writeError(w, 400, "invalid batch capacity")
++			return
++		}
++		total += count
++	}
++	maximum := request.BatchMax
++	if maximum == 0 {
++		maximum = total
++	}
++	if total < 1 || total > 64 || maximum < 1 || maximum > 16 || len(request.RequestID) > 180 || len(request.IssuerNonce) > 64 {
++		writeError(w, 400, "batch capacity or identity exceeds limit")
++		return
++	}
++	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workerClaimLockNamespace, request.WorkerID); err != nil {
++		writeError(w, 503, "lock batch worker failed")
++		return
++	}
++	raw, _ := json.Marshal(request)
++	var prior, response []byte
++	err := tx.QueryRow(ctx, `SELECT request,response FROM task_claim_batches WHERE worker_id=$1 AND session_id=$2 AND request_id=$3`, request.WorkerID, request.SessionID, request.RequestID).Scan(&prior, &response)
++	if err == nil {
++		var saved taskClaimRequest
++		var out batchClaimResult
++		if json.Unmarshal(prior, &saved) != nil || json.Unmarshal(response, &out) != nil {
++			writeError(w, 500, "invalid batch receipt")
++			return
++		}
++		canonical, _ := json.Marshal(saved)
++		if string(canonical) != string(raw) {
++			writeError(w, 409, "batch request identity changed")
++			return
++		}
++		live := out.Tasks[:0]
++		for _, task := range out.Tasks {
++			// Reuse the full legacy replay compatibility and session checks.
++			replay := request
++			replay.RequestID = taskClaimItemID(request.RequestID, task.ID)
++			result, checkErr := s.claimTaskTx(ctx, tx, replay, types)
++			if checkErr != nil {
++				writeTaskError(w, checkErr)
++				return
++			}
++			if result.Task != nil {
++				live = append(live, *result.Task)
++			}
++		}
++		out.Tasks = live
++		writeJSON(w, 200, out)
++		return
++	}
++	if !errors.Is(err, pgx.ErrNoRows) {
++		writeError(w, 503, "load batch receipt failed")
++		return
++	}
++	err = nil
++	out := batchClaimResult{Tasks: []Task{}}
++	remaining := make(map[string]int, len(request.BatchLimits))
++	for kind, n := range request.BatchLimits {
++		remaining[kind] = n
++	}
++	dirty := false
++	for i := 0; i < maximum; i++ {
++		var eligible []string
++		for _, kind := range types {
++			if remaining[kind] > 0 {
++				eligible = append(eligible, kind)
++			}
++		}
++		item := request
++		item.RequestID = fmt.Sprintf("%s.%d", request.RequestID, i)
++		item.TransientEmptyClaims = true
++		result, claimErr := s.claimTaskTx(ctx, tx, item, eligible)
++		if claimErr != nil {
++			writeTaskError(w, claimErr)
++			return
++		}
++		dirty = dirty || result.Commit
++		if result.Task == nil {
++			out.BlockedReason = result.BlockedReason
++			break
++		}
++		task := *result.Task
++		// Address the child receipt by task ID for deterministic replay.
++		if _, err = tx.Exec(ctx, `UPDATE claim_requests SET request_id=$4 WHERE worker_id=$1 AND session_id=$2 AND request_id=$3`, request.WorkerID, request.SessionID, item.RequestID, taskClaimItemID(request.RequestID, task.ID)); err != nil {
++			writeError(w, 500, "seal batch item failed")
++			return
++		}
++		remaining[task.Type]--
++		if ip := batchTaskIP(task.Type, task.Payload); ip != "" {
++			request.excludedIPs = append(request.excludedIPs, ip)
++		}
++		out.Tasks = append(out.Tasks, task)
++	}
++	if len(out.Tasks) > 0 {
++		response, _ = json.Marshal(out)
++		_, err = tx.Exec(ctx, `INSERT INTO task_claim_batches(worker_id,session_id,request_id,request,response) VALUES($1,$2,$3,$4,$5)`, request.WorkerID, request.SessionID, request.RequestID, raw, response)
++	}
++	if err == nil && dirty {
++		err = tx.Commit(ctx)
++	}
++	if err != nil {
++		writeError(w, 503, "commit batch claim failed")
++		return
++	}
++	writeJSON(w, 200, out)
++}
++
++func taskClaimItemID(batch, task string) string { return batch + "/" + task }
++
++// A service batch can contain several ports on one already fixed address.
++// That is still one actual-IP lane, even though it cannot use a single-origin
++// cold credit. Unknown DNS and genuinely multi-address tasks remain guarded at
++// final connection admission rather than inventing a connection address here.
++func batchTaskIP(kind string, payload []byte) string {
++	if ip, _, _ := initialHTTPEndpoint(kind, payload); ip != "" {
++		return ip
++	}
++	var p struct {
++		Targets   []string       `json:"targets"`
++		Endpoints []taskEndpoint `json:"endpoints"`
++	}
++	if json.Unmarshal(payload, &p) != nil {
++		return ""
++	}
++	if kind == "port" && len(p.Targets) == 1 {
++		ip, err := netip.ParseAddr(p.Targets[0])
++		if err == nil && ip.Zone() == "" {
++			return ip.Unmap().String()
++		}
++	}
++	if kind != "service" || len(p.Endpoints) == 0 {
++		return ""
++	}
++	var address netip.Addr
++	for _, ep := range p.Endpoints {
++		ip, err := netip.ParseAddr(ep.IP)
++		if err != nil || ip.Zone() != "" {
++			return ""
++		}
++		ip = ip.Unmap()
++		if address.IsValid() && address != ip {
++			return ""
++		}
++		address = ip
++	}
++	return address.String()
++}
++
++// Only one already pinned, explicitly assigned endpoint can receive a cold
++// grant. DNS names without a fixed IP keep final-resolution admission in the
++// normal transport path; claim never guesses an actual connection address.
++func initialHTTPEndpoint(kind string, payload []byte) (ip, host string, port int) {
++	if kind != "http" && kind != "service" {
++		return
++	}
++	var p struct {
++		Endpoints []taskEndpoint `json:"endpoints"`
++	}
++	if json.Unmarshal(payload, &p) != nil || len(p.Endpoints) != 1 {
++		return
++	}
++	ep := p.Endpoints[0]
++	host, port = ep.Host, ep.Port
++	if host == "" {
++		host = ep.IP
++	}
++	if ep.URL != "" {
++		u, err := url.Parse(ep.URL)
++		if err != nil || u.Hostname() == "" || u.User != nil {
++			return "", "", 0
++		}
++		host = u.Hostname()
++		if u.Port() != "" {
++			port, _ = strconv.Atoi(u.Port())
++		} else if u.Scheme == "https" {
++			port = 443
++		} else {
++			port = 80
++		}
++	}
++	address, err := netip.ParseAddr(ep.IP)
++	if err != nil {
++		address, err = netip.ParseAddr(host)
++	}
++	if err != nil || address.Zone() != "" || host == "" || port < 1 || port > 65535 {
++		return "", "", 0
++	}
++	return address.Unmap().String(), canonicalTarget(host), port
++}
++
++func (s *Server) attachInitialHTTP(ctx context.Context, tx pgx.Tx, task *Task, worker, session, nonce string) error {
++	ip, host, port := initialHTTPEndpoint(task.Type, task.Payload)
++	parsed, err := netip.ParseAddr(ip)
++	if err != nil || !allowedHTTPAddress(parsed, s.allowLocal) || !httpPermitEndpoint(task.Payload, httpPermitRequest{Host: host, Port: port}, parsed) {
++		return nil
++	}
++	// A batch cannot wait for several IP locks in opposite order to another
++	// batch. Busy peers keep ordinary FIFO on-demand admission.
++	var locked bool
++	if err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(1935894905,hashtext($1))`, ip).Scan(&locked); err != nil || !locked {
++		return err
++	}
++	req := httpcredit.OwnershipRequest{WorkerID: worker, SessionID: session, AttemptNo: task.AttemptNo, IP: ip, Host: host, Port: port, Nonce: nonce, ID: newID()}
++	out, err := acquireHTTPInflight(ctx, tx, task.ID, req)
++	if err != nil || !out.Granted {
++		return err
++	}
++	req.ID, req.AttemptNo = out.ID, out.AttemptNo
++	initial := &httpcredit.Initial{TaskID: out.TaskID, Owner: req}
++	task.InitialHTTP = initial
++	// Passive and service rate pools have claim-reserved logical budgets. An
++	// active/browser task retains its execution-scoped cumulative accounting.
++	if out.TaskID != task.ID || !sharedCreditPayload(task.Payload) {
++		return nil
++	}
++	segment := 0
++	if reservation := httpcredit.PassiveReservation(task.Payload); reservation != nil {
++		segment = reservation.Segment
++	}
++	permit := httpPermitRequest{WorkerID: worker, SessionID: session, AttemptNo: task.AttemptNo, ConnectIP: ip, Host: host, Port: port, Segment: segment, OwnershipVersion: 1, Credit: &httpcredit.Request{IssuerNonce: nonce, SessionPool: true, Count: 4}}
++	credit, status, err := admitHTTPCreditTx(ctx, tx, task.ID, permit, 1, httpPermitResponse{CreditVersion: 1})
++	if err != nil || status != 200 {
++		return err
++	}
++	initial.Credit, initial.ServerTime = credit.Credit, credit.ServerTime
++	return nil
++}
+diff --git a/internal/control/claim_batch_test.go b/internal/control/claim_batch_test.go
+new file mode 100644
+index 0000000..c701b6d
+--- /dev/null
++++ b/internal/control/claim_batch_test.go
+@@ -0,0 +1,168 @@
++package control
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"github.com/jackc/pgx/v5"
++	"sync"
++	"testing"
++	"time"
++
++	"scanplatform/internal/httpcredit"
++)
++
++func TestPostgresCompletionWaveAtomicReplayAndSharedWorkerSummary(t *testing.T) {
++	f := newCreditFixture(t, 1)
++	f.exec(`UPDATE tasks SET type='port',payload='{"targets":["127.0.0.2"],"ports":"1-1"}';
++	INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,worker_id,session_id,lease_until,rate_until,derived_key,target_key)
++	SELECT 'second',run_id,type,payload,state,attempt_no,worker_id,session_id,lease_until,rate_until,'second',target_key FROM tasks WHERE id='0'`)
++	item := func(id string, attempt int) map[string]any {
++		return map[string]any{"task_id": id, "worker_id": "0", "session_id": "session", "attempt_no": attempt, "last_batch_seq": -1}
++	}
++	request := map[string]any{"worker_id": "0", "session_id": "session", "items": []any{item("0", 1), item("second", 2)}}
++	callAPI(t, f.h, "POST", "/api/tasks/completions", "credit-token-0", request, 409, nil)
++	var completed int
++	if err := f.s.db.QueryRow(context.Background(), `SELECT count(*) FROM tasks WHERE state='completed'`).Scan(&completed); err != nil || completed != 0 {
++		t.Fatal("partial wave committed", completed, err)
++	}
++	request["items"] = []any{item("0", 1), item("second", 1)}
++	callAPI(t, f.h, "POST", "/api/tasks/completions", "credit-token-0", request, 200, nil)
++	callAPI(t, f.h, "POST", "/api/tasks/completions", "credit-token-0", request, 200, nil)
++	if err := f.s.db.QueryRow(context.Background(), `SELECT count(*) FROM tasks WHERE state='completed'`).Scan(&completed); err != nil || completed != 2 {
++		t.Fatal(completed, err)
++	}
++	// Two permit/settlement transactions may both hold worker SHARE locks.
++	// Updating a diagnostic summary must not try two mutually blocking lock
++	// upgrades. The next uncontended summary/heartbeat refreshes the display.
++	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
++	defer cancel()
++	a, err := f.s.db.Begin(ctx)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer a.Rollback(context.Background())
++	b, err := f.s.db.Begin(ctx)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer b.Rollback(context.Background())
++	for _, tx := range []pgx.Tx{a, b} {
++		if _, err = tx.Exec(ctx, `SELECT id FROM workers WHERE id='0' FOR SHARE`); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if err = summarizeWorkerTasks(ctx, a, "0", "session"); err != nil {
++		t.Fatal("diagnostic summary blocked behind another SHARE holder", err)
++	}
++	if err = summarizeWorkerTasks(ctx, b, "0", "session"); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestPostgresBatchClaimReplayAndColdOwnership(t *testing.T) {
++	f := newCreditFixture(t, 1)
++	f.exec(`UPDATE tasks SET state='queued',attempt_no=0,worker_id=NULL,session_id=NULL,lease_until=NULL,rate_until=NULL;DELETE FROM target_quotas`)
++	for i := 1; i < 4; i++ {
++		ip := fmt.Sprintf("127.0.0.%d", i+2)
++		payload, _ := json.Marshal(map[string]any{"endpoints": []map[string]any{{"ip": ip, "url": "http://batch.test/"}}})
++		f.exec(`INSERT INTO tasks(id,run_id,type,payload,state,derived_key,target_key) VALUES($1,'credit-run','http',$2,'queued',$1,$3)`, fmt.Sprint(i), payload, ip)
++	}
++	req := map[string]any{"worker_id": "0", "session_id": "session", "request_id": "batch", "types": []string{"http"}, "supports_confirmed_stop": true, "supports_http_request_budget": true, "transient_empty_claims": true, "concurrent_service_http": true, "issuer_nonce": "batch-process", "batch_limits": map[string]int{"http": 4}}
++	var out batchClaimResult
++	callAPI(t, f.h, "POST", "/api/tasks/claim", "credit-token-0", req, 200, &out)
++	if len(out.Tasks) != 4 {
++		t.Fatal("batch did not fill independent peers", out)
++	}
++	seen := map[string]bool{}
++	for _, task := range out.Tasks {
++		initial := task.InitialHTTP
++		if initial == nil || initial.Credit == nil || initial.Owner.ID == "" || initial.Owner.Nonce != "batch-process" || initial.Credit.SeqStart != 1 {
++			t.Fatal("missing cold ownership/credit", task)
++		}
++		if seen[initial.Owner.IP] {
++			t.Fatal("same actual IP in batch", initial.Owner.IP)
++		}
++		seen[initial.Owner.IP] = true
++	}
++	var wg sync.WaitGroup
++	for i := 0; i < 4; i++ {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			var replay batchClaimResult
++			callAPI(t, f.h, "POST", "/api/tasks/claim", "credit-token-0", req, 200, &replay)
++			if len(replay.Tasks) != len(out.Tasks) {
++				t.Error("lost response changed batch", replay)
++				return
++			}
++			for j := range replay.Tasks {
++				if replay.Tasks[j].ID != out.Tasks[j].ID || replay.Tasks[j].InitialHTTP.Owner.ID != out.Tasks[j].InitialHTTP.Owner.ID {
++					t.Error("replay changed lease")
++				}
++			}
++		}()
++	}
++	wg.Wait()
++	var owners, credits, receipts int
++	if err := f.s.db.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM http_inflight_owners),(SELECT count(*) FROM http_credit_leases),(SELECT count(*) FROM task_claim_batches)`).Scan(&owners, &credits, &receipts); err != nil || owners != 4 || credits != 4 || receipts != 1 {
++		t.Fatal(owners, credits, receipts, err)
++	}
++	req["batch_limits"] = map[string]int{"http": 3}
++	callAPI(t, f.h, "POST", "/api/tasks/claim", "credit-token-0", req, 409, nil)
++	// A changed attempt/session cannot be returned by a lost-ack replay.
++	req["batch_limits"] = map[string]int{"http": 4}
++	f.exec(`UPDATE tasks SET attempt_no=attempt_no+1 WHERE id=$1`, out.Tasks[0].ID)
++	var replay batchClaimResult
++	callAPI(t, f.h, "POST", "/api/tasks/claim", "credit-token-0", req, 200, &replay)
++	if len(replay.Tasks) != 3 {
++		t.Fatal("superseded attempt replayed", replay)
++	}
++}
++
++func TestPostgresAtomicFinalBatchAndHTTPRelease(t *testing.T) {
++	f := newCreditFixture(t, 2)
++	f.exec(`UPDATE tasks SET type='service',payload=jsonb_set(payload,'{endpoints,0,port}','80')||'{"targets":["127.0.0.2"]}'::jsonb;UPDATE target_quotas SET dimension='service_jobs'`)
++	req := ownershipReq(0, "atomic-owner")
++	f.own(req)
++	creditReq := creditReq(0, 1, httpcredit.Request{Count: 16, SessionPool: true, IssuerNonce: req.Nonce})
++	_, credit := f.call(creditReq)
++	if credit.Credit == nil {
++		t.Fatal("no initial lease")
++	}
++	close := req
++	close.Release = true
++	close.Quiescent = true
++	finish := httpcredit.Completion{Owners: []httpcredit.OwnerClose{{TaskID: "0", Owner: close}}, Credits: []httpcredit.CreditClose{{TaskID: "0", AttemptNo: 1, IP: req.IP, Host: req.Host, Port: req.Port, Seq: 1, Credit: httpcredit.Request{LeaseID: credit.Credit.ID, Consumed: 1, SessionPool: true, IssuerNonce: req.Nonce}}}}
++	completion := map[string]any{"worker_id": "0", "session_id": "session", "attempt_no": 1, "last_batch_seq": 0, "http_finish": finish, "final_items": []Observation{{Kind: "service", IP: req.IP, Target: req.IP, Port: 80, Service: "unknown"}}}
++	// An invalid final observation must roll back results, settlement and release.
++	completion["final_items"] = []Observation{{Kind: "service", IP: "127.0.0.99", Port: 80}}
++	callAPI(t, f.h, "POST", "/api/tasks/0/complete", "credit-token-0", completion, 422, nil)
++	var held bool
++	if err := f.s.db.QueryRow(context.Background(), `SELECT state='active' FROM target_quotas WHERE epoch=$1`, req.ID).Scan(&held); err != nil || !held {
++		t.Fatal("failed completion released ownership", held, err)
++	}
++	completion["final_items"] = []Observation{{Kind: "service", IP: req.IP, Target: req.IP, Port: 80, Service: "unknown"}}
++	callAPI(t, f.h, "POST", "/api/tasks/0/complete", "credit-token-0", completion, 200, nil)
++	callAPI(t, f.h, "POST", "/api/tasks/0/complete", "credit-token-0", completion, 200, nil)
++	var count, consumed int
++	if err := f.s.db.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM task_batches WHERE task_id='0'),(SELECT consumed FROM http_credit_leases WHERE id=$1)`, credit.Credit.ID).Scan(&count, &consumed); err != nil || count != 1 || consumed != 1 {
++		t.Fatal("atomic completion changed on replay", count, consumed, err)
++	}
++	if code, _ := f.ownership(req); code != 409 {
++		t.Fatal("completed epoch resurrected", code)
++	}
++	// Confirmed release admits another actor; a mere completion without a
++	// quiescent receipt remains covered by the existing ownership regressions.
++	f.own(ownershipReq(1, "after-atomic"))
++}
++
++func TestPostgresLegacyCompletionKeepsNullReceipt(t *testing.T) {
++	f := newCreditFixture(t, 1)
++	f.exec(`UPDATE tasks SET state='completed',last_batch_seq=-1,completion_id=NULL`)
++	var out map[string]any
++	callAPI(t, f.h, "POST", "/api/tasks/0/complete", "credit-token-0", map[string]any{"worker_id": "0", "session_id": "session", "attempt_no": 1, "last_batch_seq": -1}, 200, &out)
++	if value, present := out["completion_id"]; !present || value != nil {
++		t.Fatal("historical nullable receipt changed", out)
++	}
++}
+diff --git a/internal/control/claim_pipeline.go b/internal/control/claim_pipeline.go
+index 40df228..94a108a 100644
+--- a/internal/control/claim_pipeline.go
++++ b/internal/control/claim_pipeline.go
+@@ -52 +52,3 @@ func summarizeWorkerTasks(ctx context.Context, tx pgx.Tx, workerID, sessionID st
+-	_, err := tx.Exec(ctx, `WITH active AS (
++	_, err := tx.Exec(ctx, `WITH actor AS (
++		SELECT id FROM workers WHERE id=$1 AND session_id=$2 FOR UPDATE SKIP LOCKED
++	), active AS (
+@@ -57 +59 @@ func summarizeWorkerTasks(ctx context.Context, tx pgx.Tx, workerID, sessionID st
+-		WHERE id=$1 AND session_id=$2`, workerID, sessionID)
++		WHERE id=$1 AND session_id=$2 AND EXISTS(SELECT 1 FROM actor)`, workerID, sessionID)
+diff --git a/internal/control/claim_pipeline_test.go b/internal/control/claim_pipeline_test.go
+index ae78699..ba21c7b 100644
+--- a/internal/control/claim_pipeline_test.go
++++ b/internal/control/claim_pipeline_test.go
+@@ -23 +23 @@ func TestPostgresPipelineEmptyClaimsAndConnectCapacity(t *testing.T) {
+-	if worker.Version != 1 {
++	if worker.Version < 1 {
+diff --git a/internal/control/completion_batch.go b/internal/control/completion_batch.go
+new file mode 100644
+index 0000000..01cbfcf
+--- /dev/null
++++ b/internal/control/completion_batch.go
+@@ -0,0 +1,87 @@
++package control
++
++import "net/http"
++
++type completionItem struct {
++	ID string `json:"task_id"`
++	taskCompleteRequest
++}
++
++// Every item keeps its own immutable batch/completion receipts. Invalid or
++// stale items roll the entire bounded wave back; lost replies replay exactly.
++func (s *Server) completeTasks(w http.ResponseWriter, r *http.Request) {
++	var request struct {
++		WorkerID  string           `json:"worker_id"`
++		SessionID string           `json:"session_id"`
++		Items     []completionItem `json:"items"`
++	}
++	if err := decodeJSON(w, r, &request); err != nil {
++		writeError(w, 400, err.Error())
++		return
++	}
++	if err := s.authenticateWorker(r.Context(), request.WorkerID, request.SessionID); err != nil {
++		writeError(w, 401, err.Error())
++		return
++	}
++	if len(request.Items) < 1 || len(request.Items) > 16 {
++		writeError(w, 400, "completion wave must contain 1 to 16 tasks")
++		return
++	}
++	ids := make([]string, 0, len(request.Items))
++	seen := map[string]bool{}
++	for _, item := range request.Items {
++		if item.ID == "" || seen[item.ID] || item.WorkerID != request.WorkerID || item.SessionID != request.SessionID || item.AttemptNo < 1 || item.LastBatchSeq < -1 || len(item.FinalItems) > 0 && item.LastBatchSeq < 0 {
++			writeError(w, 400, "invalid completion wave identity")
++			return
++		}
++		seen[item.ID] = true
++		ids = append(ids, item.ID)
++	}
++	ctx := r.Context()
++	tx, err := s.db.Begin(ctx)
++	if err != nil {
++		writeError(w, 503, "database unavailable")
++		return
++	}
++	defer tx.Rollback(ctx)
++	// Run-before-task ordering also applies across a multi-run wave.
++	rows, err := tx.Query(ctx, `SELECT id FROM runs WHERE id IN(SELECT run_id FROM tasks WHERE id=ANY($1) AND worker_id=$2 AND session_id=$3) ORDER BY id FOR UPDATE`, ids, request.WorkerID, request.SessionID)
++	if err != nil {
++		writeError(w, 503, "lock completion runs failed")
++		return
++	}
++	for rows.Next() {
++		var id string
++		if err = rows.Scan(&id); err != nil {
++			break
++		}
++	}
++	rows.Close()
++	if err == nil {
++		err = rows.Err()
++	}
++	if err != nil {
++		writeError(w, 503, "lock completion runs failed")
++		return
++	}
++	for _, item := range request.Items {
++		if len(item.FinalItems) > 0 {
++			err = storeTaskBatch(ctx, tx, item.ID, taskBatchRequest{taskIdentity: item.taskIdentity, BatchSeq: item.LastBatchSeq, Items: item.FinalItems})
++		}
++		if err == nil {
++			err = finishHTTPCompletion(ctx, tx, item.taskIdentity, item.HTTPFinish)
++		}
++		if err == nil {
++			_, err = completeTaskTx(ctx, tx, item.ID, item.taskCompleteRequest)
++		}
++		if err != nil {
++			writeTaskError(w, err)
++			return
++		}
++	}
++	if err = tx.Commit(ctx); err != nil {
++		writeError(w, 503, "commit completion wave failed")
++		return
++	}
++	writeJSON(w, 200, map[string]bool{"completed": true})
++}
+diff --git a/internal/control/http_budget.go b/internal/control/http_budget.go
+index b9d9254..953b9de 100644
+--- a/internal/control/http_budget.go
++++ b/internal/control/http_budget.go
+@@ -115 +115 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
+-	if !allowedAddress(ip, s.allowLocal) || ip == netip.MustParseAddr("__BASE_HTTP_METADATA_DENY_ADDRESS__") {
++	if !allowedHTTPAddress(ip, s.allowLocal) {
+@@ -156,0 +157,4 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
++func allowedHTTPAddress(ip netip.Addr, allowLocal bool) bool {
++	return allowedAddress(ip, allowLocal) && ip != netip.MustParseAddr("__BASE_HTTP_METADATA_DENY_ADDRESS__")
++}
++
+diff --git a/internal/control/http_completion.go b/internal/control/http_completion.go
+new file mode 100644
+index 0000000..06055d6
+--- /dev/null
++++ b/internal/control/http_completion.go
+@@ -0,0 +1,52 @@
++package control
++
++import (
++	"context"
++	"errors"
++	"sort"
++
++	"github.com/jackc/pgx/v5"
++	"scanplatform/internal/httpcredit"
++)
++
++var errCreditSettlementExpired = errors.New("credit settlement expired; reservation remains charged")
++
++func finishHTTPCompletion(ctx context.Context, tx pgx.Tx, actor taskIdentity, finish httpcredit.Completion) error {
++	if len(finish.Owners) > 32 || len(finish.Credits) > 32 {
++		return taskAPIError{400, "too many HTTP completion receipts"}
++	}
++	// Credits lock their anchor run/task before taking ownership IP locks.
++	// Expired rate reservations remain fully charged; only timely exact closes
++	// can refund an unused logical budget. Shared closes never refund rate time.
++	for _, close := range finish.Credits {
++		if close.TaskID == "" || close.AttemptNo < 1 || close.Seq < 1 || close.Credit.LeaseID == "" || close.Credit.Count != 0 || close.Credit.Consumed < 0 || !close.Credit.SessionPool || close.Credit.IssuerNonce == "" {
++			return taskAPIError{400, "invalid shared credit completion"}
++		}
++		req := httpPermitRequest{WorkerID: actor.WorkerID, SessionID: actor.SessionID, AttemptNo: close.AttemptNo, ConnectIP: close.IP, Host: close.Host, Port: close.Port, Segment: close.Segment, Credit: &close.Credit}
++		payload, err := lockSharedCreditSettlement(ctx, tx, close.TaskID, req)
++		if err != nil {
++			return taskAPIError{409, err.Error()}
++		}
++		out := httpPermitResponse{}
++		if err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&out.ServerTime); err != nil {
++			return err
++		}
++		_, status, err := settleHTTPCreditTx(ctx, tx, close.TaskID, req, close.Seq, out, payload)
++		if errors.Is(err, errCreditSettlementExpired) {
++			continue
++		}
++		if err != nil {
++			return taskAPIError{status, err.Error()}
++		}
++	}
++	sort.Slice(finish.Owners, func(i, j int) bool { return finish.Owners[i].Owner.IP < finish.Owners[j].Owner.IP })
++	for _, close := range finish.Owners {
++		if close.TaskID == "" || close.Owner.WorkerID != actor.WorkerID || close.Owner.SessionID != actor.SessionID || close.Owner.Nonce == "" || close.Owner.AttemptNo < 1 {
++			return taskAPIError{400, "HTTP completion actor changed"}
++		}
++		if err := releaseHTTPInflight(ctx, tx, close.TaskID, close.Owner); err != nil {
++			return taskAPIError{409, err.Error()}
++		}
++	}
++	return nil
++}
+diff --git a/internal/control/http_credit.go b/internal/control/http_credit.go
+index a4e899c..dc90aef 100644
+--- a/internal/control/http_credit.go
++++ b/internal/control/http_credit.go
+@@ -72,0 +73,9 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
++	out, status, err := admitHTTPCreditTx(ctx, tx, taskID, req, seq, out)
++	if err == nil && status == 200 {
++		err = tx.Commit(ctx)
++	}
++	return out, status, err
++}
++func admitHTTPCreditTx(ctx context.Context, tx pgx.Tx, taskID string, req httpPermitRequest, seq int64, out httpPermitResponse) (httpPermitResponse, int, error) {
++	var err error
++	c := req.Credit
+@@ -87 +96 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-		return settleHTTPCredit(ctx, tx, taskID, req, seq, out, payload)
++		return settleHTTPCreditTx(ctx, tx, taskID, req, seq, out, payload)
+@@ -113 +122 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-			return out, 200, tx.Commit(ctx)
++			return out, 200, nil
+@@ -117 +126 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-		return out, 200, tx.Commit(ctx)
++		return out, 200, nil
+@@ -136 +145 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-		return out, 200, tx.Commit(ctx)
++		return out, 200, nil
+@@ -195 +204 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-		return out, 200, tx.Commit(ctx)
++		return out, 200, nil
+@@ -217 +226 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-		return out, 200, tx.Commit(ctx)
++		return out, 200, nil
+@@ -264 +273 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-	return out, 200, tx.Commit(ctx)
++	return out, 200, nil
+@@ -267 +276 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
+-func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPermitRequest, seq int64, out httpPermitResponse, payload []byte) (httpPermitResponse, int, error) {
++func settleHTTPCreditTx(ctx context.Context, tx pgx.Tx, taskID string, req httpPermitRequest, seq int64, out httpPermitResponse, payload []byte) (httpPermitResponse, int, error) {
+@@ -284 +293 @@ func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPer
+-		return out, 200, tx.Commit(ctx)
++		return out, 200, nil
+@@ -287 +296 @@ func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPer
+-		return out, 409, errors.New("credit settlement expired; reservation remains charged")
++		return out, 409, errCreditSettlementExpired
+@@ -314 +323 @@ func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPer
+-	return out, 200, tx.Commit(ctx)
++	return out, 200, nil
+diff --git a/internal/control/http_ownership.go b/internal/control/http_ownership.go
+index e5bb8c9..f135f34 100644
+--- a/internal/control/http_ownership.go
++++ b/internal/control/http_ownership.go
+@@ -176 +176 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
+-	if !allowedAddress(ip, s.allowLocal) || ip == netip.MustParseAddr("__BASE_HTTP_METADATA_DENY_ADDRESS__") {
++	if !allowedHTTPAddress(ip, s.allowLocal) {
+@@ -195,19 +195 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
+-		if err = lockInflightIP(r.Context(), tx, req.IP); err == nil {
+-			// Reserve even an unacknowledged acquisition ID as a closed tombstone.
+-			// A delayed acquire can never activate it after this release returns.
+-			_, err = tx.Exec(r.Context(), `INSERT INTO http_inflight_owners(id,actual_ip,task_id,attempt_no,worker_id,instance_id,session_id,issuer_nonce)
+- SELECT $1,$2,$3,$4,id,instance_id,$6,$7 FROM workers WHERE id=$5 AND session_id=$6 ON CONFLICT(id) DO NOTHING`, req.ID, req.IP, r.PathValue("id"), req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce)
+-			var exact bool
+-			if err == nil {
+-				err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM http_inflight_owners WHERE id=$1 AND actual_ip=$2 AND task_id=$3 AND attempt_no=$4 AND worker_id=$5 AND session_id=$6 AND issuer_nonce=$7)`, req.ID, req.IP, r.PathValue("id"), req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce).Scan(&exact)
+-			}
+-			if err == nil && !exact {
+-				err = errors.New("ownership epoch is stale")
+-			}
+-			if err == nil {
+-				_, err = tx.Exec(r.Context(), `UPDATE target_quotas SET state='released',released_at=COALESCE(released_at,now()),stop_evidence=CASE WHEN state='released' THEN stop_evidence ELSE 'Agent proved HTTP sockets closed and helper pins stopped' END WHERE epoch=$1`, req.ID)
+-			}
+-			if err == nil {
+-				_, err = tx.Exec(r.Context(), `DELETE FROM http_inflight_waiters WHERE actual_ip=$1 AND worker_id=$2 AND session_id=$3 AND issuer_nonce=$4 AND task_id=$5 AND attempt_no=$6 AND request_id=$7`, req.IP, req.WorkerID, req.SessionID, req.Nonce, r.PathValue("id"), req.AttemptNo, req.ID)
+-			}
+-		}
++		err = releaseHTTPInflight(r.Context(), tx, r.PathValue("id"), req)
+@@ -299,0 +282,29 @@ func legacyHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req httpP
++
++// releaseHTTPInflight is shared by standalone and atomic completion release.
++// It always preserves the exact epoch tombstone, including a lost acquire.
++func releaseHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req httpcredit.OwnershipRequest) error {
++	if !req.Release || !req.Quiescent || req.ID == "" || strings.HasPrefix(req.ID, legacyHTTPOwnerPrefix) {
++		return errors.New("exact quiescent ownership proof required")
++	}
++	var err error
++	if err = lockInflightIP(ctx, tx, req.IP); err == nil {
++		// Reserve even an unacknowledged acquisition ID as a closed tombstone.
++		// A delayed acquire can never activate it after this release returns.
++		_, err = tx.Exec(ctx, `INSERT INTO http_inflight_owners(id,actual_ip,task_id,attempt_no,worker_id,instance_id,session_id,issuer_nonce)
++ SELECT $1,$2,$3,$4,id,instance_id,$6,$7 FROM workers WHERE id=$5 AND session_id=$6 ON CONFLICT(id) DO NOTHING`, req.ID, req.IP, taskID, req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce)
++		var exact bool
++		if err == nil {
++			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM http_inflight_owners WHERE id=$1 AND actual_ip=$2 AND task_id=$3 AND attempt_no=$4 AND worker_id=$5 AND session_id=$6 AND issuer_nonce=$7)`, req.ID, req.IP, taskID, req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce).Scan(&exact)
++		}
++		if err == nil && !exact {
++			err = errors.New("ownership epoch is stale")
++		}
++		if err == nil {
++			_, err = tx.Exec(ctx, `UPDATE target_quotas SET state='released',released_at=COALESCE(released_at,now()),stop_evidence=CASE WHEN state='released' THEN stop_evidence ELSE 'Agent proved HTTP sockets closed and helper pins stopped' END WHERE epoch=$1`, req.ID)
++		}
++		if err == nil {
++			_, err = tx.Exec(ctx, `DELETE FROM http_inflight_waiters WHERE actual_ip=$1 AND worker_id=$2 AND session_id=$3 AND issuer_nonce=$4 AND task_id=$5 AND attempt_no=$6 AND request_id=$7`, req.IP, req.WorkerID, req.SessionID, req.Nonce, taskID, req.AttemptNo, req.ID)
++		}
++	}
++	return err
++}
+diff --git a/internal/control/quota.go b/internal/control/quota.go
+index f571c18..eb69a91 100644
+--- a/internal/control/quota.go
++++ b/internal/control/quota.go
+@@ -148 +148 @@ func taskQuotaNeeds(typeName string, payload []byte) ([]quotaNeed, error) {
+-func acquireTaskQuota(ctx context.Context, tx pgx.Tx, taskID string, attempt int, workerID, sessionID, typeName string, payload []byte, until time.Time) (bool, error) {
++func acquireTaskQuota(ctx context.Context, tx pgx.Tx, taskID string, attempt int, workerID, sessionID, typeName string, payload []byte, until time.Time, nonblocking ...bool) (bool, error) {
+@@ -155,2 +155,12 @@ func acquireTaskQuota(ctx context.Context, tx pgx.Tx, taskID string, attempt int
+-		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1935894900,hashtext($1))`, need.scope); err != nil {
+-			return false, err
++		if len(nonblocking) > 0 && nonblocking[0] {
++			// Several assignments can retain several target keys in one wave.
++			// Do not wait in a different global order to another wave. The
++			// caller rolls a rejected savepoint back, including partial locks.
++			var locked bool
++			if err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(1935894900,hashtext($1))`, need.scope).Scan(&locked); err != nil || !locked {
++				return false, err
++			}
++		} else {
++			if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1935894900,hashtext($1))`, need.scope); err != nil {
++				return false, err
++			}
+diff --git a/internal/control/server.go b/internal/control/server.go
+index 3b0573e..6183ff1 100644
+--- a/internal/control/server.go
++++ b/internal/control/server.go
+@@ -68 +68 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
+-	if _, err = db.Exec(ctx, schema+httpBudgetSchema+httpPermitReceiptUpgrade+servicePressureSchema+webScreenshotSchema); err != nil {
++	if _, err = db.Exec(ctx, schema+httpBudgetSchema+httpPermitReceiptUpgrade+servicePressureSchema+webScreenshotSchema+batchClaimSchema); err != nil {
+@@ -168,0 +169 @@ func (s *Server) Handler() http.Handler {
++	mux.HandleFunc("POST /api/tasks/completions", s.worker(s.completeTasks))
+diff --git a/internal/control/types.go b/internal/control/types.go
+index 7c458ac..b42185d 100644
+--- a/internal/control/types.go
++++ b/internal/control/types.go
+@@ -5,0 +6 @@ import (
++	"scanplatform/internal/httpcredit"
+@@ -40,13 +41,14 @@ type Task struct {
+-	HTTPOwnershipVersion int             `json:"http_ownership_version,omitempty"`
+-	HTTPServicePool      bool            `json:"http_service_rate_pool,omitempty"`
+-	HTTPPassivePool      bool            `json:"http_passive_rate_pool,omitempty"`
+-	HTTPCreditVersion    int             `json:"http_credit_version,omitempty"`
+-	ID                   string          `json:"id"`
+-	RunID                string          `json:"run_id"`
+-	Type                 string          `json:"type"`
+-	AttemptNo            int             `json:"attempt_no"`
+-	Payload              json.RawMessage `json:"payload"`
+-	LeaseUntil           time.Time       `json:"lease_until"`
+-	RateUntil            time.Time       `json:"rate_until"`
+-	ServerTime           time.Time       `json:"server_time"`
+-	ControlGeneration    int64           `json:"control_generation"`
++	InitialHTTP          *httpcredit.Initial `json:"initial_http,omitempty"`
++	HTTPOwnershipVersion int                 `json:"http_ownership_version,omitempty"`
++	HTTPServicePool      bool                `json:"http_service_rate_pool,omitempty"`
++	HTTPPassivePool      bool                `json:"http_passive_rate_pool,omitempty"`
++	HTTPCreditVersion    int                 `json:"http_credit_version,omitempty"`
++	ID                   string              `json:"id"`
++	RunID                string              `json:"run_id"`
++	Type                 string              `json:"type"`
++	AttemptNo            int                 `json:"attempt_no"`
++	Payload              json.RawMessage     `json:"payload"`
++	LeaseUntil           time.Time           `json:"lease_until"`
++	RateUntil            time.Time           `json:"rate_until"`
++	ServerTime           time.Time           `json:"server_time"`
++	ControlGeneration    int64               `json:"control_generation"`
+diff --git a/internal/httpcredit/protocol.go b/internal/httpcredit/protocol.go
+index 41f056d..81c4937 100644
+--- a/internal/httpcredit/protocol.go
++++ b/internal/httpcredit/protocol.go
+@@ -6,0 +7,30 @@ import "time"
++// Initial carries the same fenced ownership and rate ledger used by the
++// on-demand RPCs. It is sent only to the authenticated Agent, never a helper.
++type Initial struct {
++	TaskID     string           `json:"task_id"`
++	Owner      OwnershipRequest `json:"owner"`
++	Credit     *Lease           `json:"credit,omitempty"`
++	ServerTime time.Time        `json:"server_time"`
++}
++
++type OwnerClose struct {
++	TaskID string           `json:"task_id"`
++	Owner  OwnershipRequest `json:"owner"`
++}
++
++type CreditClose struct {
++	TaskID    string  `json:"task_id"`
++	AttemptNo int     `json:"attempt_no"`
++	IP        string  `json:"actual_ip"`
++	Host      string  `json:"host"`
++	Port      int     `json:"port"`
++	Segment   int     `json:"segment"`
++	Seq       int64   `json:"seq"`
++	Credit    Request `json:"credit"`
++}
++
++type Completion struct {
++	Owners  []OwnerClose  `json:"owners,omitempty"`
++	Credits []CreditClose `json:"credits,omitempty"`
++}
++
+diff --git a/internal/webevidence/protocol.go b/internal/webevidence/protocol.go
+index a64445c..1f1e19e 100644
+--- a/internal/webevidence/protocol.go
++++ b/internal/webevidence/protocol.go
+@@ -54,0 +55 @@ type BrowserCapability struct {
++	WarmVersion       int                 `json:"browser_warm_version,omitempty"`
+@@ -183,0 +185 @@ type BrowserRequest struct {
++	Warm        bool                  `json:"warm,omitempty"`

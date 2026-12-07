@@ -58,6 +58,34 @@ func TestConnectSweepPositiveRecallAndStoppedExecutor(t *testing.T) {
 	}
 }
 
+func TestConnectSweepRefusedPortsPreserveCrossTargetRecall(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	l, err := net.Listen("tcp4", "127.0.0.2:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	open := l.Addr().(*net.TCPAddr).Port
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	ports := []int{1, 2, 3, open, 4, 5, 6}
+	for _, width := range []int{1, 16} {
+		a.cfg.EndpointConcurrency = width
+		var got []Observation
+		err := a.runConnectPorts(context.Background(), portPayload{Targets: []string{"127.0.0.3", "127.0.0.2", "127.0.0.3"}, TestPorts: ports}, func(o Observation) error { got = append(got, o); return nil })
+		if err != nil || len(got) != 1 || got[0].IP != "127.0.0.2" || got[0].Port != open {
+			t.Fatalf("width=%d reused socket lost target or completion identity: %+v %v", width, got, err)
+		}
+	}
+}
+
 // Explicit optional micro: the same actual TCP scan with one versus bounded
 // workers, no fixture port shortcuts and no synthetic discovery receipts.
 func TestConnectSweepMicro(t *testing.T) {

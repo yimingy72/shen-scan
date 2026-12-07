@@ -1,0 +1,4649 @@
+{
+  "base_commit": "f90eb11b0031f5c22e8baedeb00ec1c8d0a66356",
+  "base_tree": "c862a46c8e629ac77d6d0cd435244ba9c2057754",
+  "samples": {
+    "start": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 16.079312083,
+      "setup_seconds": 2.3056343950000002,
+      "ABCD_completed_seconds": 15.817683,
+      "post_ABCD_seconds": 0.26162908300000076,
+      "http_queue_median_seconds": 9.896466,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 813,
+      "http_permit_callbacks": 257,
+      "permit_p95_ms": 138.848547,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.139557323,
+          "end_seconds": 13.961735323,
+          "wall_seconds": 5.822177999999999,
+          "work_seconds": 5.741529999999999,
+          "share_percent": 36.209123686053395,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.129300323,
+          "end_seconds": 15.817682323,
+          "wall_seconds": 14.688381999999999,
+          "work_seconds": 116.075562,
+          "share_percent": 91.34956722140758,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.245120323,
+          "end_seconds": 14.851795323,
+          "wall_seconds": 6.606674999999999,
+          "work_seconds": 1.6684819999999991,
+          "share_percent": 41.0880450973084,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.350583323,
+          "end_seconds": 8.393194323,
+          "wall_seconds": 7.042610999999999,
+          "work_seconds": 28.078211999999994,
+          "share_percent": 43.79920585934683,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 6.8073563230000005,
+          "end_seconds": 14.199766323,
+          "wall_seconds": 7.39241,
+          "work_seconds": 8.041743999999998,
+          "share_percent": 45.974665842923045,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 58,
+          "seconds": 0.6114918099999999
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.107595297
+        },
+        "/api/tasks/batches": {
+          "count": 146,
+          "seconds": 7.828793675000006
+        },
+        "/api/tasks/claim": {
+          "count": 209,
+          "seconds": 7.75759966
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 3.8147665870000016
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 2.599251048
+        },
+        "/api/tasks/http-permit": {
+          "count": 257,
+          "seconds": 9.715483848000005
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.058483412000000005
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.014980621
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003037517
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 103,
+        "http_endpoint_bindings": 133,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 341,
+        "task_batches": 143,
+        "tasks": 13,
+        "workers": 4
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.02816,
+            "started": 1.129301,
+            "completed": 13.999597,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 3.030092188,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 9.151755967,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.09161,
+            "started": 1.245302,
+            "completed": 8.879755,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 7.374270863,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.041703745,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.09161,
+            "started": 1.335587,
+            "completed": 13.953624,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 12.446943327,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.013231104,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.08108,
+            "started": 1.412686,
+            "completed": 8.069265,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.244411348,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 4.784103481,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 8.069265,
+            "started": 11.03862,
+            "completed": 12.831195,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 13.999597,
+            "started": 14.201861,
+            "completed": 14.851796,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 925872,
+      "screenshot_seconds": 0.9001679730000001,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "50",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "133",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "122",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "108",
+        "streamed_service_tasks": "24",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "start-report.json": "6c73a693e56f679ef5705ebcb3068ad59ecbd1fff914277649afa2b26a94bfad",
+        "start-diagnostics.json": "d327e9cbf15963f53c230b9d81134f70f70f5edc54182418ae6b608961f9ac56",
+        "start-events.jsonl": "41b3c77ca5f9aa30dbaa3aa26ef30d04c308b4a758d93fed3c57d3d855964a7d",
+        "start.log": "1ff83c354adf0a0be259fa362a25e42e78e6183a454fbb21a51e4906fee309a6"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "candidate2": {
+      "complete": false,
+      "judge_pass": false,
+      "total_seconds": 13.917512155,
+      "setup_seconds": 1.625755786,
+      "ABCD_completed_seconds": 13.727312,
+      "post_ABCD_seconds": 0.1902001550000012,
+      "http_queue_median_seconds": 10.09028,
+      "http_queue_tasks": 63,
+      "pg_write_transactions": 279,
+      "http_permit_callbacks": 171,
+      "permit_p95_ms": 121.859895,
+      "http_requests": {
+        "total": 178,
+        "fingerprint": 170,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 0
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 7.172472337,
+          "end_seconds": 12.819514337,
+          "wall_seconds": 5.647041999999999,
+          "work_seconds": 5.141762999999997,
+          "share_percent": 40.575082220935904,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.087187337,
+          "end_seconds": 13.727311337,
+          "wall_seconds": 12.640124,
+          "work_seconds": 108.37599700000005,
+          "share_percent": 90.82172057208453,
+          "tasks": 63
+        },
+        "nuclei": {
+          "start_seconds": 7.231457337,
+          "end_seconds": 12.844891337,
+          "wall_seconds": 5.613434,
+          "work_seconds": 3.5348110000000013,
+          "share_percent": 40.333602280945875,
+          "tasks": 2
+        }
+      },
+      "results_counts": {
+        "ports": 0,
+        "services": 0,
+        "http": 37,
+        "core_http": 2,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 32
+      },
+      "errors": [
+        "5 failed/cancelled tasks",
+        "track 3 execution evidence missing (credit/session pool/native/fallback/stream)"
+      ],
+      "tasks": {
+        "completed": 68,
+        "failed": 5
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 48,
+          "seconds": 1.219321638
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.080273705
+        },
+        "/api/tasks/batches": {
+          "count": 2,
+          "seconds": 0.963112924
+        },
+        "/api/tasks/claim": {
+          "count": 123,
+          "seconds": 5.697094527999998
+        },
+        "/api/tasks/complete": {
+          "count": 69,
+          "seconds": 10.611730825
+        },
+        "/api/tasks/http-ownership": {
+          "count": 5,
+          "seconds": 0.068239125
+        },
+        "/api/tasks/http-permit": {
+          "count": 171,
+          "seconds": 11.434425693000001
+        },
+        "/api/tasks/release": {
+          "count": 5,
+          "seconds": 0.189634001
+        },
+        "/api/tasks/rules": {
+          "count": 5,
+          "seconds": 0.172685945
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.019110776
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003045688
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 69,
+        "http_endpoint_bindings": 83,
+        "http_inflight_waiters": 2,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 34,
+        "task_batches": 65,
+        "tasks": 14,
+        "workers": 3
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.074439,
+            "started": 1.087188,
+            "completed": 9.69065,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 7.191040854,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.008840179,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.023232,
+            "started": 1.087188,
+            "completed": 11.52113,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.04615699,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 8.490835398,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.074439,
+            "started": 1.450247,
+            "completed": 12.662696,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.862548791,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.017337574,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.065952,
+            "started": 1.604457,
+            "completed": 5.043584,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.195234718,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 2.027168206,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 5.043584,
+            "started": 10.986926,
+            "completed": 12.819515,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 11.52113,
+            "started": 11.879791,
+            "completed": 12.844892,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 909364,
+      "screenshot_seconds": 1.0089385700000002,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "0",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "83",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "0",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "64",
+        "streamed_service_tasks": "0",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate2-report.json": "865c312a8c5012442701d03ce1c723f7fdb5ce21df6edb510edcddfe6c2e5d13",
+        "candidate2-diagnostics.json": "dbb20808889debf1e24b654ae2720ad68503e7badc8782829ab068f0ee6c66a7",
+        "candidate2-events.jsonl": "4c13449324fbce3729163278f0e06d56b6f76f149b648bbe62a3ff67c877fa9e",
+        "candidate2.log": "78777a7944e283babc626427949d2d53095c851c05528d6fb55347bdb2b5fa6b"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "candidate3": {
+      "complete": true,
+      "judge_pass": false,
+      "total_seconds": 24.672654247,
+      "setup_seconds": 1.927537346,
+      "ABCD_completed_seconds": 24.539615,
+      "post_ABCD_seconds": 0.13303924699999925,
+      "http_queue_median_seconds": 20.166816999999998,
+      "http_queue_tasks": 79,
+      "pg_write_transactions": 501,
+      "http_permit_callbacks": 252,
+      "permit_p95_ms": 189.364279,
+      "http_requests": {
+        "total": 222,
+        "fingerprint": 202,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 12
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.14041819,
+          "end_seconds": 18.90123119,
+          "wall_seconds": 10.760813,
+          "work_seconds": 7.414969000000001,
+          "share_percent": 43.61433063614722,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.12422619,
+          "end_seconds": 24.53961419,
+          "wall_seconds": 23.415388,
+          "work_seconds": 180.56336799999997,
+          "share_percent": 94.90421162468616,
+          "tasks": 79
+        },
+        "nuclei": {
+          "start_seconds": 8.22463919,
+          "end_seconds": 22.44946519,
+          "wall_seconds": 14.224826000000002,
+          "work_seconds": 3.249011000000003,
+          "share_percent": 57.65421854330743,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.12422619,
+          "end_seconds": 9.635950189999999,
+          "wall_seconds": 8.511724,
+          "work_seconds": 41.453832,
+          "share_percent": 34.49861500424081,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 3.05602619,
+          "end_seconds": 23.72247019,
+          "wall_seconds": 20.666444,
+          "work_seconds": 36.04806400000003,
+          "share_percent": 83.76254858154498,
+          "tasks": 48
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 71,
+        "core_http": 18,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 73,
+          "seconds": 8.228167346
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.094325819
+        },
+        "/api/tasks/batches": {
+          "count": 21,
+          "seconds": 14.696862097000002
+        },
+        "/api/tasks/claim": {
+          "count": 176,
+          "seconds": 16.31587246099999
+        },
+        "/api/tasks/complete": {
+          "count": 145,
+          "seconds": 51.41023378700001
+        },
+        "/api/tasks/http-ownership": {
+          "count": 34,
+          "seconds": 1.8128249380000003
+        },
+        "/api/tasks/http-permit": {
+          "count": 252,
+          "seconds": 21.420028391999985
+        },
+        "/api/tasks/renew": {
+          "count": 1,
+          "seconds": 1.203115978
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.19471541999999997
+        },
+        "/api/workers/heartbeat": {
+          "count": 3,
+          "seconds": 0.722635035
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002758802
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 98,
+        "http_endpoint_bindings": 128,
+        "http_inflight_owners": 1,
+        "http_inflight_waiters": 29,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 70,
+        "task_batches": 151,
+        "tasks": 11,
+        "workers": 4
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.026598,
+            "started": 1.124227,
+            "completed": 21.469743,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.613967371,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 16.508513826,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.082624,
+            "started": 1.124227,
+            "completed": 14.898446,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 9.970140234,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.008325872,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.082624,
+            "started": 2.155138,
+            "completed": 14.922135,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.32641573,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.012392594,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.072985,
+            "started": 8.22464,
+            "completed": 9.825809,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.666571317,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.075038395,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 9.825809,
+            "started": 14.964858,
+            "completed": 18.901232,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 21.469743,
+            "started": 21.907417,
+            "completed": 22.449466,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 912412,
+      "screenshot_seconds": 1.038802507,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "53",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "201",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "112",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "178",
+        "streamed_service_tasks": "21",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate3-report.json": "9d8d19c99be9c236416fc1d79113ac7dda25027a6027eb741a8d58ac8973a33d",
+        "candidate3-diagnostics.json": "007bc869486721fdc8c59f80e801cbaae2c857d7f43bba285b4d842b5b7b60f6",
+        "candidate3-events.jsonl": "b285b8696985fafc2496ed97ee52902d3cae06d699f13b27c93dcb05e8ba9083",
+        "candidate3.log": "487047ec196100fdc3f827ca836a29b3c54a0c795bec245b893f9d3c8902c9fe"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "candidate4": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 16.601864909,
+      "setup_seconds": 1.706455211,
+      "ABCD_completed_seconds": 16.480855,
+      "post_ABCD_seconds": 0.12100990900000141,
+      "http_queue_median_seconds": 11.129738999999999,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 480,
+      "http_permit_callbacks": 234,
+      "permit_p95_ms": 215.222219,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.155089753,
+          "end_seconds": 13.502698753,
+          "wall_seconds": 5.347609,
+          "work_seconds": 4.644687999999999,
+          "share_percent": 32.210893350306804,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.081973753,
+          "end_seconds": 16.414086753,
+          "wall_seconds": 15.332113,
+          "work_seconds": 130.59491599999998,
+          "share_percent": 92.35175134865928,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.243852753,
+          "end_seconds": 16.480854753,
+          "wall_seconds": 8.237001999999999,
+          "work_seconds": 2.684524999999999,
+          "share_percent": 49.61492004151086,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.081973753,
+          "end_seconds": 9.332644753,
+          "wall_seconds": 8.250671,
+          "work_seconds": 40.740181,
+          "share_percent": 49.69725416526699,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 3.832144753,
+          "end_seconds": 16.379186753,
+          "wall_seconds": 12.547042,
+          "work_seconds": 17.138704999999998,
+          "share_percent": 75.57609984645852,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 60,
+          "seconds": 1.3045935630000003
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.09223832099999998
+        },
+        "/api/tasks/batches": {
+          "count": 15,
+          "seconds": 3.0890533730000005
+        },
+        "/api/tasks/claim": {
+          "count": 156,
+          "seconds": 9.502978947000003
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 11.833068278000002
+        },
+        "/api/tasks/http-ownership": {
+          "count": 30,
+          "seconds": 1.2085710529999996
+        },
+        "/api/tasks/http-permit": {
+          "count": 234,
+          "seconds": 13.839407302000007
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.335228239
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.020826879
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002959826
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 98,
+        "http_endpoint_bindings": 113,
+        "http_inflight_waiters": 26,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 70,
+        "task_batches": 147,
+        "tasks": 14,
+        "workers": 3
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.024427,
+            "started": 1.081974,
+            "completed": 15.534688,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.385257382,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 10.786449233999999,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.085428,
+            "started": 1.081974,
+            "completed": 11.714674,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 9.501179857,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.008243765,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.085428,
+            "started": 2.36063,
+            "completed": 15.598768,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.97661416,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.010154657,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.070903,
+            "started": 8.243853,
+            "completed": 9.168147,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.612975848,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.063944327,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 9.168147,
+            "started": 11.923995,
+            "completed": 13.502699,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 15.534688,
+            "started": 15.935874,
+            "completed": 16.480855,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 917224,
+      "screenshot_seconds": 1.1652644620000001,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "49",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "184",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "123",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "160",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate4-report.json": "a84b89990f3bb395cae545f86746ba9fddfe4bb7eab374ef01a580eb986bc6f0",
+        "candidate4-diagnostics.json": "9b148c6f454d790e609266c078b0d0bce585f2c7fd3e340c7ab47d5630408c78",
+        "candidate4-events.jsonl": "e54467db61c5da5adacaeff79a8db8b9aed084799581466875d87372852e3122",
+        "candidate4.log": "fccfe632b19ac07b84ec548c2020e97b02c60e6322ddaa9950bcfaf2b1ead36f"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "candidate5": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 16.069054177,
+      "setup_seconds": 1.737371296,
+      "ABCD_completed_seconds": 15.925201,
+      "post_ABCD_seconds": 0.14385317700000222,
+      "http_queue_median_seconds": 10.274791,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 446,
+      "http_permit_callbacks": 241,
+      "permit_p95_ms": 159.57139800000002,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 7.869949414,
+          "end_seconds": 12.511378414,
+          "wall_seconds": 4.641429,
+          "work_seconds": 3.7900249999999973,
+          "share_percent": 28.88427003154536,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.007009414,
+          "end_seconds": 15.925200414,
+          "wall_seconds": 14.918191,
+          "work_seconds": 127.80262099999997,
+          "share_percent": 92.83801545303606,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 7.595904414,
+          "end_seconds": 14.982107414,
+          "wall_seconds": 7.386203,
+          "work_seconds": 1.631373,
+          "share_percent": 45.96538737526966,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.472727414,
+          "end_seconds": 8.469630414,
+          "wall_seconds": 7.996902999999999,
+          "work_seconds": 39.485972999999994,
+          "share_percent": 49.765859968573295,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 2.9786104140000003,
+          "end_seconds": 15.465573414,
+          "wall_seconds": 12.486963,
+          "work_seconds": 18.45507899999999,
+          "share_percent": 77.70813927476124,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 59,
+          "seconds": 0.6285501
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.09509399099999999
+        },
+        "/api/tasks/batches": {
+          "count": 12,
+          "seconds": 3.713966293000001
+        },
+        "/api/tasks/claim": {
+          "count": 182,
+          "seconds": 9.156594074999996
+        },
+        "/api/tasks/completions": {
+          "count": 97,
+          "seconds": 5.826903455
+        },
+        "/api/tasks/http-ownership": {
+          "count": 33,
+          "seconds": 1.6380567290000005
+        },
+        "/api/tasks/http-permit": {
+          "count": 241,
+          "seconds": 11.52622406600001
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.171824302
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.081608287
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002846768
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 99,
+        "http_endpoint_bindings": 117,
+        "http_inflight_waiters": 30,
+        "http_screenshots": 2,
+        "runs": 6,
+        "target_quotas": 70,
+        "task_batches": 106,
+        "tasks": 13,
+        "workers": 3
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.090576,
+            "started": 1.00701,
+            "completed": 11.572541,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 9.715662745,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.018263635,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.025531,
+            "started": 1.00701,
+            "completed": 13.936032,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.76633499,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 9.339107243,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.090576,
+            "started": 1.985589,
+            "completed": 15.504576,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 13.299096636,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.008756308,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.074778,
+            "started": 2.978611,
+            "completed": 7.564712,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.286353912,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 1.5998771870000001,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 7.564712,
+            "started": 11.006165,
+            "completed": 12.511379,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 13.936032,
+            "started": 14.476591,
+            "completed": 14.982108,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 914256,
+      "screenshot_seconds": 0.797097452,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "50",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "189",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "122",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "167",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate5-report.json": "132da2987a0f36e18dc3ed3b8a74824ba221e61e9c3ce54ff06d72e3edcec9f9",
+        "candidate5-diagnostics.json": "127301c569abe495ee2250391f3d276872cd874628287fd02807ff1e6d41cf41",
+        "candidate5-events.jsonl": "9f37067748bfafe4c35dabdd50ee077b42123e3621b1f263b2796d8f10355056",
+        "candidate5.log": "dfc5166f8cda337ef08ee60527a7c61bc2a75fe6fb34114a538e72ef84418950"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "candidate6": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 15.39527224,
+      "setup_seconds": 1.6392111470000001,
+      "ABCD_completed_seconds": 15.240715,
+      "post_ABCD_seconds": 0.15455724000000082,
+      "http_queue_median_seconds": 10.541274000000001,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 410,
+      "http_permit_callbacks": 213,
+      "permit_p95_ms": 149.271821,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 7.616991995,
+          "end_seconds": 12.990615995,
+          "wall_seconds": 5.373624,
+          "work_seconds": 4.157851000000002,
+          "share_percent": 34.904377891014164,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.069005995,
+          "end_seconds": 15.202517995000001,
+          "wall_seconds": 14.133512000000001,
+          "work_seconds": 119.13591000000002,
+          "share_percent": 91.80423560993164,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 7.331995995,
+          "end_seconds": 15.240714995,
+          "wall_seconds": 7.908719,
+          "work_seconds": 1.5397049999999997,
+          "share_percent": 51.3710889727014,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.353013995,
+          "end_seconds": 9.782246995,
+          "wall_seconds": 9.429233,
+          "work_seconds": 46.914531,
+          "share_percent": 61.24758856489049,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 3.337142995,
+          "end_seconds": 13.602324995,
+          "wall_seconds": 10.265182,
+          "work_seconds": 13.755988000000002,
+          "share_percent": 66.67749579204583,
+          "tasks": 31
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 124
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 55,
+          "seconds": 0.9195882719999999
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.09897152299999999
+        },
+        "/api/tasks/batches": {
+          "count": 14,
+          "seconds": 4.01160111
+        },
+        "/api/tasks/claim": {
+          "count": 180,
+          "seconds": 9.771140914999998
+        },
+        "/api/tasks/completions": {
+          "count": 90,
+          "seconds": 6.2653052670000005
+        },
+        "/api/tasks/http-ownership": {
+          "count": 26,
+          "seconds": 1.202309342
+        },
+        "/api/tasks/http-permit": {
+          "count": 213,
+          "seconds": 10.259382118000001
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.141774523
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.054707851
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002889053
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 80,
+        "http_endpoint_bindings": 106,
+        "http_inflight_waiters": 22,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 76,
+        "task_batches": 100,
+        "tasks": 14,
+        "workers": 3
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.086582,
+            "started": 1.069006,
+            "completed": 11.526243,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 9.494746798,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.086792245,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.02612,
+            "started": 1.069006,
+            "completed": 14.624294,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 3.044183604,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 9.537365304,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.086582,
+            "started": 1.648657,
+            "completed": 15.101929,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 13.162447115,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.040031192,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.075724,
+            "started": 1.849125,
+            "completed": 7.072505,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.899061341,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 1.269560381,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 7.072505,
+            "started": 11.28082,
+            "completed": 12.990616,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 14.624294,
+            "started": 14.882766,
+            "completed": 15.240715,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 914332,
+      "screenshot_seconds": 0.912973228,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "54",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "175",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "118",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "150",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate6-report.json": "ad16d5398d122f16d20ec6655576486ddcf400818c5d661dcd498e96175f3e98",
+        "candidate6-diagnostics.json": "0e97a201cd54bade2507e85a4a373cfd8ad43323b71e43fd905f274fea700ed5",
+        "candidate6-events.jsonl": "8f53ed44ba1301f7e3e657e0013ae1944d971364db5708cea87db77fddafd333",
+        "candidate6.log": "9ee2b95114bcbf7e5323d3acb90a587eca7f6123e73b4d9cacf134953dbdc212"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "default": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 20.351037556,
+      "setup_seconds": 1.871587759,
+      "ABCD_completed_seconds": 16.179844,
+      "post_ABCD_seconds": 4.171193556000002,
+      "http_queue_median_seconds": 11.865507,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 406,
+      "http_permit_callbacks": 228,
+      "permit_p95_ms": 201.525547,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.238714694,
+          "end_seconds": 13.831708694,
+          "wall_seconds": 5.592993999999999,
+          "work_seconds": 4.143383999999999,
+          "share_percent": 27.482598784507882,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 0.993831694,
+          "end_seconds": 20.188503694,
+          "wall_seconds": 19.194672,
+          "work_seconds": 133.39043000000004,
+          "share_percent": 94.31790368025204,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.322719694,
+          "end_seconds": 15.152552694,
+          "wall_seconds": 6.829833000000001,
+          "work_seconds": 1.9660630000000001,
+          "share_percent": 33.56012184246789,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.480578694,
+          "end_seconds": 8.973370694,
+          "wall_seconds": 8.492792,
+          "work_seconds": 41.963044000000004,
+          "share_percent": 41.73149391833395,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 3.404405694,
+          "end_seconds": 13.647511694,
+          "wall_seconds": 10.243106000000001,
+          "work_seconds": 21.411835000000004,
+          "share_percent": 50.33210700837252,
+          "tasks": 34
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 127
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 76,
+          "seconds": 1.0345764279999996
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08773298900000001
+        },
+        "/api/tasks/batches": {
+          "count": 19,
+          "seconds": 5.829591988
+        },
+        "/api/tasks/claim": {
+          "count": 214,
+          "seconds": 9.755573602000005
+        },
+        "/api/tasks/completions": {
+          "count": 90,
+          "seconds": 7.324981072999999
+        },
+        "/api/tasks/http-ownership": {
+          "count": 23,
+          "seconds": 1.627558636
+        },
+        "/api/tasks/http-permit": {
+          "count": 228,
+          "seconds": 14.312052106999998
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.215198863
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.077119324
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002713984
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 93,
+        "http_endpoint_bindings": 108,
+        "http_inflight_waiters": 20,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 58,
+        "task_batches": 104,
+        "tasks": 11,
+        "workers": 3
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.023479,
+            "started": 0.993832,
+            "completed": 14.256893,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.271293956,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 9.607085349,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.07723,
+            "started": 0.993832,
+            "completed": 10.761718,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 8.284624625,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.071656604,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.07723,
+            "started": 8.32272,
+            "completed": 20.188504,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 11.522711151,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.00946874,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.068038,
+            "started": 9.778844,
+            "completed": 10.669396,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.386046995,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.038414336,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 10.669396,
+            "started": 12.244725,
+            "completed": 13.831709,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 14.256893,
+            "started": 14.574829,
+            "completed": 15.152553,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 921868,
+      "screenshot_seconds": 0.838184218,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "58",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "180",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "114",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "161",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "default-report.json": "fc98951c94218c5fb7c0772245823f1faa80e3c932256ae74590a5a0d7916e0d",
+        "default-diagnostics.json": "c4a3a851a4037b7d0a93c4db8001baedb23f033b00de91271236b762343949bb",
+        "default-events.jsonl": "c7f8824c00716616f0148ddf7b9c34690524ab5e024f23d0b63c2be9e902888b",
+        "default.log": "a53b19f8ff9dff82d508f3907f7b5386c23dafb46cabd680f98fa7624ddf3c72"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "single": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 21.614141234999998,
+      "setup_seconds": 1.63688125,
+      "ABCD_completed_seconds": 18.872763,
+      "post_ABCD_seconds": 2.741378234999999,
+      "http_queue_median_seconds": 14.388232,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 418,
+      "http_permit_callbacks": 230,
+      "permit_p95_ms": 103.752444,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 10.112622155,
+          "end_seconds": 14.866728155,
+          "wall_seconds": 4.754106,
+          "work_seconds": 4.303401999999998,
+          "share_percent": 21.995349934614236,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.221281155,
+          "end_seconds": 21.445472155,
+          "wall_seconds": 20.224191,
+          "work_seconds": 152.02155599999995,
+          "share_percent": 93.56925533201736,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 10.145125155,
+          "end_seconds": 16.461115155,
+          "wall_seconds": 6.315990000000001,
+          "work_seconds": 1.9581170000000014,
+          "share_percent": 29.221563472401368,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.432542155,
+          "end_seconds": 8.688629155,
+          "wall_seconds": 8.256086999999999,
+          "work_seconds": 41.280435,
+          "share_percent": 38.19761752380351,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 5.602993155,
+          "end_seconds": 16.818963155,
+          "wall_seconds": 11.215969999999999,
+          "work_seconds": 19.432138000000002,
+          "share_percent": 51.891814150996034,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 65,
+          "seconds": 0.447251212
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08527659800000001
+        },
+        "/api/tasks/batches": {
+          "count": 9,
+          "seconds": 8.814607099999998
+        },
+        "/api/tasks/claim": {
+          "count": 186,
+          "seconds": 12.520457178000003
+        },
+        "/api/tasks/completions": {
+          "count": 92,
+          "seconds": 7.283364574999999
+        },
+        "/api/tasks/http-ownership": {
+          "count": 35,
+          "seconds": 1.7443001600000005
+        },
+        "/api/tasks/http-permit": {
+          "count": 230,
+          "seconds": 8.830150121999997
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.314484372
+        },
+        "/api/workers/heartbeat": {
+          "count": 3,
+          "seconds": 0.171584342
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003043648
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 86,
+        "http_endpoint_bindings": 121,
+        "http_inflight_waiters": 29,
+        "runs": 6,
+        "target_quotas": 59,
+        "task_batches": 100,
+        "tasks": 13,
+        "workers": 4
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.026146,
+            "started": 1.221282,
+            "completed": 15.356909,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.84270064,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 7.668043848,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.080048,
+            "started": 1.221282,
+            "completed": 13.970697,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 7.994903657,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.013762947,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.080048,
+            "started": 10.145126,
+            "completed": 21.445473,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.844861082,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.012304335,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.068854,
+            "started": 10.821174,
+            "completed": 12.200399,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.497351154,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.088624266,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 12.200399,
+            "started": 13.305875,
+            "completed": 14.866729,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 15.356909,
+            "started": 15.645593,
+            "completed": 16.461116,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 933736,
+      "screenshot_seconds": 0.928167889,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "52",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "194",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "120",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "1",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "172",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "single-report.json": "90ede74279ec8cb1b5860a2b9e00c8348da813acd8602a462956cc13253360c3",
+        "single-diagnostics.json": "8f3129e241c51f697d5712a5eafab170ba604d2bfb6aa57e18410a28cd7492b5",
+        "single-events.jsonl": "534dd81aea39d2bdc4924eaf3d8f101c309270355d5b2d1d1b0cb2f4fac18652",
+        "single.log": "64b7e31482ba91c98ae4ef7388c7a45e45068afebe8fde8b7fbc69807edeb351"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "pre-reservation-default": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 15.716450901,
+      "setup_seconds": 1.634401971,
+      "ABCD_completed_seconds": 15.379302,
+      "post_ABCD_seconds": 0.33714890100000083,
+      "http_queue_median_seconds": 11.060333,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 457,
+      "http_permit_callbacks": 252,
+      "permit_p95_ms": 199.57840399999998,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.117139775,
+          "end_seconds": 12.547836775,
+          "wall_seconds": 4.430697,
+          "work_seconds": 4.0653890000000015,
+          "share_percent": 28.19146019613172,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 0.963561775,
+          "end_seconds": 15.581886775,
+          "wall_seconds": 14.618324999999999,
+          "work_seconds": 132.50843600000002,
+          "share_percent": 93.0128888009307,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.171721775,
+          "end_seconds": 13.747719775,
+          "wall_seconds": 5.575998,
+          "work_seconds": 1.4732160000000007,
+          "share_percent": 35.47873521270132,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.326400775,
+          "end_seconds": 8.117968775,
+          "wall_seconds": 7.791568,
+          "work_seconds": 38.7057,
+          "share_percent": 49.575874662034806,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 3.5941197750000002,
+          "end_seconds": 14.550664775,
+          "wall_seconds": 10.956544999999998,
+          "work_seconds": 16.996109999999987,
+          "share_percent": 69.71386268449997,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 58,
+          "seconds": 0.8789982889999998
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.082414872
+        },
+        "/api/tasks/batches": {
+          "count": 13,
+          "seconds": 4.415743868
+        },
+        "/api/tasks/claim": {
+          "count": 191,
+          "seconds": 9.501898849000003
+        },
+        "/api/tasks/completions": {
+          "count": 103,
+          "seconds": 5.726942842000002
+        },
+        "/api/tasks/http-ownership": {
+          "count": 29,
+          "seconds": 1.3553849679999996
+        },
+        "/api/tasks/http-permit": {
+          "count": 252,
+          "seconds": 14.735203863999997
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.207331587
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.07063813199999999
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003608204
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 104,
+        "http_endpoint_bindings": 121,
+        "http_inflight_owners": 1,
+        "http_inflight_waiters": 24,
+        "http_screenshots": 2,
+        "runs": 6,
+        "target_quotas": 73,
+        "task_batches": 112,
+        "tasks": 11,
+        "workers": 3
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.07602,
+            "started": 0.963562,
+            "completed": 12.126535,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 9.924039773,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.020173875,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.022678,
+            "started": 0.963562,
+            "completed": 12.988045,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.80545987,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 7.904677345,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.07602,
+            "started": 1.995941,
+            "completed": 15.581887,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 13.141060829,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.009392503,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.067482,
+            "started": 2.662862,
+            "completed": 7.679834,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.193232838,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 2.208596951,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 7.679834,
+            "started": 10.61032,
+            "completed": 12.547837,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 12.988045,
+            "started": 13.291754,
+            "completed": 13.74772,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 922144,
+      "screenshot_seconds": 0.919657277,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "54",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "193",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "118",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "172",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "default-report.json": "d8b10fd4162e10c94be632523682be15c79ef5f0ab4c1dfce5d81186fe337804",
+        "default-diagnostics.json": "a5ddbfcc98ace67ad1e5ba499f0a1beef9166966bd85ff80bfc79a138c1baf88",
+        "default-events.jsonl": "fa572447395eb8859184f42b123730f52ac30ed64f1d5b6e71ab5427dac316e0",
+        "default.log": "39ccf2b5ebb5486781171e4aa55243ecf6a3736c39550dd02328c0b141807c3c"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "pre-reservation-single": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 19.377319386,
+      "setup_seconds": 1.773004114,
+      "ABCD_completed_seconds": 19.280791,
+      "post_ABCD_seconds": 0.09652838599999924,
+      "http_queue_median_seconds": 11.643652999999999,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 459,
+      "http_permit_callbacks": 259,
+      "permit_p95_ms": 177.498132,
+      "http_requests": {
+        "total": 235,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 17
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 9.679390849,
+          "end_seconds": 15.435032849,
+          "wall_seconds": 5.755642,
+          "work_seconds": 3.8255920000000003,
+          "share_percent": 29.702983603389526,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.330009849,
+          "end_seconds": 19.280790849,
+          "wall_seconds": 17.950781,
+          "work_seconds": 136.6993999999999,
+          "share_percent": 92.6381025280996,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 9.540424849,
+          "end_seconds": 17.783445849,
+          "wall_seconds": 8.243020999999999,
+          "work_seconds": 1.3093610000000009,
+          "share_percent": 42.53953209831249,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.422125849,
+          "end_seconds": 9.525003849,
+          "wall_seconds": 9.102878,
+          "work_seconds": 45.514390000000006,
+          "share_percent": 46.97697250413685,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 4.648344849,
+          "end_seconds": 17.930634849,
+          "wall_seconds": 13.28229,
+          "work_seconds": 23.86670800000001,
+          "share_percent": 68.54554923420613,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 59,
+          "seconds": 0.8335540750000001
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.08694397100000001
+        },
+        "/api/tasks/batches": {
+          "count": 17,
+          "seconds": 11.111495058999997
+        },
+        "/api/tasks/claim": {
+          "count": 180,
+          "seconds": 12.508897015999999
+        },
+        "/api/tasks/completions": {
+          "count": 98,
+          "seconds": 6.814041642000001
+        },
+        "/api/tasks/http-ownership": {
+          "count": 28,
+          "seconds": 2.0974407170000005
+        },
+        "/api/tasks/http-permit": {
+          "count": 259,
+          "seconds": 13.920245113999986
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.175960919
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.23667288400000003
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003286412
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 98,
+        "http_endpoint_bindings": 129,
+        "http_inflight_owners": 1,
+        "http_inflight_waiters": 23,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 72,
+        "task_batches": 110,
+        "tasks": 14,
+        "workers": 3
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.024843,
+            "started": 1.33001,
+            "completed": 16.688942,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.54120058,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 9.20846518,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.081294,
+            "started": 1.33001,
+            "completed": 13.682381,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 8.621027644,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.054525637,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.081294,
+            "started": 5.448824,
+            "completed": 17.783446,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 12.070568199,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.025062564,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.068836,
+            "started": 9.540425,
+            "completed": 10.925989,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.139192735,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.035929037,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 10.925989,
+            "started": 13.800772,
+            "completed": 15.435033,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 16.688942,
+            "started": 17.034022,
+            "completed": 17.783446,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 914220,
+      "screenshot_seconds": 0.655228303,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "61",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "201",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "111",
+        "nuclei": "[\u001b[34mINF\u001b[0m] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "1",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "178",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "single-report.json": "6560030ca48b6d1fdb202e5bbbf726970e969022fec7a6cc49899e45bbcf684e",
+        "single-diagnostics.json": "0567fc6e243c99b617a5f2c3d0a6d06e0aa37f954c2b394624a4ebc6e9b06fc1",
+        "single-events.jsonl": "44a7edfa041548ed6d69008ca973509f5eaa5129fe1c18a8a74aa2a22a2d6b16",
+        "single.log": "282472dd40946c1fb8dc68f0f1da9c809839852d1587b9d85e982067a0dcbf39"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0
+    },
+    "candidate7": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 19.885208402,
+      "setup_seconds": 2.190722526,
+      "ABCD_completed_seconds": 16.999466,
+      "post_ABCD_seconds": 2.885742401999998,
+      "http_queue_median_seconds": 12.479244999999999,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 409,
+      "http_permit_callbacks": 241,
+      "permit_p95_ms": 232.727551,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.128005319,
+          "end_seconds": 13.169975319,
+          "wall_seconds": 5.041970000000001,
+          "work_seconds": 4.570477,
+          "share_percent": 25.355379224956444,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.418560319,
+          "end_seconds": 19.724753319,
+          "wall_seconds": 18.306193,
+          "work_seconds": 134.71699,
+          "share_percent": 92.0593469775193,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.207381319,
+          "end_seconds": 14.623932319,
+          "wall_seconds": 6.416551,
+          "work_seconds": 2.1567500000000006,
+          "share_percent": 32.26795953194356,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.653443319,
+          "end_seconds": 9.618001319,
+          "wall_seconds": 8.964558,
+          "work_seconds": 42.350230999999994,
+          "share_percent": 45.081539095654485,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 2.636753319,
+          "end_seconds": 14.158379319,
+          "wall_seconds": 11.521626,
+          "work_seconds": 21.710950999999994,
+          "share_percent": 57.94068519212092,
+          "tasks": 34
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 127
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 70,
+          "seconds": 1.3782565759999998
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.097137423
+        },
+        "/api/tasks/batches": {
+          "count": 14,
+          "seconds": 3.421030484
+        },
+        "/api/tasks/claim": {
+          "count": 198,
+          "seconds": 9.551106785
+        },
+        "/api/tasks/completions": {
+          "count": 83,
+          "seconds": 7.295627006999999
+        },
+        "/api/tasks/http-ownership": {
+          "count": 29,
+          "seconds": 3.978132083
+        },
+        "/api/tasks/http-permit": {
+          "count": 241,
+          "seconds": 14.874790603000003
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.043146467
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.066725614
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003046176
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 90,
+        "http_endpoint_bindings": 125,
+        "http_inflight_owners": 1,
+        "http_inflight_waiters": 24,
+        "http_screenshots": 1,
+        "runs": 6,
+        "target_quotas": 53,
+        "task_batches": 94,
+        "tasks": 12,
+        "workers": 3
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.091941,
+            "started": 1.418561,
+            "completed": 12.601227,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 9.830002389,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.025412906,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.029157,
+            "started": 1.418561,
+            "completed": 13.657991,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.726840616,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 8.185317851,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.091941,
+            "started": 8.207382,
+            "completed": 19.724754,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.732756881,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.010250392,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.07825,
+            "started": 9.872206,
+            "completed": 10.653602,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.515009855,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.034432471,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 10.653602,
+            "started": 11.465965,
+            "completed": 13.169976,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 13.657991,
+            "started": 14.066381,
+            "completed": 14.623933,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 923668,
+      "screenshot_seconds": 1.0358537270000001,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "60",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "198",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "112",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "178",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate7-report.json": "87c4e40f5c3dae31f9029290ba989bf26117ad8b416fb0807522c20ba472a90c",
+        "candidate7-diagnostics.json": "13c7958607e49574cb5d7c917a6f288f1304064c013e7b6c5332924212767ed4",
+        "candidate7-events.jsonl": "11bfc7c0748bb8fea98c13633df8a74906a9123e265a86e2a4ef843a55e85b44",
+        "candidate7.log": "de56397e004675b6a9620da9eda708a6df7b12fc105a47e082e866a7be6f35a4"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "candidate8": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 20.984669754,
+      "setup_seconds": 1.8347001600000001,
+      "ABCD_completed_seconds": 19.762332,
+      "post_ABCD_seconds": 1.222337753999998,
+      "http_queue_median_seconds": 13.705073,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 483,
+      "http_permit_callbacks": 279,
+      "permit_p95_ms": 205.714681,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 10.518847619,
+          "end_seconds": 14.986824619,
+          "wall_seconds": 4.467976999999999,
+          "work_seconds": 4.137709000000001,
+          "share_percent": 21.291624087380907,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.322165619,
+          "end_seconds": 20.840418619,
+          "wall_seconds": 19.518253,
+          "work_seconds": 163.0331089999999,
+          "share_percent": 93.01196172639088,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 10.151465619,
+          "end_seconds": 17.086605619,
+          "wall_seconds": 6.9351400000000005,
+          "work_seconds": 1.1743830000000024,
+          "share_percent": 33.04860205711866,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.373301619,
+          "end_seconds": 9.189524619,
+          "wall_seconds": 8.816223,
+          "work_seconds": 43.314511,
+          "share_percent": 42.01268403721004,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 6.446684619,
+          "end_seconds": 17.460198619,
+          "wall_seconds": 11.013514,
+          "work_seconds": 22.821472999999997,
+          "share_percent": 52.48361841815812,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 60,
+          "seconds": 0.8610903869999997
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.09157791600000001
+        },
+        "/api/tasks/batches": {
+          "count": 15,
+          "seconds": 12.647170451000001
+        },
+        "/api/tasks/claim": {
+          "count": 189,
+          "seconds": 12.678348099000008
+        },
+        "/api/tasks/completions": {
+          "count": 102,
+          "seconds": 6.306605145999998
+        },
+        "/api/tasks/http-ownership": {
+          "count": 29,
+          "seconds": 2.267245546
+        },
+        "/api/tasks/http-permit": {
+          "count": 279,
+          "seconds": 15.399252266000003
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.315847459
+        },
+        "/api/workers/heartbeat": {
+          "count": 3,
+          "seconds": 0.071602313
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.003334114
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 114,
+        "http_endpoint_bindings": 140,
+        "http_inflight_owners": 1,
+        "http_inflight_waiters": 24,
+        "http_screenshots": 1,
+        "runs": 6,
+        "target_quotas": 67,
+        "task_batches": 114,
+        "tasks": 12,
+        "workers": 4
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.025441,
+            "started": 1.322166,
+            "completed": 15.472412,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.47836127,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 6.719915155,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.085288,
+            "started": 1.322166,
+            "completed": 14.986825,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 8.707511417,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.028488397,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.085288,
+            "started": 10.151466,
+            "completed": 20.840419,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.532925686,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.017021828,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.072307,
+            "started": 10.56508,
+            "completed": 11.513479,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.611747747,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.017473583,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 11.513479,
+            "started": 13.1023,
+            "completed": 14.986825,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 15.472412,
+            "started": 16.465683,
+            "completed": 17.086606,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 936740,
+      "screenshot_seconds": 0.863166667,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "52",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "213",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "120",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "1",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "193",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "candidate8-report.json": "1822ae285cd33269455b24116c44ffbb46acce83580db96001a440b637a46d25",
+        "candidate8-diagnostics.json": "df0f57e47cbd8b3e82b2f050ed94d740779310e9e41022bb80eaa9da33ed49e1",
+        "candidate8-events.jsonl": "ea3732f0e31855f83dfb85bc54f0262cfda30b720835ad3ed18cc70e13a53f1c",
+        "candidate8.log": "73c552a34c850ac6784bfdf8829c1956f39c8e3cbfca3c20ea2d3db6c56429f0"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "pre-compatibility-default": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 19.151693134,
+      "setup_seconds": 1.6723161,
+      "ABCD_completed_seconds": 16.283743,
+      "post_ABCD_seconds": 2.8679501339999973,
+      "http_queue_median_seconds": 11.284495,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 470,
+      "http_permit_callbacks": 296,
+      "permit_p95_ms": 353.654706,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.998724463,
+          "end_seconds": 13.738451463,
+          "wall_seconds": 4.739727,
+          "work_seconds": 4.297727999999999,
+          "share_percent": 24.74834452931769,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.030869463,
+          "end_seconds": 19.043647463,
+          "wall_seconds": 18.012778,
+          "work_seconds": 132.85769199999996,
+          "share_percent": 94.05318826888427,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.361258463,
+          "end_seconds": 14.466350463,
+          "wall_seconds": 6.105091999999999,
+          "work_seconds": 1.3259760000000007,
+          "share_percent": 31.877557546918034,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.487771463,
+          "end_seconds": 8.587999463,
+          "wall_seconds": 8.100228,
+          "work_seconds": 39.735214,
+          "share_percent": 42.29510123895869,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 3.035557463,
+          "end_seconds": 14.091075463,
+          "wall_seconds": 11.055518,
+          "work_seconds": 18.68088,
+          "share_percent": 57.72606068114751,
+          "tasks": 35
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 128
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 71,
+          "seconds": 2.0413943629999993
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.093394339
+        },
+        "/api/tasks/batches": {
+          "count": 16,
+          "seconds": 5.790306309
+        },
+        "/api/tasks/claim": {
+          "count": 187,
+          "seconds": 10.232777431
+        },
+        "/api/tasks/completions": {
+          "count": 87,
+          "seconds": 6.864320810000001
+        },
+        "/api/tasks/http-ownership": {
+          "count": 27,
+          "seconds": 2.3357487659999996
+        },
+        "/api/tasks/http-permit": {
+          "count": 296,
+          "seconds": 26.427434959000017
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.304502431
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.263840501
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002972053
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 117,
+        "http_endpoint_bindings": 154,
+        "http_inflight_waiters": 23,
+        "http_screenshots": 2,
+        "runs": 6,
+        "target_quotas": 53,
+        "task_batches": 100,
+        "tasks": 12,
+        "workers": 3
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.087091,
+            "started": 1.03087,
+            "completed": 9.789111,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 7.38820075,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.095268464,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.025248,
+            "started": 1.03087,
+            "completed": 13.291119,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 4.684713774,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 6.347731956,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.087091,
+            "started": 8.361259,
+            "completed": 19.043648,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.534411175,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.008755655,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.076755,
+            "started": 9.068955,
+            "completed": 10.085516,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.683621695,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.0702026,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 10.085516,
+            "started": 11.676363,
+            "completed": 13.738452,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 13.291119,
+            "started": 13.904077,
+            "completed": 14.466351,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 934228,
+      "screenshot_seconds": 0.9900785019999999,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "52",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "226",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "120",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "199",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "default-report.json": "bbd6bc91cf3515a7abf34b52093e78b9e621345c81c09e034532e7c142b3dcd0",
+        "default-diagnostics.json": "11c8d3503f6ad5a430fd9253a22632c5e7fc81a2187d3083b3066882b231c9da",
+        "default-events.jsonl": "9b14c9cd315ec2dc3c212e91fe288a451104f7442bbf5372d3def164c5c34d49",
+        "default.log": "64736861bb52e7b29b0f1cc8113e4c490f1d079f91ad222798e96c1f69fa64f9"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "pre-compatibility-single": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 21.532874284000002,
+      "setup_seconds": 1.683834823,
+      "ABCD_completed_seconds": 19.998936,
+      "post_ABCD_seconds": 1.5339382840000013,
+      "http_queue_median_seconds": 12.865089999999999,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 464,
+      "http_permit_callbacks": 284,
+      "permit_p95_ms": 176.987157,
+      "http_requests": {
+        "total": 235,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 17
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 10.146385131,
+          "end_seconds": 16.384108131,
+          "wall_seconds": 6.237723000000001,
+          "work_seconds": 4.361441000000001,
+          "share_percent": 28.968371420042793,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.267713131,
+          "end_seconds": 21.442459131,
+          "wall_seconds": 20.174746,
+          "work_seconds": 164.36246799999998,
+          "share_percent": 93.69276824780815,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 10.220030131,
+          "end_seconds": 19.305373131,
+          "wall_seconds": 9.085343,
+          "work_seconds": 1.7780199999999997,
+          "share_percent": 42.19289482756542,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 0.359067131,
+          "end_seconds": 9.646693131,
+          "wall_seconds": 9.287626,
+          "work_seconds": 46.256062,
+          "share_percent": 43.13230959092706,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 6.713170131,
+          "end_seconds": 18.093734131,
+          "wall_seconds": 11.380564000000001,
+          "work_seconds": 20.88820299999999,
+          "share_percent": 52.852043112778155,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 64,
+          "seconds": 0.70779039
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.096453955
+        },
+        "/api/tasks/batches": {
+          "count": 9,
+          "seconds": 11.432956582000001
+        },
+        "/api/tasks/claim": {
+          "count": 171,
+          "seconds": 13.928909767000002
+        },
+        "/api/tasks/completions": {
+          "count": 95,
+          "seconds": 7.499118406999999
+        },
+        "/api/tasks/http-ownership": {
+          "count": 30,
+          "seconds": 1.3152200099999998
+        },
+        "/api/tasks/http-permit": {
+          "count": 284,
+          "seconds": 15.2156557
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.29929806899999994
+        },
+        "/api/workers/heartbeat": {
+          "count": 3,
+          "seconds": 0.455536759
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002732764
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 108,
+        "http_endpoint_bindings": 143,
+        "http_inflight_waiters": 26,
+        "http_screenshots": 2,
+        "runs": 6,
+        "target_quotas": 62,
+        "task_batches": 100,
+        "tasks": 13,
+        "workers": 4
+      },
+      "special_tasks": {
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.082301,
+            "started": 1.267714,
+            "completed": 14.247541,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 8.251068633,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.016986623,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.024978,
+            "started": 1.267714,
+            "completed": 18.460587,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.843267031,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 10.552309584,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.082301,
+            "started": 10.220031,
+            "completed": 21.44246,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 10.811380963,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.009649329,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.072594,
+            "started": 10.955319,
+            "completed": 12.484113,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.092221306,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.020709514,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 12.484113,
+            "started": 14.278053,
+            "completed": 16.384109,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 18.460587,
+            "started": 18.753986,
+            "completed": 19.305374,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 933224,
+      "screenshot_seconds": 0.7995995600000001,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "56",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "215",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "116",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "1",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "190",
+        "streamed_service_tasks": "20",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "single-report.json": "e81bb4e16fb99e1bbd7cb3b6abb2752cd2fa7aff15679346de75a3e9db9293f5",
+        "single-diagnostics.json": "55d382796fb675c39d6363fa12d3933657997a383b5255db73fa3b2496030aad",
+        "single-events.jsonl": "52ebfcff4af993376d29c37cb14f9621feb0fbcee54a0a46ec8e44bc89729a13",
+        "single.log": "789548109c06fdfcc35c925c9c0b36dfbc31e9c0cfb98c6fcca653f90660153e"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "rollback-default": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 15.537461455,
+      "setup_seconds": 1.734919653,
+      "ABCD_completed_seconds": 15.314568,
+      "post_ABCD_seconds": 0.22289345500000124,
+      "http_queue_median_seconds": 9.316434,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 822,
+      "http_permit_callbacks": 268,
+      "permit_p95_ms": 131.649664,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 8.489833896,
+          "end_seconds": 13.995916896,
+          "wall_seconds": 5.506083,
+          "work_seconds": 5.365715000000002,
+          "share_percent": 35.43746844326443,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.083776896,
+          "end_seconds": 15.314567896,
+          "wall_seconds": 14.230791,
+          "work_seconds": 115.95007299999992,
+          "share_percent": 91.59019342519746,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 8.222296896,
+          "end_seconds": 14.867230896,
+          "wall_seconds": 6.644934000000001,
+          "work_seconds": 1.2282900000000012,
+          "share_percent": 42.76717930561071,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.280905896,
+          "end_seconds": 8.026514896,
+          "wall_seconds": 6.745609,
+          "work_seconds": 26.523882,
+          "share_percent": 43.41512942469275,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 6.9848268959999995,
+          "end_seconds": 13.273930896,
+          "wall_seconds": 6.289104,
+          "work_seconds": 7.714986000000003,
+          "share_percent": 40.47703685839972,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 56,
+          "seconds": 0.525611589
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.085623918
+        },
+        "/api/tasks/batches": {
+          "count": 144,
+          "seconds": 7.091058168000002
+        },
+        "/api/tasks/claim": {
+          "count": 206,
+          "seconds": 7.640647310999999
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 4.060974145
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 1.9694864039999995
+        },
+        "/api/tasks/http-permit": {
+          "count": 268,
+          "seconds": 10.165534222999998
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.058776253
+        },
+        "/api/workers/heartbeat": {
+          "count": 2,
+          "seconds": 0.022785771000000003
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002814976
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 110,
+        "http_endpoint_bindings": 138,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 341,
+        "task_batches": 141,
+        "tasks": 12,
+        "workers": 4
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.023863,
+            "started": 1.083777,
+            "completed": 13.956601,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 2.338549485,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 9.744033244,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.076412,
+            "started": 1.191382,
+            "completed": 10.059297,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 8.533286768,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.100640395,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.076412,
+            "started": 1.266892,
+            "completed": 13.945732,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 12.405064801,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.099162392,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.067496,
+            "started": 1.454751,
+            "completed": 8.070003,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 1.331112196,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 3.009928788,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 8.070003,
+            "started": 12.102426,
+            "completed": 13.995917,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 13.956601,
+            "started": 14.140486,
+            "completed": 14.867231,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 920916,
+      "screenshot_seconds": 0.942537945,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "48",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "138",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "124",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "2",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "116",
+        "streamed_service_tasks": "24",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "rollback-default-report.json": "fa17ca949c11b3673a05cd04ce8d69bc4bc6225827ae0bf4a73906c8bd7b38ff",
+        "rollback-default-diagnostics.json": "c7482b4cda6b63404eeb8a4225da4a205a2992418e896902db1824226ecda89f",
+        "rollback-default-events.jsonl": "ee4c042606efec701a6f7ff1a4e74481ae547c1e5b3232e06a327c338e410e84",
+        "rollback-default.log": "53e6cee6836c8f43278a921d64132dd16c76aaa4a8f1bc0e6141e63bc0499bcd"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    },
+    "rollback-single": {
+      "complete": true,
+      "judge_pass": true,
+      "total_seconds": 20.520797886,
+      "setup_seconds": 1.62812651,
+      "ABCD_completed_seconds": 17.958443,
+      "post_ABCD_seconds": 2.5623548860000014,
+      "http_queue_median_seconds": 10.931578,
+      "http_queue_tasks": 83,
+      "pg_write_transactions": 850,
+      "http_permit_callbacks": 310,
+      "permit_p95_ms": 631.224683,
+      "http_requests": {
+        "total": 234,
+        "fingerprint": 210,
+        "nuclei": 2,
+        "browser": 6,
+        "service": 16
+      },
+      "stages": {
+        "browser_screenshot": {
+          "start_seconds": 10.067353826,
+          "end_seconds": 15.188974826,
+          "wall_seconds": 5.121621000000001,
+          "work_seconds": 4.77577,
+          "share_percent": 24.958196208804086,
+          "tasks": 3
+        },
+        "http": {
+          "start_seconds": 1.135836826,
+          "end_seconds": 20.204484826,
+          "wall_seconds": 19.068648000000003,
+          "work_seconds": 148.72977099999991,
+          "share_percent": 92.92352132666974,
+          "tasks": 83
+        },
+        "nuclei": {
+          "start_seconds": 6.235080826,
+          "end_seconds": 16.740353826,
+          "wall_seconds": 10.505272999999999,
+          "work_seconds": 4.65683,
+          "share_percent": 51.193296958336404,
+          "tasks": 2
+        },
+        "port": {
+          "start_seconds": 1.3459678259999999,
+          "end_seconds": 9.384587826,
+          "wall_seconds": 8.038620000000002,
+          "work_seconds": 14.750406000000002,
+          "share_percent": 39.173038225205794,
+          "tasks": 5
+        },
+        "service": {
+          "start_seconds": 9.619838826,
+          "end_seconds": 15.380065826,
+          "wall_seconds": 5.760226999999999,
+          "work_seconds": 7.427172999999993,
+          "share_percent": 28.070190213850434,
+          "tasks": 44
+        }
+      },
+      "results_counts": {
+        "ports": 1133,
+        "services": 172,
+        "http": 75,
+        "core_http": 22,
+        "nuclei": 1,
+        "dom": 3,
+        "screenshots": 3
+      },
+      "safe_probes": 1,
+      "safe_false_positives": 0,
+      "max_actual_concurrency": 1,
+      "max_wire_rps": 9,
+      "violations": {
+        "guard_violations": 0,
+        "https_lock_violations": 0,
+        "rate_violations": 0,
+        "concurrency_violations": 0,
+        "unadmitted_requests": 0
+      },
+      "errors": [],
+      "tasks": {
+        "completed": 137
+      },
+      "rpc": {
+        "/api/http-ownership/status": {
+          "count": 72,
+          "seconds": 4.971333741
+        },
+        "/api/runs": {
+          "count": 6,
+          "seconds": 0.090509632
+        },
+        "/api/tasks/batches": {
+          "count": 147,
+          "seconds": 14.813484890999995
+        },
+        "/api/tasks/claim": {
+          "count": 241,
+          "seconds": 13.393614704999996
+        },
+        "/api/tasks/complete": {
+          "count": 137,
+          "seconds": 6.566538793
+        },
+        "/api/tasks/http-ownership": {
+          "count": 134,
+          "seconds": 3.9592392059999972
+        },
+        "/api/tasks/http-permit": {
+          "count": 310,
+          "seconds": 44.269001816000014
+        },
+        "/api/tasks/renew": {
+          "count": 1,
+          "seconds": 0.042433749
+        },
+        "/api/tasks/rules": {
+          "count": 6,
+          "seconds": 0.054404122
+        },
+        "/api/workers/heartbeat": {
+          "count": 3,
+          "seconds": 0.021606662000000002
+        },
+        "/api/workers/register": {
+          "count": 1,
+          "seconds": 0.002727582
+        }
+      },
+      "writes_by_first_relation": {
+        "http_credit_leases": 91,
+        "http_endpoint_bindings": 185,
+        "http_inflight_waiters": 67,
+        "http_screenshots": 3,
+        "runs": 6,
+        "target_quotas": 342,
+        "task_batches": 144,
+        "tasks": 8,
+        "workers": 4
+      },
+      "special_tasks": {
+        "B-vulnerable/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.026472,
+            "started": 1.135837,
+            "completed": 15.703478,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 8.002025943,
+                "error": null
+              },
+              {
+                "msg": "active matcher finished",
+                "seconds": 6.087496406,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-0/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.084754,
+            "started": 1.257012,
+            "completed": 13.308547,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 11.681859662,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.016613698,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "E-tarpit-1/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.084754,
+            "started": 1.328435,
+            "completed": 20.204485,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 18.748226971,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.008481422,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/http": [
+          {
+            "type": "http",
+            "phase": "",
+            "state": "completed",
+            "queued": 0.072329,
+            "started": 1.714131,
+            "completed": 6.946584,
+            "batches": 1,
+            "events": [
+              {
+                "msg": "full HTTP probe finished",
+                "seconds": 0.847238878,
+                "error": null
+              },
+              {
+                "msg": "passive matcher finished",
+                "seconds": 0.075099724,
+                "error": null
+              }
+            ]
+          }
+        ],
+        "D-SPA/browser": [
+          {
+            "type": "http",
+            "phase": "browser",
+            "state": "completed",
+            "queued": 6.946584,
+            "started": 13.533967,
+            "completed": 15.188975,
+            "batches": 1,
+            "events": []
+          }
+        ],
+        "B-vulnerable/poc": [
+          {
+            "type": "poc",
+            "phase": "",
+            "state": "completed",
+            "queued": 15.703478,
+            "started": 15.901574,
+            "completed": 16.740354,
+            "batches": 1,
+            "events": []
+          }
+        ]
+      },
+      "render_peak_rss_kib": 922948,
+      "screenshot_seconds": 0.878372439,
+      "screenshot_bytes": 15750,
+      "tools": {
+        "adapter_fallback_ports": "48",
+        "chrome": "Google Chrome 158.0.8127.107",
+        "credit_lease_grants": "185",
+        "fingerprint_bundle": "6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e",
+        "font_sha256": "690243adfefe0ce154b547db6205794bd30ac4277275179517a90994f4980648",
+        "go": "go version go1.25.3 linux/amd64",
+        "go_fastpath_identified_ports": "124",
+        "nuclei": "[INF] Nuclei Engine Version: v3.11.1",
+        "port": "connect_test_seam",
+        "renderer_boundary": "owned-local-test-ipc",
+        "runtime_gomaxprocs": "1",
+        "runtime_num_cpu": "2",
+        "service": "owned-loopback-native-banner-v1",
+        "session_ip_pool_grants": "152",
+        "streamed_service_tasks": "24",
+        "web_go": "go version go1.26.0 linux/amd64"
+      },
+      "fixture_sha256": "de911e4609953c7616b4d2e83a1542d3c0af7ced3380836d8a0260efc5cbc69b",
+      "input_sha256": {
+        "rollback-single-report.json": "346d52ffcdda3b8c008d13e69240e5a0fe5808b7794412922df87b0f572d641b",
+        "rollback-single-diagnostics.json": "aeae0068a627fc5f193cf47764e5b5f1967335f02b481c6526dccba8d3f13d18",
+        "rollback-single-events.jsonl": "0f82da51f14d7e5ded2965e1c3296b3dbe0d9434f7cfe7685bf5abe5a981de7e",
+        "rollback-single.log": "442cbeab961a8ed947f0028ded6d76eaf7823a32c1547d154fc5a1732fa10a8d"
+      },
+      "first_wire_arrival_seconds": null,
+      "unknown_task_targets": 0,
+      "slow_target_actual_requests": {
+        "E-tarpit-0": 2,
+        "E-tarpit-1": 2
+      }
+    }
+  },
+  "outcome": "KILL: rejected prototype; all production sources restored to base",
+  "sample_roles": {
+    "default": "rejected prototype final default",
+    "single": "rejected prototype final single core",
+    "rollback-default": "restored base verification default",
+    "rollback-single": "restored base verification single core"
+  },
+  "candidate_source_manifest": {
+    "go_source_files": 660,
+    "sha256": "963aacc7241782963870569c9f0b77c3daab1f133a3493431b7573bc9b7e3ace"
+  },
+  "rollback_source_manifest": {
+    "go_source_files": 648,
+    "sha256": "b770a20f87aac0a9a0ec04a5fffff3898718929b77fa78958d3aca5e3cc366d4"
+  }
+}

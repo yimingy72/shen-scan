@@ -1,0 +1,85 @@
+DEFAULT official benchmark (GOFLAGS=-p=1, GOMAXPROCS unset)
+benchmark complete=true total=13.379s setup=1.758s PG_writes=754 permits=197 p95=73.941ms HTTP=234 RSS=1430992KiB screenshots=15750B
+port                 wall=   5.335s work=  12.506s wall/total= 39.88% tasks=5
+service              wall=   8.059s work=   9.446s wall/total= 60.24% tasks=44
+http                 wall=  12.396s work=  71.090s wall/total= 92.65% tasks=83
+browser_screenshot   wall=   4.081s work=  11.139s wall/total= 30.50% tasks=3
+nuclei               wall=   6.070s work=   1.509s wall/total= 45.37% tasks=2
+results ports=1133 services=172 HTTP=75 core=22 nuclei=1 DOM=3 screenshots=3 safe_probes=1 safe_FP=0 open_flood=true
+recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=100.0000% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        13.379         3.983x
+port                          29.367         5.335         5.504x
+service                       20.167         8.059         2.502x
+http                          48.016        12.396         3.873x
+browser_screenshot            11.951         4.081         2.928x
+nuclei                         1.411         6.070         0.232x
+PG_write_transactions           1268           754    reduction=+40.54%
+HTTP_requests                    234           234    reduction=+0.00%
+fingerprint_requests             210           210    reduction=+0.00%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648       1430992    reduction=-57.83%
+screenshot_bytes              255805         15750    reduction=+93.84%
+screenshot hashes identical=0/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+PASS: all Slop Meter gates satisfied
+
+DEFAULT separate independent diff
+recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=100.0000% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        13.379         3.983x
+port                          29.367         5.335         5.504x
+service                       20.167         8.059         2.502x
+http                          48.016        12.396         3.873x
+browser_screenshot            11.951         4.081         2.928x
+nuclei                         1.411         6.070         0.232x
+PG_write_transactions           1268           754    reduction=+40.54%
+HTTP_requests                    234           234    reduction=+0.00%
+fingerprint_requests             210           210    reduction=+0.00%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648       1430992    reduction=-57.83%
+screenshot_bytes              255805         15750    reduction=+93.84%
+screenshot hashes identical=0/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+PASS: all Slop Meter gates satisfied
+
+SINGLE official benchmark (GOFLAGS=-p=1, GOMAXPROCS=1)
+benchmark complete=true total=15.065s setup=1.620s PG_writes=784 permits=221 p95=63.215ms HTTP=234 RSS=1426008KiB screenshots=15750B
+port                 wall=   5.533s work=  14.357s wall/total= 36.73% tasks=5
+service              wall=   9.383s work=   7.427s wall/total= 62.28% tasks=44
+http                 wall=  13.600s work=  80.971s wall/total= 90.28% tasks=83
+browser_screenshot   wall=   3.347s work=   8.606s wall/total= 22.22% tasks=3
+nuclei               wall=   8.737s work=   1.471s wall/total= 57.99% tasks=2
+results ports=1133 services=172 HTTP=75 core=22 nuclei=1 DOM=3 screenshots=3 safe_probes=1 safe_FP=0 open_flood=true
+recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=100.0000% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        15.065         3.537x
+port                          29.367         5.533         5.308x
+service                       20.167         9.383         2.149x
+http                          48.016        13.600         3.530x
+browser_screenshot            11.951         3.347         3.570x
+nuclei                         1.411         8.737         0.161x
+PG_write_transactions           1268           784    reduction=+38.17%
+HTTP_requests                    234           234    reduction=+0.00%
+fingerprint_requests             210           210    reduction=+0.00%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648       1426008    reduction=-57.28%
+screenshot_bytes              255805         15750    reduction=+93.84%
+screenshot hashes identical=0/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+PASS: all Slop Meter gates satisfied
+
+SINGLE separate independent diff
+recall ports=100.0000% HTTP_core=100.0000% nuclei=100.0000% DOM=3/3 DOM+fingerprints=100.0000% safe_FP=0 safe_probes=1
+metric                    baseline        report         speedup / change
+end_to_end_seconds            53.289        15.065         3.537x
+port                          29.367         5.533         5.308x
+service                       20.167         9.383         2.149x
+http                          48.016        13.600         3.530x
+browser_screenshot            11.951         3.347         3.570x
+nuclei                         1.411         8.737         0.161x
+PG_write_transactions           1268           784    reduction=+38.17%
+HTTP_requests                    234           234    reduction=+0.00%
+fingerprint_requests             210           210    reduction=+0.00%
+nuclei_requests                    2             2    reduction=+0.00%
+render_RSS_KiB                906648       1426008    reduction=-57.28%
+screenshot_bytes              255805         15750    reduction=+93.84%
+screenshot hashes identical=0/3 (exact pixels are diagnostic; DOM gate remains mandatory)
+PASS: all Slop Meter gates satisfied

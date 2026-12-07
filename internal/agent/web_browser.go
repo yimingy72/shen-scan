@@ -28,6 +28,11 @@ func browserTask(payload []byte) bool {
 	return json.Unmarshal(payload, &p) == nil && p.Phase == "browser"
 }
 
+func (a *Agent) browserTaskLimit() int {
+	_ = a.browserAvailability()
+	return max(1, a.browserMaxTasks)
+}
+
 func (a *Agent) canAdmitBrowser() bool {
 	if !a.canAdmitWork() {
 		return false
@@ -46,7 +51,7 @@ func (a *Agent) canAdmitBrowser() bool {
 	}
 	metrics := a.resources.metrics()
 	availableMiB, _ := metrics["mem_available_mib"].(float64)
-	if activeBrowsers >= browserConcurrency(availableMiB) {
+	if activeBrowsers >= min(a.browserTaskLimit(), browserConcurrency(availableMiB)) {
 		return false
 	}
 	if available, ok := metrics["mem_available_mib"].(float64); ok && available < browserMinAvailableMiB {
@@ -91,6 +96,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		grants := p.BrowserRequestsUsed + int(permits.grants.Load())
 		result.PermitGrants = &grants
 		if reason != "" {
+			a.log.Warn("browser collection incomplete", "task_id", task.ID, "error", reason)
 			result.Complete = false
 			result.Error = reason
 			result.StopReason = "browser-error"

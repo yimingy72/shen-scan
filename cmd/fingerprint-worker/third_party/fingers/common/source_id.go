@@ -12,6 +12,12 @@ func SourceRecordHash(raw []byte) string {
 	if json.Unmarshal(raw, &v) != nil {
 		return ""
 	}
+	return SourceRecordValueHash(v)
+}
+
+// SourceRecordValueHash accepts the same decoded JSON values as SourceRecordHash.
+// Callers retaining those values avoid decoding an identical record twice.
+func SourceRecordValueHash(v interface{}) string {
 	canonical, err := json.Marshal(v)
 	if err != nil {
 		return ""
