@@ -50,6 +50,10 @@ type Outcome struct {
 }
 
 func ValidateProgram(p Program) error {
+	return validateProgram(p, regexp.Compile)
+}
+
+func validateProgram(p Program, compile func(string) (*regexp.Regexp, error)) error {
 	if p.Mode != "passive_offline" || p.ViewVersion != ViewVersion || len(p.Rules) == 0 || len(p.Rules) > 1024 {
 		return fmt.Errorf("unsupported program boundary")
 	}
@@ -94,7 +98,7 @@ func ValidateProgram(p Program) error {
 			case "word", "equal", "set":
 			case "regex":
 				for _, v := range a.Values {
-					if _, e := regexp.Compile(v); e != nil {
+					if _, e := compile(v); e != nil {
 						return e
 					}
 				}
@@ -125,19 +129,29 @@ func Evaluate(p Program, e Evidence) Outcome {
 	if err := ValidateProgram(p); err != nil {
 		return Outcome{State: Unsupported, Diagnostic: err.Error()}
 	}
+	if r, stop := programBoundary(p, e); stop {
+		return r
+	}
+	return evaluateRules(p, e, regexp.Compile, nil)
+}
+
+// The reference and compiled paths share eligibility and expression semantics.
+// Boundary checks precede candidate filtering, including missing views in
+// branches which the boolean evaluator would otherwise short circuit.
+func programBoundary(p Program, e Evidence) (Outcome, bool) {
 	if e.Version != ViewVersion {
-		return Outcome{State: Unsupported, Diagnostic: "evidence view version mismatch"}
+		return Outcome{State: Unsupported, Diagnostic: "evidence view version mismatch"}, true
 	}
 	if !e.Complete {
-		return Outcome{State: Unknown, Diagnostic: "incomplete response evidence"}
+		return Outcome{State: Unknown, Diagnostic: "incomplete response evidence"}, true
 	}
 	if p.Semantics == "goby-bool-v1" {
 		if _, present := e.Parts["goby.raw"]; !present {
-			return Outcome{State: Unknown, Diagnostic: "missing reconstructed raw view"}
+			return Outcome{State: Unknown, Diagnostic: "missing reconstructed raw view"}, true
 		}
 	}
 	if len(p.Paths) > 0 && !matchesURL(p.Paths, e.EntryURL, e.FinalURL) {
-		return Outcome{State: NotMatched, Diagnostic: "request URL not reusable"}
+		return Outcome{State: NotMatched, Diagnostic: "request URL not reusable"}, true
 	}
 	var required func(Expr) string
 	required = func(x Expr) string {
@@ -155,9 +169,13 @@ func Evaluate(p Program, e Evidence) Outcome {
 	}
 	for _, x := range p.Rules {
 		if missing := required(x); missing != "" {
-			return Outcome{State: Unknown, Diagnostic: "missing required evidence view: " + missing}
+			return Outcome{State: Unknown, Diagnostic: "missing required evidence view: " + missing}, true
 		}
 	}
+	return Outcome{}, false
+}
+
+func evaluateRules(p Program, e Evidence, compile func(string) (*regexp.Regexp, error), searches *int) Outcome {
 	// Hub's passive profile evaluates no-icon, then each icon separately. The
 	// active aggregation profile is explicitly outside this program contract.
 	events := []Evidence{e}
@@ -174,7 +192,7 @@ func Evaluate(p Program, e Evidence) Outcome {
 	}
 	for ri, x := range p.Rules {
 		for _, event := range events {
-			r := eval(x, event)
+			r := evalWithRegex(x, event, compile, searches)
 			r.RuleIndex = ri
 			if r.State == Matched {
 				if p.Semantics == "ehole-v2" && r.Detail != nil {
@@ -191,6 +209,10 @@ func Evaluate(p Program, e Evidence) Outcome {
 }
 
 func eval(x Expr, e Evidence) Outcome {
+	return evalWithRegex(x, e, regexp.Compile, nil)
+}
+
+func evalWithRegex(x Expr, e Evidence, compile func(string) (*regexp.Regexp, error), searches *int) Outcome {
 	miss := Outcome{State: NotMatched}
 	hit := Outcome{State: Matched}
 	switch x.Op {
@@ -200,7 +222,7 @@ func eval(x Expr, e Evidence) Outcome {
 		}
 		return miss
 	case "not":
-		r := eval(x.Children[0], e)
+		r := evalWithRegex(x.Children[0], e, compile, searches)
 		if r.State == Matched {
 			return miss
 		}
@@ -212,7 +234,7 @@ func eval(x Expr, e Evidence) Outcome {
 		var first *Detail
 		version := ""
 		for _, c := range x.Children {
-			r := eval(c, e)
+			r := evalWithRegex(c, e, compile, searches)
 			if r.State != Matched && r.State != NotMatched {
 				return r
 			}
@@ -283,9 +305,12 @@ func eval(x Expr, e Evidence) Outcome {
 					}
 				}
 			case "regex":
-				re, err := regexp.Compile(v)
+				re, err := compile(v)
 				if err != nil {
 					return Outcome{State: Error, Diagnostic: err.Error()}
+				}
+				if searches != nil {
+					*searches++
 				}
 				groups := re.FindStringSubmatch(value)
 				match = groups != nil
@@ -300,6 +325,9 @@ func eval(x Expr, e Evidence) Outcome {
 						// Neutron emits all occurrences; Hub's output projection
 						// chooses its first nonempty hit, not the first match.
 						snippet = ""
+						if searches != nil {
+							*searches++
+						}
 						for _, hit := range re.FindAllString(value, -1) {
 							if hit != "" {
 								snippet = hit
