@@ -293,3 +293,11 @@ KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.0653313
 
 最小修复：仅在 full-profile 原本有 SDK TLS dialer 时，以相同固定 TCP dialer、SDK TLS cipher/min-version/renegotiation 设置与 SNI，在既有 admission context 内显式 HandshakeContext；整个 dial+TLS 继续由同一 BeforeDial/AfterDial 跟踪，失败时同步 Close，再交还控制。新增取消回归保证物理 Close 未完成时 RoundTrip 不能结束。没有新增请求重试、延长 timeout 或修改 ownership/credit/SSRF/httpsLocked/完整 favicon 语义，也不将 nil TLS dialer 的既有分支改写。
 复现：Web module 中 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=20 -json . -run '^TestFull(TransportCanceledHandshakeWatchdogCannotCloseSuccessfulTLS|TLSCancellationJoinsPhysicalClose)$'`；根模块设置真实 TEST_WEB_PROBE_BINARY 后以相同参数执行 `./internal/agent -run '^TestFullWebRealNavigationEvidence$'`。父源码负对照、真实新建 PG 的全三模块 fresh 结果和全部具名 skip 见 `docs/validation/phase6-navigation-lifetime-fix.md` 及测试 JSON；本轮未把旧 benchmark 数字冒充修复后新性能，生产 Go 修改需独立 Round-3 Gate 决定重测双配置。
+## HTTP-IR-MULTIPATH-SINGLE-REPLAY — 多 path 不可降成一个被动响应（KILL）
+
+- 日期：2026-12-07；分支 `yimingy72/http-ir-offline-contract`；起点 `9338281fc501eb1b3e0d796dcec04da0afcf3c85`。
+- 目标：第一阶段离线等价转换，匹配与完整结果差异必须为零；未设性能阈值，未做性能收益实验。
+- 尝试与失败：初稿把一个 request block 中的多个 path 当作一个可重用本地匹配程序。在本地 Nuclei technologies/exposed-panels 语料首次对拍 187 条候选时，`TestHTTPIRNucleiParity` 在 7.83 秒失败，错误为 `Get "http://fixture.invalid/shop/": no matching complete response evidence`；实际条目是 `http/technologies/shopizer-detect.yaml`，含 BaseURL 与 BaseURL/shop/ 两个 path。执行只使用拒绝一切未提供响应的 `fingerprintReplay`，真实目标网络请求为零；7.83 秒是共享宿主测试耗时，不是性能测量。
+- 硬边界与 KILL：现有 Neutron 单元会展开两个请求；现有被动 runtime 只回放独立单请求单元。一份响应不能完成第二个 URL 的义务；不得绕过旧 `independent` 条件、伪造响应或补发网络请求。已删除该转换准入，多 path 保持原完整单元；候选等价数从 187 降为 186。
+- 复现：`go -C cmd/fingerprint-worker test -race -p 1 -count=1 -run '^TestHTTPIRNucleiMultiPathRemainsLegacy$' -v .`。该确定性合成用例验证旧单元非 independent、一个本地响应回放失败、新适配器保持 retained；全语料对拍通过 `tools/http_ir_validate.py` 复现。
+- 重跑 / 推翻前提：仅在后续版本提供按原顺序冻结的多响应请求链证据、完整完成账本与独立审核后重验；不得删除本次失败。修正后 186 条、930 次合成本地响应判定、156 次命中，匹配与完整来源结果差异为零；这些有限样本不证明全量线上回放。

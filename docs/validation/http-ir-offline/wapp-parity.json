@@ -1,0 +1,10 @@
+{
+  "converted_bindings": 115,
+  "decisions": 575,
+  "differences": 0,
+  "output_policy": "single signal; no version; default confidence 100; original app name and metadata preserved",
+  "physical_target_requests": 0,
+  "positive_decisions": 230,
+  "retained": "all JS/DOM, tokenizer, implies, version and confidence aggregation policies stay in the existing engines",
+  "sample_kind": "synthetic header regex witnesses, upper case, empty and missing headers"
+}

@@ -1,0 +1,362 @@
+{
+  "Samples": 12,
+  "ComparedDistinctResultDecisions": 179616,
+  "PhysicalTargetRequests": 0,
+  "Coverage": {
+    "ehole": {
+      "source_items": 958,
+      "statuses": {
+        "equivalent": 958
+      },
+      "reasons": {
+        "ordered local matching and source output plan preserved": 958
+      },
+      "legacy_executable_units": 958,
+      "converted_units": 958,
+      "retained_units": 0,
+      "bindings": 958
+    },
+    "fingerprinthub": {
+      "source_items": 3139,
+      "statuses": {
+        "equivalent": 3133,
+        "retained_legacy": 6
+      },
+      "reasons": {
+        "HTTP state/multiple requests/extraction/dynamic or compatibility matcher retained": 6,
+        "ordered local matching and source output plan preserved": 3133
+      },
+      "legacy_executable_units": 3139,
+      "converted_units": 3133,
+      "retained_units": 6,
+      "bindings": 3133
+    },
+    "fingers": {
+      "source_items": 8727,
+      "statuses": {
+        "equivalent": 7614,
+        "retained_legacy": 1113
+      },
+      "reasons": {
+        "native active/favicon/certificate/version-fallback or non-RE2 policy retained": 1113,
+        "ordered local matching and source output plan preserved": 7614
+      },
+      "legacy_executable_units": 8727,
+      "converted_units": 7614,
+      "retained_units": 1113,
+      "bindings": 7614
+    },
+    "goby": {
+      "source_items": 7085,
+      "statuses": {
+        "equivalent": 7083,
+        "rejected": 1,
+        "retained_legacy": 1
+      },
+      "reasons": {
+        "legacy regex/semantics: expression limits": 1,
+        "legacy:rejected:unsupported": 1,
+        "ordered local matching and source output plan preserved": 7083
+      },
+      "legacy_executable_units": 7084,
+      "converted_units": 7083,
+      "retained_units": 1,
+      "bindings": 7083
+    },
+    "nuclei": {
+      "source_items": 2778,
+      "statuses": {
+        "catalog_only": 2244,
+        "equivalent": 186,
+        "rejected": 1,
+        "retained_legacy": 347
+      },
+      "reasons": {
+        "admitted fingerprint retained: multi-step/options/extractors or compatibility semantics": 347,
+        "admitted static HTTP local matcher preserved": 186,
+        "catalog only: outside existing fingerprint purpose/capability admission": 2244,
+        "invalid Nuclei template: nuclei template has no bounded id": 1
+      },
+      "legacy_executable_units": 533,
+      "converted_units": 186,
+      "retained_units": 347,
+      "bindings": 186
+    },
+    "wappalyzer": {
+      "source_items": 7607,
+      "statuses": {
+        "catalog_only": 637,
+        "equivalent": 115,
+        "retained_legacy": 6855
+      },
+      "reasons": {
+        "Wapp multi-signal/confidence/version/implies/tokenizer or regex-rewrite policy retained": 2582,
+        "no executable static or browser signals in pinned Wapp profile (scripts/CSS/metadata only)": 637,
+        "ordered local matching and source output plan preserved": 115,
+        "typed JS/DOM collection and static co-signals retained in existing channels": 4273
+      },
+      "legacy_executable_units": 6970,
+      "converted_units": 115,
+      "retained_units": 6855,
+      "bindings": 115
+    }
+  },
+  "Results": [
+    {
+      "Name": "local-complete-00",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-01",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-02",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-03",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingerprinthub:0d05feadbdde0b40c8c6cc5d86300f730cd46819c692dc47f05e75857fbd1ba1\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\",\"vendor\":\"wordpress\",\"product\":\"wordpress\"}}}",
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"fingers:62d45e1a61a93c0ef6afa36eaa81e9dc999fc9a56b8be4cc25d63e52bd352194\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"body\",\"matcher_index\":1,\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingerprinthub:0d05feadbdde0b40c8c6cc5d86300f730cd46819c692dc47f05e75857fbd1ba1\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\",\"vendor\":\"wordpress\",\"product\":\"wordpress\"}}}",
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"fingers:62d45e1a61a93c0ef6afa36eaa81e9dc999fc9a56b8be4cc25d63e52bd352194\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"body\",\"matcher_index\":1,\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-04",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"microsoft\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"microsoft\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-05",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-06",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-07",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-08",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-09",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-10",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingerprinthub:0d05feadbdde0b40c8c6cc5d86300f730cd46819c692dc47f05e75857fbd1ba1\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\",\"vendor\":\"wordpress\",\"product\":\"wordpress\"}}}",
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"fingers:62d45e1a61a93c0ef6afa36eaa81e9dc999fc9a56b8be4cc25d63e52bd352194\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"body\",\"matcher_index\":1,\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingerprinthub:0d05feadbdde0b40c8c6cc5d86300f730cd46819c692dc47f05e75857fbd1ba1\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingerprinthub\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"7\":true},\"tags\":[\"fingerprinthub\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\",\"vendor\":\"wordpress\",\"product\":\"wordpress\"}}}",
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"fingers:62d45e1a61a93c0ef6afa36eaa81e9dc999fc9a56b8be4cc25d63e52bd352194\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"wordpress\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"wordpress\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"body\",\"matcher_index\":1,\"matcher_value\":\"/wp-includes/\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:879ad986df738003147e7ca24d1c95e9a750d116995164ad3b2dcaab0f244ae2\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"windows\",\"engine\":\"goby\",\"evidence\":{\"name\":\"windows\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_index\":19,\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Windows\"}}}",
+        "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    },
+    {
+      "Name": "local-complete-11",
+      "Kind": "synthetic (complete response)",
+      "Compared": {
+        "ehole": 958,
+        "fingerprinthub": 3132,
+        "fingers": 3795,
+        "goby": 7083
+      },
+      "LegacyMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "IRMatches": [
+        "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
+        "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
+      ],
+      "Differences": 0
+    }
+  ]
+}

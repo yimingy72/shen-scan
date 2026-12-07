@@ -1,0 +1,12 @@
+{
+  "schema": "shen-http-fp-ir-v1",
+  "source_items": 30294,
+  "source_units": 30294,
+  "bindings": 19089,
+  "distinct_programs": 15073,
+  "legacy_manifest": "14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1",
+  "alias_revision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b",
+  "canonicalization": "json-struct-framed-v1",
+  "adapter_version": "offline-adapters-v1",
+  "view_version": "http-offline-views-v1"
+}

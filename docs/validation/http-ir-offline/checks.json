@@ -1,0 +1,27 @@
+[
+  {
+    "check": "root-race",
+    "exit_code": 0,
+    "wall_seconds_shared_host": 4.017
+  },
+  {
+    "check": "prepare",
+    "exit_code": 0,
+    "wall_seconds_shared_host": 23.206
+  },
+  {
+    "check": "convert",
+    "exit_code": 0,
+    "wall_seconds_shared_host": 31.011
+  },
+  {
+    "check": "worker-race",
+    "exit_code": 0,
+    "wall_seconds_shared_host": 310.228
+  },
+  {
+    "check": "browserfp-race",
+    "exit_code": 0,
+    "wall_seconds_shared_host": 76.583
+  }
+]

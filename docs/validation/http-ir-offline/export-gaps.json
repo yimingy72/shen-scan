@@ -1,0 +1,9 @@
+{
+  "input_sha256": "5aadabe588f902c69119aa6d7e8a54fb6baf81f7e93b70b0c3a06f718055b5ef",
+  "real_export_records": 44,
+  "records_with_error": 43,
+  "complete_response_records": 0,
+  "sample_gaps": 44,
+  "replayed_real_records": 0,
+  "boundary": "Metadata summaries are not response messages; no target requests or online replay performed."
+}

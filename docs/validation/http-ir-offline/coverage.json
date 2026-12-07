@@ -1,0 +1,111 @@
+{
+  "Schema": "shen-http-fp-ir-v1",
+  "StageSHA256": "4004ce1d5bd384b00ecfb8638143cf42a67a65a24a0582d699f8e22ac95d5ce8",
+  "LegacyManifest": "14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1",
+  "AliasRevision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b",
+  "NucleiArchiveDigest": "sha256:3628bd2f12cae557a6c3acdc13ad2160ef743f1056956e896ae8dfd0905f41d6",
+  "PhysicalTargetRequests": 0,
+  "Coverage": {
+    "ehole": {
+      "source_items": 958,
+      "statuses": {
+        "equivalent": 958
+      },
+      "reasons": {
+        "ordered local matching and source output plan preserved": 958
+      },
+      "legacy_executable_units": 958,
+      "converted_units": 958,
+      "retained_units": 0,
+      "bindings": 958
+    },
+    "fingerprinthub": {
+      "source_items": 3139,
+      "statuses": {
+        "equivalent": 3133,
+        "retained_legacy": 6
+      },
+      "reasons": {
+        "HTTP state/multiple requests/extraction/dynamic or compatibility matcher retained": 6,
+        "ordered local matching and source output plan preserved": 3133
+      },
+      "legacy_executable_units": 3139,
+      "converted_units": 3133,
+      "retained_units": 6,
+      "bindings": 3133
+    },
+    "fingers": {
+      "source_items": 8727,
+      "statuses": {
+        "equivalent": 7614,
+        "retained_legacy": 1113
+      },
+      "reasons": {
+        "native active/favicon/certificate/version-fallback or non-RE2 policy retained": 1113,
+        "ordered local matching and source output plan preserved": 7614
+      },
+      "legacy_executable_units": 8727,
+      "converted_units": 7614,
+      "retained_units": 1113,
+      "bindings": 7614
+    },
+    "goby": {
+      "source_items": 7085,
+      "statuses": {
+        "equivalent": 7083,
+        "rejected": 1,
+        "retained_legacy": 1
+      },
+      "reasons": {
+        "legacy regex/semantics: expression limits": 1,
+        "legacy:rejected:unsupported": 1,
+        "ordered local matching and source output plan preserved": 7083
+      },
+      "legacy_executable_units": 7084,
+      "converted_units": 7083,
+      "retained_units": 1,
+      "bindings": 7083
+    },
+    "nuclei": {
+      "source_items": 2778,
+      "statuses": {
+        "catalog_only": 2244,
+        "equivalent": 186,
+        "rejected": 1,
+        "retained_legacy": 347
+      },
+      "reasons": {
+        "admitted fingerprint retained: multi-step/options/extractors or compatibility semantics": 347,
+        "admitted static HTTP local matcher preserved": 186,
+        "catalog only: outside existing fingerprint purpose/capability admission": 2244,
+        "invalid Nuclei template: nuclei template has no bounded id": 1
+      },
+      "legacy_executable_units": 533,
+      "converted_units": 186,
+      "retained_units": 347,
+      "bindings": 186
+    },
+    "wappalyzer": {
+      "source_items": 7607,
+      "statuses": {
+        "catalog_only": 637,
+        "equivalent": 115,
+        "retained_legacy": 6855
+      },
+      "reasons": {
+        "Wapp multi-signal/confidence/version/implies/tokenizer or regex-rewrite policy retained": 2582,
+        "no executable static or browser signals in pinned Wapp profile (scripts/CSS/metadata only)": 637,
+        "ordered local matching and source output plan preserved": 115,
+        "typed JS/DOM collection and static co-signals retained in existing channels": 4273
+      },
+      "legacy_executable_units": 6970,
+      "converted_units": 115,
+      "retained_units": 6855,
+      "bindings": 115
+    }
+  },
+  "NucleiCatalogTotal": 2778,
+  "NucleiCatalogSkipped": {
+    "not_template": 1
+  }
+}

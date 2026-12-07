@@ -1,0 +1,9 @@
+{
+  "converted_units": 186,
+  "decisions": 930,
+  "differences": 0,
+  "matches": 156,
+  "output_policy": "all matched source IDs, names, candidate=false, versions and full template details compared; no extractors in converted subset",
+  "physical_target_requests": 0,
+  "sample_kind": "five synthetic complete responses per unit at the original expanded request path, including positive-word witnesses"
+}
