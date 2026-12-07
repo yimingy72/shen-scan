@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	fb "scanplatform/internal/fingerprintbundle"
@@ -217,6 +219,98 @@ func TestPassiveIncrementalWappGraphAndOrdinaryEdit(t *testing.T) {
 	}
 }
 
+func TestPassiveIncrementalReviewedContractBoundary(t *testing.T) {
+	cache, stamp := t.TempDir(), CurrentCompileStamp(fb.Digest(nil))
+	if AdapterVersion != "offline-adapters-v2" || ViewVersion != "http-offline-views-v2" || Profile != "offline-baseline-9338281-v2" {
+		t.Fatal("reviewed contract changed; re-audit the cache boundary")
+	}
+	in := []PassiveInput{passiveFixture("reviewed", "token", 0)}
+	current := runPassive(t, in, nil, stamp, nil, cache)
+	old := *current
+	old.Schema = "shen-http-fp-incremental-shadow-v1"
+	old.Stamp.Adapter, old.Stamp.View, old.Stamp.Profile = "offline-adapters-v1", "http-offline-views-v1", "offline-baseline-9338281-v1"
+	old.ID = old.snapshotID()
+	b, _ := json.Marshal(old)
+	if _, err := DecodeIncremental(b); !errors.Is(err, ErrIncompatibleIncremental) {
+		t.Fatalf("old ledger not explicitly rejected: %v", err)
+	}
+	// A well-formed v1 cache object remains invalid even under a v2 filename.
+	row := current.Records[0]
+	var artifact CachedConversion
+	if err := StrictJSON(conversionBytes(current.Artifacts[row.Candidate]), &artifact); err != nil {
+		t.Fatal(err)
+	}
+	artifact.Request.Stamp = old.Stamp
+	artifact.Program.ViewVersion = "http-offline-views-v1"
+	if err := saveConversion(cache, row.CacheKey, artifact); err != nil {
+		t.Fatal(err)
+	}
+	rebuilt := runPassive(t, in, current, stamp, nil, cache)
+	if rebuilt.Stats.AdapterCalls != 1 || rebuilt.Stats.Rebuilt != 1 || rebuilt.Records[0].Candidate != row.Candidate {
+		t.Fatal("incompatible cached program reused")
+	}
+	b, _ = EncodeIncremental(current)
+	b = bytes.Replace(b, []byte(`"View":"http-offline-views-v2"`), []byte(`"view":"http-offline-views-v2"`), 1)
+	if _, err := DecodeIncremental(b); err == nil || !strings.Contains(err.Error(), "unknown/noncanonical JSON field") {
+		t.Fatalf("case-folded stamp bypassed reviewed strict JSON: %v", err)
+	}
+	p := *rebuilt.Artifacts[row.Candidate].Program
+	if result := Evaluate(p, Evidence{Version: ViewVersion, Complete: true, Parts: map[string][]byte{}}); result.State != Unknown || !strings.Contains(result.Diagnostic, "ehole.body") {
+		t.Fatalf("cached program lost v2 missing-view behavior: %+v", result)
+	}
+	if result := Evaluate(p, Evidence{Version: "http-offline-views-v1", Complete: true}); result.State != Unsupported {
+		t.Fatalf("old evidence view accepted: %+v", result)
+	}
+}
+
+// This oracle invokes only the approved full adapters, never Passive*Inputs,
+// ImportPassive or the compile cache. Its complete Stage is compared byte for
+// byte with both CLI materializations by the external validation wrapper.
+func TestPassiveIncrementalSavedFullOracle(t *testing.T) {
+	path, dir := os.Getenv("HTTP_IR_INCREMENTAL_BUNDLE"), os.Getenv("HTTP_IR_INCREMENTAL_REPORT_DIR")
+	if path == "" || dir == "" {
+		t.Skip("set saved bundle and report directory for the independent oracle")
+	}
+	b, err := ReadOfflineFile(path, fb.MaxPackageBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := fb.Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := ConvertBundle(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wapp := os.Getenv("HTTP_IR_INCREMENTAL_WAPP"); wapp != "" {
+		revision := os.Getenv("HTTP_IR_INCREMENTAL_WAPP_REVISION")
+		if revision == "" {
+			t.Fatal("Wapp oracle requires an explicit source revision")
+		}
+		b, err := ReadOfflineFile(wapp, fb.MaxDecodedFileBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		notice, err := ReadOfflineFile(filepath.Join(filepath.Dir(wapp), "LICENSE.md"), fb.MaxAliasBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := Container{Source: "wappalyzer", Repository: "https://github.com/projectdiscovery/wappalyzergo", Revision: revision, Path: "fingerprints_data.json", SHA256: fb.Digest(b), DecodedSHA256: fb.Digest(b), Notice: "blobs/" + fb.Digest(notice)}
+		if err := full.AddWapp(c, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err = Encode(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteOfflineFile(filepath.Join(dir, "stage.json"), b); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("approved full oracle items=%d bindings=%d programs=%d sha256=%s", len(full.Items), len(full.Bindings), len(full.Programs), fb.Digest(b))
+}
+
 // Rebuild an actual saved gzip container while retaining every unchanged raw
 // item slice. Catalog then regenerates selectors, legacy UnitKeys and duplicate
 // annotations from the real file, exactly as on a fresh local import.
@@ -259,6 +353,8 @@ func rewriteSavedEHole(t *testing.T, p fb.Package, items []PassiveInput) []Passi
 	var result []PassiveInput
 	for _, item := range all {
 		if item.Item.Container.Source == "ehole" {
+			item.Item.Container.Revision = "local-test-sha256:" + fb.Digest(raw)
+			item.Item.Container.Notice += " Local mutation fixture; revision is a content digest, not an upstream Git commit."
 			result = append(result, item)
 		}
 	}
@@ -286,6 +382,19 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	}
 	stamp, cache := CurrentCompileStamp(p.Files["resources/aliases.yaml"].RawSHA256), t.TempDir()
 	report := map[string]IncrementalStats{}
+	record := func(name string, snapshot *IncrementalSnapshot) {
+		t.Helper()
+		report[name] = snapshot.Stats
+		if dir := os.Getenv("HTTP_IR_INCREMENTAL_REPORT_DIR"); dir != "" {
+			b, err := EncodeIncremental(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteOfflineFile(filepath.Join(dir, "matrix", name+".json"), b); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	first := runPassive(t, in, nil, stamp, nil, cache)
 	t.Logf("saved bundle bootstrap: %+v", first.Stats)
 	if len(first.Records) != 19909 {
@@ -305,12 +414,29 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	if !reflect.DeepEqual(full, stage) {
 		t.Fatal("incremental candidate differs from existing ConvertBundle")
 	}
-	report["saved_bundle_bootstrap"] = first.Stats
+	record("saved_bundle_bootstrap", first)
 	second := runPassive(t, in, first, stamp, nil, cache)
 	if second.Stats.AdapterCalls != 0 || second.Stats.Rejected != 1 || second.Stats.Reused != len(in)-1 {
 		t.Fatalf("saved second import: %+v", second.Stats)
 	}
-	report["saved_bundle_unchanged"] = second.Stats
+	secondStage, err := second.CandidateStage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondStage.LegacyManifest = full.LegacyManifest
+	if !reflect.DeepEqual(full, secondStage) {
+		t.Fatal("second full Stage differs from approved full conversion")
+	}
+	if dir := os.Getenv("HTTP_IR_INCREMENTAL_REPORT_DIR"); dir != "" {
+		b, err := Encode(full)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteOfflineFile(filepath.Join(dir, "expected-four-source-stage.json"), b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record("saved_bundle_unchanged", second)
 	t.Logf("saved bundle unchanged: %+v; complete Stage matches existing converter", second.Stats)
 	// The actual EHole source has stable named entries and no rejected legacy
 	// records. Use it for the edit matrix so unrelated sources stay out of scope.
@@ -334,12 +460,12 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	if edited.Stats.AdapterCalls != 1 || edited.Stats.Modified != 1 || edited.Stats.Invalidated != 1 {
 		t.Fatalf("saved single edit: %+v", edited.Stats)
 	}
-	report["saved_single_edit"] = edited.Stats
+	record("saved_single_edit", edited)
 	deleted := runPassive(t, rewriteSavedEHole(t, p, change[1:]), edited, stamp, nil, cache)
 	if deleted.Stats.Removed != 1 || deleted.Stats.AdapterCalls != 0 {
 		t.Fatalf("saved single delete: %+v", deleted.Stats)
 	}
-	report["saved_single_delete"] = deleted.Stats
+	record("saved_single_delete", deleted)
 	reverse := append([]PassiveInput(nil), ehole...)
 	for i := range reverse {
 		reverse[i] = ehole[len(ehole)-1-i]
@@ -349,14 +475,14 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	if moved.Stats.Reordered != len(ehole) || moved.Stats.AdapterCalls != 0 || moved.Stats.Modified != 0 {
 		t.Fatalf("saved reorder: %+v", moved.Stats)
 	}
-	report["saved_reorder"] = moved.Stats
+	record("saved_reorder", moved)
 	dup := append(append([]PassiveInput(nil), ehole...), ehole[0])
 	dup = rewriteSavedEHole(t, p, dup)
 	duplicated := runPassive(t, dup, base, stamp, nil, cache)
 	if duplicated.Stats.AdapterCalls != 0 || duplicated.Stats.DuplicateOccurrences != 1 || duplicated.Stats.Added != 1 {
 		t.Fatalf("saved duplicate: %+v", duplicated.Stats)
 	}
-	report["saved_duplicate"] = duplicated.Stats
+	record("saved_duplicate", duplicated)
 	for name, mutate := range map[string]func(*CompileStamp){"converter": func(s *CompileStamp) { s.ConverterEpoch = "fixture-v2" }, "alias": func(s *CompileStamp) { s.AliasRevision = fb.Digest([]byte("local-alias-revision")) }, "policy": func(s *CompileStamp) { s.PolicyEpoch = "fixture-v2" }, "selection": func(s *CompileStamp) { s.SelectionEpoch = "fixture-v2" }} {
 		next := stamp
 		mutate(&next)
@@ -364,7 +490,7 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 		if s.Stats.Invalidated != len(ehole) || s.Stats.AdapterCalls != len(ehole) {
 			t.Fatalf("saved %s invalidation: %+v", name, s.Stats)
 		}
-		report["saved_"+name+"_invalidation"] = s.Stats
+		record("saved_"+name+"_invalidation", s)
 	}
 	id := base.Records[0].LineageID
 	overlays := map[string]LocalOverlay{id: {Content: change[0].Item.Raw}}
@@ -372,8 +498,8 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	if local.Stats.AdapterCalls != 1 || local.Stats.Invalidated != 1 {
 		t.Fatal("saved local edit did not invalidate")
 	}
-	report["saved_local_edit"] = local.Stats
-	report["saved_local_unchanged"] = runPassive(t, ehole, local, stamp, overlays, cache).Stats
+	record("saved_local_edit", local)
+	record("saved_local_unchanged", runPassive(t, ehole, local, stamp, overlays, cache))
 	bad := append([]PassiveInput(nil), ehole...)
 	fields["not_a_source_field"] = json.RawMessage(`true`)
 	bad[0].Item.Raw, _ = json.Marshal(fields)
@@ -382,12 +508,12 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	if fail.Stats.KeptLastGood != 1 || fail.Stats.Rejected != 1 || fail.Stats.AdapterCalls != 1 {
 		t.Fatalf("saved failure: %+v", fail.Stats)
 	}
-	report["saved_failure"] = fail.Stats
+	record("saved_failure", fail)
 	retry := runPassive(t, bad, fail, stamp, nil, cache)
 	if retry.Stats.Retried != 1 || retry.Stats.KeptLastGood != 1 || retry.Stats.AdapterCalls != 1 {
 		t.Fatalf("saved failure retry: %+v", retry.Stats)
 	}
-	report["saved_failure_retry"] = retry.Stats
+	record("saved_failure_retry", retry)
 	if err := os.WriteFile(filepath.Join(cache, base.Records[0].CacheKey+".json"), []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +524,7 @@ func TestPassiveIncrementalSavedCorpus(t *testing.T) {
 	if rebuild.Stats.Rebuilt != 2 || rebuild.Stats.AdapterCalls != 2 {
 		t.Fatalf("saved cache repair: %+v", rebuild.Stats)
 	}
-	report["saved_cache_repair"] = rebuild.Stats
+	record("saved_cache_repair", rebuild)
 	t.Logf("saved EHole matrix complete: %d scenarios", len(report))
 	if dir := os.Getenv("HTTP_IR_INCREMENTAL_REPORT_DIR"); dir != "" {
 		b, err := json.MarshalIndent(report, "", "  ")

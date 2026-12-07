@@ -34,6 +34,7 @@ func run(args []string, stdout io.Writer) error {
 	policyEpoch := flags.String("policy-epoch", "", "extra policy invalidation epoch; does not enable capabilities")
 	selectionEpoch := flags.String("selection-epoch", "", "extra selection invalidation epoch; does not select runtime rules")
 	verify := flags.Bool("verify-full", false, "also convert every item afresh and require identical artifact content")
+	writeStage := flags.Bool("write-stage", false, "also write stage.json for independent full-stage comparison; requires no overlays/new failures")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -115,6 +116,21 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var stageBytes []byte
+	if *writeStage {
+		stage, err := snapshot.CandidateStage()
+		if err != nil {
+			return err
+		}
+		stage.LegacyManifest, err = p.ManifestHash()
+		if err != nil {
+			return err
+		}
+		stageBytes, err = ir.Encode(stage)
+		if err != nil {
+			return err
+		}
+	}
 	for digest, raw := range blobs {
 		if err = ir.WriteOfflineFile(filepath.Join(*out, "blobs", digest), raw); err != nil {
 			return err
@@ -122,6 +138,11 @@ func run(args []string, stdout io.Writer) error {
 	}
 	if err = ir.WriteOfflineFile(filepath.Join(*out, "snapshot.json"), b); err != nil {
 		return err
+	}
+	if *writeStage {
+		if err = ir.WriteOfflineFile(filepath.Join(*out, "stage.json"), stageBytes); err != nil {
+			return err
+		}
 	}
 	counts := map[string]map[string]int{}
 	for _, row := range snapshot.Records {

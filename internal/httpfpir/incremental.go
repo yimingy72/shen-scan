@@ -3,6 +3,7 @@ package httpfpir
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,7 +13,9 @@ import (
 	fb "scanplatform/internal/fingerprintbundle"
 )
 
-const IncrementalSchema = "shen-http-fp-incremental-shadow-v1"
+const IncrementalSchema = "shen-http-fp-incremental-shadow-v2"
+
+var ErrIncompatibleIncremental = errors.New("incompatible offline incremental contract; reimport saved sources with the reviewed converter")
 
 // CompileStamp freezes every dependency of this offline conversion. Epochs
 // invalidate artifacts; they do not select a different implementation/policy.
@@ -26,6 +29,10 @@ type CompileStamp struct {
 
 func CurrentCompileStamp(aliases string) CompileStamp {
 	return CompileStamp{Schema: Schema, Canonicalization: Canonicalization, Adapter: AdapterVersion, Profile: Profile, View: ViewVersion, RegexPolicy: "ValidateProgram-RE2-v1", SafetyPolicy: "passive-offline-only-v1", Toolchain: runtime.Version(), AliasRevision: aliases}
+}
+
+func compatibleCompileStamp(s CompileStamp) bool {
+	return s.Schema == Schema && s.Canonicalization == Canonicalization && s.Adapter == AdapterVersion && s.Profile == Profile && s.View == ViewVersion && s.RegexPolicy == "ValidateProgram-RE2-v1" && s.SafetyPolicy == "passive-offline-only-v1"
 }
 
 // LocalOverlay mirrors the existing distinction between content edits, enabled
@@ -165,6 +172,9 @@ func compilePassive(in PassiveInput, overlay LocalOverlay, request CompileReques
 }
 
 func validateConversion(a CachedConversion) error {
+	if !compatibleCompileStamp(a.Request.Stamp) {
+		return ErrIncompatibleIncremental
+	}
 	if a.Reason == "" || (a.Status == Equivalent) != (a.Program != nil) {
 		return fmt.Errorf("invalid cached conversion")
 	}
@@ -349,7 +359,7 @@ func matchPassive(inputs []PassiveInput, previous *IncrementalSnapshot) []Increm
 // selected source inventory, not a patch: a missing source means retirement.
 // It rebuilds occurrence/binding projections; global runtime indexes are absent.
 func ImportPassive(inputs []PassiveInput, previous *IncrementalSnapshot, stamp CompileStamp, overlays map[string]LocalOverlay, cacheDir string, verifyFull bool) (*IncrementalSnapshot, error) {
-	if stamp.Schema != Schema || stamp.Canonicalization != Canonicalization || stamp.Adapter != AdapterVersion || stamp.Profile != Profile || stamp.View != ViewVersion || stamp.RegexPolicy != "ValidateProgram-RE2-v1" || stamp.SafetyPolicy != "passive-offline-only-v1" || stamp.Toolchain != runtime.Version() || len(stamp.AliasRevision) != 64 || cacheDir == "" {
+	if !compatibleCompileStamp(stamp) || stamp.Toolchain != runtime.Version() || len(stamp.AliasRevision) != 64 || cacheDir == "" {
 		return nil, fmt.Errorf("unsupported compile stamp/cache directory")
 	}
 	if previous != nil {
@@ -556,7 +566,10 @@ func (s *IncrementalSnapshot) snapshotID() string {
 }
 
 func (s *IncrementalSnapshot) ValidateIncremental() error {
-	if s.Schema != IncrementalSchema || len(s.Records) > fb.MaxRecords || s.ID != s.snapshotID() {
+	if s.Schema != IncrementalSchema || !compatibleCompileStamp(s.Stamp) {
+		return fmt.Errorf("%w: ledger=%q adapter=%q view=%q profile=%q", ErrIncompatibleIncremental, s.Schema, s.Stamp.Adapter, s.Stamp.View, s.Stamp.Profile)
+	}
+	if len(s.Records) > fb.MaxRecords || s.ID != s.snapshotID() {
 		return fmt.Errorf("invalid incremental snapshot identity/limits")
 	}
 	seen, used := map[string]bool{}, map[string]bool{}
