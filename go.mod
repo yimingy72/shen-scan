@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/aliyun/alibaba-cloud-sdk-go v1.63.107
+	github.com/chainreactors/utils v0.0.0-20260629043228-93bdd2142c9a
 	github.com/jackc/pgx/v5 v5.11.0
 	golang.org/x/image v0.31.0
 	golang.org/x/sync v0.17.0

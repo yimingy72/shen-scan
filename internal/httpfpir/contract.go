@@ -316,6 +316,12 @@ func (s *Stage) Coverage() map[string]*Coverage {
 }
 
 func (s *Stage) Validate() error {
+	return s.validate(ValidateProgram)
+}
+
+// validate keeps every source/binding/unit check in one place. A runtime
+// compiler may retain validated programs; public Validate remains stateless.
+func (s *Stage) validate(validateProgram func(Program) error) error {
 	if s.Schema != Schema || s.Canonicalization != Canonicalization || s.AdapterVersion != AdapterVersion || s.SemanticsProfile != Profile || s.ViewVersion != ViewVersion {
 		return fmt.Errorf("unsupported contract versions")
 	}
@@ -391,7 +397,7 @@ func (s *Stage) Validate() error {
 		if !ok || b.ProgramID != ID("program", p) {
 			return fmt.Errorf("missing/corrupt program")
 		}
-		if err := ValidateProgram(p); err != nil {
+		if err := validateProgram(p); err != nil {
 			return err
 		}
 		used[b.ProgramID] = true

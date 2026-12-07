@@ -4,7 +4,6 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -149,6 +148,10 @@ func main() {
 		manifests = map[string]bool{manifest: true, indexed: true}
 	}
 	var engine *fingers.Engine
+	var passiveRaw fb.RawInput
+	if snapshot == nil && !legacyEmbedded {
+		passiveRaw = embeddedInput()
+	}
 	var err error
 	if snapshot != nil {
 		engine, err = loadSnapshotEngine(*snapshot)
@@ -209,6 +212,9 @@ func main() {
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)
+	var passiveIR *passiveRuntime
+	var passiveInitErr error
+	passiveInitAttempted := false
 	if os.Getenv("SHEN_HELPER_READY") == "1" {
 		if err := encoder.Encode(map[string]any{"protocol": webevidence.Protocol, "initialized": true}); err != nil {
 			bundleFatal(err)
@@ -232,11 +238,33 @@ func main() {
 				result.Error = "fingerprint manifest mismatch; cancel this run, re-import its retained package if external, and create a new run; frozen progress cannot be rewritten"
 			} else if (rootOnly && input.ExpectedBundle != bundle) || (input.ExpectedBundle != "" && input.ExpectedBundle != bundle) {
 				result.Error = "fingerprint bundle mismatch"
+			} else if profileErr := validatePassiveAssignment(input, bundle, legacyEmbedded || rootOnly); profileErr != nil {
+				result.Error = profileErr.Error()
 			} else {
 				if legacyEmbedded && input.Active != nil {
 					result.Error = "legacy embedded profile does not support active execution"
 				} else if input.WebScanOptions == nil || input.WebScanOptions.Passive {
-					result.Matches, err = matchEvidence(engine, input, rootOnly || legacyEmbedded, rootOnly)
+					if input.WebScanOptions != nil && input.WebScanOptions.PassiveMatcherProfile == webevidence.PassiveIRProfile {
+						if !passiveInitAttempted {
+							passiveInitAttempted = true
+							p := snapshot
+							if p == nil {
+								var prepared fb.Package
+								prepared, passiveInitErr = prepareBundle(passiveRaw)
+								p = &prepared
+							}
+							if passiveInitErr == nil {
+								passiveIR, passiveInitErr = newPassiveRuntime(*p, engine)
+							}
+						}
+						if passiveInitErr != nil {
+							err = fmt.Errorf("compile frozen passive IR: %w", passiveInitErr)
+						} else {
+							result.Matches, result.Passive, err = passiveIR.match(engine, input)
+						}
+					} else {
+						result.Matches, err = matchEvidence(engine, input, rootOnly || legacyEmbedded, rootOnly)
+					}
 				}
 				if err == nil && result.Error == "" && input.Active != nil && (input.WebScanOptions == nil || input.WebScanOptions.Active) {
 					var activeMatches []webevidence.Match
@@ -442,19 +470,8 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 		}
 	}
 	if !legacy {
-		units, err := nucleiUnits(input)
-		if err != nil {
+		if err := appendPassiveNuclei(input, &output); err != nil {
 			return nil, err
-		}
-		for _, u := range units {
-			if !u.independent || !u.reusable {
-				continue
-			}
-			frame, e := executeNucleiUnit(context.Background(), u, matchEntryURL(input), fingerprintReplay{input.Response})
-			if e == nil && frame != nil {
-				detail, _ := json.Marshal(frame)
-				output = append(output, webevidence.Match{RuleID: u.id, Source: u.source, Name: frame.Name, Engine: "nuclei", Evidence: detail})
-			}
 		}
 	}
 	return output, nil

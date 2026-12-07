@@ -48,6 +48,7 @@ type Client struct {
 	serviceProfile          string
 	webCapabilityOnce       sync.Once
 	webExecutionProfile     string
+	passiveMatcherProfile   string
 	webEnrichmentProfile    string
 	webEvidenceProfile      string
 	fingerprintBundle       string
@@ -155,6 +156,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 			}
 			c.webEvidenceProfile, c.fingerprintBundle, c.fingerprintBundleSchema, c.webEnrichmentProfile = discoverWebCapabilitiesWith(identity)
 			c.webExecutionProfile = discoverFullExecutionWith(identity)
+			c.passiveMatcherProfile = discoverPassiveMatcherProfileWith(identity)
 		})
 	}
 	claim := map[string]any{
@@ -166,6 +168,7 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 		"supports_confirmed_stop":       true,
 		"supports_http_request_budget":  true,
 		"supports_web_scan_options":     true,
+		"passive_matcher_profile":       c.passiveMatcherProfile,
 		"service_profile":               c.serviceProfile,
 		"supports_port_ranges":          true, "port_start_reserved": reserved,
 		"web_execution_profile": c.webExecutionProfile,
