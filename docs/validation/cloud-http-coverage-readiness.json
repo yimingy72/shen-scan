@@ -1,0 +1,281 @@
+{
+  "base_head": "53ddbd04d4c371b414bfc254377dfab2a3d42e19",
+  "base_tree": "27a96be808ab0ddff205cabc27be8fba37aa0d33",
+  "original_head": "9338281fc501eb1b3e0d796dcec04da0afcf3c85",
+  "original_branch": "fix/cloud-http-permit-coverage",
+  "original_files": {
+    "IMPOSSIBLE.md": {
+      "sha256": "e12fcf86521d372567742a9a03c767b289f31ec523200bdfabffae56d4a42701",
+      "bytes": 54750
+    },
+    "cmd/web-probe-worker/full.go": {
+      "sha256": "6c800612dd914f6e55119ed92b1cfcf162f614cb043b55036f48eb2f042b409c",
+      "bytes": 21204
+    },
+    "internal/agent/http_ownership.go": {
+      "sha256": "30ae96e7bfc6d54f1cf88005906a3839e3dd2d9ae6c993d2def85360f5e2cd2b",
+      "bytes": 12308
+    },
+    "internal/agent/service.go": {
+      "sha256": "5646a8feba6853c7dcd73479693c4b11cceeab1e9aef33d428ce342dcb9b2e9f",
+      "bytes": 5648
+    },
+    "internal/agent/service_fast.go": {
+      "sha256": "123c4f3d03e129da6b07aeaca53168e642be9f9db7f0d45e93775a501f577eeb",
+      "bytes": 16494
+    },
+    "internal/agent/web_probe.go": {
+      "sha256": "7cf472bdabca87bba366c14cd3c9baf2f43275a32d2e03f2edb584460fe2b2ff",
+      "bytes": 44085
+    },
+    "third_party/httpx/SHEN_PATCHES.md": {
+      "sha256": "57875bd30f2a127e3e2f532c3bdd2db32fb5afd4e1b0e845df0f0135423b3ef7",
+      "bytes": 1690
+    },
+    "third_party/httpx/runner/runner.go": {
+      "sha256": "aac6896ca158685d443d67a66f65ef35afe3a58bab64653888d5b9e3fc7b8c21",
+      "bytes": 98527
+    },
+    "cmd/web-probe-worker/cloud_coverage_test.go": {
+      "sha256": "ee82e5f1a914c3a2f9cb6dde931ea265a426b55eae9a1f44c4ea5ec67b8a1ff9",
+      "bytes": 1845
+    },
+    "docs/validation/cloud-http-coverage-fix.md": {
+      "sha256": "277dd60dc5a5f2329e4388e72d6260704cd028a525a8a5b29606a23240fd1745",
+      "bytes": 20577
+    },
+    "internal/agent/cloud_http_coverage_test.go": {
+      "sha256": "54ca121e532c280a31aa879e7e2bb31b1a0ef210e65c18508c383a02c00d73b1",
+      "bytes": 8564
+    },
+    "internal/control/cloud_http_coverage_test.go": {
+      "sha256": "bc59a16c94a17ee788e1efe183e74cc9fde2911f331e275b73caa5f95eb9468d",
+      "bytes": 2177
+    }
+  },
+  "original_audit": {
+    "production_base_unchanged_since_original": {
+      "cmd/web-probe-worker/full.go": true,
+      "internal/agent/http_ownership.go": true,
+      "internal/agent/service.go": true,
+      "internal/agent/service_fast.go": true,
+      "internal/agent/web_probe.go": true,
+      "third_party/httpx/runner/runner.go": true
+    },
+    "original_snapshot_sha256": "b33c4620ec7443fbf4ece252b20927c023f262535e58bd446d73072178582c51",
+    "original_files_unchanged": {
+      "IMPOSSIBLE.md": true,
+      "cmd/web-probe-worker/full.go": true,
+      "internal/agent/http_ownership.go": true,
+      "internal/agent/service.go": true,
+      "internal/agent/service_fast.go": true,
+      "internal/agent/web_probe.go": true,
+      "third_party/httpx/SHEN_PATCHES.md": true,
+      "third_party/httpx/runner/runner.go": true,
+      "cmd/web-probe-worker/cloud_coverage_test.go": true,
+      "docs/validation/cloud-http-coverage-fix.md": true,
+      "internal/agent/cloud_http_coverage_test.go": true,
+      "internal/control/cloud_http_coverage_test.go": true
+    }
+  },
+  "start_utc": "2026-12-07T13:17:41Z",
+  "finish_utc": "2026-12-07T13:20:14Z",
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOFLAGS": "-p=1",
+    "root_go": "go1.25.3 linux/amd64",
+    "web_go": "go1.26.0 linux/amd64",
+    "private_postgres": "16.2, UTF8, loopback only, fresh data directory removed after stop",
+    "web_helper": "rebuilt from current candidate",
+    "serialized_by_shared_validation_lock": true
+  },
+  "runs": [
+    {
+      "module": "cmd/web-probe-worker",
+      "tool_env": "SHEN_WEB_GO_BIN",
+      "args": [
+        "test",
+        "-race",
+        "-p",
+        "1",
+        "-count=1",
+        "-json",
+        "-run",
+        "^Test(FullRunner(AdmissionDeadlineEvidence|NetworkFailureEvidence|ImplicitTLSConfirmation|TLSFaviconAdmission|TruncationAndCancellation|RetryAndSlowTLSPermits|ControlledHTTPSUpgradeAndCrossHostBlock|FaviconTransactionSources|BlockedFaviconKeepsNavigation)|FullTransport(CrossPortRequiresObservedRedirect|TLSOnAssignedHTTPPort|CanceledHandshakeWatchdogCannotCloseSuccessfulTLS)|FullTLSCancellationJoinsPhysicalClose|ConcurrentProbeItemsKeepPeerAndReplyIsolation)$",
+        "."
+      ],
+      "package_end": [
+        {
+          "Time": "2026-12-07T13:18:52.840543303Z",
+          "Action": "pass",
+          "Package": "scanplatform/webprobe",
+          "Elapsed": 25.295
+        }
+      ],
+      "top_level_passes": 14,
+      "pass_events_including_subtests": 33,
+      "failures": [],
+      "skips": [],
+      "tests": [
+        "TestFullRunnerAdmissionDeadlineEvidence",
+        "TestFullRunnerFaviconTransactionSources",
+        "TestFullRunnerBlockedFaviconKeepsNavigation",
+        "TestFullRunnerNetworkFailureEvidence",
+        "TestFullRunnerImplicitTLSConfirmation",
+        "TestFullTransportTLSOnAssignedHTTPPort",
+        "TestFullTransportCrossPortRequiresObservedRedirect",
+        "TestFullRunnerTLSFaviconAdmission",
+        "TestFullRunnerTruncationAndCancellation",
+        "TestFullRunnerRetryAndSlowTLSPermits",
+        "TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock",
+        "TestFullTransportCanceledHandshakeWatchdogCannotCloseSuccessfulTLS",
+        "TestFullTLSCancellationJoinsPhysicalClose",
+        "TestConcurrentProbeItemsKeepPeerAndReplyIsolation"
+      ],
+      "log_sha256": "fcad48246f74abfe74a1acd555736f9f106005238c9272e7371cf96232257d3c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "module": "internal/httpadmission",
+      "tool_env": "SHEN_GO_BIN",
+      "args": [
+        "test",
+        "-race",
+        "-p",
+        "1",
+        "-count=1",
+        "-json",
+        "./internal/httpadmission"
+      ],
+      "package_end": [
+        {
+          "Time": "2026-12-07T13:19:02.390112635Z",
+          "Action": "pass",
+          "Package": "scanplatform/internal/httpadmission",
+          "Elapsed": 5.937
+        }
+      ],
+      "top_level_passes": 11,
+      "pass_events_including_subtests": 20,
+      "failures": [],
+      "skips": [],
+      "tests": [
+        "TestOwnershipEndsOnlyAfterBodyAndConnectionClose",
+        "TestCancelledLateDialJoinsBeforeOwnershipRelease",
+        "TestHelperProcessGateUsesIPAcrossPorts",
+        "TestConcurrentCloseWaitsForPhysicalCloseBeforeRelease",
+        "TestQueueDoesNotConsumeNetworkBudgetOrOpenSocket",
+        "TestSlowTLSRefreshAndOnlyUnsentRetry",
+        "TestExpiredPermissionReentersBeforeTargetDial",
+        "TestExpiredPermissionWaitRetainsCancellationAndFatalErrors",
+        "TestNoRetryAfterHTTPWriteAndCancellationBeforeDial",
+        "TestActiveNetworkDeadlineRemainsBounded",
+        "TestUnsentRetryRejectsNonReplayableBody"
+      ],
+      "log_sha256": "35c2a9ebd63d47435cf10c2a963cc84992b188c2c05c6d8870288f159d3cc38a",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "module": "internal/agent",
+      "tool_env": "SHEN_GO_BIN",
+      "args": [
+        "test",
+        "-race",
+        "-p",
+        "1",
+        "-count=1",
+        "-json",
+        "-run",
+        "^Test(ServiceFallbackUsesTaskBudget|HTTPCreditDeliveryUncertaintyFailsClosed|Postgres(ServiceHTTPAdmissionCoverage|ServiceOwnershipEndsWithSocket|ConcurrentServiceHTTPCoverage|ErroredProbeSocketProofClosesOwnership|NativeSameAgentBodyLifetime|TwoAgentsHTTPInflightDelayedCountOne|HTTPInflightAliasesAndSlowUnclosedBody|HelperPinsUntilProcessExit)|FastService(ProtocolFixtures|GuardAndTarpitDeadline)|FastTLSALPNSNIAndHTTPS|FastProtocolParsersRejectTruncationAndGuesses|ServiceLanesIsolationCancellationAndMicro|HTTPAdmissionQueueBeforeNativeAndProxyConnections|HTTPPermitFailureClosesBeforeHeaders|HTTPBudgetFullCallbackBounds|HTTPCredit(DelayedReplyAndCancellation|DNSBindingCanonicalHost)|WebProbeProcessReuseCancellationAndIdentity|ConcurrentFullProbeCancellationJoinsGeneration)$",
+        "./internal/agent"
+      ],
+      "package_end": [
+        {
+          "Time": "2026-12-07T13:19:46.811801788Z",
+          "Action": "pass",
+          "Package": "scanplatform/internal/agent",
+          "Elapsed": 25.713
+        }
+      ],
+      "top_level_passes": 22,
+      "pass_events_including_subtests": 46,
+      "failures": [],
+      "skips": [],
+      "tests": [
+        "TestServiceFallbackUsesTaskBudget",
+        "TestHTTPCreditDeliveryUncertaintyFailsClosed",
+        "TestPostgresServiceHTTPAdmissionCoverage",
+        "TestPostgresServiceOwnershipEndsWithSocket",
+        "TestPostgresErroredProbeSocketProofClosesOwnership",
+        "TestPostgresConcurrentServiceHTTPCoverage",
+        "TestHTTPBudgetFullCallbackBounds",
+        "TestHTTPPermitFailureClosesBeforeHeaders",
+        "TestHTTPAdmissionQueueBeforeNativeAndProxyConnections",
+        "TestHTTPCreditDelayedReplyAndCancellation",
+        "TestHTTPCreditDNSBindingCanonicalHost",
+        "TestPostgresTwoAgentsHTTPInflightDelayedCountOne",
+        "TestPostgresHTTPInflightAliasesAndSlowUnclosedBody",
+        "TestPostgresNativeSameAgentBodyLifetime",
+        "TestPostgresHelperPinsUntilProcessExit",
+        "TestFastServiceProtocolFixtures",
+        "TestFastTLSALPNSNIAndHTTPS",
+        "TestFastProtocolParsersRejectTruncationAndGuesses",
+        "TestFastServiceGuardAndTarpitDeadline",
+        "TestServiceLanesIsolationCancellationAndMicro",
+        "TestConcurrentFullProbeCancellationJoinsGeneration",
+        "TestWebProbeProcessReuseCancellationAndIdentity"
+      ],
+      "log_sha256": "0ad13d0deb4bb0aa1626b116e7677f758bb8df8bcaffc5fec54dfcec5f8e1c37",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "module": "internal/control",
+      "tool_env": "SHEN_GO_BIN",
+      "args": [
+        "test",
+        "-race",
+        "-p",
+        "1",
+        "-count=1",
+        "-json",
+        "-run",
+        "^Test(Postgres(HTTPPermitCoverageAccounting|HTTPInflight.*|HTTPCredit(SettlementFencesAndStop|ExpiryAndAuthorizationLimit|DisconnectAfterCommit|ConcurrentAgentsAndLostAck)|LegacyPermitCreditContentionRetryBound)|HTTPInflightIdentityAndActualAddressGuard|HTTPCreditSlotRateEnvelope)$",
+        "./internal/control"
+      ],
+      "package_end": [
+        {
+          "Time": "2026-12-07T13:20:14.587343171Z",
+          "Action": "pass",
+          "Package": "scanplatform/internal/control",
+          "Elapsed": 11.564
+        }
+      ],
+      "top_level_passes": 18,
+      "pass_events_including_subtests": 30,
+      "failures": [],
+      "skips": [],
+      "tests": [
+        "TestPostgresHTTPPermitCoverageAccounting",
+        "TestPostgresHTTPCreditConcurrentAgentsAndLostAck",
+        "TestPostgresLegacyPermitCreditContentionRetryBound",
+        "TestPostgresHTTPCreditDisconnectAfterCommit",
+        "TestPostgresHTTPCreditSettlementFencesAndStop",
+        "TestPostgresHTTPCreditExpiryAndAuthorizationLimit",
+        "TestHTTPCreditSlotRateEnvelope",
+        "TestPostgresHTTPInflightSurvivesRateExpiryAndStopStates",
+        "TestPostgresHTTPInflightFIFOAndCancelledAcquireTombstone",
+        "TestPostgresHTTPInflightFIFOThreeWaiters",
+        "TestPostgresHTTPInflightFIFORecordsHandoffGapArrivals",
+        "TestPostgresHTTPInflightLegacyAndExplicitEpochsCannotMix",
+        "TestPostgresHTTPInflightStatusRequestsProofWithoutReclaim",
+        "TestPostgresHTTPInflightActualIPAndLateReleaseIsolation",
+        "TestPostgresHTTPInflightLegacyCallerNeedsConfirmedStop",
+        "TestPostgresHTTPInflightRatePrefetchDoesNotTransferExecution",
+        "TestPostgresHTTPInflightUpgradePreservesUnknownLegacyHolders",
+        "TestHTTPInflightIdentityAndActualAddressGuard"
+      ],
+      "log_sha256": "d8702f07665151c24fd5e538d1f4aa32ba74a9c171457373e94922f23d4df7ff",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

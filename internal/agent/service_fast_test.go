@@ -195,7 +195,7 @@ func TestServiceLanesIsolationCancellationAndMicro(t *testing.T) {
 	start := time.Now()
 	var latestFast time.Duration
 	var seen int
-	err := runServiceLanes(context.Background(), endpoints, make(chan struct{}, 3), make(chan struct{}, 1), fast, slow, func(obs Observation) error {
+	err := runServiceLanes(context.Background(), endpoints, make(chan struct{}, 3), make(chan struct{}, 1), 3*time.Second, fast, slow, func(obs Observation) error {
 		seen++
 		if obs.Outcome == "identified" {
 			latestFast = time.Since(start)
@@ -217,11 +217,11 @@ func TestServiceLanesIsolationCancellationAndMicro(t *testing.T) {
 	t.Logf("fast_identified=20/24 fallback=4/24 fast_completion=%s lane_total=%s undivided_fast_completion=%s fast_evidence_speedup=%.1fx (injected protocol cost fixture)", latestFast, elapsed, old, float64(old)/float64(max(time.Nanosecond, latestFast)))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := runServiceLanes(ctx, endpoints, make(chan struct{}, 2), make(chan struct{}, 1), fast, slow, func(Observation) error { return nil }); !errors.Is(err, context.Canceled) {
+	if err := runServiceLanes(ctx, endpoints, make(chan struct{}, 2), make(chan struct{}, 1), 3*time.Second, fast, slow, func(Observation) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Fatal("lane cancellation", err)
 	}
 	sentinel := errors.New("emit failed")
-	if err := runServiceLanes(context.Background(), endpoints, make(chan struct{}, 2), make(chan struct{}, 1), fast, slow, func(Observation) error { return sentinel }); !errors.Is(err, sentinel) {
+	if err := runServiceLanes(context.Background(), endpoints, make(chan struct{}, 2), make(chan struct{}, 1), 3*time.Second, fast, slow, func(Observation) error { return sentinel }); !errors.Is(err, sentinel) {
 		t.Fatal("emission failure", err)
 	}
 }

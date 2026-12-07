@@ -9,7 +9,7 @@ import (
 // Each task keeps at most 16 endpoints queued for the slow lane. Across all
 // tasks one slow probe can run, leaving the fast lane its own connection slots.
 // An overflowing tail has an explicit incomplete result, never silent success.
-func runServiceLanes(ctx context.Context, endpoints []Endpoint, fastSlots, slowSlots chan struct{}, fast func(context.Context, Endpoint) (Observation, bool), slow func(context.Context, Endpoint) Observation, emit func(Observation) error) error {
+func runServiceLanes(ctx context.Context, endpoints []Endpoint, fastSlots, slowSlots chan struct{}, slowBudget time.Duration, fast func(context.Context, Endpoint) (Observation, bool), slow func(context.Context, Endpoint) Observation, emit func(Observation) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	jobs := make(chan Endpoint)
@@ -76,7 +76,9 @@ func runServiceLanes(ctx context.Context, endpoints []Endpoint, fastSlots, slowS
 			ep, obs := item.ep, item.obs
 			deadline, exists := deadlines[ep.IP]
 			if !exists {
-				deadline = time.Now().Add(3 * time.Second)
+				// Share the frozen task's fallback budget across this IP, rather
+				// than replacing its configured timeout with a hard-coded 3s.
+				deadline = time.Now().Add(slowBudget)
 				deadlines[ep.IP] = deadline
 			}
 			probeCtx, stop := context.WithDeadline(ctx, deadline)

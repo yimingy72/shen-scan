@@ -347,10 +347,14 @@ func (a *Agent) runWebHelper(ctx context.Context, binary string, input webeviden
 		if err == nil && (result.ID != input.ID || result.Protocol != input.Protocol || result.CFFSHA256 != input.CFFSHA256) {
 			err = errors.New("probe helper reply identity/digest mismatch")
 		}
+		// A failed HTTP transaction can still prove physical socket closure.
+		// Keep the validated close certificate independent of the scan outcome;
+		// otherwise every ordinary error pins the whole helper generation and
+		// a subsequent ownership yield must drain unrelated running probes.
+		closed = err == nil && result.SocketsClosed
 		if err == nil && result.Error != "" {
 			err = errors.New(result.Error)
 		}
-		closed = err == nil && result.SocketsClosed
 		return output, err
 	}
 	select {

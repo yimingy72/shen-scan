@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"html/template"
 	"image"
@@ -1141,6 +1142,14 @@ func (r *Runner) RunEnumeration() {
 				gologger.Debug().Msgf("Failed '%s': %s\n", resp.URL, resp.Err)
 			}
 			if resp.str == "" {
+				// Bounded SDK callers need terminal failures too. Early errors
+				// have no CLI output string and otherwise disappear before the
+				// callback, concealing cancellation/admission failures.
+				if r.options.BoundedInput && resp.Err != nil && r.options.OnResult != nil {
+					resp.Failed = true
+					resp.Error = resp.Err.Error()
+					r.options.OnResult(resp)
+				}
 				continue
 			}
 
@@ -1994,9 +2003,13 @@ retry:
 			req.Body = io.NopCloser(strings.NewReader(scanopts.RequestBody))
 		}
 		var errDump error
-		requestDump, errDump = httputil.DumpRequestOut(req.Request, true)
+		// This serializes metadata through DumpRequestOut's dummy transport;
+		// it does not send target traffic. A request may already have failed or
+		// spent its entry deadline in response analysis. Do not let that
+		// cancellation replace the actual transaction error during serialization.
+		requestDump, errDump = httputil.DumpRequestOut(req.Request.WithContext(context.WithoutCancel(req.Context())), true)
 		if errDump != nil {
-			return Result{URL: URL.String(), Input: origInput, Err: errDump}
+			return Result{URL: URL.String(), Input: origInput, Err: stderrors.Join(err, errDump)}
 		}
 		// The original req.Body gets modified indirectly by httputil.DumpRequestOut so we set it again to nil if it was empty
 		// Otherwise redirects like 307/308 would fail (as they require the body to be sent along)
