@@ -39,12 +39,26 @@ func (s *Server) importHTTPBundle(w http.ResponseWriter, r *http.Request) {
 	s.sourceRunning["fingers"] = true
 	s.sourceMu.Unlock()
 	defer func() { s.sourceMu.Lock(); delete(s.sourceRunning, "fingers"); s.sourceMu.Unlock() }()
+	publication, err := s.newSourceIRPublication(r.Context(), "fingers")
+	if err != nil {
+		writeError(w, 500, "load source publication base failed")
+		return
+	}
+	publication.Revision = input.SourceRevision
+	for path, raw := range input.Files {
+		publication.Files = append(publication.Files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
+	}
 	prepared, err := prepareFingerprintBundle(r.Context(), input)
 	if err != nil {
+		_ = s.failSourceIR(r.Context(), publication, err)
 		writeError(w, 400, "fingerprint package compatibility check failed: "+err.Error())
 		return
 	}
-	if err = s.applyFingerprintBundle(r.Context(), input, prepared); err != nil {
+	if err = s.publishFingerprintBundleIR(r.Context(), input, prepared, publication); err != nil {
+		if errors.Is(err, errSourceGeneration) {
+			writeError(w, 409, err.Error())
+			return
+		}
 		writeError(w, 500, "publish HTTP fingerprint package failed")
 		return
 	}

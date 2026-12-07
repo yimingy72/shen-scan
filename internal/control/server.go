@@ -133,6 +133,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/library/sources/{id}/catalog/{ruleID}", s.admin(s.getRuleSourceCatalogRule))
 	mux.HandleFunc("GET /api/library/sources/{id}/export", s.admin(s.exportRuleSource))
 	mux.HandleFunc("POST /api/library/sources/{id}/update", s.admin(s.updateRuleSource))
+	mux.HandleFunc("GET /api/library/sources/{id}/incremental", s.admin(s.listSourceIRUpdates))
+	mux.HandleFunc("GET /api/library/sources/{id}/incremental/{snapshot}", s.admin(s.getSourceIRSnapshot))
 	mux.HandleFunc("GET /api/library/{id}", s.admin(s.getLibraryRule))
 	mux.HandleFunc("PUT /api/library/{id}", s.admin(s.updateLibraryRule))
 	mux.HandleFunc("PATCH /api/library/{id}", s.admin(s.patchLibraryRule))

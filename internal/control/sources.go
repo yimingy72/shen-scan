@@ -38,16 +38,21 @@ type ruleSourceStats struct {
 }
 
 type ruleSourceStatus struct {
-	ID         string                 `json:"id"`
-	Name       string                 `json:"name"`
-	Repository string                 `json:"repository"`
-	License    string                 `json:"license"`
-	Status     string                 `json:"status"`
-	Revision   string                 `json:"revision"`
-	UpdatedAt  *time.Time             `json:"updated_at,omitempty"`
-	Error      string                 `json:"error"`
-	Stats      ruleSourceStats        `json:"stats"`
-	Samples    []rulesource.Rejection `json:"samples"`
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Repository  string                 `json:"repository"`
+	License     string                 `json:"license"`
+	Status      string                 `json:"status"`
+	Revision    string                 `json:"revision"`
+	UpdatedAt   *time.Time             `json:"updated_at,omitempty"`
+	Error       string                 `json:"error"`
+	Stats       ruleSourceStats        `json:"stats"`
+	Samples     []rulesource.Rejection `json:"samples"`
+	Generation  int64                  `json:"generation"`
+	IRSnapshot  string                 `json:"ir_snapshot_id,omitempty"`
+	IRCandidate string                 `json:"ir_candidate_id,omitempty"`
+	IRCurrent   bool                   `json:"ir_current"`
+	Incremental *sourceIRUpdate        `json:"incremental,omitempty"`
 }
 
 func initializeRuleSources(ctx context.Context, db *pgxpool.Pool) error {
@@ -57,7 +62,7 @@ func initializeRuleSources(ctx context.Context, db *pgxpool.Pool) error {
 }
 
 func (s *Server) listRuleSources(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query(r.Context(), `SELECT id,name,repository,license,status,revision,updated_at,error,stats,samples
+	rows, err := s.db.Query(r.Context(), `SELECT id,name,repository,license,status,revision,updated_at,error,stats,samples,generation,ir_snapshot_id,ir_candidate_id,ir_snapshot_id<>'' AND ir_generation=generation
 		FROM rule_sources ORDER BY id`)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule sources failed")
@@ -69,7 +74,7 @@ func (s *Server) listRuleSources(w http.ResponseWriter, r *http.Request) {
 		var item ruleSourceStatus
 		var statsRaw, samplesRaw []byte
 		if err = rows.Scan(&item.ID, &item.Name, &item.Repository, &item.License, &item.Status, &item.Revision,
-			&item.UpdatedAt, &item.Error, &statsRaw, &samplesRaw); err != nil ||
+			&item.UpdatedAt, &item.Error, &statsRaw, &samplesRaw, &item.Generation, &item.IRSnapshot, &item.IRCandidate, &item.IRCurrent); err != nil ||
 			json.Unmarshal(statsRaw, &item.Stats) != nil || json.Unmarshal(samplesRaw, &item.Samples) != nil {
 			writeError(w, http.StatusInternalServerError, "load rule sources failed")
 			return
@@ -85,6 +90,13 @@ func (s *Server) listRuleSources(w http.ResponseWriter, r *http.Request) {
 	if err = rows.Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule sources failed")
 		return
+	}
+	rows.Close()
+	for i := range items {
+		if err = s.loadLatestSourceIR(r.Context(), &items[i]); err != nil {
+			writeError(w, 500, "load source incremental status failed")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -109,8 +121,8 @@ func (s *Server) updateRuleSource(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]any{"source": item})
 		return
 	}
-	result, err := s.db.Exec(r.Context(), `UPDATE rule_sources SET status='updating',error='',updated_at=now()
-		WHERE id=$1 AND status<>'updating'`, id)
+	result, err := s.db.Exec(r.Context(), `UPDATE rule_sources SET status='updating',error='',update_token=$2,updated_at=now()
+		WHERE id=$1 AND status<>'updating'`, id, newID())
 	if err != nil {
 		s.sourceMu.Unlock()
 		writeError(w, http.StatusInternalServerError, "start rule source update failed")
@@ -143,43 +155,83 @@ func (s *Server) runRuleSourceUpdate(id string) {
 	defer s.finishSourceRun(id)
 	ctx, cancel := context.WithTimeout(s.ctx, sourceUpdateTimeout)
 	defer cancel()
+	// Across control processes, admit only one memory-heavy source conversion.
+	connection, err := s.db.Acquire(ctx)
+	if err != nil {
+		s.failRuleSourceUpdate(id, err)
+		return
+	}
+	defer connection.Release()
+	if _, err = connection.Exec(ctx, `SELECT pg_advisory_lock(743291069)`); err != nil {
+		s.failRuleSourceUpdate(id, err)
+		return
+	}
+	defer connection.Exec(context.Background(), `SELECT pg_advisory_unlock(743291069)`)
 	if id == rulesource.FingersID {
-		if err := s.updateFingerprintBundle(ctx); err != nil {
-			s.failRuleSourceUpdate(id, err)
-		}
+		_ = s.updateFingerprintBundle(ctx)
+		return
+	}
+	publication, err := s.newSourceIRPublication(ctx, id)
+	if err != nil {
+		s.failRuleSourceUpdate(id, err)
 		return
 	}
 	revision, err := rulesource.LatestRevision(ctx, id)
-	if err == nil {
-		var currentRevision, converterVersion string
-		err = s.db.QueryRow(ctx, `SELECT revision,converter_version FROM rule_sources WHERE id=$1`, id).Scan(&currentRevision, &converterVersion)
-		if err == nil && revision == currentRevision && converterVersion == rulesource.ConverterVersion {
-			err = s.markRuleSourceUnchanged(ctx, id)
-			if err == nil {
-				return
-			}
-		}
-	}
 	var catalog rulesource.Catalog
 	if err == nil {
 		catalog, err = rulesource.FetchRevision(ctx, id, revision)
 	}
+	if err != nil && len(catalog.Files) > 0 {
+		publication.Revision = revision
+		for _, file := range catalog.Files {
+			publication.Files = append(publication.Files, storedSourceFile{Path: file.Path, SHA256: file.SHA256, Data: file.Data})
+		}
+	}
 	if err == nil {
-		err = s.applyRuleSourceCatalog(ctx, id, catalog)
+		var files []storedSourceFile
+		files, err = catalogSourceFiles(id, catalog)
+		if err == nil {
+			if id == rulesource.WappalyzerID {
+				hasNotice := false
+				for _, f := range files {
+					if f.Path == "LICENSE.md" {
+						hasNotice = true
+					}
+				}
+				if !hasNotice {
+					b := []byte(catalog.LicenseText)
+					files = append(files, storedSourceFile{Path: "LICENSE.md", SHA256: fingerprintbundle.Digest(b), Data: b})
+				}
+			}
+			err = s.prepareSourceIR(ctx, publication, revision, files, nil)
+		}
+	}
+	if err == nil && !publication.Result.Publishable {
+		err = errors.New(publication.Result.Reason)
+	}
+	if err == nil {
+		err = s.applyRuleSourceCatalogPrepared(ctx, id, catalog, publication)
 	}
 	if err != nil {
-		s.failRuleSourceUpdate(id, err)
+		if publication.Revision == "" {
+			publication.Revision = revision
+		}
+		_ = s.failSourceIR(ctx, publication, err)
 	}
 }
 
-func (s *Server) failRuleSourceUpdate(id string, err error) {
+func (s *Server) failRuleSourceUpdate(id string, err error, token ...string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	message := err.Error()
 	if len(message) > 2000 {
 		message = message[:2000]
 	}
-	_, _ = s.db.Exec(ctx, `UPDATE rule_sources SET status='failed',error=$2,updated_at=now() WHERE id=$1`, id, message)
+	expected := ""
+	if len(token) > 0 {
+		expected = token[0]
+	}
+	_, _ = s.db.Exec(ctx, `UPDATE rule_sources SET status='failed',error=$2,update_token='',updated_at=now() WHERE id=$1 AND status='updating' AND ($3='' OR update_token=$3)`, id, message, expected)
 }
 
 func (s *Server) markRuleSourceUnchanged(ctx context.Context, id string) error {
@@ -216,9 +268,9 @@ func (s *Server) finishSourceRun(id string) {
 func (s *Server) loadRuleSource(ctx context.Context, id string) (ruleSourceStatus, error) {
 	var item ruleSourceStatus
 	var statsRaw, samplesRaw []byte
-	err := s.db.QueryRow(ctx, `SELECT id,name,repository,license,status,revision,updated_at,error,stats,samples
+	err := s.db.QueryRow(ctx, `SELECT id,name,repository,license,status,revision,updated_at,error,stats,samples,generation,ir_snapshot_id,ir_candidate_id,ir_snapshot_id<>'' AND ir_generation=generation
 		FROM rule_sources WHERE id=$1`, id).Scan(&item.ID, &item.Name, &item.Repository, &item.License,
-		&item.Status, &item.Revision, &item.UpdatedAt, &item.Error, &statsRaw, &samplesRaw)
+		&item.Status, &item.Revision, &item.UpdatedAt, &item.Error, &statsRaw, &samplesRaw, &item.Generation, &item.IRSnapshot, &item.IRCandidate, &item.IRCurrent)
 	if err == nil {
 		err = json.Unmarshal(statsRaw, &item.Stats)
 	}
@@ -230,6 +282,9 @@ func (s *Server) loadRuleSource(ctx context.Context, id string) (ruleSourceStatu
 	}
 	if item.Samples == nil {
 		item.Samples = []rulesource.Rejection{}
+	}
+	if err == nil {
+		err = s.loadLatestSourceIR(ctx, &item)
 	}
 	return item, err
 }
@@ -264,6 +319,10 @@ type sourceRuleRecord struct {
 }
 
 func (s *Server) applyRuleSourceCatalog(ctx context.Context, sourceID string, catalog rulesource.Catalog) error {
+	return s.applyRuleSourceCatalogPrepared(ctx, sourceID, catalog, nil)
+}
+
+func (s *Server) applyRuleSourceCatalogPrepared(ctx context.Context, sourceID string, catalog rulesource.Catalog, publication *sourceIRPublication) error {
 	source, ok := rulesource.SourceByID(sourceID)
 	if !ok {
 		return errors.New("unknown rule source")
@@ -328,6 +387,11 @@ func (s *Server) applyRuleSourceCatalog(ctx context.Context, sourceID string, ca
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if publication != nil {
+		if err = publication.lock(ctx, tx); err != nil {
+			return err
+		}
+	}
 	var lockedID, previousRevision, previousConverterVersion string
 	if err = tx.QueryRow(ctx, `SELECT id,revision,converter_version FROM rule_sources WHERE id=$1 FOR UPDATE`, sourceID).Scan(
 		&lockedID, &previousRevision, &previousConverterVersion); err != nil {
@@ -343,6 +407,11 @@ func (s *Server) applyRuleSourceCatalog(ctx context.Context, sourceID string, ca
 		}
 		if err = publishRuleSourceStatus(ctx, tx, sourceID, catalog, stats); err != nil {
 			return err
+		}
+		if publication != nil {
+			if err = publication.persist(ctx, tx, "published", nil); err != nil {
+				return err
+			}
 		}
 		return tx.Commit(ctx)
 	}
@@ -423,6 +492,11 @@ func (s *Server) applyRuleSourceCatalog(ctx context.Context, sourceID string, ca
 	}
 	if err = publishRuleSourceStatus(ctx, tx, sourceID, catalog, stats); err != nil {
 		return err
+	}
+	if publication != nil {
+		if err = publication.persist(ctx, tx, "published", nil); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

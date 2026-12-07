@@ -92,7 +92,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	}
 	runID := newID()
 	targetJSON, _ := json.Marshal(request.Targets)
-	tx, err := s.db.Begin(r.Context())
+	tx, err := s.db.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "database unavailable")
 		return

@@ -1,0 +1,426 @@
+package control
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha1"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	fb "scanplatform/internal/fingerprintbundle"
+	ir "scanplatform/internal/httpfpir"
+	"scanplatform/internal/rulelib"
+	"scanplatform/internal/rulesource"
+)
+
+func sourceIREvidence(t *testing.T, name string, value any) {
+	t.Helper()
+	b, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s %s", name, b)
+	if dir := os.Getenv("SOURCE_IR_TEST_EVIDENCE"); dir != "" {
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, name+".json"), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Exercise the real LatestRevision/FetchRevision clients against a fixed TLS
+// upstream; every connection stays on this loopback listener, never GitHub.
+func sourceIRUpstream(t *testing.T) func(string, map[string][]byte) {
+	t.Helper()
+	var mu sync.Mutex
+	var current string
+	archives := map[string][]byte{}
+	resources := map[string]map[string][]byte{}
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/commits/HEAD") {
+			_ = json.NewEncoder(w).Encode(map[string]string{"sha": current})
+			return
+		}
+		if strings.Contains(r.URL.Path, "/contents/") {
+			p := strings.SplitN(r.URL.Path, "/contents/", 2)[1]
+			data, ok := resources[r.URL.Query().Get("ref")][p]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			h := sha1.New()
+			fmt.Fprintf(h, "blob %d\x00", len(data))
+			h.Write(data)
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "file", "path": p, "encoding": "base64", "size": len(data), "sha": hex.EncodeToString(h.Sum(nil)), "content": base64.StdEncoding.EncodeToString(data)})
+			return
+		}
+		for rev, raw := range archives {
+			if strings.HasSuffix(r.URL.Path, "/"+rev) {
+				_, _ = w.Write(raw)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	old := http.DefaultTransport
+	transport := old.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialTLSContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		connection, err := (&net.Dialer{}).DialContext(ctx, "tcp", upstream.Listener.Addr().String())
+		if err != nil {
+			return nil, err
+		}
+		config := upstream.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+		config.ServerName, _, _ = net.SplitHostPort(upstream.Listener.Addr().String())
+		secured := tls.Client(connection, config)
+		if err = secured.HandshakeContext(ctx); err != nil {
+			connection.Close()
+			return nil, err
+		}
+		return secured, nil
+	}
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = old; transport.CloseIdleConnections() })
+	return func(revision string, files map[string][]byte) {
+		var buffer bytes.Buffer
+		zip := gzip.NewWriter(&buffer)
+		archive := tar.NewWriter(zip)
+		for _, p := range ir.SortedKeys(files) {
+			data := files[p]
+			if err := archive.WriteHeader(&tar.Header{Name: "source/" + p, Mode: 0600, Size: int64(len(data))}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := archive.Write(data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := archive.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := zip.Close(); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		current = revision
+		archives[revision] = buffer.Bytes()
+		resources[revision] = files
+	}
+}
+
+func sourceIRUpdateAPI(t *testing.T, s *Server, h http.Handler, id string) ruleSourceStatus {
+	t.Helper()
+	callAPI(t, h, http.MethodPost, "/api/library/sources/"+id+"/update", "admin-policy", nil, 202, nil)
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		status, err := s.loadRuleSource(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status.Status != "updating" {
+			return status
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("normal source update did not finish")
+	return ruleSourceStatus{}
+}
+
+func sourceIRReadSnapshot(t *testing.T, h http.Handler, id, ref string) *ir.IncrementalSnapshot {
+	t.Helper()
+	response := recordAPI(h, http.MethodGet, "/api/library/sources/"+id+"/incremental/"+ref, "admin-policy", nil)
+	if response.Code != 200 {
+		t.Fatalf("snapshot read: %d %s", response.Code, response.Body.String())
+	}
+	if dir := os.Getenv("SOURCE_IR_TEST_EVIDENCE"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, ref+".json.gz"), response.Body.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := gzip.NewReader(bytes.NewReader(response.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(r)
+	r.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := ir.DecodeIncremental(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshot
+}
+
+func TestSourceIRNormalAPIAndPublication(t *testing.T) {
+	binary := os.Getenv("TEST_SOURCE_IR_BINARY")
+	if binary == "" {
+		t.Skip("TEST_SOURCE_IR_BINARY is required")
+	}
+	t.Setenv("SOURCE_IR_COMPILER_BINARY", binary)
+	s, h := newPolicyTestServer(t, "source_ir_api")
+	set := sourceIRUpstream(t)
+	document := func(e string, bad bool) []byte {
+		apps := map[string]any{"A": map[string]any{"headers": map[string]string{"server": "^A1"}}, "B": map[string]any{"headers": map[string]string{"server": "^B1"}}, "C": map[string]any{"headers": map[string]string{"server": "^C1"}}}
+		if e == "" {
+			apps["D"] = map[string]any{"headers": map[string]string{"server": "^D1"}}
+		} else {
+			for _, name := range []string{"A", "B", "C"} {
+				apps[name] = map[string]any{"headers": map[string]string{"server": "^" + name + "2"}}
+			}
+			apps["E"] = map[string]any{"headers": map[string]string{"server": e}}
+		}
+		if bad {
+			apps["E"].(map[string]any)["future_unknown_field"] = true
+		}
+		b, _ := json.Marshal(map[string]any{"apps": apps})
+		return b
+	}
+	files := func(data []byte) map[string][]byte {
+		return map[string][]byte{"LICENSE.md": []byte(rulesource.WappalyzerLicenseText), "fingerprints_data.json": data}
+	}
+	set(strings.Repeat("a", 40), files(document("", false)))
+	first := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "first", first)
+	if first.Status != "ready" || !first.IRCurrent || first.Incremental == nil || first.Incremental.Result.Stats.AdapterCalls != 4 {
+		t.Fatalf("first=%+v", first)
+	}
+	var oldRun Run
+	callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "old source snapshot", "targets": []string{"source-ir.example"}, "modes": []string{"http"}}, 201, &oldRun)
+	var oldRunJSON []byte
+	if err := s.db.QueryRow(context.Background(), `SELECT rules_snapshot FROM runs WHERE id=$1`, oldRun.ID).Scan(&oldRunJSON); err != nil {
+		t.Fatal(err)
+	}
+	var frozen ruleSnapshot
+	if err := json.Unmarshal(oldRunJSON, &frozen); err != nil || frozen.SourceIR["wappalyzer"] != first.IRSnapshot {
+		t.Fatalf("old source IR not frozen: %+v %v", frozen.SourceIR, err)
+	}
+	second := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "unchanged", second)
+	if second.Status != "ready" || second.Incremental.Result.Stats.AdapterCalls != 0 || second.Incremental.Result.Stats.Reused != 4 {
+		t.Fatalf("unchanged=%+v", second)
+	}
+	old := sourceIRReadSnapshot(t, h, "wappalyzer", first.IRSnapshot)
+	ids := map[string]string{}
+	for _, row := range old.Records {
+		for _, rule := range frozen.HTTP {
+			if rule.Name == row.Input.Name {
+				ids[rule.Name] = rule.ID
+			}
+		}
+	}
+	var a, b rulelib.Rule
+	callAPI(t, h, http.MethodGet, "/api/library/"+ids["A"], "admin-policy", nil, 200, &a)
+	a.Fingerprint = json.RawMessage(`{"headers":{"server":"^LOCAL-A"}}`)
+	callAPI(t, h, http.MethodPut, "/api/library/"+a.ID, "admin-policy", struct {
+		rulelib.Rule
+		ExpectedRevision int `json:"expected_revision"`
+	}{a, a.Revision}, 200, &a)
+	callAPI(t, h, http.MethodPatch, "/api/library/"+ids["B"], "admin-policy", map[string]any{"enabled": false, "expected_revision": 1}, 200, &b)
+	callAPI(t, h, http.MethodDelete, "/api/library/"+ids["C"]+"?expected_revision=1", "admin-policy", nil, 200, nil)
+	status, _ := s.loadRuleSource(context.Background(), "wappalyzer")
+	if status.IRCurrent {
+		t.Fatal("local edits left IR marked current")
+	}
+	set(strings.Repeat("b", 40), files(document("^E1", false)))
+	modified := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "local-and-delete", modified)
+	if modified.Status != "ready" || !modified.IRCurrent || modified.Incremental.Result.Stats.Added != 1 || modified.Incremental.Result.Stats.Removed != 1 || modified.Stats.Preserved != 2 {
+		t.Fatalf("modified=%+v", modified)
+	}
+	current := sourceIRReadSnapshot(t, h, "wappalyzer", modified.IRSnapshot)
+	for _, row := range current.Records {
+		switch row.Input.Name {
+		case "A":
+			if !bytes.Contains(row.Overlay.Content, []byte("LOCAL-A")) || !row.Enabled {
+				t.Fatal("content owner/state lost")
+			}
+		case "B":
+			if row.Enabled || row.Overlay.Enabled == nil || *row.Overlay.Enabled {
+				t.Fatal("enabled override lost")
+			}
+		case "C":
+			if !row.Overlay.Deleted || row.Enabled {
+				t.Fatal("tombstone lost")
+			}
+		case "D":
+			if row.UpstreamPresent || row.Enabled {
+				t.Fatal("upstream deletion lost")
+			}
+		}
+	}
+	set(strings.Repeat("c", 40), files(document("^E1", true)))
+	failed := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "rejected", failed)
+	if failed.Status != "failed" || failed.IRSnapshot != modified.IRSnapshot || failed.IRCandidate == failed.IRSnapshot || failed.Incremental.Result.Stats.KeptLastGood != 1 {
+		t.Fatalf("failure did not preserve valid version: %+v", failed)
+	}
+	candidate := sourceIRReadSnapshot(t, h, "wappalyzer", failed.IRCandidate)
+	for _, row := range candidate.Records {
+		if row.Input.Name == "E" && (row.LastGood == nil || !strings.Contains(candidate.Artifacts[row.Candidate].Reason, "future_unknown_field")) {
+			t.Fatal("failure reason/last-good missing")
+		}
+	}
+	retry := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "rejected-retry", retry)
+	if retry.IRSnapshot != modified.IRSnapshot || retry.Incremental.Result.Stats.Retried != 1 || retry.Incremental.Result.Stats.AdapterCalls != 1 {
+		t.Fatalf("failed candidate not retried: %+v", retry)
+	}
+	set(strings.Repeat("d", 40), files(document("^E2", false)))
+	recovered := sourceIRUpdateAPI(t, s, h, "wappalyzer")
+	sourceIREvidence(t, "recovered", recovered)
+	if recovered.Status != "ready" || !recovered.IRCurrent || recovered.Incremental.Result.Stats.AdapterCalls != 1 {
+		t.Fatalf("recovery=%+v", recovered)
+	}
+	var after []byte
+	if err := s.db.QueryRow(context.Background(), `SELECT rules_snapshot FROM runs WHERE id=$1`, oldRun.ID).Scan(&after); err != nil || !bytes.Equal(after, oldRunJSON) {
+		t.Fatal("historical run changed")
+	}
+	if got := sourceIRReadSnapshot(t, h, "wappalyzer", first.IRSnapshot); got.ID != old.ID {
+		t.Fatal("old immutable IR unreadable")
+	}
+	if _, err := s.db.Exec(context.Background(), `UPDATE rule_source_ir_snapshots SET ledger='bad' WHERE id=$1`, first.IRSnapshot); err == nil {
+		t.Fatal("immutable source IR updated")
+	}
+	var history struct {
+		Items []sourceIRUpdate `json:"items"`
+	}
+	callAPI(t, h, http.MethodGet, "/api/library/sources/wappalyzer/incremental", "admin-policy", nil, 200, &history)
+	if len(history.Items) != 6 {
+		t.Fatalf("history=%+v", history)
+	}
+	sourceIREvidence(t, "history", history)
+	// Two complete candidates from one base: only the first may publish.
+	cat, err := rulesource.ConvertWappalyzer(document("^E3", false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat.Revision = strings.Repeat("e", 40)
+	for i := range cat.Rules {
+		cat.Rules[i].Upstream.Revision = cat.Revision
+	}
+	cat.Files = append(cat.Files, rulesource.SourceFile{Path: "LICENSE.md", Data: []byte(cat.LicenseText), SHA256: fb.Digest([]byte(cat.LicenseText))})
+	stored, err := catalogSourceFiles("wappalyzer", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, err := s.newSourceIRPublication(context.Background(), "wappalyzer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := s.newSourceIRPublication(context.Background(), "wappalyzer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*sourceIRPublication{p1, p2} {
+		if err = s.prepareSourceIR(context.Background(), p, cat.Revision, stored, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = s.applyRuleSourceCatalogPrepared(context.Background(), "wappalyzer", cat, p1); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.applyRuleSourceCatalogPrepared(context.Background(), "wappalyzer", cat, p2); !errors.Is(err, errSourceGeneration) {
+		t.Fatalf("stale publish accepted: %v", err)
+	}
+	if err = s.failSourceIR(context.Background(), p2, err); !errors.Is(err, errSourceGeneration) {
+		t.Fatal(err)
+	}
+	status, _ = s.loadRuleSource(context.Background(), "wappalyzer")
+	if status.IRSnapshot != p1.Result.SnapshotID || status.Status != "ready" || status.Incremental.Outcome != "conflict" {
+		t.Fatalf("conflict overwrote winner: %+v", status)
+	}
+	sourceIREvidence(t, "publication-conflict", status)
+	// A local edit after conversion also fences publication, without losing it.
+	p3, err := s.newSourceIRPublication(context.Background(), "wappalyzer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.prepareSourceIR(context.Background(), p3, cat.Revision, stored, nil); err != nil {
+		t.Fatal(err)
+	}
+	callAPI(t, h, http.MethodGet, "/api/library/"+ids["B"], "admin-policy", nil, 200, &b)
+	callAPI(t, h, http.MethodPatch, "/api/library/"+b.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": b.Revision}, 200, &b)
+	if err = s.applyRuleSourceCatalogPrepared(context.Background(), "wappalyzer", cat, p3); !errors.Is(err, errSourceGeneration) {
+		t.Fatalf("local edit overwritten: %v", err)
+	}
+	callAPI(t, h, http.MethodGet, "/api/library/"+b.ID, "admin-policy", nil, 200, &b)
+	if !b.Enabled {
+		t.Fatal("local enable was lost")
+	}
+	sourceIREvidence(t, "local-edit-conflict", map[string]any{"error": err.Error(), "rule": b})
+}
+
+func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
+	binary := os.Getenv("TEST_SOURCE_IR_BINARY")
+	checker := os.Getenv("TEST_FINGERPRINT_BINARY")
+	if binary == "" || checker == "" {
+		t.Skip("TEST_SOURCE_IR_BINARY and TEST_FINGERPRINT_BINARY are required")
+	}
+	t.Setenv("SOURCE_IR_COMPILER_BINARY", binary)
+	t.Setenv("FINGERPRINT_CHECKER_BINARY", checker)
+	s, h := newPolicyTestServer(t, "source_ir_other_api")
+	set := sourceIRUpstream(t)
+	input, _ := fingerprintStorageFixture(t, strings.Repeat("a", 40))
+	set(input.SourceRevision, input.Files)
+	first := sourceIRUpdateAPI(t, s, h, "fingers")
+	sourceIREvidence(t, "fingers-first", first)
+	if first.Status != "ready" || first.Incremental.Result.Stats.AdapterCalls != 1 {
+		t.Fatalf("fingers first=%+v", first)
+	}
+	second := sourceIRUpdateAPI(t, s, h, "fingers")
+	sourceIREvidence(t, "fingers-unchanged", second)
+	if second.Status != "ready" || second.Incremental.Result.Stats.AdapterCalls != 0 || second.Incremental.Result.Stats.Reused != 1 {
+		t.Fatalf("fingers second=%+v", second)
+	}
+	// Alias-only invalidation reaches the real converter and keeps old bundles.
+	input.Files["resources/aliases.yaml"] = []byte(`[{"name":"renamed","alias":{"fingers":["fixture-native"]}}]`)
+	set(strings.Repeat("b", 40), input.Files)
+	alias := sourceIRUpdateAPI(t, s, h, "fingers")
+	sourceIREvidence(t, "fingers-alias", alias)
+	if alias.Status != "ready" || alias.Incremental.Result.Stats.Invalidated != 1 || alias.Incremental.Result.Stats.AdapterCalls != 1 {
+		t.Fatalf("alias=%+v", alias)
+	}
+	oldBundle := recordAPI(h, http.MethodGet, "/api/library/fingerprint-bundles/"+first.Stats.Bundle, "admin-policy", nil)
+	if oldBundle.Code != 200 || fb.Digest(oldBundle.Body.Bytes()) != first.Stats.Bundle {
+		t.Fatal("old bundle unavailable")
+	}
+	files := map[string][]byte{"LICENSE.md": []byte(rulesource.WappalyzerLicenseText), "http/technologies/a.yaml": []byte("id: source-ir-fixture\ninfo:\n  name: Fixture\n  author: fixture\n  severity: info\nhttp:\n  - method: GET\n    path: ['{{BaseURL}}/']\n    matchers:\n      - type: word\n        words: ['fixture']\n")}
+	set(strings.Repeat("c", 40), files)
+	nuclei := sourceIRUpdateAPI(t, s, h, "nuclei-templates")
+	sourceIREvidence(t, "nuclei-first", nuclei)
+	if nuclei.Status != "ready" || nuclei.Incremental.Result.Files.Files != 1 {
+		t.Fatalf("nuclei=%+v", nuclei)
+	}
+	nucleiAgain := sourceIRUpdateAPI(t, s, h, "nuclei-templates")
+	sourceIREvidence(t, "nuclei-unchanged", nucleiAgain)
+	if nucleiAgain.Status != "ready" || nucleiAgain.Incremental.Result.Files.RecordsReused != 1 {
+		t.Fatalf("nuclei repeat=%+v", nucleiAgain)
+	}
+	var count int
+	if err := s.db.QueryRow(context.Background(), `SELECT count(*) FROM rule_library WHERE source_id='nuclei-templates'`).Scan(&count); err != nil || count != 0 {
+		t.Fatal("file inventory gained execution eligibility")
+	}
+}
