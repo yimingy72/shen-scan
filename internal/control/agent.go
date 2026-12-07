@@ -323,6 +323,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		HTTPPhase                  string   `json:"http_phase"`
 		WebBrowserProfile          string   `json:"web_browser_profile"`
 		SupportsWebScanOptions     bool     `json:"supports_web_scan_options"`
+		PassiveMatcherProfile      string   `json:"passive_matcher_profile"`
 		WebEvidenceProfile         string   `json:"web_evidence_profile"`
 		WebEnrichmentProfile       string   `json:"web_enrichment_profile"`
 		FingerprintBundleSchema    string   `json:"fingerprint_bundle_schema"`
@@ -342,6 +343,10 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.HTTPPhase != "" && request.HTTPPhase != "browser" {
 		writeError(w, 400, "unsupported HTTP phase")
+		return
+	}
+	if !webevidence.ValidPassiveMatcherProfile(request.PassiveMatcherProfile) {
+		writeError(w, 400, "unsupported passive_matcher_profile capability")
 		return
 	}
 	if request.HTTPPhase == "browser" && request.WebBrowserProfile != webevidence.BrowserProfile {
@@ -478,10 +483,11 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 			if !expired {
 				var incompatible bool
 				checkErr := tx.QueryRow(r.Context(), `SELECT type='http' AND (COALESCE(payload->>'phase','')<>$7 OR ($7='browser' AND $8<>'wapp-browser-v1') OR ((payload ? 'web_scan_options') AND NOT $9) OR
+                    (COALESCE(payload->'web_scan_options'->>'passive_matcher_profile','')<>'' AND payload->'web_scan_options'->>'passive_matcher_profile'<>$10) OR
                     (COALESCE(payload->>'web_profile','')<>'' AND
                     (payload->>'web_profile'<>$2 OR CASE WHEN COALESCE(payload->>'fingerprint_bundle_schema','')='' THEN NOT (payload->>'fingerprint_bundle'=$3 OR payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $3='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE NOT (payload->>'fingerprint_bundle_schema'=$4 OR payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $4='shen-fingerprint-bundle-v2') OR $4='' END)) OR
                     (COALESCE(payload->>'web_enrichment_profile','')<>'' AND payload->>'web_enrichment_profile'<>$5) OR (COALESCE(payload->>'web_execution_profile','')<>'' AND payload->>'web_execution_profile'<>$6))
-                    FROM tasks WHERE id=$1`, *previousTaskID, request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions).Scan(&incompatible)
+                    FROM tasks WHERE id=$1`, *previousTaskID, request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, request.PassiveMatcherProfile).Scan(&incompatible)
 				if checkErr != nil {
 					writeError(w, 500, "load claim compatibility failed")
 					return
@@ -560,6 +566,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 			AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$9)
             AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$14)
  AND (NOT (t.payload ? 'web_scan_options') OR $16)
+ AND (COALESCE(t.payload->'web_scan_options'->>'passive_matcher_profile','')='' OR t.payload->'web_scan_options'->>'passive_matcher_profile'=$21)
  AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')<>'browser' OR ($15='wapp-browser-v1' AND (SELECT count(*) FROM tasks b WHERE b.worker_id=$2 AND b.session_id=$3 AND b.payload->>'phase'='browser' AND b.state='leased' AND b.lease_until>now())<$20))
  AND (t.type<>'http' OR NOT r.requires_httpx_cff OR $4)
             AND (t.type<>'http' OR COALESCE(t.payload->>'web_profile','')='' OR (t.payload->>'web_profile'=$7 AND CASE WHEN COALESCE(t.payload->>'fingerprint_bundle_schema','')='' THEN (t.payload->>'fingerprint_bundle'=$8 OR t.payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $8='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE $10<>'' AND (t.payload->>'fingerprint_bundle_schema'=$10 OR t.payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $10='shen-fingerprint-bundle-v2') END))
@@ -580,7 +587,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
 				AND active_target.state='leased' AND active_target.lease_until > now()))))
 		ORDER BY r.last_claim_at,r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`,
-			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
+			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
@@ -627,6 +634,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 			AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$14)
             AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$19)
  AND (NOT (t.payload ? 'web_scan_options') OR $21)
+ AND (COALESCE(t.payload->'web_scan_options'->>'passive_matcher_profile','')='' OR t.payload->'web_scan_options'->>'passive_matcher_profile'=$28)
  AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')<>'browser' OR ($20='wapp-browser-v1' AND (SELECT count(*) FROM tasks b WHERE b.worker_id=$3 AND b.session_id=$4 AND b.payload->>'phase'='browser' AND b.state='leased' AND b.lease_until>now())<$27))
  AND (t.type<>'http' OR NOT $8 OR $9)
             AND (t.type<>'http' OR COALESCE(t.payload->>'web_profile','')='' OR (t.payload->>'web_profile'=$12 AND CASE WHEN COALESCE(t.payload->>'fingerprint_bundle_schema','')='' THEN (t.payload->>'fingerprint_bundle'=$13 OR t.payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $13='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE $15<>'' AND (t.payload->>'fingerprint_bundle_schema'=$15 OR t.payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $15='shen-fingerprint-bundle-v2') END))
@@ -653,7 +661,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
             WHERE NOT $5 OR lane.service
             ORDER BY next.reserved DESC NULLS LAST,next.created_at,next.id LIMIT 1`,
 			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
-			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity).Scan(
+			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile).Scan(
 			&taskID, &runID, &typeName, &payload, &targetKey)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if retry {

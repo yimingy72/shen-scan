@@ -50,6 +50,10 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if request.WebScanOptions != nil && (!webevidence.ValidPassiveMatcherProfile(request.WebScanOptions.PassiveMatcherProfile) || !request.WebScanOptions.Passive && request.WebScanOptions.PassiveMatcherProfile != "") {
+		writeError(w, 400, "unsupported passive_matcher_profile or passive matching is disabled")
+		return
+	}
 	request.Name = strings.TrimSpace(request.Name)
 	if request.Name == "" || len(request.Name) > 200 {
 		writeError(w, http.StatusBadRequest, "name must contain 1 to 200 characters")
@@ -118,6 +122,9 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	if snapshot.WebScanOptions == nil {
 		options := webevidence.DefaultWebScanOptions()
 		snapshot.WebScanOptions = &options
+	}
+	if snapshot.WebScanOptions.Passive && snapshot.WebScanOptions.PassiveMatcherProfile == "" {
+		snapshot.WebScanOptions.PassiveMatcherProfile = webevidence.PassiveIRProfile
 	}
 	if err = freezeBrowserMetadata(&snapshot); err != nil {
 		writeError(w, 500, "freeze browser fingerprint metadata failed")

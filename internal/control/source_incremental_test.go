@@ -27,6 +27,7 @@ import (
 	ir "scanplatform/internal/httpfpir"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/rulesource"
+	"scanplatform/internal/webevidence"
 )
 
 func sourceIREvidence(t *testing.T, name string, value any) {
@@ -422,5 +423,75 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 	var count int
 	if err := s.db.QueryRow(context.Background(), `SELECT count(*) FROM rule_library WHERE source_id='nuclei-templates'`).Scan(&count); err != nil || count != 0 {
 		t.Fatal("file inventory gained execution eligibility")
+	}
+}
+
+func TestSourceIRPassiveProfileFreezingAndClaim(t *testing.T) {
+	s, h := newPolicyTestServer(t, "source_ir_profile")
+	ctx := context.Background()
+	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
+		t.Fatal(err)
+	}
+	for _, options := range []webevidence.WebScanOptions{{Passive: true, PassiveMatcherProfile: "unknown"}, {PassiveMatcherProfile: webevidence.PassiveIRProfile}} {
+		callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "invalid profile", "targets": []string{"profile.example"}, "modes": []string{"http"}, "web_scan_options": options}, 400, nil)
+	}
+	var fresh, legacy Run
+	for name, destination := range map[string]*Run{"new-profile": &fresh, "historical-fixture": &legacy} {
+		callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": name, "targets": []string{name + ".example"}, "modes": []string{"http"}}, 201, destination)
+		if destination.WebScanOptions == nil || destination.WebScanOptions.PassiveMatcherProfile != webevidence.PassiveIRProfile {
+			t.Fatal("new passive run did not freeze profile")
+		}
+	}
+	// Simulate the unchanged pre-upgrade wire shape, before any attempt starts.
+	if _, err := s.db.Exec(ctx, `UPDATE runs SET rules_snapshot=jsonb_set(rules_snapshot,'{web_scan_options}',(rules_snapshot->'web_scan_options')-'passive_matcher_profile') WHERE id=$1`, legacy.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{web_scan_options}',(payload->'web_scan_options')-'passive_matcher_profile') WHERE run_id=$1`, legacy.ID); err != nil {
+		t.Fatal(err)
+	}
+	register := func(instance string) (string, string) {
+		var worker struct {
+			ID    string `json:"worker_id"`
+			Token string `json:"worker_token"`
+		}
+		callAPI(t, h, http.MethodPost, "/api/workers/register", "join-policy", map[string]any{"instance_id": instance, "hostname": "fixture", "session_id": instance}, 200, &worker)
+		return worker.ID, worker.Token
+	}
+	request := func(worker, session, id, profile string) map[string]any {
+		return map[string]any{
+			"worker_id": worker, "session_id": session, "request_id": id, "types": []string{"http"}, "supports_confirmed_stop": true, "supports_http_request_budget": true, "supports_web_scan_options": true, "use_rule_sets": true, "supports_httpx_cff": true,
+			"web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "web_execution_profile": webevidence.FullProfile, "fingerprint_bundle": webevidence.FingerprintBundle, "passive_matcher_profile": profile,
+		}
+	}
+	oldID, oldToken := register("legacy-profile-worker")
+	var claim struct {
+		Task *Task `json:"task"`
+	}
+	callAPI(t, h, http.MethodPost, "/api/tasks/claim", oldToken, request(oldID, "legacy-profile-worker", "old-empty-profile", ""), 200, &claim)
+	if claim.Task == nil || claim.Task.RunID != legacy.ID {
+		t.Fatal("legacy empty-profile task became unavailable")
+	}
+	claim.Task = nil
+	callAPI(t, h, http.MethodPost, "/api/tasks/claim", oldToken, request(oldID, "legacy-profile-worker", "old-cannot-ignore-new-profile", ""), 200, &claim)
+	if claim.Task != nil {
+		t.Fatal("legacy worker claimed new profile")
+	}
+	newID, newToken := register("ir-profile-worker")
+	callAPI(t, h, http.MethodPost, "/api/tasks/claim", newToken, request(newID, "ir-profile-worker", "unknown-profile", "unknown"), 400, nil)
+	callAPI(t, h, http.MethodPost, "/api/tasks/claim", newToken, request(newID, "ir-profile-worker", "correct-profile", webevidence.PassiveIRProfile), 200, &claim)
+	if claim.Task == nil || claim.Task.RunID != fresh.ID {
+		t.Fatal("profile-capable worker did not receive new task")
+	}
+	var payload struct {
+		WebScanOptions *webevidence.WebScanOptions `json:"web_scan_options"`
+	}
+	if err := json.Unmarshal(claim.Task.Payload, &payload); err != nil || payload.WebScanOptions == nil || payload.WebScanOptions.PassiveMatcherProfile != webevidence.PassiveIRProfile {
+		t.Fatalf("profile not in frozen task payload: %s", claim.Task.Payload)
+	}
+	sourceIREvidence(t, "passive-profile-claim", map[string]any{"new_run": fresh.ID, "historical_fixture_run": legacy.ID, "profile": payload.WebScanOptions.PassiveMatcherProfile, "legacy_worker_new_task": false, "capable_worker_new_task": true})
+	claim.Task = nil
+	callAPI(t, h, http.MethodPost, "/api/tasks/claim", newToken, request(newID, "ir-profile-worker", "correct-profile", ""), 200, &claim)
+	if claim.Task != nil {
+		t.Fatal("idempotent claim replay ignored removed profile capability")
 	}
 }
