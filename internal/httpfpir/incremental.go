@@ -16,6 +16,7 @@ import (
 const IncrementalSchema = "shen-http-fp-incremental-shadow-v2"
 
 var ErrIncompatibleIncremental = errors.New("incompatible offline incremental contract; reimport saved sources with the reviewed converter")
+var ErrAmbiguousPassiveIdentity = errors.New("ambiguous passive source identity")
 
 // CompileStamp freezes every dependency of this offline conversion. Epochs
 // invalidate artifacts; they do not select a different implementation/policy.
@@ -266,9 +267,8 @@ func saveConversion(dir, key string, a CachedConversion) error {
 	return WriteOfflineFile(filepath.Join(dir, key+".json"), b)
 }
 
-// Match equal content first, then pair remaining occurrences within one named
-// upstream identity. Repeated names have no stronger identity upstream: changed
-// members of such groups are explicitly marked ambiguous, not silently merged.
+// Reuse immutable occurrences and unique content matches before considering
+// order. Remaining non-unique pairs cannot establish ownership of local state.
 func matchPassive(inputs []PassiveInput, previous *IncrementalSnapshot) []IncrementalRecord {
 	groups := map[string][]int{}
 	if previous != nil {
@@ -281,19 +281,58 @@ func matchPassive(inputs []PassiveInput, previous *IncrementalSnapshot) []Increm
 	for i := range assign {
 		assign[i] = -1
 	}
-	// Reserve exact bytes, then canonical content, before assigning edited slots.
-	for _, exactRaw := range []bool{true, false} {
+	unique := func(key func(PassiveInput) string) {
+		oldKeys, newKeys := map[string][]int{}, map[string][]int{}
+		if previous != nil {
+			for j, row := range previous.Records {
+				if !matched[j] {
+					k := lineageBase(row.Input) + ":" + key(row.Input)
+					oldKeys[k] = append(oldKeys[k], j)
+				}
+			}
+		}
+		for i, in := range inputs {
+			if assign[i] < 0 {
+				k := lineageBase(in) + ":" + key(in)
+				newKeys[k] = append(newKeys[k], i)
+			}
+		}
 		for i, in := range inputs {
 			if assign[i] >= 0 {
 				continue
 			}
-			for _, j := range groups[lineageBase(in)] {
-				old := previous.Records[j].Input.Item
-				same := exactRaw && old.RawSHA256 == in.Item.RawSHA256 || !exactRaw && old.CanonicalSHA256 == in.Item.CanonicalSHA256
-				if !matched[j] && same {
-					assign[i], matched[j] = j, true
-					break
-				}
+			k := lineageBase(in) + ":" + key(in)
+			if len(oldKeys[k]) == 1 && len(newKeys[k]) == 1 {
+				j := oldKeys[k][0]
+				assign[i], matched[j] = j, true
+			}
+		}
+	}
+	unique(func(in PassiveInput) string {
+		return in.Item.Container.SHA256 + ":" + in.Item.Selector + ":" + in.Item.RawSHA256
+	})
+	unique(func(in PassiveInput) string { return in.Item.RawSHA256 })
+	unique(func(in PassiveInput) string { return in.Item.CanonicalSHA256 })
+	remaining := map[string][]int{}
+	for i, in := range inputs {
+		if assign[i] < 0 {
+			remaining[lineageBase(in)] = append(remaining[lineageBase(in)], i)
+		}
+	}
+	ambiguousOld, ambiguousNew := map[int]bool{}, map[int]bool{}
+	for base, incoming := range remaining {
+		var old []int
+		for _, j := range groups[base] {
+			if !matched[j] {
+				old = append(old, j)
+			}
+		}
+		if len(old) > 0 && (len(old) > 1 || len(incoming) > 1) {
+			for _, j := range old {
+				ambiguousOld[j] = true
+			}
+			for _, i := range incoming {
+				ambiguousNew[i] = true
 			}
 		}
 	}
@@ -320,15 +359,15 @@ func matchPassive(inputs []PassiveInput, previous *IncrementalSnapshot) []Increm
 	var rows []IncrementalRecord
 	for i, in := range inputs {
 		base := lineageBase(in)
-		row := IncrementalRecord{Input: in, UpstreamPresent: true, Change: "added"}
+		row := IncrementalRecord{Input: in, UpstreamPresent: true, Change: "added", AmbiguousEdit: ambiguousNew[i]}
 		if j := assign[i]; j >= 0 {
 			old := previous.Records[j]
 			row.LineageID, row.Slot = old.LineageID, old.Slot
+			row.AmbiguousEdit = old.AmbiguousEdit || ambiguousOld[j] || row.AmbiguousEdit
 			if old.UpstreamPresent {
 				row.Change = "unchanged"
 				if old.Input.Item.RawSHA256 != in.Item.RawSHA256 || old.Input.LoadStatus != in.LoadStatus || old.Input.Name != in.Name {
 					row.Change = "modified"
-					row.AmbiguousEdit = len(groups[base]) > 1
 				}
 			}
 			row.Moved = old.Input.Item.Selector != in.Item.Selector
@@ -347,12 +386,17 @@ func matchPassive(inputs []PassiveInput, previous *IncrementalSnapshot) []Increm
 			if !matched[j] {
 				row := old
 				row.UpstreamPresent, row.Change, row.Moved = false, "removed", false
+				row.AmbiguousEdit = row.AmbiguousEdit || ambiguousOld[j]
 				row.Action, row.Invalidations, row.LastGood = "", nil, nil
 				rows = append(rows, row)
 			}
 		}
 	}
 	return rows
+}
+
+func identityConflict(row IncrementalRecord, previous *IncrementalSnapshot) error {
+	return fmt.Errorf("%w: source=%s path=%s upstream_id=%q lineage=%s; cannot determine the owner of local state or last-good content; restore a trusted pre-ambiguity snapshot (input snapshot=%s parent=%s), then retain a unique content match or explicitly clear only the affected overlay there; no new snapshot was written", ErrAmbiguousPassiveIdentity, row.Input.Item.Container.Source, row.Input.Item.Container.Path, row.Input.Item.UpstreamID, row.LineageID, previous.ID, previous.Previous)
 }
 
 // ImportPassive performs no IO except local cache files. Inputs are the entire
@@ -408,7 +452,11 @@ func ImportPassive(inputs []PassiveInput, previous *IncrementalSnapshot, stamp C
 		}
 	}
 	for i := range s.Records {
-		s.Records[i].Overlay = overlays[s.Records[i].LineageID]
+		row := &s.Records[i]
+		row.Overlay = overlays[row.LineageID]
+		if row.AmbiguousEdit && (row.Overlay.Content != nil || row.Overlay.Enabled != nil || row.Overlay.Deleted || old[row.LineageID].LastGood != nil) {
+			return nil, identityConflict(*row, previous)
+		}
 	}
 	graph := passiveGraphRevision(s.Records)
 	memory := map[string]CachedConversion{}
@@ -546,6 +594,9 @@ func ImportPassive(inputs []PassiveInput, previous *IncrementalSnapshot, stamp C
 					good = &LastGood{prior.Input, prior.Overlay, prior.Candidate}
 				}
 				if good != nil {
+					if row.AmbiguousEdit {
+						return nil, identityConflict(*row, previous)
+					}
 					copy := *good
 					row.LastGood = &copy
 					row.Disposition = "last_known_good_for_review"

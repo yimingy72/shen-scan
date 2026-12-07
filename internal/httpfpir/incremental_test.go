@@ -49,7 +49,7 @@ func TestPassiveIncrementalIdentityAndRebuild(t *testing.T) {
 	changed := []PassiveInput{passiveFixture("A", "edited", 0), passiveFixture("A", "a", 1), passiveFixture("C", "c", 2)}
 	edit := runPassive(t, changed, move, stamp, nil, cache)
 	// Exact matches are reserved first: the unmodified duplicate keeps its slot.
-	if edit.Stats.Added != 1 || edit.Stats.Modified != 1 || edit.Stats.Removed != 1 || edit.Stats.AdapterCalls != 2 || !edit.Records[0].AmbiguousEdit || edit.Records[0].LineageID != first.Records[2].LineageID {
+	if edit.Stats.Added != 1 || edit.Stats.Modified != 1 || edit.Stats.Removed != 1 || edit.Stats.AdapterCalls != 2 || edit.Records[0].AmbiguousEdit || edit.Records[0].LineageID != first.Records[0].LineageID {
 		t.Fatalf("edit/delete/add or ambiguity lost: %+v", edit.Stats)
 	}
 	key := edit.Records[0].CacheKey
@@ -70,6 +70,69 @@ func TestPassiveIncrementalIdentityAndRebuild(t *testing.T) {
 		if invalid.Stats.Invalidated != 3 || invalid.Stats.AdapterCalls != 3 {
 			t.Fatalf("dependency change did not invalidate: %+v", invalid.Stats)
 		}
+	}
+}
+
+func TestPassiveIncrementalAmbiguousStateOwnership(t *testing.T) {
+	stamp, cache := CurrentCompileStamp(fb.Digest(nil)), t.TempDir()
+	inputs := []PassiveInput{passiveFixture("Same", "member-A", 0), passiveFixture("Same", "member-B", 1), passiveFixture("Other", "other", 2)}
+	first := runPassive(t, inputs, nil, stamp, nil, cache)
+	aid, otherID := first.Records[0].LineageID, first.Records[2].LineageID
+	no := false
+	for name, state := range map[string]LocalOverlay{
+		"content": {Content: passiveFixture("Same", "LOCAL-A", 0).Item.Raw},
+		"switch":  {Enabled: &no},
+		"deleted": {Deleted: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			previous := runPassive(t, inputs, first, stamp, map[string]LocalOverlay{aid: state, otherID: {Enabled: &no}}, cache)
+			before, _ := EncodeIncremental(previous)
+			changed := []PassiveInput{passiveFixture("Same", "member-B-v2", 0), passiveFixture("Same", "member-A-v2", 1), inputs[2]}
+			for retry := 0; retry < 2; retry++ {
+				if result, err := ImportPassive(changed, previous, stamp, nil, cache, true); result != nil || !errors.Is(err, ErrAmbiguousPassiveIdentity) {
+					t.Fatalf("guessed owner accepted: %v", err)
+				}
+			}
+			// Also protect the old member that order pairing would retire.
+			if _, err := ImportPassive(changed[:1], previous, stamp, nil, cache, false); !errors.Is(err, ErrAmbiguousPassiveIdentity) {
+				t.Fatal("ambiguous removal transferred/discarded protected state", err)
+			}
+			after, _ := EncodeIncremental(previous)
+			if !bytes.Equal(before, after) {
+				t.Fatal("conflict modified the trusted snapshot")
+			}
+			// A unique canonical match reserves B despite a raw formatting edit;
+			// A is then the only remaining owner.
+			canonical := passiveFixture("Same", "member-B", 0)
+			canonical.Item.Raw = []byte(" \n" + string(canonical.Item.Raw) + "\n")
+			unique := []PassiveInput{canonical, passiveFixture("Same", "member-A-v2", 1), inputs[2]}
+			resolved := runPassive(t, unique, previous, stamp, nil, cache)
+			if resolved.Records[1].LineageID != aid || resolved.Records[1].AmbiguousEdit || !reflect.DeepEqual(resolved.Records[1].Overlay, state) || resolved.Records[2].Enabled || resolved.Records[2].LineageID != otherID {
+				t.Fatal("unique content match lost owner or unrelated state")
+			}
+		})
+	}
+	// With no local state, an unresolved lineage stays visibly unresolved.
+	changed := []PassiveInput{passiveFixture("Same", "member-B-v2", 0), passiveFixture("Same", "member-A-v2", 1), inputs[2]}
+	ambiguous := runPassive(t, changed, first, stamp, nil, cache)
+	repeated := runPassive(t, changed, ambiguous, stamp, nil, cache)
+	if !repeated.Records[0].AmbiguousEdit || !repeated.Records[1].AmbiguousEdit {
+		t.Fatal("repeat erased unresolved identity")
+	}
+	if _, err := ImportPassive(changed, ambiguous, stamp, map[string]LocalOverlay{aid: {Enabled: &no}}, cache, false); !errors.Is(err, ErrAmbiguousPassiveIdentity) {
+		t.Fatal("old visibly ambiguous v2 lineage acquired protected state", err)
+	}
+	// Even without an overlay, no valid artifact may become the last-good of
+	// an unrelated guessed member when its new conversion fails.
+	bad := append([]PassiveInput(nil), changed...)
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(bad[0].Item.Raw, &fields)
+	fields["unknown"] = json.RawMessage("true")
+	bad[0].Item.Raw, _ = json.Marshal(fields)
+	canonical, _ := fb.CanonicalRecord(bad[0].Item.Raw)
+	bad[0].Item.CanonicalSHA256 = fb.Digest(canonical)
+	if _, err := ImportPassive(bad, first, stamp, nil, cache, true); !errors.Is(err, ErrAmbiguousPassiveIdentity) {
+		t.Fatal("last-good artifact was assigned to an unknown member", err)
 	}
 }
 
