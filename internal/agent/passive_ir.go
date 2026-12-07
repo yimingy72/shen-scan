@@ -20,10 +20,13 @@ func (a *Agent) matchProfiledHTTPBundle(ctx context.Context, input webevidence.M
 		}
 	}
 	output, err := a.matchHTTPBundle(ctx, input, schema, resolve)
-	if err == nil {
-		return acceptPassiveExecution(input, output)
+	output, proofErr := acceptPassiveExecution(input, output)
+	if err != nil {
+		// Decoded error replies may carry partial results. Filter their proof
+		// too, while preserving the original helper/transport failure.
+		return output, err
 	}
-	return output, err
+	return output, proofErr
 }
 
 func acceptPassiveExecution(input webevidence.MatchRequest, output webevidence.MatchResult) (webevidence.MatchResult, error) {
