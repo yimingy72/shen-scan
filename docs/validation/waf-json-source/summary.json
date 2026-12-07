@@ -1,0 +1,59 @@
+{
+  "before_pair_exit": "1",
+  "after_agent_control_pg_exit": "0",
+  "helper_nonhtml_exit": "0",
+  "helper_static_exit": "0",
+  "ui_exit": "0",
+  "json_preview_bytes": 19,
+  "small_json": {
+    "block_reason": "waf-blocked",
+    "children": 0,
+    "coverage": "partial",
+    "decoded_bytes": 19,
+    "excerpt_bytes": 19,
+    "outcome": "incomplete",
+    "parent_sha256": "35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04",
+    "waf": {
+      "url": "https://fixture.test/",
+      "status_code": 403,
+      "waf_vendor": "Cloudflare",
+      "waf_challenge": true,
+      "blocked_by_waf": true,
+      "signals": [
+        "cf-mitigated-challenge",
+        "block-status"
+      ],
+      "response_html": "eyJlcnJvciI6ImJsb2NrZWQifQ==",
+      "response_sha256": "35a004e02cdeaeaf1c6d9049d95cbbd54019826616129232a5a32377a44ded04",
+      "response_body_storage": "inline"
+    }
+  },
+  "long_json": {
+    "block_reason": "waf-blocked",
+    "children": 0,
+    "coverage": "partial",
+    "decoded_bytes": 163872,
+    "excerpt_bytes": 131072,
+    "outcome": "incomplete",
+    "parent_sha256": "1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d",
+    "waf": {
+      "url": "https://fixture.test/",
+      "status_code": 403,
+      "waf_vendor": "Cloudflare",
+      "waf_challenge": true,
+      "blocked_by_waf": true,
+      "signals": [
+        "cf-mitigated-challenge",
+        "block-status"
+      ],
+      "response_sha256": "1816d0913f08c3451c2117947de42d355c1630092d868922fdae0e8b4f398c3d",
+      "response_body_storage": "hash_only"
+    }
+  },
+  "dom_panels": 0,
+  "ui_errors": [],
+  "web_tree": "4f139e44ed2f0c5598518baabb83fc261638cf00",
+  "reuse_existing_dist": true,
+  "dist_index_sha256": "7f74918500f1f629a41a881962e77b92056cc2cadfcf199dee74c797a6638702",
+  "dist_results_js_sha256": "6939612e73687a27dbdd43d02d155669f4d90e960bf7e61a4695c7432c1e1e4e"
+}
