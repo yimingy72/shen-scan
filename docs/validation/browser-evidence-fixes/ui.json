@@ -1,0 +1,85 @@
+{
+  "errors": [],
+  "list_success": "\tfixture.invalid\t\nhttps://fixture.invalid/success-active\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nsuccess-active\n—\n\t—\t\n主动指纹完成\n查看报文",
+  "expanded_success": "HTTP 执行记录\nhttpx 完整 Runner\n已授权请求 1\n主动指纹完成\n主动执行单元：已完成 1 · 剩余 0 · 本段网络请求 1\nWapp JS / DOM\n观测完成\n0 次请求\n已求值 1 / 1 条 · 不兼容 0 · 未完成 0\n匹配与执行证据\nhttpx 元信息\n主动规则执行结局\n逐请求报文 · 0 条",
+  "list_waf_no_image": "\tfixture.invalid\t\nhttps://fixture.invalid/waf-no-image\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 部分完成\n\t未保存截图\n截图未通过存储校验：invalid image\n\t\nwaf-no-image\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：截图未通过存储校验：invalid image\n查看报文",
+  "drawer_waf_no_image": "https://fixture.invalid/waf-no-image\n200\n来源任务\nBrowser evidence fixes review\n\n\n探测目标\nfixture.invalid\n\t\n连接地址\n127.0.0.1:443\n\n\n页面标题\nwaf-no-image\n\n\nServer\n—\n\t\n发现时间\n2026/12/7 09:00:00\n未保存截图\n截图未通过存储校验：invalid image\nWAF / Cloudflare 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：截图未通过存储校验：invalid image\nHTTP 执行记录\nhttpx 完整 Runner\n已授权请求 1\n主动指纹完成\n主动执行单元：已完成 1 · 剩余 0 · 本段网络请求 1\nWapp JS / DOM\n部分完成\n次请求\n已求值 / 条 · 不兼容 · 未完成\nWAF / Cloudflare 拦截，已停止挑战验证\n匹配与执行证据\nhttpx 元信息\n主动规则执行结局\n逐请求报文 · 0 条\n这条历史结果未保存原始报文。",
+  "screenshot_modal_address": "入口：http://127.0.0.1:46461/start\n截图页：http://127.0.0.1:46461/captured#actual-fragment",
+  "all_rows": " \n\t\n来源目标\n\t\nURL / 连接地址\n\t\nHTTP\n\t\n首页\n\t\n页面标题 / Server\n\t\nCMS / 框架\n\t\n收集状态 / 原因\n\n\tfixture.invalid\t\nhttps://fixture.invalid/success-active\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nsuccess-active\n—\n\t—\t\n主动指纹完成\n查看报文\n\n\nHTTP 执行记录\nhttpx 完整 Runner\n已授权请求 1\n主动指纹完成\n主动执行单元：已完成 1 · 剩余 0 · 本段网络请求 1\nWapp JS / DOM\n观测完成\n0 次请求\n已求值 1 / 1 条 · 不兼容 0 · 未完成 0\n匹配与执行证据\nhttpx 元信息\n主动规则执行结局\n逐请求报文 · 0 条\n\n\tfixture.invalid\t\nhttps://fixture.invalid/tls-selfsigned\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\ntls-selfsigned — UI state fixture only; TLS independently checked by Go tests\n—\n\t—\t\n主动指纹完成\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/tls-expired\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\ntls-expired — UI state fixture only; TLS independently checked by Go tests\n—\n\t—\t\n主动指纹完成\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/unauthenticated-401\n127.0.0.1:443 · HTTPS\n\t\n401\nJS/DOM 完成\n\t\n\t\nUnauthorized — no credentials supplied\n—\n\t—\t\n主动指纹完成\n查看报文\n\n\tfixture.invalid\t\nhttp://127.0.0.1:46461/start\n未记录连接 IP\n\t\n200\n\t\nWAF / Cloudflare 拦截，已停止挑战验证\n\t\nActual screenshot-only redirect WAF document\n—\n\t—\t\n主动指纹未开启\nWAF / 防护系统 拦截（已截留拦截页截图），未尝试验证或绕过\n截图：some page resources were blocked or incomplete\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/waf-retained\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 部分完成\n\t\nWAF / Cloudflare 拦截，已停止挑战验证\n\t\nwaf-retained\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（已截留拦截页截图），未尝试验证或绕过\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/waf-no-image\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 部分完成\n\t未保存截图\n截图未通过存储校验：invalid image\n\t\nwaf-no-image\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：截图未通过存储校验：invalid image\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/pending-memory\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 未完成\n\t截图未完成\t\npending-memory\n—\n\t—\t\n主动指纹完成\nJS / DOM：内存准入暂缓，尚未启动渲染\n截图：内存准入暂缓，尚未启动渲染\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/failed-timeout\n127.0.0.1:443 · HTTPS\n\t\n200\nfailed\n\t截图失败\n探测请求超时或执行截止时间已到\n\t\nfailed-timeout\n—\n\t—\t\n主动指纹完成\nJS / DOM：探测请求超时或执行截止时间已到\n截图：探测请求超时或执行截止时间已到\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/legacy-missing-fields\n127.0.0.1:443 · HTTPS\n\t\n200\n\t—\t\nlegacy-missing-fields\n—\n\t—\t\n主动指纹完成\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/active-partial\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nactive-partial\n—\n\t—\t\n主动指纹未完成：已达请求预算上限\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/active-disabled\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nactive-disabled\n—\n\t—\t\n主动指纹未开启\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/active-unknown\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nactive-unknown\n—\n\t—\t\n主动指纹状态未知：未加载或未保存主动规则执行摘要\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/waf-empty-response\n127.0.0.1:443 · HTTPS\n\t\n403\n\t跳过截图\n目标首页未返回有效 HTML 响应\n\t\nwaf-empty-response\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\nJS / DOM：目标首页未返回有效 HTML 响应\n截图：目标首页未返回有效 HTML 响应\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/waf-non-html-content-type\n127.0.0.1:443 · HTTPS\n\t\n403\n\t跳过截图\n非 HTML 响应，跳过渲染\n\t\nwaf-non-html-content-type\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\nJS / DOM：非 HTML 响应，跳过渲染\n截图：非 HTML 响应，跳过渲染\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/waf-reference-missing\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t未保存截图\n截图引用不可读取，未保存截图\n\t\nwaf-reference-missing\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：截图引用不可读取，未保存截图\n查看报文\n\n\tfixture.invalid\t\nhttps://fixture.invalid/shot-summary-only\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t未保存截图\t\nshot-summary-only\n—\n\t—\t\n主动指纹完成\n截图：未取得可读取的已保存截图\n查看报文",
+  "active-partial": "\tfixture.invalid\t\nhttps://fixture.invalid/active-partial\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nactive-partial\n—\n\t—\t\n主动指纹未完成：已达请求预算上限\n查看报文",
+  "active-unknown": "\tfixture.invalid\t\nhttps://fixture.invalid/active-unknown\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t\n\t\nactive-unknown\n—\n\t—\t\n主动指纹状态未知：未加载或未保存主动规则执行摘要\n查看报文",
+  "waf-empty-response": "\tfixture.invalid\t\nhttps://fixture.invalid/waf-empty-response\n127.0.0.1:443 · HTTPS\n\t\n403\n\t跳过截图\n目标首页未返回有效 HTML 响应\n\t\nwaf-empty-response\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\nJS / DOM：目标首页未返回有效 HTML 响应\n截图：目标首页未返回有效 HTML 响应\n查看报文",
+  "waf-non-html-content-type": "\tfixture.invalid\t\nhttps://fixture.invalid/waf-non-html-content-type\n127.0.0.1:443 · HTTPS\n\t\n403\n\t跳过截图\n非 HTML 响应，跳过渲染\n\t\nwaf-non-html-content-type\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\nJS / DOM：非 HTML 响应，跳过渲染\n截图：非 HTML 响应，跳过渲染\n查看报文",
+  "waf-reference-missing": "\tfixture.invalid\t\nhttps://fixture.invalid/waf-reference-missing\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t未保存截图\n截图引用不可读取，未保存截图\n\t\nwaf-reference-missing\n—\n\t—\t\n主动指纹完成\nWAF / 防护系统 拦截（未保存拦截页截图），未尝试验证或绕过\n截图：截图引用不可读取，未保存截图\n查看报文",
+  "shot-summary-only": "\tfixture.invalid\t\nhttps://fixture.invalid/shot-summary-only\n127.0.0.1:443 · HTTPS\n\t\n200\nJS/DOM 完成\n\t未保存截图\t\nshot-summary-only\n—\n\t—\t\n主动指纹完成\n截图：未取得可读取的已保存截图\n查看报文",
+  "api_events": [
+    {
+      "method": "GET",
+      "url": "/api/worker-pool"
+    },
+    {
+      "method": "GET",
+      "url": "/api/runs?summary=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/runs/review/results?q=&filter=&limit=50&offset=0"
+    },
+    {
+      "method": "GET",
+      "url": "/api/runs/review/http?target=&q=&status=responded&limit=50&offset=0"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/success-active/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/tls-selfsigned/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/tls-expired/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/unauthenticated-401/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/redirect-capture/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/waf-retained/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/active-partial/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/active-disabled/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/active-unknown/screenshot?thumbnail=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/success-active"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/waf-no-image"
+    },
+    {
+      "method": "GET",
+      "url": "/api/observations/redirect-capture/screenshot"
+    },
+    {
+      "method": "GET",
+      "url": "/api/review-events"
+    }
+  ]
+}

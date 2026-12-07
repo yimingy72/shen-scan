@@ -20,6 +20,7 @@ try {
  assert.doesNotMatch(result.list_success,/主动指纹未完成|主动指纹状态未知/)
  await page.screenshot({path:'.cache/browser-evidence-fixes/after/ui-list.png',fullPage:true})
  await success.locator('.ant-table-row-expand-icon').click()
+ await page.locator('tr.ant-table-expanded-row').first().getByText('主动指纹完成',{exact:true}).waitFor({timeout:60000})
  result.expanded_success=await page.locator('tr.ant-table-expanded-row').first().innerText()
  assert.match(result.expanded_success,/主动指纹完成/)
  await page.screenshot({path:'.cache/browser-evidence-fixes/after/ui-expanded.png',fullPage:true})
@@ -27,6 +28,7 @@ try {
  result.list_waf_no_image=await invalid.innerText()
  await invalid.getByRole('button',{name:'查看报文',exact:true}).click()
  const drawer=page.locator('.ant-drawer-body');await drawer.waitFor({timeout:60000})
+ await drawer.getByText(/截图未通过存储校验/).first().waitFor({timeout:60000})
  result.drawer_waf_no_image=await drawer.innerText()
  for(const text of [result.list_waf_no_image,result.drawer_waf_no_image]) {
   assert.match(text,/未保存拦截页截图/);assert.match(text,/截图未通过存储校验/);assert.doesNotMatch(text,/已截留拦截页截图/)
@@ -40,6 +42,7 @@ try {
  assert.match(result.screenshot_modal_address,/入口：.*\/start/)
  assert.match(result.screenshot_modal_address,/截图页：.*\/captured#actual-fragment/)
  await modal.locator('.http-screenshot-full img').waitFor({timeout:60000})
+ await page.waitForFunction(()=>document.querySelector('.ant-modal-body .http-screenshot-full img')?.naturalWidth===1280,null,{timeout:60000})
  assert.equal(await modal.locator('.http-screenshot-full img').evaluate(img=>img.naturalWidth),1280)
  await page.screenshot({path:'.cache/browser-evidence-fixes/after/ui-screenshot-address.png'})
  await page.locator('.ant-modal-close').click()
@@ -50,6 +53,8 @@ try {
  }
  assert.doesNotMatch(await page.locator('tr[data-row-key="active-disabled"]').innerText(),/主动指纹未完成|主动指纹状态未知/)
  assert.match(await page.locator('tr[data-row-key="active-disabled"]').innerText(),/主动指纹未开启/)
+ result.api_events=await (await page.request.get(base+'/api/review-events')).json()
+ assert.equal(result.api_events.some(event=>/observations\/(waf-no-image|waf-reference-missing|shot-summary-only)\/screenshot/.test(event.url)),false,'unavailable artifacts must not offer a screenshot request')
  assert.deepEqual(result.errors,[])
 }catch(error){result.harness_error=error.message;throw error}finally{
  await writeFile('.cache/browser-evidence-fixes/after/ui-review.json',JSON.stringify(result,null,2))
