@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/netip"
 	"os/exec"
 	"strconv"
@@ -22,6 +23,7 @@ const fastServiceTimeout = 350 * time.Millisecond
 // A protocol decision requires bytes from a parser, never a port-table guess.
 // Unknown banners survive in the fallback observation and remain Web candidates.
 func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool) {
+	entryCtx := ctx
 	obs := nmapObservation(ep)
 	obs.Engine = "go-fastpath-v1"
 	obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "incomplete", webCandidate(true)
@@ -77,7 +79,6 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		return obs, false
 	}
 	var probe []byte
-	var releaseHTTP func()
 	respHint := len(banner) > 0 && bytes.Contains(banner, []byte("\r\n")) && strings.ContainsRune("+-:$*", rune(banner[0]))
 	switch {
 	case ep.Port == 5432:
@@ -89,26 +90,12 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	case ep.Port == 11211:
 		probe = []byte("version\r\n")
 	default:
-		// HTTP service detection uses the same actual-IP admission path as Web
-		// execution. Its per-probe remaining budget prevents speculative leases.
-		release, lockErr := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
-		if lockErr != nil {
-			obs.Error = lockErr.Error()
-			return obs, false
-		}
-		releaseHTTP = onceRelease(func() { conn.Close(); release() })
-		defer releaseHTTP()
-		permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
-		deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), port)
-		if permitErr != nil {
-			obs.Error = permitErr.Error()
-			return obs, false
-		}
-		if !time.Now().Before(deadline) {
-			obs.Error = "service HTTP permit expired"
-			return obs, false
-		}
-		probe = []byte("HEAD / HTTP/1.0\r\nHost: " + serviceHost(ep) + "\r\nUser-Agent: " + a.cfg.ServiceProbeUserAgent + "\r\n\r\n")
+		// Queue without a target socket. The common transport owns the actual
+		// IP through physical Close and starts its network timer after admission.
+		// Keeping the 350ms protocol timer around Control RPCs loses coverage
+		// under ordinary queueing, then exhausts the shared slow-lane budget.
+		conn.Close()
+		return a.fastHTTPService(entryCtx, ep, obs)
 	}
 	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
 	if _, err = conn.Write(probe); err != nil {
@@ -118,9 +105,6 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	banner = readServiceFrame(conn)
 	if confirmFastBanner(&obs, banner) {
 		if obs.Service == "http" && (obs.StatusCode == 400 || obs.StatusCode == 426) {
-			if releaseHTTP != nil {
-				releaseHTTP()
-			}
 			conn.Close()
 			if secured, known := a.fastTLS(ctx, ep, obs); known {
 				return secured, true
@@ -141,13 +125,48 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	}
 	// A nonstandard TLS service gets one bounded ClientHello, with SNI/ALPN.
 	if ep.Port != 5432 && ep.Port != 3389 && ep.Port != 6379 && ep.Port != 11211 && !respHint && ctx.Err() == nil {
-		if releaseHTTP != nil {
-			releaseHTTP()
-		}
 		conn.Close()
 		return a.fastTLS(ctx, ep, obs)
 	}
 	return obs, false
+}
+
+func (a *Agent) fastHTTPService(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
+	ctx = context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
+	transport := &http.Transport{DialContext: a.safeDialer(ep.IP, serviceHost(ep)), DisableKeepAlives: true, MaxResponseHeaderBytes: 4096}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: budgetHTTPTransport{transport: transport, timeout: 120 * time.Millisecond},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	raw := "http://" + net.JoinHostPort(serviceHost(ep), strconv.Itoa(ep.Port)) + "/"
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, raw, nil)
+	if err != nil {
+		obs.Error = err.Error()
+		return obs, false
+	}
+	request.Header.Set("User-Agent", a.cfg.ServiceProbeUserAgent)
+	response, err := client.Do(request)
+	if err != nil {
+		obs.Error = err.Error()
+		return a.fastHTTPServiceTLS(ctx, ep, obs)
+	}
+	banner, err := httputil.DumpResponse(response, false)
+	response.Body.Close()
+	if err != nil || !confirmFastBanner(&obs, banner) {
+		obs.Error = "incomplete HTTP service response"
+		return a.fastHTTPServiceTLS(ctx, ep, obs)
+	}
+	if obs.StatusCode == 400 || obs.StatusCode == 426 {
+		if secured, known := a.fastHTTPServiceTLS(ctx, ep, obs); known {
+			return secured, true
+		}
+	}
+	return obs, true
+}
+
+func (a *Agent) fastHTTPServiceTLS(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
+	probeCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+	defer cancel()
+	return a.fastTLS(probeCtx, ep, obs)
 }
 
 // SSLRequest plus an invalid protocol StartupMessage uses no login or query.
@@ -245,12 +264,13 @@ func (a *Agent) fastTLS(ctx context.Context, ep Endpoint, obs Observation) (Obse
 	}
 	// TLS alone is evidence of TLS, not proof of a non-Web protocol. The Web
 	// candidate remains true, including when the HTTP follow-up is rate limited.
-	release, lockErr := a.acquireHTTPTarget(ctx, httpTargetKey(ep))
+	release, lockErr := beginHTTPRequest(ctx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
 	if lockErr != nil {
 		return obs, true
 	}
 	defer func() { conn.Close(); release() }()
-	permitCtx := context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
+	permitCtx := context.WithValue(ctx, nativeHTTPOwnerKey{}, true)
+	permitCtx = context.WithValue(permitCtx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 	deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
 	if permitErr == nil && time.Now().Before(deadline) {
 		_ = tlsConn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
@@ -417,6 +437,7 @@ func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit
 		}
 		seen[key] = true
 	}
+	slowBudget := boundedTimeout(payload.TimeoutSeconds, 60*time.Second)
 	slow := func(ctx context.Context, ep Endpoint) Observation {
 		obs := nmapObservation(ep)
 		obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "incomplete", webCandidate(true)
@@ -429,7 +450,7 @@ func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit
 			obs.Error = err.Error()
 			return obs
 		}
-		err = a.runNmapBatch(ctx, path, []Endpoint{ep}, 3*time.Second, func(value Observation) error { obs = value; return nil })
+		err = a.runNmapBatch(ctx, path, []Endpoint{ep}, slowBudget, func(value Observation) error { obs = value; return nil })
 		if err != nil {
 			obs.Error = err.Error()
 			obs.Outcome = "timeout"
@@ -466,5 +487,5 @@ func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit
 		defer func() { <-a.endpointSlots }()
 		return slow(ctx, ep)
 	}
-	return runServiceLanes(ctx, payload.Endpoints, a.serviceFastSlots, a.serviceSlowSlots, fast, boundedSlow, emit)
+	return runServiceLanes(ctx, payload.Endpoints, a.serviceFastSlots, a.serviceSlowSlots, slowBudget, fast, boundedSlow, emit)
 }

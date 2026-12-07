@@ -17,6 +17,10 @@ import (
 )
 
 type helperHTTPKey struct{}
+
+// Set only after beginHTTPRequest acquired the local slot and distributed
+// epoch for a raw native probe; its caller closes the socket before release.
+type nativeHTTPOwnerKey struct{}
 type httpOwner struct {
 	req                         httpcredit.OwnershipRequest
 	taskID                      string
@@ -166,7 +170,8 @@ func beginHTTPRequest(ctx context.Context, ip, host, port string) (func(), error
 }
 
 func (b *httpTaskBudget) scopeHTTPOwner(ctx context.Context, key httpPermitKey) error {
-	if b.task.HTTPOwnershipVersion != 1 || httpadmission.HasLifetime(ctx) {
+	native, _ := ctx.Value(nativeHTTPOwnerKey{}).(bool)
+	if b.task.HTTPOwnershipVersion != 1 || httpadmission.HasLifetime(ctx) || native {
 		return nil
 	}
 	if b.ownerScopes == nil {

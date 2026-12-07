@@ -107,12 +107,13 @@ func (a *Agent) probeService(ctx context.Context, ep Endpoint, taskTimeout time.
 			obs.Error = err.Error()
 			return obs
 		}
-		end, err := a.acquireHTTPTarget(probeCtx, actual)
+		end, err := beginHTTPRequest(probeCtx, actual, serviceHost(ep), port)
 		if err != nil {
 			obs.Error = err.Error()
 			return obs
 		}
 		defer end()
+		probeCtx = context.WithValue(probeCtx, nativeHTTPOwnerKey{}, true)
 		httpDeadline, err = admitHTTPPermit(probeCtx, actual, serviceHost(ep), port)
 		if err != nil {
 			obs.Error = err.Error()

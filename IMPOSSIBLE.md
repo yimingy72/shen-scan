@@ -322,3 +322,31 @@ KILL 范围：最终默认 13.379251479 秒、固定 GOMAXPROCS=1 为 15.0653313
 - KILL：删除对上述限制作为唯一安全边界的依赖。识别出的拦截页先转为显式惰性静态 HTML（脚本、内嵌文档转为惰性文本，事件处理器与 Refresh 禁用），原始响应与摘要独立保留；固定源与固定 IP 准入继续有效，不切换引擎、不验证、不点击、不轮询挑战。
 - 复现：Chrome 在 PATH，`OBSCURA_TEST_LAUNCHER` 指向已有自有靶场入口；在 `cmd/web-probe-worker` 执行 `GOMAXPROCS=1 go test -p=1 -race -count=1 -run '^TestBrowserWAFStaticEvidenceNoChallengeExecution$' -v .`。复现已删除的不安全假设时，仅在忽略目录创建 `browser_waf.go` 的 Go overlay 副本，将 `browserStaticWAFBody` 的实现替换为原样返回 body、无 blocked 记录（副本只保留 `net/url` import），以 `go test -overlay "$WAF_UNSAFE_OVERLAY"` 运行同一测试；不得改变生产固定源、准入或 OS 隔离守卫。
 - 重跑前提：引擎实际执行 CSP / CDP 限制且上述永久测试证明内联脚本、事件处理器和内嵌文档均不执行。现行惰性渲染路径的通过证据另见 `docs/validation/browser-https-waf-ui.md`；它不推翻原始引擎失败。
+
+## CLOUD-HTTP-DELIVERY — 仅延长准入等待不能保证公网同覆盖恢复（条件 KILL）
+
+日期：2026-12-07。起点 `9338281fc501eb1b3e0d796dcec04da0afcf3c85`。目标：修复服务准入与网络预算混用、原生 socket 关闭后仍保留 task 引用、失败 probe 丢弃有效关闭证明，以及 HTTPx 提前失败没有回调的问题，同时保留信用协议的所有安全边界。
+
+协议边界及实测：`TestHTTPCreditDeliveryUncertaintyFailsClosed` 用标准 synctest 时钟，对原生产分配器提供 128 个时隙、85ms 的发送/接收时间不确定区间，结果为 usable_slots=0、issued_slots=0，按设计拒绝。每个本地窗口宽度为 `90ms - 5ms - (received-sent)`；因此整个区间达到 85ms 时，延长任务或重试等待都不能使这一份租约可用。该结果是本地确定性协议反例，不是历史云节点 RTT、线上 PG 时延或实际 wire 流量测量。
+
+KILL 范围：拒绝“把 350ms 等待移出网络计时即可保证所有公网覆盖恢复”或“本地基准通过即证明历史 40 个入口同一根因”的断言。不扩大时隙、不提前释放未知所有权、不绕过目标及固定源守卫。历史 Nginx 缺少请求耗时、准入响应体与 credit lease ledger 导出，无法从 200/409/499 聚合唯一还原每次拒绝的原因；receipt 是 task 高水位，不能把末次 grant_count 的合计当累计信用发放。具体可证链路、父源码 overlay 负对照和本地串行验证见 `docs/validation/cloud-http-coverage-fix.md`。
+
+复现：根模块执行 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./internal/agent -run '^TestHTTPCreditDeliveryUncertaintyFailsClosed$'`。推翻条件：新增实际请求级、可脱敏的时延/拒绝原因/租约证据证明故障条件已经消除，或者单独审核并证明新信用协议在更大不确定区间仍守住实际 IP 排他、配速、版本及物理关闭围栏；本轮没有实施后者，也没有进行第二次云扫描。
+
+## CLOUD-HTTP-ARCHIVE-RACE — 额外全归档审计与默认 600s 包期限（KILL）
+
+日期：2026-12-07。目标：在本地覆盖修复的完整 race 检查之外，额外启用已安装官方 Nuclei 全归档转换与分类审计。设置 `TEST_NUCLEI_TEMPLATES_DIR` 后，单核 `TestAuditOfficialNucleiArchive` 达到 Go 默认 10 分钟包级期限，`scanplatform/internal/pocpolicy` 在 600.212s 真实 FAIL；这是包级 panic/超时，没有单项 fail 事件，也没有 data race，不能被只统计 Test fail 的摘要误记为通过。
+
+执行边界：3.8GiB 共享宿主，检测到同宿主另一个工作区同时在编译；没有独占 CPU/内存，没有本次审计 profile，不能声称已证明唯一 CPU 或内存根因。随后同一额外配置的 `TestConvertOfficialNucleiArchive` 已启动，止损时仅终止本 worker 的该测试进程，记录为主动中止、包失败，不计通过。原失败和中止日志全部保留。
+
+KILL 处理：停止将额外全归档审计与默认包期限组合当作本轮可通过的验收配置；不修改归档测试、模板内容、解析器或规则语义，不放宽任何单请求/任务期限。完整根模块另以原有默认 opt-in 环境执行，两个归档测试如实列为可选 skip，缺 PG skip 必须为零；真实 Nuclei 二进制的回环合同仍实际执行。该处理不把失败全归档审计变成通过。
+
+复现：设置 `TEST_NUCLEI_TEMPLATES_DIR="$INSTALLED_TEMPLATE_ARCHIVE"`，执行 `GOMAXPROCS=1 GOFLAGS=-p=1 go test -race -p 1 -count=1 ./internal/pocpolicy -run '^TestAuditOfficialNucleiArchive$'`。后续须单独安排明确的资源与外层测试期限，再完整验证归档审计和转换；本条失败记录不得删除，不能以普通非 race、局部模板子集或环境未设置时的 skip 作为推翻证据。
+
+## CLOUD-HTTP-SHARED-HOST-RACE — 共享宿主资源竞争下的全模块 race（KILL）
+
+日期：2026-12-07。本 worker 保持模块与基准串行，未修改 Fingerprint 生产源码，但共享宿主还有其他工作区的归档测试和 race 编译。07:35:55 UTC 实际 available 177MiB，swap 为 2622/2623MiB，memory PSI some/full avg10 为 73.94%/20.49%。Fingerprint 包在 `TestHTTPOnlyEngineRetainsHTTPIdentitiesAndResults` 阶段达到默认包期限，包级 FAIL 的 wall 为 610.822s；此前 78 个通过事件、1 个 skip、0 data race，不构成完整通过。
+
+止损：在请求串行资源窗口后，仅停止本 worker 随后启动的 Web 验证子进程，记录为主动中止，不计作已知七组 launcher 失败或验收通过；自有脚本回收该轮私有 PG 和仓外测试二进制。没有停止其他工作区的进程，没有修改测试或单任务/网络期限。该资源样本证明存在严重竞争，但没有 profile，不能把每个历史超时都归因于同一硬件原因。
+
+复现条件及后续：相同共享宿主压力、单核 `GOFLAGS=-p=1 go test -race -p 1 -count=1 ./...`，不能保证默认期限内通过。该验收条件 KILL；后续应取得真正串行资源窗口，以新建私有 PG 重新完成 Root、Fingerprint、Web 全套，保留本条和原始失败，不能以局部重跑或延长生产入口期限冒充修复。
