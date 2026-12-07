@@ -7,6 +7,8 @@
   "legacy_manifest": "14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1",
   "alias_revision": "24316f010fd85c9d8d7d68d1a9241e10f770851cbfc939c2f78124ae9291dc6b",
   "canonicalization": "json-struct-framed-v1",
-  "adapter_version": "offline-adapters-v1",
-  "view_version": "http-offline-views-v1"
+  "adapter_version": "offline-adapters-v2",
+  "view_version": "http-offline-views-v2",
+  "semantics_profile": "offline-baseline-9338281-v2",
+  "stage_sha256": "941c3b224de806e941aba891cba2e270023922f3088f096c001b826f921401a7"
 }

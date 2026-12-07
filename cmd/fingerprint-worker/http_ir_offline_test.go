@@ -90,15 +90,23 @@ func offlineViews(input webevidence.MatchRequest) ir.Evidence {
 	hubHeader := protocols.HTTPHeaderBlock(r.Headers)
 	hubResponse := &http.Response{Status: response.Status, Proto: r.Proto, Header: r.Headers.Clone(), Body: io.NopCloser(bytes.NewReader(r.Body))}
 	hubRaw := string(httputils.ReadRaw(hubResponse))
+	// fingerprintReplay returns decoded bytes with these three transport
+	// headers removed and HTTP/1.1, unlike Hub's original passive headers.
+	nucleiHeader := protocols.HTTPHeaderBlock(h)
+	nucleiRaw := "HTTP/1.1 " + response.Status + "\r\n" + nucleiHeader + "\r\n" + string(r.Body)
 	e := ir.Evidence{Version: ir.ViewVersion, Kind: "synthetic", Reference: input.ID, Complete: r.Completeness == "full" && r.StatusCode != 0 && r.BodyStorage != "hash_only" && (r.BodySHA256 == "" || r.BodySHA256 == webevidence.SHA256(r.Body)), EntryURL: matchEntryURL(input), FinalURL: r.URL, Parts: map[string][]byte{
 		"fingers.raw": nativeContent.Content, "fingers.header": nativeContent.Header, "fingers.body": nativeContent.Body,
 		"goby.raw": []byte(strings.ToLower(string(raw))), "ehole.header": header, "ehole.body": body, "ehole.title": []byte(offlineTitle(string(body))),
 		"hub.body": r.Body, "hub.all_headers": []byte(hubHeader), "hub.all": []byte(string(r.Body) + hubHeader), "hub.raw": []byte(hubRaw), "hub.response": []byte(hubRaw), "hub.status": []byte(strconv.Itoa(r.StatusCode)),
+		"nuclei.body": r.Body, "nuclei.all_headers": []byte(nucleiHeader), "nuclei.all": []byte(string(r.Body) + nucleiHeader), "nuclei.raw": []byte(nucleiRaw), "nuclei.response": []byte(nucleiRaw), "nuclei.status": []byte(strconv.Itoa(r.StatusCode)),
 	}}
 	for _, icon := range input.Icons {
 		if icon.Completeness == "full" && icon.StatusCode >= 200 && icon.StatusCode < 300 && icon.BodyStorage != "hash_only" && (icon.BodySHA256 == "" || icon.BodySHA256 == webevidence.SHA256(icon.Body)) {
 			e.Icons = append(e.Icons, ir.Icon{URL: icon.URL, MMH3: encode.Mmh3Hash32(icon.Body), MD5: encode.Md5Hash(icon.Body)})
 		}
+	}
+	if len(r.Body) > 0 {
+		e.Parts["nuclei.favicon_hash"] = []byte(encode.Mmh3Hash32(r.Body) + " " + encode.Md5Hash(r.Body))
 	}
 	return e
 }
@@ -316,9 +324,14 @@ func TestHTTPIRCorpusParity(t *testing.T) {
 		Compared                 map[string]int
 		LegacyMatches, IRMatches []string
 		Differences              int
+		Input                    webevidence.MatchRequest
+		InputSHA256              string
 	}
 	var report []sampleResult
 	total := 0
+	positiveDecisions, matchedResults, candidateResults, versionedResults := 0, 0, 0, 0
+	distinctHits := map[string]bool{}
+	hitsBySource := map[string]int{}
 	pages := []string{"", "not a product", "<title>Welcome to nginx!</title>", "WordPress /wp-includes/", "Microsoft WordPress", "rdp", "RDP /jenkins/ Jenkins", "<title>Acme &amp; Portal</title> TOKENAB", "TOKENAB Denied", "tokenab denied", "<meta name='generator' content='WordPress 6.7'><script src='/wp-includes/a.js'></script>", "例子产品\x00\xff"}
 	for i, body := range pages {
 		input := webevidence.MatchRequest{ID: fmt.Sprintf("local-complete-%02d", i), Response: webevidence.Response{URL: "http://fixture.invalid/", Proto: "HTTP/1.1", StatusCode: 200, Completeness: "full", Headers: http.Header{"Server": {"nginx"}}, Body: []byte(body)}}
@@ -327,18 +340,30 @@ func TestHTTPIRCorpusParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		var filtered []webevidence.Match
+		matchedIDs := map[string]bool{}
 		for _, m := range old {
 			if converted[m.RuleID] {
 				filtered = append(filtered, m)
+				matchedResults++
+				hitsBySource[m.Engine]++
+				distinctHits[m.RuleID] = true
+				matchedIDs[m.RuleID] = true
+				if m.Candidate {
+					candidateResults++
+				}
+				if m.Version != "" {
+					versionedResults++
+				}
 			}
 		}
+		positiveDecisions += len(matchedIDs)
 		want, got := sortedMatches(filtered), sortedMatches(offlineMatches(engine, s, input))
 		diff := 0
 		if !reflect.DeepEqual(want, got) {
 			diff = 1
 			t.Errorf("sample %d detailed source outputs differ\nold=%v\nnew=%v", i, want, got)
 		}
-		report = append(report, sampleResult{input.ID, "synthetic (complete response)", denominators, want, got, diff})
+		report = append(report, sampleResult{input.ID, "synthetic (complete response)", denominators, want, got, diff, input, fb.Digest(mustIRJSON(input))})
 		for _, n := range denominators {
 			total += n
 		}
@@ -347,9 +372,18 @@ func TestHTTPIRCorpusParity(t *testing.T) {
 		Samples                         int
 		ComparedDistinctResultDecisions int
 		PhysicalTargetRequests          int
+		PairedDecisions                 int
+		SingleSidedAssertions           int
+		PositiveDecisions               int
+		NegativeDecisions               int
+		MatchedResults                  int
+		DistinctMatchedResultIDs        int
+		CandidateResults                int
+		VersionedResults                int
+		MatchesBySource                 map[string]int
 		Coverage                        map[string]*ir.Coverage
 		Results                         []sampleResult
-	}{len(pages), total, 0, s.Coverage(), report})
+	}{len(pages), total, 0, total, 0, positiveDecisions, total - positiveDecisions, matchedResults, len(distinctHits), candidateResults, versionedResults, hitsBySource, s.Coverage(), report})
 	t.Logf("samples=%d distinct source-result decisions=%d per-sample=%v; all detailed outputs compared", len(pages), total, denominators)
 }
 
@@ -363,6 +397,10 @@ func TestHTTPIRNucleiParity(t *testing.T) {
 		items[item.ID] = item
 	}
 	comparisons, hits, units := 0, 0, 0
+	errorsSeen := 0
+	cohorts := map[string]int{}
+	states := map[string]int{}
+	var records []ir.Comparison
 	for _, b := range s.Bindings {
 		if b.Engine != "nuclei" {
 			continue
@@ -384,10 +422,10 @@ func TestHTTPIRNucleiParity(t *testing.T) {
 		var collect func(ir.Expr)
 		collect = func(x ir.Expr) {
 			if a := x.Atom; a != nil && !a.Negative {
-				if a.Kind == "word" && a.View == "hub.body" {
+				if a.Kind == "word" && a.View == "nuclei.body" {
 					witness = append(witness, a.Values...)
 				}
-				if a.View == "hub.status" {
+				if a.View == "nuclei.status" {
 					status, _ = strconv.Atoi(a.Values[0])
 				}
 			}
@@ -411,33 +449,71 @@ func TestHTTPIRNucleiParity(t *testing.T) {
 		if len(analysis.Products) == 1 {
 			name = analysis.Products[0]
 		}
+		responses := []webevidence.Response{}
 		for _, body := range []string{"", "not a product", "WordPress Jenkins Acme Portal", "TOKENAB Denied", strings.Join(witness, " ")} {
-			r := webevidence.Response{URL: responseURL, StatusCode: status, Proto: "HTTP/1.1", Completeness: "full", Headers: http.Header{}, Body: []byte(body)}
-			frame, e := executeNucleiUnit(context.Background(), old[0], "http://fixture.invalid", fingerprintReplay{r})
-			if e != nil {
-				t.Fatal(e)
+			responses = append(responses, webevidence.Response{URL: responseURL, StatusCode: status, Proto: "HTTP/1.1", Completeness: "full", Headers: http.Header{}, Body: []byte(body)})
+		}
+		responses = append(responses, webevidence.Response{URL: responseURL, StatusCode: status, Proto: "HTTP/2", Completeness: "full", Headers: http.Header{"Content-Encoding": {"gzip"}, "Transfer-Encoding": {"chunked"}, "Content-Length": {"9999"}, "Server": {"Cowboy"}}, Body: []byte(strings.Join(witness, " "))})
+		for index, r := range responses {
+			caseID := fmt.Sprintf("%s:response-%d", item.UpstreamID, index)
+			frame, legacyError := executeNucleiUnit(context.Background(), old[0], "http://fixture.invalid", fingerprintReplay{r})
+			evidence := offlineViews(webevidence.MatchRequest{ID: caseID, Response: r, Identity: webevidence.ExecutionIdentity{EntryURL: "http://fixture.invalid"}})
+			got := ir.Evaluate(p, evidence)
+			states[got.State]++
+			cohort := "corpus-generated"
+			if index == 5 {
+				cohort = "decoded-transport-headers"
 			}
-			got := ir.Evaluate(p, offlineViews(webevidence.MatchRequest{Response: r, Identity: webevidence.ExecutionIdentity{EntryURL: "http://fixture.invalid"}}))
+			cohorts[cohort]++
 			comparisons++
-			if (frame != nil) != (got.State == ir.Matched) {
-				t.Fatalf("%s: old=%v new=%+v", item.Container.Path, frame, got)
-			}
+			legacyMatches, irMatches := []webevidence.Match{}, []webevidence.Match{}
+			var newFrame *common.Framework
 			if frame != nil {
 				hits++
-				newFrame := common.NewFramework(name, common.FrameFromFingerprintHub)
+				legacyMatches = append(legacyMatches, webevidence.Match{RuleID: old[0].id, Source: old[0].source, Name: frame.Name, Engine: "nuclei", Evidence: mustIRJSON(frame)})
+			}
+			if got.State == ir.Matched {
+				newFrame = common.NewFramework(name, common.FrameFromFingerprintHub)
 				newFrame.MatchDetail = &common.MatchDetail{MatcherType: "template", MatcherValue: item.UpstreamID + ": "}
-				want, _ := json.Marshal(webevidence.Match{RuleID: old[0].id, Source: old[0].source, Name: frame.Name, Engine: "nuclei", Evidence: mustIRJSON(frame)})
-				actual, _ := json.Marshal(webevidence.Match{RuleID: b.ResultID, Source: item.Container.Repository, Name: newFrame.Name, Engine: "nuclei", Evidence: mustIRJSON(newFrame)})
-				if !bytes.Equal(want, actual) {
-					t.Fatalf("Nuclei detailed output %s: old=%s new=%s", item.Container.Path, want, actual)
+				irMatches = append(irMatches, webevidence.Match{RuleID: b.ResultID, Source: item.Container.Repository, Name: newFrame.Name, Engine: "nuclei", Evidence: mustIRJSON(newFrame)})
+			}
+			state := ir.NotMatched
+			if frame != nil {
+				state = ir.Matched
+			}
+			equal := legacyError == nil && got.State == state && reflect.DeepEqual(legacyMatches, irMatches)
+			errText := ""
+			if legacyError != nil {
+				errorsSeen++
+				errText = legacyError.Error()
+			}
+			if !equal {
+				t.Errorf("%s %s: old=%s IR=%s outcome=%+v error=%v", item.Container.Path, caseID, mustIRJSON(legacyMatches), mustIRJSON(irMatches), got, legacyError)
+			}
+			input := mustIRJSON(struct {
+				EntryURL string               `json:"entry_url"`
+				Response webevidence.Response `json:"response"`
+			}{"http://fixture.invalid", r})
+			// Persist only this program's source views, not unrelated adapters.
+			for key := range evidence.Parts {
+				if !strings.HasPrefix(key, "nuclei.") {
+					delete(evidence.Parts, key)
 				}
 			}
+			records = append(records, ir.Comparison{CaseID: caseID, Cohort: cohort, ItemID: b.ItemID, BindingID: b.ID, ProgramID: b.ProgramID, ResultID: b.ResultID, SourceRawSHA256: item.RawSHA256, InputSHA256: fb.Digest(input), Input: input,
+				Legacy: mustIRJSON(map[string]any{"frame": frame, "matches": legacyMatches, "error": errText}), IR: mustIRJSON(map[string]any{"outcome": got, "frame": newFrame, "matches": irMatches, "evidence": evidence}), Equal: equal})
 		}
 	}
 	if units == 0 {
 		t.Fatal("no converted Nuclei units")
 	}
-	writeIRReport(t, "nuclei-parity.json", map[string]any{"converted_units": units, "decisions": comparisons, "matches": hits, "differences": 0, "physical_target_requests": 0, "sample_kind": "five synthetic complete responses per unit at the original expanded request path, including positive-word witnesses", "output_policy": "all matched source IDs, names, candidate=false, versions and full template details compared; no extractors in converted subset"})
+	differences := 0
+	for _, r := range records {
+		if !r.Equal {
+			differences++
+		}
+	}
+	writeIRReport(t, "nuclei-parity.json", map[string]any{"converted_units": units, "paired_decisions": comparisons, "single_sided_assertions": 0, "cohorts": cohorts, "matches": hits, "differences": differences, "legacy_replay_errors": errorsSeen, "ir_outcome_states": states, "physical_target_requests": 0, "sample_kind": "five generated responses plus one decoded transport-header response per unit at the original expanded request path", "output_policy": "full old/new frame and Match arrays persisted for every input, including negatives; confidence not exposed by this source", "records": records})
 	t.Logf("Nuclei converted units=%d comparisons=%d hits=%d", units, comparisons, hits)
 }
 

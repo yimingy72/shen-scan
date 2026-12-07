@@ -1,6 +1,6 @@
 # HTTP 指纹离线契约第一阶段
 
-本分支交付第一阶段的离线暂存契约、来源适配、证据视图与新旧逻辑差分工具。没有生产入口切换、数据库迁移、发布指针、请求调度接入或额外兼容执行授权；仍需协调方独立代码审核及后续阶段 Gate。没有性能收益声明。
+本分支交付第一阶段的离线暂存契约、来源适配、证据视图与新旧逻辑差分工具，并修正 ac3dc49 独立审核的 B1–B5。没有生产入口切换、数据库迁移、发布指针、请求调度接入或额外兼容执行授权；仍需原审核人复核及后续阶段 Gate。没有性能收益声明。
 
 ## 固定基线与复核入口
 
@@ -22,7 +22,7 @@ python3 tools/http_ir_validate.py \
 
 ## 契约与保持不变的身份
 
-schema 为 `shen-http-fp-ir-v1`，canonicalization 为 `json-struct-framed-v1`，adapter 为 `offline-adapters-v1`，语义 profile 为 `offline-baseline-9338281-v1`，evidence view 为 `http-offline-views-v1`。这些名称不能冒充 `web-full-v2` 的生产执行能力。
+schema 为 `shen-http-fp-ir-v1`，canonicalization 为 `json-struct-framed-v1`，adapter 为 `offline-adapters-v2`，语义 profile 为 `offline-baseline-9338281-v2`，evidence view 为 `http-offline-views-v2`。旧 v1 暂存物保持在原提交和原审核目录，不能按修正后的视图静默重解释；须从原字节重建 v2。这些名称不能冒充 `web-full-v2` 的生产执行能力，既有运行期 manifest、规则版本输出与结果身份不变。
 
 Program 只保存有序本地匹配、捕获和来源视图语义；Binding 保存独立来源 occurrence、显示名及原始输出计划，包括版本/focus/tags/vendor/product/confidence/依赖元数据。程序可被多个输出绑定引用；不把不同产品或近似规则合并。Program/Binding/SourceItem 使用各自 domain 加长度分帧的 SHA256；固定 struct 字段顺序、JSON map lexical 顺序、数组原顺序、显式缺省，二进制字段 base64。没有 regex/逻辑等价归一化。
 
@@ -30,7 +30,7 @@ SourceItem 同时保留压缩容器 SHA、解码容器 SHA、exact item bytes SH
 
 Fingers/Hub/EHole/Goby 的 UnitKey、StableRecordID、两种 frozen manifest 保持现有投影；Nuclei 沿用现有来源 converter 的规则 ID 和 `nuclei:<id>:<sha>` 结果 ID。Wapp 原本没有 bundle checkpoint UnitKey，新增的 reference 标明 `offline-reference-no-legacy-checkpoint`，不会拿它替换历史结果或进度。未改 `CompletedRuleIDs`、旧单元、原版本输出或来源归属。
 
-Stage 明确包含全部拒绝/保留条目，但仅 equivalent 条目可拥有 Program/Binding；校验检查版本、原字节/canonical/程序/绑定 digest、重复 key、未知字段、引用完整性及原输出元数据。它没有生产 publication API，失败项不能流入生产版本。仍有 active/browser 能力的源单元另列 retained_capabilities：本阶段只转换本地响应 matcher，不替换这些单元的主动或浏览器计划。
+Stage 明确包含全部拒绝/保留条目，但仅 equivalent 条目可拥有 Program/Binding；校验检查版本、原字节/canonical/程序/绑定 digest、重复 key、未知字段、引用完整性及原输出元数据。StrictJSON 现按声明类型的精确 JSON key 递归校验，拒绝大小写/Unicode 折叠别名和字段覆盖；map 数据 key、原始 source RawMessage 保留自身开放语义，仍拒绝重复 key。它没有生产 publication API，失败项不能流入生产版本。仍有 active/browser 能力的源单元另列 retained_capabilities：本阶段只转换本地响应 matcher，不替换这些单元的主动或浏览器计划。
 
 ## 六源账本与分母
 
@@ -59,19 +59,23 @@ Wapp exact 文件 SHA256 固定为 `349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aa
 
 ## 证据与对拍边界
 
-Evidence 的各 part 是可保留任意字节的显式视图，缺 key 与存在但为空分开；full/partial 与版本错配返回 typed outcome。原响应包不是 wire packet：native 视图复用固定 SDK UTF8Convert 后整体 lower，EHole/Goby 使用既有 reconstructed raw，Hub 的 canonical headers 单独保留大小写和 CRLF，`all=body+headers` 不附加分隔符。没有把 wire、decoded body、UTF8/lower 或不同 header 表示混为一谈。
+Evidence 的各 part 是可保留任意字节的显式视图，缺 key 与存在但为空分开；必需 body/raw/header/title/status 视图缺失现返回 Unknown 和具体 view 名，不能通过 OR 短路或 negative 变成正常阴性/阳性。完整空字节必须显式提供；确认不存在的 Wapp header、无可用 icon 事件仍按旧可选 resolver miss 处理。full/partial 与版本错配返回 typed outcome。原响应包不是 wire packet：native 视图复用固定 SDK UTF8Convert 后整体 lower，EHole/Goby 使用既有 reconstructed raw，Hub 的 canonical headers 单独保留大小写和 CRLF，`all=body+headers` 不附加分隔符。Nuclei 另用 `nuclei.*` 视图及 `neutron-http-replay-v1` 语义，严格复现旧 fingerprintReplay 删除 Content-Encoding/Transfer-Encoding/Content-Length、固定 HTTP/1.1、规范 header block 的行为；Hub 保留原 header，不再共用投影。没有修改旧生产 replay，也没有放宽 source admission。
 
 Hub passive 按“无 icon、逐个关联 icon”求值；外部填入的 aggregate hash 字符串不能冒充 passive icon 事件。主动聚合仍是旧能力。根回归比较逐个与显式集合语义、缺失/空值/负向、二进制序列化、regex escape、严格字段与共享 program 的两个来源绑定；worker 合成对拍还覆盖版本捕获、首个 matcher、focus/tags、title、alias 冲突、相同 favicon 多产品/重复 icon、Goby 双重否定与候选独立支持。
 
-worker 使用已有完整 corpus 的真实旧匹配器作 oracle，复用其输出构造器与 alias 投影；新的 truth/捕获/首条选择/candidate 来自 IR。输出计划元数据来自原字节，逐字段比较完整 `webevidence.Match`（含 evidence JSON），不只比产品集合。来源原始匹配器依旧是被对照方，不作为“新内核提速”的证据。
+worker 使用已有完整 corpus 的真实旧匹配器作 oracle，复用其输出构造器与 alias 投影；新的 truth/捕获/首条选择/candidate 来自 IR。Hub/Neutron regex 现保留所有 occurrence 中的首个非空 snippet，Fingers 仍按第一个 submatch 的首 capture，未改变两者输出策略。输出计划元数据来自原字节，逐字段比较完整 `webevidence.Match`（含 evidence JSON），不只比产品集合。来源原始匹配器依旧是被对照方，不作为“新内核提速”的证据。
 
 | 对拍 | 分母 | 正向/输出检查 | 差异 |
 | --- | --- | --- | ---: |
 | 四源完整 corpus | 12 份完整合成响应 × 14,968 个 distinct legacy result IDs = 179,616 次匹配判定 | 每份输入所有命中逐字段比对，未命中也计入判定分母 | 0 |
-| Nuclei 转换子集 | 186 个原单元 × 5 份按原 path 展开的完整合成响应 = 930 次判定 | 156 次命中，来源/结果 ID、版本、candidate 与完整 template detail 均比较 | 0 |
-| Wapp 转换子集 | 115 个原 app × 5 个 header 输入 = 575 次判定 | 230 次正向；regex witness、大写、空值、缺失；单信号 confidence 100，无版本 | 0 |
+| Nuclei 转换子集 | 186 个原单元 × 6 份按原 path 展开的完整合成响应 = 1,116 次成对判定；其中 930 为原生成语料，186 为带编码/长度头的解码响应 | 双方完整 frame/Match、IR outcome 与来源视图逐输入保存，包括全部阴性；实际命中数见 nuclei-parity 汇总 | 0 |
+| Wapp 转换子集 | 115 个原 app × 5 个 header 输入 = 575 次成对判定，missing-header 两边实际执行 | regex witness、大写、空值、缺失；完整旧 map、新 map/outcome、metadata、单信号 confidence/version 逐输入保存 | 0 |
 
-四源每份样本的 distinct result 分母为 Fingers 3,795、Hub 3,132、EHole 958、Goby 7,083。新单元账本仍保留全部 occurrence；结果发射仅保持旧实现原有 SourceHash 去重。额外定向 fixture 与原有 passive/full_bundle/passive_index/goby/browserfp 回归另外执行，不塞进上表分母。
+四源每份样本的 distinct result 分母为 Fingers 3,795、Hub 3,132、EHole 958、Goby 7,083。固定 12 个输入实际只有 38 个命中输出、6 个 distinct result IDs（Fingers 2、Hub 1、Goby 3；EHole 0），179,578 个隐含阴性、0 个版本输出、5 个 candidate；不能把这个分母当作所有规则的正向覆盖或 primitive 调用次数。新单元账本仍保留全部 occurrence；结果发射仅保持旧实现原有 SourceHash 去重。新增独立形状回归的 99 次四源判定、24 次 Nuclei 判定、24 次响应 view 属性比较另计，不塞进上表分母。
+
+计数更正：原 ac3dc49 所称 181,121 并非全部 paired，实际是 181,006 次成对结果判定加 115 次新侧 missing-header 单边断言；原 Nuclei/Wapp 汇总也没有逐输入完整输出，独立审核 B5 正确指出这些缺口。本次主表为 181,307 次成对判定、单边语义断言 0；Wapp 另有完整库 membership 辅助检查和四类 paired 字段检查，分别计数，不加进主分母。Wapp metadata 仅比较 cats IDs、description、website、icon、CPE；confidence 与固定 ParsePattern 的单 header confidence 比较，不声称观察了 SDK 不暴露的多信号 aggregate confidence API。
+
+完整 Nuclei/Wapp trace 位于重建输出目录中的同名 parity JSON，逐条包含 source/binding/program/result ID、source raw SHA、输入及其 SHA、双方完整输出与 equality。提交的汇总记录 trace 文件 SHA 和 record_count；可据此重建核对，未把原外部导出放入 trace。所有 witness 仍属合成语料，非独立线上抓包。
 
 上述均为可复现的完整**合成/本地测试响应**，不是生产抓包。未对所有正则生成正向 witness，也未证明全部规则所有输入空间等价。复杂 retained 分支没有被算成新内核覆盖；Wapp 的 multi-confidence/version 与 typed DOM/JS 继续由原 `TestBrowserRules` 验证旧路径。
 
@@ -85,4 +89,4 @@ worker 使用已有完整 corpus 的真实旧匹配器作 oracle，复用其输�
 
 离线 matcher 的接口没有 transport，Nuclei oracle 仅使用固定 `fingerprintReplay`（未提供 URL 必须报错），所有本阶段对拍真实目标请求数为 0；这不等于完整生产 collector 不请求 favicon/TLS/browser 资源。
 
-初稿多 path 转换失败已按仓库约定追加 `IMPOSSIBLE.md` 的 `HTTP-IR-MULTIPATH-SINGLE-REPLAY`，并回退为原单元；有确定性回归可复核。其他开发期 JSON depth/原始字节与 canonical output 归一化测试失败均已修正，不属于硬件/协议收益实验，未将其包装成性能数据。回滚本阶段只需移除未接入的包/CLI/测试，不改变任何历史任务。
+初稿多 path 转换失败已按仓库约定追加 `IMPOSSIBLE.md` 的 `HTTP-IR-MULTIPATH-SINGLE-REPLAY`，并回退为原单元；有确定性回归可复核。本轮 B1–B4 原版本失败也追加保留，原独立测试/报告/产物未修改，复验链与具体输出位置见 VERIFICATION.md。回滚本阶段只需移除未接入的包/CLI/测试，不改变任何历史任务。

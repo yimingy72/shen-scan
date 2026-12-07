@@ -54,7 +54,7 @@ func ValidateProgram(p Program) error {
 		return fmt.Errorf("unsupported program boundary")
 	}
 	switch p.Semantics {
-	case "ehole-v2", "goby-bool-v1", "fingers-http-v1", "neutron-http-local-v1", "wappalyzer-v0.2.96-header-single":
+	case "ehole-v2", "goby-bool-v1", "fingers-http-v1", "neutron-http-local-v1", "neutron-http-replay-v1", "wappalyzer-v0.2.96-header-single":
 	default:
 		return fmt.Errorf("unknown semantics")
 	}
@@ -84,7 +84,7 @@ func ValidateProgram(p Program) error {
 				return fmt.Errorf("invalid atom")
 			}
 			switch a.View {
-			case "fingers.raw", "fingers.header", "fingers.body", "goby.raw", "ehole.header", "ehole.body", "ehole.title", "icons.each.mmh3", "hub.body", "hub.all_headers", "hub.all", "hub.raw", "hub.response", "hub.status", "hub.favicon_hash":
+			case "fingers.raw", "fingers.header", "fingers.body", "goby.raw", "ehole.header", "ehole.body", "ehole.title", "icons.each.mmh3", "hub.body", "hub.all_headers", "hub.all", "hub.raw", "hub.response", "hub.status", "hub.favicon_hash", "nuclei.body", "nuclei.all_headers", "nuclei.all", "nuclei.raw", "nuclei.response", "nuclei.status", "nuclei.favicon_hash":
 			default:
 				if !strings.HasPrefix(a.View, "wapp.header:") || len(a.View) == len("wapp.header:") {
 					return fmt.Errorf("unknown evidence view")
@@ -138,6 +138,25 @@ func Evaluate(p Program, e Evidence) Outcome {
 	}
 	if len(p.Paths) > 0 && !matchesURL(p.Paths, e.EntryURL, e.FinalURL) {
 		return Outcome{State: NotMatched, Diagnostic: "request URL not reusable"}
+	}
+	var required func(Expr) string
+	required = func(x Expr) string {
+		if x.Atom != nil && !optionalView(x.Atom.View) {
+			if _, present := e.Parts[x.Atom.View]; !present {
+				return x.Atom.View
+			}
+		}
+		for _, child := range x.Children {
+			if missing := required(child); missing != "" {
+				return missing
+			}
+		}
+		return ""
+	}
+	for _, x := range p.Rules {
+		if missing := required(x); missing != "" {
+			return Outcome{State: Unknown, Diagnostic: "missing required evidence view: " + missing}
+		}
 	}
 	// Hub's passive profile evaluates no-icon, then each icon separately. The
 	// active aggregation profile is explicitly outside this program contract.
@@ -231,7 +250,10 @@ func eval(x Expr, e Evidence) Outcome {
 		value := string(rawValue)
 		// Source part resolvers return false BEFORE applying negative.
 		if !present {
-			return miss
+			if optionalView(a.View) {
+				return miss
+			}
+			return Outcome{State: Unknown, Diagnostic: "missing required evidence view: " + a.View}
 		}
 		if a.Fold {
 			value = strings.ToLower(value)
@@ -274,6 +296,16 @@ func eval(x Expr, e Evidence) Outcome {
 						if a.Capture < len(groups) {
 							version = strings.TrimSpace(groups[a.Capture])
 						}
+					} else if strings.HasPrefix(a.View, "hub.") || strings.HasPrefix(a.View, "nuclei.") {
+						// Neutron emits all occurrences; Hub's output projection
+						// chooses its first nonempty hit, not the first match.
+						snippet = ""
+						for _, hit := range re.FindAllString(value, -1) {
+							if hit != "" {
+								snippet = hit
+								break
+							}
+						}
 					}
 				}
 			}
@@ -308,6 +340,10 @@ func eval(x Expr, e Evidence) Outcome {
 		return miss
 	}
 	return Outcome{State: Unsupported}
+}
+
+func optionalView(view string) bool {
+	return strings.HasPrefix(view, "wapp.header:") || view == "hub.favicon_hash" || view == "nuclei.favicon_hash" || view == "icons.each.mmh3"
 }
 
 func cloneParts(m map[string][]byte) map[string][]byte {

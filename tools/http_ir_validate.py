@@ -26,6 +26,7 @@ def main():
     if not go:
         parser.error("Go must be discoverable on PATH")
     env = dict(os.environ, HTTP_IR_REPORT_DIR=str(out))
+    env.pop("HTTP_IR_STAGE", None)
     results = []
 
     def run(name, command, cwd=root):
@@ -44,8 +45,8 @@ def main():
     run("prepare", [go, "test", "-p", "1", "-count=1", "-run", "^TestHTTPIRPrepare$", "-v", "."], root / "cmd/fingerprint-worker")
     run("convert", [go, "run", "./cmd/http-fp-offline", "--bundle", str(out / "bundle.json"), "--wapp", str(args.wapp.resolve()), "--nuclei-root", str(args.nuclei_root.resolve()), "--nuclei-revision", args.nuclei_revision, "--out", str(out)])
     env["HTTP_IR_STAGE"] = str(out / "stage.json")
-    worker_pattern = "^(TestHTTPIR(CorpusParity|NucleiParity|NucleiMultiPathRemainsLegacy|RegressionParity)|TestFullPublicHTTPBundle|TestPassivePreservesRequestScopeCaseAndNegative|TestEHoleRegexEscapeAndNativeIconPath|TestStrictSourceValidationReportsDroppedFields|TestGobyCandidatesPreserveBooleanSemantics|TestGobyEmbeddedRDPIsCandidateWithoutChangingMatches)$"
-    run("worker-race", [go, "test", "-race", "-p", "1", "-count=1", "-timeout", "15m", "-run", worker_pattern, "-v", "."], root / "cmd/fingerprint-worker")
+    worker_pattern = "^(TestHTTPIR(CorpusParity|NucleiParity|NucleiViewParity|NucleiMultiPathRemainsLegacy|ReviewRegressionParity|RegressionParity)|TestFullPublicHTTPBundle|TestPassivePreservesRequestScopeCaseAndNegative|TestEHoleRegexEscapeAndNativeIconPath|TestStrictSourceValidationReportsDroppedFields|TestGobyCandidatesPreserveBooleanSemantics|TestGobyEmbeddedRDPIsCandidateWithoutChangingMatches)$"
+    run("worker-race", [go, "test", "-race", "-p", "1", "-count=1", "-timeout", "45m", "-run", worker_pattern, "-v", "."], root / "cmd/fingerprint-worker")
     run("browserfp-race", [go, "test", "-race", "-p", "1", "-count=1", "-v", "./browserfp"], root / "cmd/web-probe-worker")
     if args.export:
         sys.dont_write_bytecode = True

@@ -1,10 +1,25 @@
 {
+  "auxiliary_full_corpus_membership_checks": 575,
   "converted_bindings": 115,
-  "decisions": 575,
   "differences": 0,
-  "output_policy": "single signal; no version; default confidence 100; original app name and metadata preserved",
+  "output_policy": "confidence compared with pinned ParsePattern for the single admitted header signal; no aggregate-confidence API or multi-signal claim",
+  "paired_decisions": 575,
+  "paired_field_checks": {
+    "complete_match_map": 575,
+    "confidence": 575,
+    "metadata": 575,
+    "version": 575
+  },
   "physical_target_requests": 0,
   "positive_decisions": 230,
   "retained": "all JS/DOM, tokenizer, implies, version and confidence aggregation policies stay in the existing engines",
-  "sample_kind": "synthetic header regex witnesses, upper case, empty and missing headers"
+  "sample_kind": "synthetic header regex witnesses, upper case, empty and missing headers",
+  "single_sided_assertions": 0,
+  "stage_sha256": "941c3b224de806e941aba891cba2e270023922f3088f096c001b826f921401a7",
+  "trace": {
+    "path": "verification/http-ir-b1-b5/rebuild-clean/wapp-parity.json",
+    "record_count": 575,
+    "sha256": "8fc2db8dc7bf4ef07eb6480076c378f6f9f30b0583697ba4ea6c8461c5c5f018",
+    "input_hashes_and_source_refs_verified": true
+  }
 }

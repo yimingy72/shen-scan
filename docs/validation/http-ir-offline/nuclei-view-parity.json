@@ -1,0 +1,1926 @@
+{
+  "paired_decisions": 24,
+  "paired_view_checks": 24,
+  "physical_target_requests": 0,
+  "records": [
+    {
+      "case_id": "encoding-removed:0",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "e4cb817944945e0b4d6d65b8ebab9fcde9c235c299a16334c120e230d99c3c6a",
+      "binding_id": "d1f005a921778606f9959fa65d40a404bf04de2358f029d353e5dd9f26cdac66",
+      "program_id": "4d4a4a07579ec8196a4b30e46ca569d177c3c6068b07b2a0ff9d4c6de231fa47",
+      "legacy_result_id": "nuclei:fixture-encoding-removed:351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "source_raw_sha256": "351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "input_sha256": "69ce65226a89a4e8ee17e0fac378fbb0b3b880d09a6d05bbe6a7df0d92ce983b",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/2",
+        "headers": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "9999"
+          ],
+          "Transfer-Encoding": [
+            "chunked"
+          ],
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "encoding-removed:0",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "encoding-removed:1",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "e4cb817944945e0b4d6d65b8ebab9fcde9c235c299a16334c120e230d99c3c6a",
+      "binding_id": "d1f005a921778606f9959fa65d40a404bf04de2358f029d353e5dd9f26cdac66",
+      "program_id": "4d4a4a07579ec8196a4b30e46ca569d177c3c6068b07b2a0ff9d4c6de231fa47",
+      "legacy_result_id": "nuclei:fixture-encoding-removed:351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "source_raw_sha256": "351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "input_sha256": "f52f12fc289a1bc662cb01994537a962efd08f342ca6ad6cde896ec615f327bd",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "encoding-removed:1",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "encoding-removed:2",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "e4cb817944945e0b4d6d65b8ebab9fcde9c235c299a16334c120e230d99c3c6a",
+      "binding_id": "d1f005a921778606f9959fa65d40a404bf04de2358f029d353e5dd9f26cdac66",
+      "program_id": "4d4a4a07579ec8196a4b30e46ca569d177c3c6068b07b2a0ff9d4c6de231fa47",
+      "legacy_result_id": "nuclei:fixture-encoding-removed:351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "source_raw_sha256": "351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "input_sha256": "5e586fcaf5d330e595abe04f2e54d38c6cd80e2c64ea96b041788012fb4fc317",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "encoding-removed:2",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWw=",
+            "nuclei.all_headers": "",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "encoding-removed:3",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "e4cb817944945e0b4d6d65b8ebab9fcde9c235c299a16334c120e230d99c3c6a",
+      "binding_id": "d1f005a921778606f9959fa65d40a404bf04de2358f029d353e5dd9f26cdac66",
+      "program_id": "4d4a4a07579ec8196a4b30e46ca569d177c3c6068b07b2a0ff9d4c6de231fa47",
+      "legacy_result_id": "nuclei:fixture-encoding-removed:351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "source_raw_sha256": "351d4a8e9169c067bf5798b28e0e6458851d0b6e28d32a8e4616fd113f710d0b",
+      "input_sha256": "4f0e173326c794db4c9ccfcbee64f485dfe3c2255369cb506659ff3e85adb17a",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "bm90IGEgcHJvZHVjdA==",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "encoding-removed:3",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "bm90IGEgcHJvZHVjdA==",
+            "nuclei.favicon_hash": "LTEyMTQ4MTI2NTIgNWMzYWQwMDdiOWE5ZGE3ZmVhMTIzMGZlNzJmZDE0NGM=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "transfer-removed:0",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "dfa6202aaceb53dab113014592fa282eabba13c0e2a56e165a8591b6c434538b",
+      "binding_id": "5fbc9270588363592f650fe8784c67c0dde54fed3d12a2c20e85694cb39335e1",
+      "program_id": "0ed18b552b8ac8d215c2ad8f88c1d41bad8e01cbe3bde74c9b5f684bf0ce61af",
+      "legacy_result_id": "nuclei:fixture-transfer-removed:6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "source_raw_sha256": "6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "input_sha256": "69ce65226a89a4e8ee17e0fac378fbb0b3b880d09a6d05bbe6a7df0d92ce983b",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/2",
+        "headers": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "9999"
+          ],
+          "Transfer-Encoding": [
+            "chunked"
+          ],
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "transfer-removed:0",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "transfer-removed:1",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "dfa6202aaceb53dab113014592fa282eabba13c0e2a56e165a8591b6c434538b",
+      "binding_id": "5fbc9270588363592f650fe8784c67c0dde54fed3d12a2c20e85694cb39335e1",
+      "program_id": "0ed18b552b8ac8d215c2ad8f88c1d41bad8e01cbe3bde74c9b5f684bf0ce61af",
+      "legacy_result_id": "nuclei:fixture-transfer-removed:6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "source_raw_sha256": "6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "input_sha256": "f52f12fc289a1bc662cb01994537a962efd08f342ca6ad6cde896ec615f327bd",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "transfer-removed:1",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "transfer-removed:2",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "dfa6202aaceb53dab113014592fa282eabba13c0e2a56e165a8591b6c434538b",
+      "binding_id": "5fbc9270588363592f650fe8784c67c0dde54fed3d12a2c20e85694cb39335e1",
+      "program_id": "0ed18b552b8ac8d215c2ad8f88c1d41bad8e01cbe3bde74c9b5f684bf0ce61af",
+      "legacy_result_id": "nuclei:fixture-transfer-removed:6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "source_raw_sha256": "6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "input_sha256": "5e586fcaf5d330e595abe04f2e54d38c6cd80e2c64ea96b041788012fb4fc317",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "transfer-removed:2",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWw=",
+            "nuclei.all_headers": "",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "transfer-removed:3",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "dfa6202aaceb53dab113014592fa282eabba13c0e2a56e165a8591b6c434538b",
+      "binding_id": "5fbc9270588363592f650fe8784c67c0dde54fed3d12a2c20e85694cb39335e1",
+      "program_id": "0ed18b552b8ac8d215c2ad8f88c1d41bad8e01cbe3bde74c9b5f684bf0ce61af",
+      "legacy_result_id": "nuclei:fixture-transfer-removed:6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "source_raw_sha256": "6751477c6340904ecb18d5283e226e6b999abd31dc91a01b002562af8d715cc7",
+      "input_sha256": "4f0e173326c794db4c9ccfcbee64f485dfe3c2255369cb506659ff3e85adb17a",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "bm90IGEgcHJvZHVjdA==",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "transfer-removed:3",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "bm90IGEgcHJvZHVjdA==",
+            "nuclei.favicon_hash": "LTEyMTQ4MTI2NTIgNWMzYWQwMDdiOWE5ZGE3ZmVhMTIzMGZlNzJmZDE0NGM=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "length-removed:0",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "63f0508a18f3d9f7620c1124f1bc072a1fccdff070c5e736df978c894ba58c64",
+      "binding_id": "def946efe219d8a7f3145c115625b99980b199e66245d88d0245b48a3e04013f",
+      "program_id": "d904c066794cc5e26271bd5535c00c8f073e2b1104816a5b1b6b9162edade9fd",
+      "legacy_result_id": "nuclei:fixture-length-removed:9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "source_raw_sha256": "9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "input_sha256": "69ce65226a89a4e8ee17e0fac378fbb0b3b880d09a6d05bbe6a7df0d92ce983b",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/2",
+        "headers": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "9999"
+          ],
+          "Transfer-Encoding": [
+            "chunked"
+          ],
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "length-removed:0",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "length-removed:1",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "63f0508a18f3d9f7620c1124f1bc072a1fccdff070c5e736df978c894ba58c64",
+      "binding_id": "def946efe219d8a7f3145c115625b99980b199e66245d88d0245b48a3e04013f",
+      "program_id": "d904c066794cc5e26271bd5535c00c8f073e2b1104816a5b1b6b9162edade9fd",
+      "legacy_result_id": "nuclei:fixture-length-removed:9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "source_raw_sha256": "9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "input_sha256": "f52f12fc289a1bc662cb01994537a962efd08f342ca6ad6cde896ec615f327bd",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "length-removed:1",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "length-removed:2",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "63f0508a18f3d9f7620c1124f1bc072a1fccdff070c5e736df978c894ba58c64",
+      "binding_id": "def946efe219d8a7f3145c115625b99980b199e66245d88d0245b48a3e04013f",
+      "program_id": "d904c066794cc5e26271bd5535c00c8f073e2b1104816a5b1b6b9162edade9fd",
+      "legacy_result_id": "nuclei:fixture-length-removed:9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "source_raw_sha256": "9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "input_sha256": "5e586fcaf5d330e595abe04f2e54d38c6cd80e2c64ea96b041788012fb4fc317",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "length-removed:2",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWw=",
+            "nuclei.all_headers": "",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "length-removed:3",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "63f0508a18f3d9f7620c1124f1bc072a1fccdff070c5e736df978c894ba58c64",
+      "binding_id": "def946efe219d8a7f3145c115625b99980b199e66245d88d0245b48a3e04013f",
+      "program_id": "d904c066794cc5e26271bd5535c00c8f073e2b1104816a5b1b6b9162edade9fd",
+      "legacy_result_id": "nuclei:fixture-length-removed:9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "source_raw_sha256": "9d1597968ad5b9444956ad4f8a3234372530e3beaac521e99bcea6606649634e",
+      "input_sha256": "4f0e173326c794db4c9ccfcbee64f485dfe3c2255369cb506659ff3e85adb17a",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "bm90IGEgcHJvZHVjdA==",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "length-removed:3",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "bm90IGEgcHJvZHVjdA==",
+            "nuclei.favicon_hash": "LTEyMTQ4MTI2NTIgNWMzYWQwMDdiOWE5ZGE3ZmVhMTIzMGZlNzJmZDE0NGM=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "surviving-header:0",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "fe239a63d4c17cb410dd5fe90a3f16bb600a662d8b1f94a3c8be9d3901692e62",
+      "binding_id": "ef08126a10362026cc4b78b9afd573833276ef65040e521c1e7750c96740ff8e",
+      "program_id": "ec320b8d2e66e24fb6f492d05452b51ae3415ea8bed05a6d0b85b1044b8324bd",
+      "legacy_result_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "source_raw_sha256": "df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "input_sha256": "69ce65226a89a4e8ee17e0fac378fbb0b3b880d09a6d05bbe6a7df0d92ce983b",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/2",
+        "headers": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "9999"
+          ],
+          "Transfer-Encoding": [
+            "chunked"
+          ],
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-surviving-header: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-surviving-header: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ]
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "surviving-header:0",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-surviving-header: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-surviving-header: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ],
+        "outcome": {
+          "state": "matched",
+          "rule_index": 0,
+          "detail": {
+            "type": "word",
+            "index": 0,
+            "value": "Acme Portal"
+          }
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "surviving-header:1",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "fe239a63d4c17cb410dd5fe90a3f16bb600a662d8b1f94a3c8be9d3901692e62",
+      "binding_id": "ef08126a10362026cc4b78b9afd573833276ef65040e521c1e7750c96740ff8e",
+      "program_id": "ec320b8d2e66e24fb6f492d05452b51ae3415ea8bed05a6d0b85b1044b8324bd",
+      "legacy_result_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "source_raw_sha256": "df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "input_sha256": "f52f12fc289a1bc662cb01994537a962efd08f342ca6ad6cde896ec615f327bd",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-surviving-header: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-surviving-header: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ]
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "surviving-header:1",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-surviving-header: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-surviving-header: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ],
+        "outcome": {
+          "state": "matched",
+          "rule_index": 0,
+          "detail": {
+            "type": "word",
+            "index": 0,
+            "value": "Acme Portal"
+          }
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "surviving-header:2",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "fe239a63d4c17cb410dd5fe90a3f16bb600a662d8b1f94a3c8be9d3901692e62",
+      "binding_id": "ef08126a10362026cc4b78b9afd573833276ef65040e521c1e7750c96740ff8e",
+      "program_id": "ec320b8d2e66e24fb6f492d05452b51ae3415ea8bed05a6d0b85b1044b8324bd",
+      "legacy_result_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "source_raw_sha256": "df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "input_sha256": "5e586fcaf5d330e595abe04f2e54d38c6cd80e2c64ea96b041788012fb4fc317",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "surviving-header:2",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWw=",
+            "nuclei.all_headers": "",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "surviving-header:3",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "fe239a63d4c17cb410dd5fe90a3f16bb600a662d8b1f94a3c8be9d3901692e62",
+      "binding_id": "ef08126a10362026cc4b78b9afd573833276ef65040e521c1e7750c96740ff8e",
+      "program_id": "ec320b8d2e66e24fb6f492d05452b51ae3415ea8bed05a6d0b85b1044b8324bd",
+      "legacy_result_id": "nuclei:fixture-surviving-header:df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "source_raw_sha256": "df55c585f7362ae818572c194b0534ddd199bbeefbc35304a724829fdff79d66",
+      "input_sha256": "4f0e173326c794db4c9ccfcbee64f485dfe3c2255369cb506659ff3e85adb17a",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "bm90IGEgcHJvZHVjdA==",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "surviving-header:3",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "bm90IGEgcHJvZHVjdA==",
+            "nuclei.favicon_hash": "LTEyMTQ4MTI2NTIgNWMzYWQwMDdiOWE5ZGE3ZmVhMTIzMGZlNzJmZDE0NGM=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "negative-header:0",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "27447ad656433eb8458eb784597aae3d8645265c387ca37ed4cfa9db6f1ff2dc",
+      "binding_id": "564baf5d08877d323b822c3b7547f19273fc8064be70746976553b6c8db20915",
+      "program_id": "d004280d7b6f00fe81a272e591c398db900fa6def5a13a023ffb8849b3355438",
+      "legacy_result_id": "nuclei:fixture-negative-header:f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "source_raw_sha256": "f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "input_sha256": "69ce65226a89a4e8ee17e0fac378fbb0b3b880d09a6d05bbe6a7df0d92ce983b",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/2",
+        "headers": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "9999"
+          ],
+          "Transfer-Encoding": [
+            "chunked"
+          ],
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "negative-header:0",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "negative-header:1",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "27447ad656433eb8458eb784597aae3d8645265c387ca37ed4cfa9db6f1ff2dc",
+      "binding_id": "564baf5d08877d323b822c3b7547f19273fc8064be70746976553b6c8db20915",
+      "program_id": "d004280d7b6f00fe81a272e591c398db900fa6def5a13a023ffb8849b3355438",
+      "legacy_result_id": "nuclei:fixture-negative-header:f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "source_raw_sha256": "f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "input_sha256": "f52f12fc289a1bc662cb01994537a962efd08f342ca6ad6cde896ec615f327bd",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "negative-header:1",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "negative-header:2",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "27447ad656433eb8458eb784597aae3d8645265c387ca37ed4cfa9db6f1ff2dc",
+      "binding_id": "564baf5d08877d323b822c3b7547f19273fc8064be70746976553b6c8db20915",
+      "program_id": "d004280d7b6f00fe81a272e591c398db900fa6def5a13a023ffb8849b3355438",
+      "legacy_result_id": "nuclei:fixture-negative-header:f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "source_raw_sha256": "f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "input_sha256": "5e586fcaf5d330e595abe04f2e54d38c6cd80e2c64ea96b041788012fb4fc317",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "negative-header:2",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWw=",
+            "nuclei.all_headers": "",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "negative-header:3",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "27447ad656433eb8458eb784597aae3d8645265c387ca37ed4cfa9db6f1ff2dc",
+      "binding_id": "564baf5d08877d323b822c3b7547f19273fc8064be70746976553b6c8db20915",
+      "program_id": "d004280d7b6f00fe81a272e591c398db900fa6def5a13a023ffb8849b3355438",
+      "legacy_result_id": "nuclei:fixture-negative-header:f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "source_raw_sha256": "f516502a9f3c6289dd9e96a0c87398e36e9103ff965829c5e0e5d2a5d9fb9441",
+      "input_sha256": "4f0e173326c794db4c9ccfcbee64f485dfe3c2255369cb506659ff3e85adb17a",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "bm90IGEgcHJvZHVjdA==",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "negative-header:3",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "bm90IGEgcHJvZHVjdA==",
+            "nuclei.favicon_hash": "LTEyMTQ4MTI2NTIgNWMzYWQwMDdiOWE5ZGE3ZmVhMTIzMGZlNzJmZDE0NGM=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "all-order:0",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "f0993bf54ebb3b98a4aa3b56dde68124a1a52881e05b48c6a2b571a17e282727",
+      "binding_id": "19a7c3e61d9e9bb44345d7588541144879cd3fcaad86b72051486d5d446c241e",
+      "program_id": "42cc6eea8959f5772ce15b5eb94257e93fee6c851cf87f75bf4e6d015bc88f40",
+      "legacy_result_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "source_raw_sha256": "58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "input_sha256": "69ce65226a89a4e8ee17e0fac378fbb0b3b880d09a6d05bbe6a7df0d92ce983b",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/2",
+        "headers": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "9999"
+          ],
+          "Transfer-Encoding": [
+            "chunked"
+          ],
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-all-order: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-all-order: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ]
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "all-order:0",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-all-order: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-all-order: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ],
+        "outcome": {
+          "state": "matched",
+          "rule_index": 0,
+          "detail": {
+            "type": "word",
+            "index": 0,
+            "value": "Acme Portal"
+          }
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "all-order:1",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "f0993bf54ebb3b98a4aa3b56dde68124a1a52881e05b48c6a2b571a17e282727",
+      "binding_id": "19a7c3e61d9e9bb44345d7588541144879cd3fcaad86b72051486d5d446c241e",
+      "program_id": "42cc6eea8959f5772ce15b5eb94257e93fee6c851cf87f75bf4e6d015bc88f40",
+      "legacy_result_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "source_raw_sha256": "58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "input_sha256": "f52f12fc289a1bc662cb01994537a962efd08f342ca6ad6cde896ec615f327bd",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-all-order: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-all-order: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ]
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "all-order:1",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": {
+          "name": "acme",
+          "froms": {
+            "7": true
+          },
+          "tags": [
+            "fingerprinthub"
+          ],
+          "matcher": {
+            "matcher_type": "template",
+            "matcher_value": "acme-all-order: "
+          },
+          "attributes": {
+            "part": "a",
+            "product": "acme"
+          }
+        },
+        "matches": [
+          {
+            "rule_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+            "name": "acme",
+            "engine": "nuclei",
+            "evidence": {
+              "name": "acme",
+              "froms": {
+                "7": true
+              },
+              "tags": [
+                "fingerprinthub"
+              ],
+              "matcher": {
+                "matcher_type": "template",
+                "matcher_value": "acme-all-order: "
+              },
+              "attributes": {
+                "part": "a",
+                "product": "acme"
+              }
+            }
+          }
+        ],
+        "outcome": {
+          "state": "matched",
+          "rule_index": 0,
+          "detail": {
+            "type": "word",
+            "index": 0,
+            "value": "Acme Portal"
+          }
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "all-order:2",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "f0993bf54ebb3b98a4aa3b56dde68124a1a52881e05b48c6a2b571a17e282727",
+      "binding_id": "19a7c3e61d9e9bb44345d7588541144879cd3fcaad86b72051486d5d446c241e",
+      "program_id": "42cc6eea8959f5772ce15b5eb94257e93fee6c851cf87f75bf4e6d015bc88f40",
+      "legacy_result_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "source_raw_sha256": "58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "input_sha256": "5e586fcaf5d330e595abe04f2e54d38c6cd80e2c64ea96b041788012fb4fc317",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "body": "QWNtZSBQb3J0YWw=",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "all-order:2",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "QWNtZSBQb3J0YWw=",
+            "nuclei.all_headers": "",
+            "nuclei.body": "QWNtZSBQb3J0YWw=",
+            "nuclei.favicon_hash": "LTE5ODA4OTUyNjEgZDg5ZWZkZWU1ZmM2Y2M3ODFjNGFiYzNiZGVjYzdkN2I=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    },
+    {
+      "case_id": "all-order:3",
+      "cohort": "independent-header-and-raw-regression",
+      "source_item_id": "f0993bf54ebb3b98a4aa3b56dde68124a1a52881e05b48c6a2b571a17e282727",
+      "binding_id": "19a7c3e61d9e9bb44345d7588541144879cd3fcaad86b72051486d5d446c241e",
+      "program_id": "42cc6eea8959f5772ce15b5eb94257e93fee6c851cf87f75bf4e6d015bc88f40",
+      "legacy_result_id": "nuclei:fixture-all-order:58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "source_raw_sha256": "58ae620eea5715dac273d30af7d1c13f2ca9782189d04d90bbef670f17402de8",
+      "input_sha256": "4f0e173326c794db4c9ccfcbee64f485dfe3c2255369cb506659ff3e85adb17a",
+      "input": {
+        "url": "http://fixture.invalid/",
+        "connect_ip": "",
+        "host": "",
+        "observed_at": "0001-01-01T00:00:00Z",
+        "status_code": 200,
+        "proto": "HTTP/1.1",
+        "headers": {
+          "X-Product": [
+            "Acme"
+          ]
+        },
+        "body": "bm90IGEgcHJvZHVjdA==",
+        "encoded_bytes": 0,
+        "decoded_bytes": 0,
+        "completeness": "full"
+      },
+      "legacy": {
+        "frame": null,
+        "matches": []
+      },
+      "ir": {
+        "evidence": {
+          "evidence_view_version": "http-offline-views-v2",
+          "sample_kind": "synthetic",
+          "reference": "all-order:3",
+          "complete": true,
+          "entry_url": "http://fixture.invalid",
+          "final_url": "http://fixture.invalid/",
+          "parts": {
+            "nuclei.all": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+            "nuclei.all_headers": "WC1Qcm9kdWN0OiBBY21lDQo=",
+            "nuclei.body": "bm90IGEgcHJvZHVjdA==",
+            "nuclei.favicon_hash": "LTEyMTQ4MTI2NTIgNWMzYWQwMDdiOWE5ZGE3ZmVhMTIzMGZlNzJmZDE0NGM=",
+            "nuclei.raw": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.response": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+            "nuclei.status": "MjAw"
+          },
+          "icons": null
+        },
+        "frame": null,
+        "matches": [],
+        "outcome": {
+          "state": "not_matched",
+          "rule_index": 0
+        }
+      },
+      "equal": true
+    }
+  ],
+  "single_sided_assertions": 0,
+  "view_checks": [
+    {
+      "CaseID": "encoding-removed:0",
+      "View": "nuclei.body",
+      "Legacy": "QWNtZSBQb3J0YWw=",
+      "IR": "QWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:0",
+      "View": "nuclei.all_headers",
+      "Legacy": "WC1Qcm9kdWN0OiBBY21lDQo=",
+      "IR": "WC1Qcm9kdWN0OiBBY21lDQo=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:0",
+      "View": "nuclei.all",
+      "Legacy": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+      "IR": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:0",
+      "View": "nuclei.raw",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:0",
+      "View": "nuclei.response",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:0",
+      "View": "nuclei.status",
+      "Legacy": "MjAw",
+      "IR": "MjAw",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:1",
+      "View": "nuclei.body",
+      "Legacy": "QWNtZSBQb3J0YWw=",
+      "IR": "QWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:1",
+      "View": "nuclei.all_headers",
+      "Legacy": "WC1Qcm9kdWN0OiBBY21lDQo=",
+      "IR": "WC1Qcm9kdWN0OiBBY21lDQo=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:1",
+      "View": "nuclei.all",
+      "Legacy": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+      "IR": "QWNtZSBQb3J0YWxYLVByb2R1Y3Q6IEFjbWUNCg==",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:1",
+      "View": "nuclei.raw",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:1",
+      "View": "nuclei.response",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0KQWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:1",
+      "View": "nuclei.status",
+      "Legacy": "MjAw",
+      "IR": "MjAw",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:2",
+      "View": "nuclei.body",
+      "Legacy": "QWNtZSBQb3J0YWw=",
+      "IR": "QWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:2",
+      "View": "nuclei.all_headers",
+      "Legacy": "",
+      "IR": "",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:2",
+      "View": "nuclei.all",
+      "Legacy": "QWNtZSBQb3J0YWw=",
+      "IR": "QWNtZSBQb3J0YWw=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:2",
+      "View": "nuclei.raw",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:2",
+      "View": "nuclei.response",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQoNCkFjbWUgUG9ydGFs",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:2",
+      "View": "nuclei.status",
+      "Legacy": "MjAw",
+      "IR": "MjAw",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:3",
+      "View": "nuclei.body",
+      "Legacy": "bm90IGEgcHJvZHVjdA==",
+      "IR": "bm90IGEgcHJvZHVjdA==",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:3",
+      "View": "nuclei.all_headers",
+      "Legacy": "WC1Qcm9kdWN0OiBBY21lDQo=",
+      "IR": "WC1Qcm9kdWN0OiBBY21lDQo=",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:3",
+      "View": "nuclei.all",
+      "Legacy": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+      "IR": "bm90IGEgcHJvZHVjdFgtUHJvZHVjdDogQWNtZQ0K",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:3",
+      "View": "nuclei.raw",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:3",
+      "View": "nuclei.response",
+      "Legacy": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+      "IR": "SFRUUC8xLjEgMjAwIE9LDQpYLVByb2R1Y3Q6IEFjbWUNCg0Kbm90IGEgcHJvZHVjdA==",
+      "Equal": true
+    },
+    {
+      "CaseID": "encoding-removed:3",
+      "View": "nuclei.status",
+      "Legacy": "MjAw",
+      "IR": "MjAw",
+      "Equal": true
+    }
+  ]
+}

@@ -160,8 +160,10 @@ func convertEHole(raw []byte) (*Program, error) {
 		return nil, e
 	}
 	var f struct {
-		Cms, Method, Location string
-		Keyword               []string
+		Cms      string   `json:"cms"`
+		Method   string   `json:"method"`
+		Location string   `json:"location"`
+		Keyword  []string `json:"keyword"`
 	}
 	if e := StrictJSON(raw, &f); e != nil {
 		return nil, e
@@ -404,12 +406,19 @@ func convertHTTP(raw []byte, nuclei bool) (*Program, error) {
 		if len(values) == 0 {
 			return nil, fmt.Errorf("empty HTTP matcher")
 		}
-		a := atom(kind, "hub."+part, values, c, v.Type, i)
+		prefix := "hub."
+		if nuclei {
+			prefix = "nuclei."
+		}
+		a := atom(kind, prefix+part, values, c, v.Type, i)
 		a.Atom.Negative = v.Negative
 		a.Atom.Fold = v.Fold && v.Type == "word"
 		x.Children = append(x.Children, a)
 	}
 	p := program("neutron-http-local-v1", x)
+	if nuclei {
+		p.Semantics = "neutron-http-replay-v1"
+	}
 	p.Paths = req.Path
 	return p, nil
 }

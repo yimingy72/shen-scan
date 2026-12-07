@@ -101,8 +101,8 @@ func TestMissingEmptyNegativeAndCaseViews(t *testing.T) {
 		t.Fatalf("%s %s", status, reason)
 	}
 	e := Evidence{Version: ViewVersion, Complete: true, EntryURL: "http://fixture.invalid", FinalURL: "http://fixture.invalid/login", Parts: map[string][]byte{"hub.all": []byte("bodyX-Test: token\r\n")}}
-	if Evaluate(*p, e).State != NotMatched {
-		t.Fatal("absent part was negated into true")
+	if Evaluate(*p, e).State != Unknown {
+		t.Fatal("missing required body was counted as an observed negative")
 	}
 	e.Parts["hub.body"] = []byte("")
 	if Evaluate(*p, e).State != Matched {

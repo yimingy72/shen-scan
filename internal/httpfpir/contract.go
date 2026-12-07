@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"sort"
+	"strings"
 	"unicode/utf8"
 
 	fb "scanplatform/internal/fingerprintbundle"
@@ -19,9 +21,9 @@ import (
 const (
 	Schema           = "shen-http-fp-ir-v1"
 	Canonicalization = "json-struct-framed-v1"
-	AdapterVersion   = "offline-adapters-v1"
-	ViewVersion      = "http-offline-views-v1"
-	Profile          = "offline-baseline-9338281-v1"
+	AdapterVersion   = "offline-adapters-v2"
+	ViewVersion      = "http-offline-views-v2"
+	Profile          = "offline-baseline-9338281-v2"
 	Equivalent       = "equivalent"
 	Retained         = "retained_legacy"
 	CatalogOnly      = "catalog_only"
@@ -156,8 +158,12 @@ func StrictJSON(data []byte, out any) error {
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	var walk func(int) error
-	walk = func(depth int) error {
+	// encoding/json accepts case-folded struct aliases even with
+	// DisallowUnknownFields. Check the declared exact names while walking;
+	// map keys and RawMessage source payloads remain open, but not duplicate.
+	fields := map[reflect.Type]map[string]reflect.Type{}
+	var walk func(int, reflect.Type) error
+	walk = func(depth int, typ reflect.Type) error {
 		if depth > 256 {
 			return fmt.Errorf("JSON nesting limit")
 		}
@@ -169,8 +175,36 @@ func StrictJSON(data []byte, out any) error {
 		if !ok {
 			return nil
 		}
+		for typ != nil && typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		if typ == reflect.TypeFor[json.RawMessage]() {
+			typ = nil
+		}
 		switch delim {
 		case '{':
+			var keys map[string]reflect.Type
+			if typ != nil && typ.Kind() == reflect.Struct {
+				keys = fields[typ]
+				if keys == nil {
+					keys = map[string]reflect.Type{}
+					for i := 0; i < typ.NumField(); i++ {
+						f := typ.Field(i)
+						if f.PkgPath != "" {
+							continue
+						}
+						key := strings.Split(f.Tag.Get("json"), ",")[0]
+						if key == "-" {
+							continue
+						}
+						if key == "" {
+							key = f.Name
+						}
+						keys[key] = f.Type
+					}
+					fields[typ] = keys
+				}
+			}
 			seen := map[string]bool{}
 			for d.More() {
 				k, e := d.Token()
@@ -182,13 +216,27 @@ func StrictJSON(data []byte, out any) error {
 					return fmt.Errorf("duplicate JSON key %q", key)
 				}
 				seen[key] = true
-				if e = walk(depth + 1); e != nil {
+				var child reflect.Type
+				if keys != nil {
+					var exists bool
+					child, exists = keys[key]
+					if !exists {
+						return fmt.Errorf("unknown/noncanonical JSON field %q in %s", key, typ)
+					}
+				} else if typ != nil && typ.Kind() == reflect.Map {
+					child = typ.Elem()
+				}
+				if e = walk(depth+1, child); e != nil {
 					return e
 				}
 			}
 		case '[':
+			var child reflect.Type
+			if typ != nil && (typ.Kind() == reflect.Array || typ.Kind() == reflect.Slice) {
+				child = typ.Elem()
+			}
 			for d.More() {
-				if e := walk(depth + 1); e != nil {
+				if e := walk(depth+1, child); e != nil {
 					return e
 				}
 			}
@@ -198,7 +246,7 @@ func StrictJSON(data []byte, out any) error {
 		_, err = d.Token()
 		return err
 	}
-	if err := walk(0); err != nil {
+	if err := walk(0, reflect.TypeOf(out)); err != nil {
 		return err
 	}
 	if _, err := d.Token(); err != io.EOF {

@@ -2,6 +2,19 @@
   "Samples": 12,
   "ComparedDistinctResultDecisions": 179616,
   "PhysicalTargetRequests": 0,
+  "PairedDecisions": 179616,
+  "SingleSidedAssertions": 0,
+  "PositiveDecisions": 38,
+  "NegativeDecisions": 179578,
+  "MatchedResults": 38,
+  "DistinctMatchedResultIDs": 6,
+  "CandidateResults": 5,
+  "VersionedResults": 0,
+  "MatchesBySource": {
+    "fingerprinthub": 2,
+    "fingers": 14,
+    "goby": 22
+  },
   "Coverage": {
     "ehole": {
       "source_items": 958,
@@ -119,7 +132,29 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-00",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "f0b74347f3857439ca2c2ff74052aed7811abee12fe05f2600c4a485ddb329e1"
     },
     {
       "Name": "local-complete-01",
@@ -138,7 +173,30 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-01",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "bm90IGEgcHJvZHVjdA==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "72803ae01cf43652cf91e4e229b817e891861a26552619693a75410d8350b71f"
     },
     {
       "Name": "local-complete-02",
@@ -157,7 +215,30 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-02",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "PHRpdGxlPldlbGNvbWUgdG8gbmdpbnghPC90aXRsZT4=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "00571c5b4169e36e38583d6392433f9b22ec29e0c1f9c63fdeb966e30fce20dd"
     },
     {
       "Name": "local-complete-03",
@@ -184,7 +265,30 @@
         "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-03",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "V29yZFByZXNzIC93cC1pbmNsdWRlcy8=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "a22711f10bf90ae2a4ccead70ff4fb96e3faf7303cf6b233d2e622894831eca5"
     },
     {
       "Name": "local-complete-04",
@@ -207,7 +311,30 @@
         "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-04",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "TWljcm9zb2Z0IFdvcmRQcmVzcw==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "f305bec4bba349071285ab2c3fce1c7af82e9cc0220e38fc42dc183296bf6c01"
     },
     {
       "Name": "local-complete-05",
@@ -230,7 +357,30 @@
         "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-05",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "cmRw",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "6ac20414ef9713b343bc453db989423a5f0e8e607a5756c340aa75821a0393b1"
     },
     {
       "Name": "local-complete-06",
@@ -253,7 +403,30 @@
         "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-06",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "UkRQIC9qZW5raW5zLyBKZW5raW5z",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "c1927f5538a1bbfb8b4d9190a8ff8d4639868882148691b967d518aab785ff97"
     },
     {
       "Name": "local-complete-07",
@@ -272,7 +445,30 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-07",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "PHRpdGxlPkFjbWUgJmFtcDsgUG9ydGFsPC90aXRsZT4gVE9LRU5BQg==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "21307f7ad6d1cf472fe0bf5a0f2a70640e1b10ed9749674dd2192afe49566118"
     },
     {
       "Name": "local-complete-08",
@@ -291,7 +487,30 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-08",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "VE9LRU5BQiBEZW5pZWQ=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "e96d3e495faaf94376f03adf770fe34174946b4d22c6009696c57614cd4952ab"
     },
     {
       "Name": "local-complete-09",
@@ -310,7 +529,30 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-09",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "dG9rZW5hYiBkZW5pZWQ=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "0ab77e6e504ca8959f7d0f3957e6ba1236386604c0cf802e6f3166350cd94b89"
     },
     {
       "Name": "local-complete-10",
@@ -337,7 +579,30 @@
         "{\"rule_id\":\"goby:eba6b8a8bf9b324dbf5270e332ffdb2c5cf6ae452f2b9592f289a9a0c1ce1d31\",\"source\":\"https://github.com/chainreactors/fingers\",\"candidate\":true,\"candidate_reason\":\"goby_rdp_inside_word_required\",\"name\":\"microsoft-windows远程连接\",\"engine\":\"goby\",\"evidence\":{\"name\":\"microsoft-windows远程连接\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"rdp\"},\"attributes\":{\"part\":\"a\",\"product\":\"Microsoft-Windows远程连接\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-10",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "PG1ldGEgbmFtZT0nZ2VuZXJhdG9yJyBjb250ZW50PSdXb3JkUHJlc3MgNi43Jz48c2NyaXB0IHNyYz0nL3dwLWluY2x1ZGVzL2EuanMnPjwvc2NyaXB0Pg==",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "3d51f65607454f5777c66088d5d8b56a274b77e0a8424ce74d077ee43d2b998d"
     },
     {
       "Name": "local-complete-11",
@@ -356,7 +621,30 @@
         "{\"rule_id\":\"fingers:284a5dfd7cc2c6313e7dd52f4ce23d1d7761d139b783c6192f5a5a440cb7119e\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"fingers\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"6\":true},\"tags\":[\"fingers\"],\"matcher\":{\"matcher_type\":\"header\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\"}}}",
         "{\"rule_id\":\"goby:ee7262015f532d8b6d27ff62346d65274c0f1e529551c28d4df426a5561fa0c4\",\"source\":\"https://github.com/chainreactors/fingers\",\"name\":\"nginx\",\"engine\":\"goby\",\"evidence\":{\"name\":\"nginx\",\"froms\":{\"10\":true},\"tags\":[\"goby\"],\"matcher\":{\"matcher_type\":\"word\",\"matcher_value\":\"nginx\"},\"attributes\":{\"part\":\"a\",\"product\":\"Nginx\"}}}"
       ],
-      "Differences": 0
+      "Differences": 0,
+      "Input": {
+        "identity": {},
+        "protocol": "",
+        "id": "local-complete-11",
+        "response": {
+          "url": "http://fixture.invalid/",
+          "connect_ip": "",
+          "host": "",
+          "observed_at": "0001-01-01T00:00:00Z",
+          "status_code": 200,
+          "proto": "HTTP/1.1",
+          "headers": {
+            "Server": [
+              "nginx"
+            ]
+          },
+          "body": "5L6L5a2Q5Lqn5ZOBAP8=",
+          "encoded_bytes": 0,
+          "decoded_bytes": 0,
+          "completeness": "full"
+        }
+      },
+      "InputSHA256": "fb763a870da5f566c0fbccc3167e2d8a73fc6945277ba7a58a9173128471b5f0"
     }
   ]
 }
