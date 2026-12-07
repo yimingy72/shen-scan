@@ -1,0 +1,299 @@
+{
+  "base_commit": "74ea82842c240175d59a9d3b35b7479673900a41",
+  "base_tree": "d585cead3abfc90f1ebbb4ee163905cf0c767334",
+  "branch": "yimingy72/http-ir-nuclei-file-inventory",
+  "source_files_sha256": {
+    "cmd/http-fp-incremental/main.go": "13e830e5a06037c30ed647bee9e5ee967b13c524d1e9513cb56e06467d782586",
+    "cmd/http-fp-incremental/main_test.go": "603cebae5893d4e3664b67dc3e58571710882f4fe17ef209efc05fed347f15e5",
+    "internal/httpfpir/file_inventory.go": "9a9facd78f193995ff840200432c36aab702413c566b61be9466ca9c53f937c1",
+    "internal/httpfpir/file_inventory_test.go": "585511b70a98c7ca1e81ffb3a5b5fb8b5cf9081d488143152b8c4de56f59961a"
+  },
+  "toolchain": "go1.25.0",
+  "focused_tests": {
+    "exit": 0,
+    "top_level_pass": 3,
+    "skip": 0,
+    "race": false
+  },
+  "file_inventory": {
+    "build": {
+      "exit": 0,
+      "elapsed_seconds_execution_only": 0.719
+    },
+    "scenarios": {
+      "first": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.009,
+        "stats": {
+          "files": 3,
+          "added": 3,
+          "modified": 0,
+          "deleted": 0,
+          "unchanged": 0,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 46,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 3,
+          "records_reused": 0
+        },
+        "snapshot_id": "61c177e34f93e69dfb3dc445bf8e356ffdf54366320564863bdf27734880c344",
+        "sha256": "f099e1e4e84ebe5823e84df1080e4b7710888a6832a8d0c42cec85e949396af2"
+      },
+      "repeat": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.007,
+        "stats": {
+          "files": 3,
+          "added": 0,
+          "modified": 0,
+          "deleted": 0,
+          "unchanged": 3,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 46,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 0,
+          "records_reused": 3
+        },
+        "snapshot_id": "f079911ef0128724d4db6961d24f6be5d1e787f1d40ca871ca02d27864dc2e35",
+        "sha256": "66db714e11ae376277df9341d2015822514c29288fc39412019e405a45b62d0b"
+      },
+      "modified": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.008,
+        "stats": {
+          "files": 3,
+          "added": 0,
+          "modified": 1,
+          "deleted": 0,
+          "unchanged": 2,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 40,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 1,
+          "records_reused": 2
+        },
+        "snapshot_id": "9134ca048dd4743ad3f44b194a3af3ea876cc1e7866c4df017ca65d8fe6152ca",
+        "sha256": "fb147be17611af34c112e8952cdefd524ec75a27392f8e0effdb6812f880e027"
+      },
+      "added": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.009,
+        "stats": {
+          "files": 4,
+          "added": 1,
+          "modified": 0,
+          "deleted": 0,
+          "unchanged": 3,
+          "files_read": 4,
+          "files_hashed": 4,
+          "bytes_hashed": 57,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 1,
+          "records_reused": 3
+        },
+        "snapshot_id": "32cba3f3a37dfa161e9dba256726877df0d2adeb7922df91475afaa9b6170769",
+        "sha256": "ad7528528865386c9b17960f7af570ba75b94f5895562bd6cc032e0697397a2b"
+      },
+      "deleted": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.038,
+        "stats": {
+          "files": 3,
+          "added": 0,
+          "modified": 0,
+          "deleted": 1,
+          "unchanged": 3,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 37,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 0,
+          "records_reused": 3
+        },
+        "snapshot_id": "d7ac4c04dcad0d7021f117e3f558955811cddcc1ba41c26ab345d48a29b8013f",
+        "sha256": "6c08fb3152e6db9e9a821ae8b9891068018d6040f9ef311851db9bd525491e0b"
+      },
+      "revision": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.01,
+        "stats": {
+          "files": 3,
+          "added": 0,
+          "modified": 3,
+          "deleted": 0,
+          "unchanged": 0,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 37,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 3,
+          "records_reused": 0
+        },
+        "snapshot_id": "5e9f5488f5c6e75a8430dc805f8ade10874d59b6afe6c5c272cac01b97a25bb7",
+        "sha256": "8d69c479ea624a9ee5eb74e5ebd261745942722d2f728deaf7974210f00c4b28"
+      },
+      "license": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.009,
+        "stats": {
+          "files": 3,
+          "added": 0,
+          "modified": 3,
+          "deleted": 0,
+          "unchanged": 0,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 37,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 3,
+          "records_reused": 0
+        },
+        "snapshot_id": "f4bc742450c814a4f9d8c3404ee172b569b2049b8d7f69cf1bedad900aa21c04",
+        "sha256": "4d09b8deec1dd4442e1a2af853f26ab53a883fdc171d9816d55b6d1a18072c02"
+      },
+      "missing-license": {
+        "exit": 1,
+        "elapsed_seconds_execution_only": 0.005
+      },
+      "symlink": {
+        "exit": 1,
+        "elapsed_seconds_execution_only": 0.006
+      },
+      "retry": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 0.083,
+        "stats": {
+          "files": 3,
+          "added": 0,
+          "modified": 0,
+          "deleted": 0,
+          "unchanged": 3,
+          "files_read": 3,
+          "files_hashed": 3,
+          "bytes_hashed": 37,
+          "license_files_read": 1,
+          "license_bytes_hashed": 28,
+          "records_generated": 0,
+          "records_reused": 3
+        },
+        "snapshot_id": "cb513d6e4600e509babddea6ba2f9d44d8496d1775e05fdf7ebfdc0546b36540",
+        "sha256": "3437dbca7fc60acd4f116aa4db3652070dedbf1ac28eea235c0e54bfe4ad941a"
+      },
+      "immutable-output": {
+        "exit": 1,
+        "elapsed_seconds_execution_only": 0.082
+      },
+      "saved-source": {
+        "exit": 0,
+        "elapsed_seconds_execution_only": 1.671,
+        "stats": {
+          "files": 2778,
+          "added": 2778,
+          "modified": 0,
+          "deleted": 0,
+          "unchanged": 0,
+          "files_read": 2778,
+          "files_hashed": 2778,
+          "bytes_hashed": 14837156,
+          "license_files_read": 1,
+          "license_bytes_hashed": 1079,
+          "records_generated": 2778,
+          "records_reused": 0
+        },
+        "snapshot_id": "22cf92e9d15b359709dfc4efdd305d32e7a8a225e3cac3b6dfcd1a86bd3ec8a8",
+        "sha256": "cf9283c020c18ba221349a20848fa37735598381a6242f67696284bcb452449c",
+        "baseline_stage_sha256": "941c3b224de806e941aba891cba2e270023922f3088f096c001b826f921401a7",
+        "baseline_files": 2778,
+        "baseline_classification_unchanged_in_original_ir": {
+          "catalog_only": 2244,
+          "retained_legacy": 347,
+          "equivalent": 186,
+          "rejected": 1
+        },
+        "paths_added_since_baseline": [],
+        "paths_removed_since_baseline": [],
+        "changed_provenance_since_baseline": [],
+        "scope": [
+          "http/technologies",
+          "http/exposed-panels"
+        ]
+      }
+    },
+    "boundary": "File-only CLI runs; no five-source adapters or Nuclei decoding/conversion. Elapsed fields are execution records, not performance results."
+  },
+  "five_source_compatibility": {
+    "cli_exit": 0,
+    "read_only_audit_exit": 0,
+    "stats": {
+      "SourceItems": 27516,
+      "Added": 0,
+      "Modified": 0,
+      "Unchanged": 27516,
+      "Removed": 0,
+      "Reordered": 0,
+      "DuplicateOccurrences": 4376,
+      "Converted": 1,
+      "AdapterCalls": 0,
+      "Reused": 27515,
+      "Invalidated": 0,
+      "Rebuilt": 0,
+      "Rejected": 1,
+      "KeptLastGood": 0,
+      "Retried": 1,
+      "LocalPreserved": 0,
+      "Tombstones": 0,
+      "FullVerificationCalls": 0
+    },
+    "sources": {
+      "ehole": {
+        "equivalent": 958
+      },
+      "fingerprinthub": {
+        "equivalent": 3133,
+        "retained_legacy": 6
+      },
+      "fingers": {
+        "equivalent": 7614,
+        "retained_legacy": 1113
+      },
+      "goby": {
+        "equivalent": 7083,
+        "rejected": 1,
+        "retained_legacy": 1
+      },
+      "wappalyzer": {
+        "catalog_only": 637,
+        "equivalent": 115,
+        "retained_legacy": 6855
+      }
+    },
+    "stage_sha256": "88ce5e269547ea37a580cd9b3478fb0bd5fd25e4a84edd41630da178a008bf85",
+    "snapshot_sha256": "9881484a382ff24ba1985638adac46f6e09e16373041c1849fb50da688b4c94c",
+    "snapshot_id": "0e6051702cb2ba0ed6213105dca2a74ec93fe68c7ddf1e3411828110ef05723a",
+    "baseline_snapshot_sha256": "a083bbda2648c518d89bdec76c7f0949a4dbbd5438bb5413ec96e86fe7290e2e",
+    "baseline_snapshot_id": "12ca93156936a8e3cde207d1741182fa0ab3d29f92d02e2ed0b11b9b986d42e9",
+    "comparison": "Stage byte-exact; every snapshot byte equal after normalizing only top-level snapshot_id and FullVerificationCalls (27515 in historical oracle run, 0 here)",
+    "bundle_sha256": "8a01e3b419b33a7c0350931d1c90d4a02a6defe7ecdfd6b508db4a523c765363",
+    "wapp_sha256": "349c5bd2daf5cb3cbdf96c814bfc8caa14af1ffd81aaaee4f4c6e9361409fdcc",
+    "initial_audit_harness_exit": 1,
+    "initial_audit_reason": "Python lacks hashlib.file_digest; CLI had already exited 0. Preserved original script/log, reran read-only audit using chunked SHA256; no repeated import.",
+    "boundary": "One five-source cache-reuse compatibility check; no fresh full conversion or oracle replay, no file inventory mixed into its work counts."
+  },
+  "local_evidence": "verification/http-ir-nuclei-files/",
+  "evidence_scripts_sha256": {
+    "validate_files.py": "ab6c4b3c777a2da23099418b1ccaf9ff98a3a1c47aecaa7adf59ff7867c81b22",
+    "validate_five.py": "bed8b2bf6f68c042d6a80fe99527624d458b1372367f858608c3594a545398c7",
+    "audit_five.py": "27c4e13130519f16c7c1d8ab6d3ef4f0cc1fcfb4902a09d574abce28d89de9eb"
+  },
+  "scope": "Saved HTTP fingerprint file metadata/provenance only; no template decoding/conversion, execution, network or performance claim."
+}
