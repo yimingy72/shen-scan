@@ -49,16 +49,29 @@ func (s *Server) importHTTPBundle(w http.ResponseWriter, r *http.Request) {
 	for path, file := range pkg.Files {
 		input.Files[path] = file.Raw
 	}
-	release, err := s.sourceCompilerSlot(ctx)
+	token := newID()
+	claimed, err := s.db.Exec(ctx, `UPDATE rule_sources SET status='updating',update_token=$1,error='',updated_at=now() WHERE id='fingers' AND status<>'updating' AND generation=$2`, token, publication.Generation)
 	if err != nil {
-		writeError(w, 503, "source compiler admission failed")
+		writeError(w, 500, "start package publication failed")
 		return
 	}
-	defer release()
+	if claimed.RowsAffected() != 1 {
+		writeError(w, 409, "fingers source generation changed or is updating; retry import")
+		return
+	}
+	publication.Token = token
+	defer s.failRuleSourceUpdate("fingers", errors.New("package import interrupted before publication"), token)
 	publication.Revision = input.SourceRevision
 	for path, raw := range input.Files {
 		publication.Files = append(publication.Files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
 	}
+	release, err := s.sourceCompilerSlot(ctx)
+	if err != nil {
+		_ = s.failSourceIR(ctx, publication, err)
+		writeError(w, 503, "source compiler admission failed")
+		return
+	}
+	defer release()
 	prepared, err := prepareFingerprintBundle(r.Context(), input)
 	if err != nil {
 		_ = s.failSourceIR(r.Context(), publication, err)
