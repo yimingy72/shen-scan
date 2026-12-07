@@ -90,7 +90,7 @@ func TestWAFResponseBodyIdentity(t *testing.T) {
 	}{
 		{"hash-only-long", "hash_only", SHA256(body), nil, len(body), "hash_only", 0, false},
 		{"hash-only-small", "hash_only", SHA256(small), nil, len(small), "hash_only", 0, false},
-		{"small-complete", "inline", SHA256(small), small, len(small), "inline", len(small), true},
+		{"small-complete", "inline", SHA256(small), small, len(small), "inline", len(small), false},
 		{"empty-proven", "hash_only", SHA256(nil), nil, 0, "inline", 0, false},
 		{"empty-unproven", "hash_only", "", nil, 0, "unknown", 0, false},
 		{"missing-hash", "hash_only", "", nil, len(body), "unknown", 0, false},
@@ -100,7 +100,7 @@ func TestWAFResponseBodyIdentity(t *testing.T) {
 		{"unknown-byte-count", "hash_only", SHA256(body), nil, 0, "hash_only", 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := Response{URL: "https://fixture.test/", StatusCode: 403, Headers: http.Header{"Cf-Mitigated": {"challenge"}}, Body: tc.body, BodyStorage: tc.storage, BodySHA256: tc.digest, DecodedBytes: tc.length, Completeness: "full"}
+			r := Response{URL: "https://fixture.test/", StatusCode: 403, Headers: http.Header{"Content-Type": {"application/json"}, "Cf-Mitigated": {"challenge"}}, Body: tc.body, BodyStorage: tc.storage, BodySHA256: tc.digest, DecodedBytes: tc.length, Completeness: "full"}
 			w := DetectWAF(r)
 			wantDigest := tc.digest
 			if tc.name == "invalid-hash" {
@@ -121,6 +121,32 @@ func TestWAFResponseBodyIdentity(t *testing.T) {
 			}
 			if !bytes.Equal(w.ResponseHTML, tc.body[:min(len(tc.body), tc.wantPreview)]) {
 				t.Fatal("preview is not observed bytes")
+			}
+		})
+	}
+}
+
+func TestWAFBodyMediaSource(t *testing.T) {
+	for _, tc := range []struct {
+		media string
+		html  bool
+	}{
+		{"application/json", false}, {"Application/JSON; charset=utf-8", false}, {"text/plain", false},
+		{"text/html", true}, {"Text/HTML; charset=utf-8", true}, {"application/xhtml+xml", true}, {"", true},
+	} {
+		t.Run(tc.media, func(t *testing.T) {
+			body := []byte(`<html><body>Request blocked</body></html>`)
+			r := Response{URL: "https://fixture.test/", StatusCode: 403, Headers: http.Header{"Content-Type": {tc.media}, "Cf-Mitigated": {"challenge"}}, Body: body, DecodedBytes: len(body), BodySHA256: SHA256(body), Completeness: "full"}
+			w := DetectWAF(r)
+			if w == nil || !w.Blocked || !bytes.Equal(w.ResponseHTML, body) || w.ResponseSHA256 != r.BodySHA256 || w.ResponseBodyStorage != "inline" || w.ResponseTruncated {
+				t.Fatal("raw byte evidence changed with media type", w)
+			}
+			if tc.html {
+				if w.DOM != string(body) || w.DOMSHA256 != r.BodySHA256 || w.DOMSource != "response-html" {
+					t.Fatal("HTML provenance lost", w)
+				}
+			} else if w.DOM != "" || w.DOMSHA256 != "" || w.DOMSource != "" || w.DOMTruncated {
+				t.Fatal("known non-HTML body recorded as DOM", w)
 			}
 		})
 	}

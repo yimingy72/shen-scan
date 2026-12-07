@@ -111,7 +111,7 @@ func DetectWAF(r Response) *WAFEvidence {
 		if len(r.Body) > 64<<10 {
 			w.ResponseBodyStorage = "inline_truncated"
 		}
-		if len(r.Body) > 0 {
+		if len(r.Body) > 0 && BrowserApplicable(r) {
 			w.SetDOM(string(r.Body), "response-html")
 		}
 	}

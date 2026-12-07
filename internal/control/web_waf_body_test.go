@@ -49,7 +49,7 @@ func TestPostgresWAFCompactedBodyIdentity(t *testing.T) {
 		dom                   bool
 	}{
 		{"long-json", "long-json", "hash_only", 0, false},
-		{"small-json", "small-json", "inline", 19, true},
+		{"small-json", "small-json", "inline", 19, false},
 		{"empty", "empty", "inline", 0, false},
 		{"missing-bytes", "small-json", "hash_only", 0, false},
 		{"short-excerpt", "long-json", "hash_only", 0, false},

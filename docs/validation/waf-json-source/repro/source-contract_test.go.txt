@@ -1,0 +1,27 @@
+package webevidence
+
+import (
+ "bytes"
+ "net/http"
+ "testing"
+)
+
+func TestReviewJSONBodyIsNotHTMLDOM(t *testing.T) {
+ body:=[]byte(`{"error":"blocked"}`)
+ r:=Response{URL:"https://fixture.test/",StatusCode:403,Headers:http.Header{"Content-Type":{"application/json"},"Cf-Mitigated":{"challenge"}},Body:body,BodyStorage:"inline",BodySHA256:SHA256(body),DecodedBytes:len(body),Completeness:"full"}
+ w:=DetectWAF(r)
+ if w==nil||!w.Blocked||w.ResponseSHA256!=r.BodySHA256||!bytes.Equal(w.ResponseHTML,body)||w.ResponseBodyStorage!="inline" {t.Fatal("JSON response evidence lost",w)}
+ t.Logf("MIME=application/json bytes=%d response_sha=%s preview=%q DOM=%q DOMsha=%s DOMsource=%q",len(body),w.ResponseSHA256,w.ResponseHTML,w.DOM,w.DOMSHA256,w.DOMSource)
+ if w.DOM!=""||w.DOMSHA256!=""||w.DOMSource!=""||w.DOMTruncated {t.Error("complete JSON response bytes are available body evidence, not HTML or DOM evidence")}
+}
+
+func TestReviewHTMLBodyKeepsResponseAndStaticDOM(t *testing.T) {
+ body:=[]byte(`<html><body>Request blocked</body></html>`)
+ r:=Response{URL:"https://fixture.test/",StatusCode:403,Headers:http.Header{"Content-Type":{"text/html"},"Cf-Mitigated":{"challenge"}},Body:body,BodyStorage:"inline",BodySHA256:SHA256(body),DecodedBytes:len(body),Completeness:"full"}
+ w:=DetectWAF(r)
+ if w==nil||w.DOM!=string(body)||w.DOMSHA256!=r.BodySHA256||w.DOMSource!="response-html" {t.Fatal("existing raw HTML provenance lost",w)}
+ inert:=`<html><body>Request blocked<template>suppressed</template></body></html>`
+ w.SetDOM(inert,"static-inert-dom")
+ if w.DOM!=inert||w.DOMSource!="static-inert-dom"||w.DOMSHA256!=SHA256([]byte(inert))||w.ResponseSHA256!=r.BodySHA256||!bytes.Equal(w.ResponseHTML,body) {t.Fatal("raw response and rendered static DOM were conflated",w)}
+ t.Log("raw HTML retains response-html; static rendering retains independent static-inert-dom and digest")
+}
