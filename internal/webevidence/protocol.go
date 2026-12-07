@@ -20,6 +20,7 @@ const (
 	FullProfile             = "web-full-v2"
 	BrowserProfile          = "wapp-browser-v1"
 	WebScanOptionsProfile   = "independent-web-options-v1"
+	PassiveIRProfile        = "http-ir-passive-v1"
 	EmbeddedManifestHash    = "14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1"
 	// The pre-review expanded index projection used the same validated
 	// records. It remains verifiable; the pre-fix Goby manifest is not compatible.
@@ -39,6 +40,12 @@ type WebScanOptions struct {
 	Active          bool   `json:"active"`
 	JSDOM           bool   `json:"js_dom"`
 	Screenshot      bool   `json:"screenshot"`
+	// Empty preserves historical frozen selection and matcher behavior.
+	PassiveMatcherProfile string `json:"passive_matcher_profile,omitempty"`
+}
+
+func ValidPassiveMatcherProfile(profile string) bool {
+	return profile == "" || profile == PassiveIRProfile
 }
 
 func DefaultWebScanOptions() WebScanOptions {
