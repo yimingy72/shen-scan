@@ -15,9 +15,12 @@ type PassiveCompileStats struct {
 }
 
 type PassiveMatchStats struct {
-	ProgramsEvaluated, ProgramsFiltered, ProgramsBoundary      int
-	FallbackEvaluated, RegexSearches, ACScans, ACBytes, ACHits int
+	ProgramsEvaluated, ProgramsFiltered, ProgramsBoundary                     int
+	FallbackEvaluated, RegexSearches, ACScans, ACBytes, ACHits                int
+	MatchedPrograms, NotMatchedPrograms, UnknownPrograms, UnsupportedPrograms int
 }
+
+type PassiveMatchOptions struct{ MatchedOnly bool }
 
 // BoundOutcome preserves one source-unit obligation, including nonconverted
 // boundaries. Binding.Output is the original output plan, not a normalized
@@ -49,9 +52,8 @@ type literalAnchor struct {
 	word string
 }
 type passiveViewIndex struct {
-	key      viewKey
-	ac       *ahocorasick.Automaton
-	postings [][]int
+	key viewKey
+	ac  *ahocorasick.KeywordIndex
 }
 
 // PassiveIndex owns an immutable Stage copy and compiled regex/AC data. It has
@@ -150,19 +152,19 @@ func CompilePassive(s *Stage) (*PassiveIndex, error) {
 	})
 	for _, key := range keys {
 		words := SortedKeys(buckets[key])
-		ac, err := ahocorasick.NewBuilder().AddStrings(words).Build()
-		if err != nil {
-			return nil, err
-		}
-		view := passiveViewIndex{key: key, ac: ac}
+		builder := ahocorasick.NewKeywordIndexBuilder().SetOverlapping(true)
 		for _, word := range words {
-			view.postings = append(view.postings, buckets[key][word])
+			for _, i := range buckets[key][word] {
+				builder.AddKeyword(word, i)
+			}
 		}
-		idx.views = append(idx.views, view)
+		idx.views = append(idx.views, passiveViewIndex{key: key, ac: builder.Build()})
 		idx.stats.ACTables++
-		idx.stats.ACPatterns += ac.PatternCount()
-		idx.stats.ACStates += ac.StateCount()
+		idx.stats.ACPatterns += len(words)
 	}
+	// The existing streaming KeywordIndex does not expose its state count.
+	// -1 is unavailable, never an invented zero; old offline evidence is retained.
+	idx.stats.ACStates = -1
 	return idx, nil
 }
 
@@ -179,8 +181,9 @@ func (idx *PassiveIndex) SourceItem(id string) (SourceItem, bool) {
 	return SourceItem{}, false
 }
 
-func (idx *PassiveIndex) Match(e Evidence) PassiveEvaluation {
+func (idx *PassiveIndex) Match(e Evidence, options ...PassiveMatchOptions) PassiveEvaluation {
 	batch := PassiveEvaluation{StageID: idx.id}
+	matchedOnly := len(options) > 0 && options[0].MatchedOnly
 	candidates := map[int]bool{}
 	if e.Version == ViewVersion && e.Complete {
 		for _, view := range idx.views {
@@ -195,12 +198,10 @@ func (idx *PassiveIndex) Match(e Evidence) PassiveEvaluation {
 			batch.Stats.ACBytes += len(raw)
 			// Overlapping hits are required: a shorter/longer keyword must not
 			// suppress another program. AC hits never replace AST evaluation.
-			for _, hit := range view.ac.FindAllOverlapping(raw) {
-				batch.Stats.ACHits++
-				for _, i := range view.postings[hit.PatternID] {
-					candidates[i] = true
-				}
-			}
+			before := len(candidates)
+			view.ac.MatchSourcesInto(raw, candidates)
+			// Distinct candidate additions, not a materialized occurrence list.
+			batch.Stats.ACHits += len(candidates) - before
 		}
 	}
 	outcomes := make(map[string]Outcome, len(idx.ids))
@@ -226,8 +227,21 @@ func (idx *PassiveIndex) Match(e Evidence) PassiveEvaluation {
 			result = evaluateRules(p, e, lookup, &batch.Stats.RegexSearches)
 		}
 		outcomes[idx.ids[i]] = result
+		switch result.State {
+		case Matched:
+			batch.Stats.MatchedPrograms++
+		case NotMatched:
+			batch.Stats.NotMatchedPrograms++
+		case Unknown:
+			batch.Stats.UnknownPrograms++
+		default:
+			batch.Stats.UnsupportedPrograms++
+		}
 	}
 	for i, item := range idx.stage.Items {
+		if matchedOnly && (item.Status != Equivalent || outcomes[idx.bindings[idx.stage.Units[i].BindingIDs[0]].ProgramID].State != Matched) {
+			continue
+		}
 		unit := cloneUnit(idx.stage.Units[i])
 		row := BoundOutcome{ItemID: item.ID, Source: item.Container, Selector: item.Selector, RawSHA256: item.RawSHA256, Status: item.Status, Reason: item.Reason, Unit: unit,
 			Outcome: Outcome{State: Unsupported, Diagnostic: item.Status + ": " + item.Reason}}
@@ -244,6 +258,24 @@ func (idx *PassiveIndex) Match(e Evidence) PassiveEvaluation {
 		batch.Results = append(batch.Results, row)
 	}
 	return batch
+}
+
+// EvaluateProgram is for a source's additional evidence events (EHole emits
+// once per successful icon). It shares the compiled program, not a new Stage.
+func (idx *PassiveIndex) EvaluateProgram(id string, e Evidence) Outcome {
+	p, ok := idx.stage.Programs[id]
+	if !ok {
+		return Outcome{State: Unsupported, Diagnostic: "unknown passive program"}
+	}
+	if r, stop := programBoundary(p, e); stop {
+		return r
+	}
+	return evaluateRules(p, e, func(pattern string) (*regexp.Regexp, error) {
+		if re := idx.regex[pattern]; re != nil {
+			return re, nil
+		}
+		return nil, fmt.Errorf("missing compiled passive regex")
+	}, nil)
 }
 
 // Conservative necessary-positive anchors. Every OR/rule alternative needs

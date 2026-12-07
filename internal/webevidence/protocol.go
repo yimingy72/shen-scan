@@ -330,6 +330,7 @@ type Match struct {
 }
 
 type MatchResult struct {
+	Passive          *PassiveExecution `json:"passive_execution,omitempty"`
 	SocketsClosed    bool              `json:"sockets_closed,omitempty"`
 	ExecutionProfile string            `json:"execution_profile,omitempty"`
 	Identity         ExecutionIdentity `json:"identity,omitempty"`
@@ -339,6 +340,31 @@ type MatchResult struct {
 	Bundle           string            `json:"bundle"`
 	Matches          []Match           `json:"matches,omitempty"`
 	Error            string            `json:"error,omitempty"`
+}
+
+// PassiveExecution is execution provenance, not another snapshot or matcher
+// plan. Rule/unit/binding IDs remain the frozen source identities.
+type PassiveExecution struct {
+	Profile             string                    `json:"profile"`
+	StageID             string                    `json:"stage_id"`
+	IndexBuilds         int                       `json:"index_builds"`
+	Calls               int                       `json:"calls"`
+	State               string                    `json:"state"`
+	ProgramsEvaluated   int                       `json:"programs_evaluated"`
+	ProgramsFiltered    int                       `json:"programs_filtered"`
+	UnknownPrograms     int                       `json:"unknown_programs"`
+	IconEvaluations     int                       `json:"icon_evaluations"`
+	RetainedEvaluations int                       `json:"retained_evaluations"`
+	RetainedHubCalls    int                       `json:"retained_hub_calls"`
+	Bindings            []PassiveBindingExecution `json:"bindings,omitempty"`
+}
+
+type PassiveBindingExecution struct {
+	RuleID       string `json:"rule_id"`
+	ProgramID    string `json:"program_id"`
+	BindingID    string `json:"binding_id"`
+	SourceItemID string `json:"source_item_id"`
+	UnitKey      string `json:"legacy_unit_key"`
 }
 
 func SHA256(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
