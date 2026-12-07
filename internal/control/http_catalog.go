@@ -16,6 +16,25 @@ import (
 // Import uses the exact same compiler and atomic publisher as an online update.
 // No downloaded content selects executable paths or command arguments.
 func (s *Server) importHTTPBundle(w http.ResponseWriter, r *http.Request) {
+	// Admit before reading a full package: concurrent uploads must not retain
+	// several decoded libraries in the API process while one compiler runs.
+	s.sourceMu.Lock()
+	if s.sourceRunning["fingers"] {
+		s.sourceMu.Unlock()
+		writeError(w, 409, "fingers source is updating")
+		return
+	}
+	s.sourceRunning["fingers"] = true
+	s.sourceMu.Unlock()
+	defer s.finishSourceRun("fingers")
+	ctx, cancel := context.WithTimeout(r.Context(), sourceUpdateTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	publication, err := s.newSourceIRPublication(ctx, "fingers")
+	if err != nil {
+		writeError(w, 500, "load source publication base failed")
+		return
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, fingerprintbundle.MaxPackageBytes))
 	if err != nil {
 		writeError(w, 400, "fingerprint package exceeds size limit")
@@ -30,21 +49,40 @@ func (s *Server) importHTTPBundle(w http.ResponseWriter, r *http.Request) {
 	for path, file := range pkg.Files {
 		input.Files[path] = file.Raw
 	}
-	s.sourceMu.Lock()
-	if s.sourceRunning["fingers"] {
-		s.sourceMu.Unlock()
-		writeError(w, 409, "fingers source is updating")
+	token := newID()
+	claimed, err := s.db.Exec(ctx, `UPDATE rule_sources SET status='updating',update_token=$1,error='',updated_at=now() WHERE id='fingers' AND status<>'updating' AND generation=$2`, token, publication.Generation)
+	if err != nil {
+		writeError(w, 500, "start package publication failed")
 		return
 	}
-	s.sourceRunning["fingers"] = true
-	s.sourceMu.Unlock()
-	defer func() { s.sourceMu.Lock(); delete(s.sourceRunning, "fingers"); s.sourceMu.Unlock() }()
+	if claimed.RowsAffected() != 1 {
+		writeError(w, 409, "fingers source generation changed or is updating; retry import")
+		return
+	}
+	publication.Token = token
+	defer s.failRuleSourceUpdate("fingers", errors.New("package import interrupted before publication"), token)
+	publication.Revision = input.SourceRevision
+	for path, raw := range input.Files {
+		publication.Files = append(publication.Files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
+	}
+	release, err := s.sourceCompilerSlot(ctx)
+	if err != nil {
+		_ = s.failSourceIR(ctx, publication, err)
+		writeError(w, 503, "source compiler admission failed")
+		return
+	}
+	defer release()
 	prepared, err := prepareFingerprintBundle(r.Context(), input)
 	if err != nil {
+		_ = s.failSourceIR(r.Context(), publication, err)
 		writeError(w, 400, "fingerprint package compatibility check failed: "+err.Error())
 		return
 	}
-	if err = s.applyFingerprintBundle(r.Context(), input, prepared); err != nil {
+	if err = s.publishFingerprintBundleIR(r.Context(), input, prepared, publication); err != nil {
+		if errors.Is(err, errSourceGeneration) {
+			writeError(w, 409, err.Error())
+			return
+		}
 		writeError(w, 500, "publish HTTP fingerprint package failed")
 		return
 	}

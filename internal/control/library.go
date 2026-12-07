@@ -86,6 +86,7 @@ type ruleExportPackage struct {
 }
 
 type ruleSnapshot struct {
+	SourceIR                map[string]string           `json:"source_ir_snapshots,omitempty"`
 	WebScanOptions          *webevidence.WebScanOptions `json:"web_scan_options,omitempty"`
 	BrowserCFFSHA256        string                      `json:"browser_cff_sha256,omitempty"`
 	BrowserRulesRequired    *bool                       `json:"browser_rules_required,omitempty"`
@@ -178,6 +179,24 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 		}
 	}
 	if err = rows.Err(); err != nil {
+		return ruleSnapshot{}, err
+	}
+	rows.Close()
+	snapshot.SourceIR = map[string]string{}
+	refs, err := tx.Query(ctx, `SELECT id,ir_snapshot_id FROM rule_sources WHERE ir_snapshot_id<>'' AND ir_generation=generation ORDER BY id`)
+	if err != nil {
+		return ruleSnapshot{}, err
+	}
+	for refs.Next() {
+		var id, ref string
+		if err = refs.Scan(&id, &ref); err != nil {
+			refs.Close()
+			return ruleSnapshot{}, err
+		}
+		snapshot.SourceIR[id] = ref
+	}
+	refs.Close()
+	if err = refs.Err(); err != nil {
 		return ruleSnapshot{}, err
 	}
 	if pocEnabled {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -16,9 +17,17 @@ import (
 
 	"scanplatform/internal/cloud"
 	"scanplatform/internal/control"
+	"scanplatform/internal/rulesource"
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--compile-source-ir" {
+		if err := rulesource.CompileSourceIR(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

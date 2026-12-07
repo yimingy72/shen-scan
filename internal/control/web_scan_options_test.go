@@ -84,6 +84,7 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 				}
 				_ = json.Unmarshal(call("create-default-options", "POST", "/api/runs", "admin-policy", body, 201), &run)
 				expected := webevidence.DefaultWebScanOptions()
+				expected.PassiveMatcherProfile = webevidence.PassiveIRProfile
 				if collectionOnly {
 					expected = webevidence.WebScanOptions{}
 				}

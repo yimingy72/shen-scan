@@ -20,6 +20,7 @@ const (
 	FullProfile             = "web-full-v2"
 	BrowserProfile          = "wapp-browser-v1"
 	WebScanOptionsProfile   = "independent-web-options-v1"
+	PassiveIRProfile        = "http-ir-passive-v1"
 	EmbeddedManifestHash    = "14eb473b7b4f58c30226371590a896d81f84c06a82f2c149e6cd761882f75df1"
 	// The pre-review expanded index projection used the same validated
 	// records. It remains verifiable; the pre-fix Goby manifest is not compatible.
@@ -39,6 +40,12 @@ type WebScanOptions struct {
 	Active          bool   `json:"active"`
 	JSDOM           bool   `json:"js_dom"`
 	Screenshot      bool   `json:"screenshot"`
+	// Empty preserves historical frozen selection and matcher behavior.
+	PassiveMatcherProfile string `json:"passive_matcher_profile,omitempty"`
+}
+
+func ValidPassiveMatcherProfile(profile string) bool {
+	return profile == "" || profile == PassiveIRProfile
 }
 
 func DefaultWebScanOptions() WebScanOptions {
@@ -323,6 +330,7 @@ type Match struct {
 }
 
 type MatchResult struct {
+	Passive          *PassiveExecution `json:"passive_execution,omitempty"`
 	SocketsClosed    bool              `json:"sockets_closed,omitempty"`
 	ExecutionProfile string            `json:"execution_profile,omitempty"`
 	Identity         ExecutionIdentity `json:"identity,omitempty"`
@@ -332,6 +340,31 @@ type MatchResult struct {
 	Bundle           string            `json:"bundle"`
 	Matches          []Match           `json:"matches,omitempty"`
 	Error            string            `json:"error,omitempty"`
+}
+
+// PassiveExecution is execution provenance, not another snapshot or matcher
+// plan. Rule/unit/binding IDs remain the frozen source identities.
+type PassiveExecution struct {
+	Profile             string                    `json:"profile"`
+	StageID             string                    `json:"stage_id"`
+	IndexBuilds         int                       `json:"index_builds"`
+	Calls               int                       `json:"calls"`
+	State               string                    `json:"state"`
+	ProgramsEvaluated   int                       `json:"programs_evaluated"`
+	ProgramsFiltered    int                       `json:"programs_filtered"`
+	UnknownPrograms     int                       `json:"unknown_programs"`
+	IconEvaluations     int                       `json:"icon_evaluations"`
+	RetainedEvaluations int                       `json:"retained_evaluations"`
+	RetainedHubCalls    int                       `json:"retained_hub_calls"`
+	Bindings            []PassiveBindingExecution `json:"bindings,omitempty"`
+}
+
+type PassiveBindingExecution struct {
+	RuleID       string `json:"rule_id"`
+	ProgramID    string `json:"program_id"`
+	BindingID    string `json:"binding_id"`
+	SourceItemID string `json:"source_item_id"`
+	UnitKey      string `json:"legacy_unit_key"`
 }
 
 func SHA256(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }

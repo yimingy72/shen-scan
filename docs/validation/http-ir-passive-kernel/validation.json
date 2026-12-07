@@ -1,0 +1,206 @@
+{
+  "checks": {
+    "build": 0,
+    "saved-views": 0,
+    "replay": 0
+  },
+  "summary": {
+    "stage_id": "4a53495a6af208d55a3575e0d436ecff6bda191f3441e35369420623925be1ad",
+    "stage_sha256": "941c3b224de806e941aba891cba2e270023922f3088f096c001b826f921401a7",
+    "evidence_sha256": "247614b68ba68d02b26a78ce18eeff7507202851f76ce03f68951229cbc1a6ae",
+    "compile": {
+      "Programs": 15073,
+      "Bindings": 19089,
+      "Units": 30294,
+      "RegexCompiles": 488,
+      "IndexedPrograms": 13826,
+      "FallbackPrograms": 1247,
+      "ACTables": 13,
+      "ACPatterns": 21908,
+      "ACStates": 379521
+    },
+    "compile_nanoseconds": 3023591035,
+    "inputs": 6,
+    "compared_units": 181764,
+    "different_units": 0,
+    "calls": [
+      {
+        "reference": "local-complete-00",
+        "stats": {
+          "ProgramsEvaluated": 1261,
+          "ProgramsFiltered": 13750,
+          "ProgramsBoundary": 62,
+          "FallbackEvaluated": 1247,
+          "RegexSearches": 382,
+          "ACScans": 13,
+          "ACBytes": 139,
+          "ACHits": 7
+        },
+        "match_nanoseconds": 150722798,
+        "reference_nanoseconds": 121254707
+      },
+      {
+        "reference": "local-complete-02",
+        "stats": {
+          "ProgramsEvaluated": 1261,
+          "ProgramsFiltered": 13750,
+          "ProgramsBoundary": 62,
+          "FallbackEvaluated": 1247,
+          "RegexSearches": 382,
+          "ACScans": 13,
+          "ACBytes": 380,
+          "ACHits": 13
+        },
+        "match_nanoseconds": 94463094,
+        "reference_nanoseconds": 181758475
+      },
+      {
+        "reference": "local-complete-11",
+        "stats": {
+          "ProgramsEvaluated": 1261,
+          "ProgramsFiltered": 13750,
+          "ProgramsBoundary": 62,
+          "FallbackEvaluated": 1247,
+          "RegexSearches": 382,
+          "ACScans": 13,
+          "ACBytes": 247,
+          "ACHits": 7
+        },
+        "match_nanoseconds": 91457497,
+        "reference_nanoseconds": 110561433
+      },
+      {
+        "reference": "addonfinance-portal:response-5",
+        "stats": {
+          "ProgramsEvaluated": 803,
+          "ProgramsFiltered": 117,
+          "ProgramsBoundary": 14153,
+          "FallbackEvaluated": 801,
+          "RegexSearches": 6,
+          "ACScans": 4,
+          "ACBytes": 84,
+          "ACHits": 2
+        },
+        "match_nanoseconds": 87133423,
+        "reference_nanoseconds": 89007194
+      },
+      {
+        "reference": "42stores:regex-witness",
+        "stats": {
+          "ProgramsEvaluated": 680,
+          "ProgramsFiltered": 0,
+          "ProgramsBoundary": 14393,
+          "FallbackEvaluated": 680,
+          "RegexSearches": 1,
+          "ACScans": 0,
+          "ACBytes": 0,
+          "ACHits": 0
+        },
+        "match_nanoseconds": 104310921,
+        "reference_nanoseconds": 166108985
+      },
+      {
+        "reference": "42stores:missing-header",
+        "stats": {
+          "ProgramsEvaluated": 680,
+          "ProgramsFiltered": 0,
+          "ProgramsBoundary": 14393,
+          "FallbackEvaluated": 680,
+          "RegexSearches": 0,
+          "ACScans": 0,
+          "ACBytes": 0,
+          "ACHits": 0
+        },
+        "match_nanoseconds": 78512970,
+        "reference_nanoseconds": 80899919
+      }
+    ],
+    "boundary": "Saved evidence only; no transport, collection or publication. Compile time includes validation/copy/regex/AC; match time includes binding fan-out, excludes reference/JSON/IO. Single calls on a shared host are execution records, not speed or memory benefit claims."
+  },
+  "selection": [
+    {
+      "source": "worker-parity.json",
+      "saved_response_indices": [
+        0,
+        2,
+        11
+      ],
+      "view_builder": "existing offlineViews; no SDK matching or collection"
+    },
+    {
+      "source": "nuclei-parity.json",
+      "case_id": "addonfinance-portal:response-5",
+      "original_equal": true
+    },
+    {
+      "source": "wapp-parity.json",
+      "case_id": "42stores:regex-witness",
+      "original_equal": true
+    },
+    {
+      "source": "wapp-parity.json",
+      "case_id": "42stores:missing-header",
+      "original_equal": true
+    }
+  ],
+  "sample_kind": "Six preserved synthetic, complete fixtures: three saved worker responses, one Nuclei decoded-header event and two Wapp present/missing-header observations. No real cloud response/replay claim.",
+  "outcome_states": {
+    "not_matched": 66266,
+    "unsupported": 67230,
+    "matched": 12,
+    "unknown": 48256
+  },
+  "source_status_rows": {
+    "ehole:equivalent": 5748,
+    "fingerprinthub:equivalent": 18798,
+    "fingerprinthub:retained_legacy": 36,
+    "fingers:equivalent": 45684,
+    "fingers:retained_legacy": 6678,
+    "goby:equivalent": 42498,
+    "goby:retained_legacy": 6,
+    "goby:rejected": 6,
+    "wappalyzer:retained_legacy": 41130,
+    "wappalyzer:catalog_only": 3822,
+    "wappalyzer:equivalent": 690,
+    "nuclei:catalog_only": 13464,
+    "nuclei:retained_legacy": 2082,
+    "nuclei:equivalent": 1116,
+    "nuclei:rejected": 6
+  },
+  "input_files_sha256": {
+    "stage.json": "941c3b224de806e941aba891cba2e270023922f3088f096c001b826f921401a7",
+    "worker-parity.json": "e76dcb596642394e8ea5b54c2b5ff854a90f65d8a6ae25233c680c7877e4d31a",
+    "nuclei-parity.json": "0e54d09fb19ffb66b14b694fb77e13ff188cbc0621f8da28bbbe403e12148bcc",
+    "wapp-parity.json": "8fc2db8dc7bf4ef07eb6480076c378f6f9f30b0583697ba4ea6c8461c5c5f018",
+    "evidence.json": "247614b68ba68d02b26a78ce18eeff7507202851f76ce03f68951229cbc1a6ae"
+  },
+  "replay_jsonl_sha256": "ccf7d5c73a9ffe40632011844bfe2590880c65c74c8327e675f781f70de35dd7",
+  "boundary": "One Stage compilation, six calls, full reference comparison; no production Agent/helper activation, no network or browser collection. Timing is single-run execution data, not a speed claim.",
+  "base_commit": "53ddbd04d4c371b414bfc254377dfab2a3d42e19",
+  "base_tree": "27a96be808ab0ddff205cabc27be8fba37aa0d33",
+  "branch": "yimingy72/http-ir-passive-kernel",
+  "targeted_race": {
+    "exit": 0,
+    "top_level_pass": 8,
+    "view_subtests": 18,
+    "skip": 0
+  },
+  "source_files_sha256": {
+    "go.mod": "e4394efa07dd9d9c6d70232a151e95ca2d10b1155a4019b66ae1b248bf3d36a3",
+    "go.sum": "b37cb725674116b5fc917bf8041194868104b347dc166415ea069cfa72fb09bc",
+    "internal/httpfpir/contract.go": "6a4d74264abb327bcbba8a2700c2b95cd22b95653aa600897a63455f091e990a",
+    "internal/httpfpir/evaluate.go": "f78b27c10f3701b87187fccc45a435d1ea058ba758375bd317097697aeba64b4",
+    "internal/httpfpir/passive.go": "7b46f6132609484112281589a1b5f9e8d05a5fac505800acbcd5fbb5e8c78937",
+    "internal/httpfpir/passive_test.go": "2d814dc9867e472eed804e3b8f99a2294644854a5acc41b9358e079810ba064f",
+    "cmd/http-fp-offline/main.go": "803912ada92030e3509babb750dff41fe25fa28d20d0e849019b8f5237c01e00",
+    "cmd/http-fp-offline/replay.go": "cf7f9712ea8c8de43a2a6eb204d9fd4d17c65ec04d5460ad47f9a8b9ddb558df",
+    "cmd/http-fp-offline/replay_test.go": "6543e5b1d0adab01b582e3ac64b769fa9f4145ec3d56e5e50a320fd0bd0e95bb"
+  },
+  "toolchain": "go1.25.0",
+  "production_enabled": false,
+  "local_evidence": "verification/http-ir-passive-kernel/",
+  "evidence_scripts_sha256": {
+    "validate.py": "61128d9804fa90e84bc3315f4545631dd0e79d85f95e18848497765656b78f69",
+    "export_views_test.go": "b6b97526b4dad0cc0444b054e1244eed0266337dbf7364a0c611caa28eb98844"
+  }
+}
