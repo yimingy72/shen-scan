@@ -674,7 +674,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				return
 			}
 			if isDocument {
-				waf := webevidence.DetectWAF(webevidence.Response{URL: u.String(), StatusCode: response.StatusCode, Headers: response.Header, Body: body})
+				waf := webevidence.DetectWAF(webevidence.Response{URL: u.String(), StatusCode: response.StatusCode, Headers: response.Header, Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body), Completeness: "full", BodyStorage: "inline"})
 				if waf != nil {
 					stateMu.Lock()
 					output.WAF = waf

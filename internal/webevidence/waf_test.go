@@ -32,7 +32,7 @@ func TestWAFReadOnlyClassification(t *testing.T) {
 		{"ordinary-unavailable", 503, nil, "Service unavailable", "", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := Response{URL: "https://fixture.test/", StatusCode: tc.status, Headers: tc.headers, Body: []byte(tc.body)}
+			r := Response{URL: "https://fixture.test/", StatusCode: tc.status, Headers: tc.headers, Body: []byte(tc.body), DecodedBytes: len(tc.body), BodySHA256: SHA256([]byte(tc.body)), Completeness: "full"}
 			w := DetectWAF(r)
 			if !tc.blocked {
 				if w != nil {
@@ -63,7 +63,7 @@ func TestWAFHTMLBlockRemainsRenderable(t *testing.T) {
 
 func TestWAFRawBytesAndUTF8PreviewBounds(t *testing.T) {
 	body := append([]byte{0xff, 0xfe}, []byte(strings.Repeat("拦截", 12000))...)
-	w := DetectWAF(Response{URL: "https://fixture.test/", StatusCode: 403, Headers: http.Header{"Cf-Mitigated": {"challenge"}}, Body: body})
+	w := DetectWAF(Response{URL: "https://fixture.test/", StatusCode: 403, Headers: http.Header{"Cf-Mitigated": {"challenge"}}, Body: body, DecodedBytes: len(body), BodySHA256: SHA256(body), Completeness: "full"})
 	raw, err := json.Marshal(w)
 	if err != nil {
 		t.Fatal(err)
@@ -74,5 +74,54 @@ func TestWAFRawBytesAndUTF8PreviewBounds(t *testing.T) {
 	}
 	if !bytes.Equal(saved.ResponseHTML, body[:64<<10]) || saved.ResponseSHA256 != SHA256(body) || !saved.ResponseTruncated || len(saved.DOM) > 64<<10 || !utf8.ValidString(saved.DOM) {
 		t.Fatal("WAF raw bytes changed or UTF-8 preview escaped its bound")
+	}
+}
+
+func TestWAFResponseBodyIdentity(t *testing.T) {
+	body := []byte(`{"error":"blocked","padding":"` + strings.Repeat("x", 160<<10) + `"}`)
+	small := []byte(`{"error":"blocked"}`)
+	for _, tc := range []struct {
+		name, storage, digest string
+		body                  []byte
+		length                int
+		wantStorage           string
+		wantPreview           int
+		wantDOM               bool
+	}{
+		{"hash-only-long", "hash_only", SHA256(body), nil, len(body), "hash_only", 0, false},
+		{"hash-only-small", "hash_only", SHA256(small), nil, len(small), "hash_only", 0, false},
+		{"small-complete", "inline", SHA256(small), small, len(small), "inline", len(small), true},
+		{"empty-proven", "hash_only", SHA256(nil), nil, 0, "inline", 0, false},
+		{"empty-unproven", "hash_only", "", nil, 0, "unknown", 0, false},
+		{"missing-hash", "hash_only", "", nil, len(body), "unknown", 0, false},
+		{"invalid-hash", "hash_only", "not-a-digest", nil, len(body), "unknown", 0, false},
+		{"prefix-known-digest", "prefix", SHA256(body), body[:128<<10], len(body), "prefix", 64 << 10, false},
+		{"prefix-no-digest", "prefix", "", body[:32], len(body), "prefix", 32, false},
+		{"unknown-byte-count", "hash_only", SHA256(body), nil, 0, "hash_only", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := Response{URL: "https://fixture.test/", StatusCode: 403, Headers: http.Header{"Cf-Mitigated": {"challenge"}}, Body: tc.body, BodyStorage: tc.storage, BodySHA256: tc.digest, DecodedBytes: tc.length, Completeness: "full"}
+			w := DetectWAF(r)
+			wantDigest := tc.digest
+			if tc.name == "invalid-hash" {
+				wantDigest = ""
+			}
+			if w == nil || w.ResponseSHA256 != wantDigest || w.ResponseBodyStorage != tc.wantStorage || len(w.ResponseHTML) != tc.wantPreview {
+				t.Fatalf("response identity changed or bytes invented: %+v", w)
+			}
+			if tc.wantDOM {
+				if w.DOMSource != "response-html" || w.DOMSHA256 != tc.digest || w.DOM != string(tc.body) {
+					t.Fatal("full observed body lost", w)
+				}
+			} else if w.DOM != "" || w.DOMSHA256 != "" || w.DOMSource != "" || w.DOMTruncated {
+				t.Fatal("unobserved DOM or prefix claimed as full body", w)
+			}
+			if tc.wantStorage == "prefix" && !w.ResponseTruncated {
+				t.Fatal("prefix preview claimed complete", w)
+			}
+			if !bytes.Equal(w.ResponseHTML, tc.body[:min(len(tc.body), tc.wantPreview)]) {
+				t.Fatal("preview is not observed bytes")
+			}
+		})
 	}
 }

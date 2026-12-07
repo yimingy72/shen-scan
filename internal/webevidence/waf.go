@@ -1,6 +1,7 @@
 package webevidence
 
 import (
+	"encoding/hex"
 	"strings"
 	"unicode/utf8"
 )
@@ -21,6 +22,9 @@ type WAFEvidence struct {
 	ResponseHTML      []byte   `json:"response_html,omitempty"`
 	ResponseSHA256    string   `json:"response_sha256,omitempty"`
 	ResponseTruncated bool     `json:"response_truncated,omitempty"`
+	// Describes retained bytes, independently of the parent's response digest:
+	// inline, inline_truncated, prefix, hash_only, or unknown.
+	ResponseBodyStorage string `json:"response_body_storage,omitempty"`
 }
 
 func (w *WAFEvidence) SetDOM(dom, source string) {
@@ -92,8 +96,31 @@ func DetectWAF(r Response) *WAFEvidence {
 	if blockPage {
 		w.Signals = append(w.Signals, "block-page-markup")
 	}
-	w.SetDOM(string(r.Body), "response-html")
-	w.ResponseHTML = append([]byte(nil), r.Body[:min(len(r.Body), 64<<10)]...)
-	w.ResponseSHA256, w.ResponseTruncated = SHA256(r.Body), len(r.Body) > 64<<10
+	w.ResponseBodyStorage = "unknown"
+	if digest, err := hex.DecodeString(r.BodySHA256); err == nil && len(digest) == 32 {
+		w.ResponseSHA256 = r.BodySHA256
+		w.ResponseBodyStorage = "hash_only"
+	}
+	// A missing Body is not an empty response. Only the parent's complete
+	// length/digest attestation can prove that all bytes (including zero) exist.
+	completeBody := r.Completeness == "full" && r.DecodedBytes == len(r.Body) &&
+		w.ResponseSHA256 != "" && strings.EqualFold(w.ResponseSHA256, SHA256(r.Body)) &&
+		r.BodyStorage != "prefix" && r.BodyStorage != "inline_truncated"
+	if completeBody {
+		w.ResponseBodyStorage = "inline"
+		if len(r.Body) > 64<<10 {
+			w.ResponseBodyStorage = "inline_truncated"
+		}
+		if len(r.Body) > 0 {
+			w.SetDOM(string(r.Body), "response-html")
+		}
+	}
+	if len(r.Body) > 0 {
+		w.ResponseHTML = append([]byte(nil), r.Body[:min(len(r.Body), 64<<10)]...)
+		w.ResponseTruncated = !completeBody || len(r.Body) > len(w.ResponseHTML)
+		if !completeBody {
+			w.ResponseBodyStorage = "prefix"
+		}
+	}
 	return w
 }

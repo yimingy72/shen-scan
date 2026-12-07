@@ -1,0 +1,72 @@
+package control
+import("context";"encoding/json";"net/http";"strings";"testing";"scanplatform/internal/webevidence")
+func TestReviewNonHTMLHashOnlyEvidence(t *testing.T) {
+	for _, body := range []string{`{"error":"blocked","padding":"` + strings.Repeat("x", 160<<10) + `"}`}  {
+		t.Run(map[bool]string{true: "empty", false: "json"}[body == ""], func(t *testing.T) {
+			s, _ := newPolicyTestServer(t, "review_waf_dispatch")
+			ctx := context.Background()
+			tx, err := s.db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			_, err = tx.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('review','review','[]','{http}','completed','{}'); INSERT INTO tasks(id,run_id,type,payload,state,derived_key,attempt_no,accepted_attempt_no,completion_id) VALUES('parent','review','http','{}','completed','parent',1,1,'done')`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			options := &webevidence.WebScanOptions{Screenshot: true}
+			response := webevidence.Response{URL: "https://fixture.test/", Host: "fixture.test", ConnectIP: "127.0.0.1", StatusCode: 403, Completeness: "full", Headers: http.Header{"Content-Type": {"application/json"}, "Cf-Mitigated": {"challenge"}}, BodyStorage: "hash_only", DecodedBytes: len(body), BodySHA256: webevidence.SHA256([]byte(body))}
+			if webevidence.DetectWAF(response) == nil {
+				t.Fatal("review fixture must be a detected WAF block")
+			}
+			rawEvidence, _ := json.Marshal(map[string]any{"probe": webevidence.ProbeResult{Response: response}, "fingerprint": webevidence.MatchResult{Active: &webevidence.ActiveResult{Complete: true}}})
+			base := Observation{Kind: "http", URL: response.URL, Target: "fixture.test", StatusCode: 403, BodyExcerpt: body[:128<<10], WebScanOptions: options, HTTPProgress: &webevidence.EntryProgress{Complete: true}, Evidence: string(rawEvidence), Coverage: "partial", Outcome: "incomplete"}
+			rawBase, _ := json.Marshal(base)
+			_, err = tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation) VALUES('asset','review','parent',1,0,0,$1)`, rawBase)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload, _ := json.Marshal(webevidence.BrowserAssignment{WebBrowserProfile: webevidence.BrowserProfile, WebScanOptions: options})
+			if err = deriveBrowserTasks(ctx, tx, "parent", "review", 1, "done", payload); err != nil {
+				t.Fatal(err)
+			}
+			var saved []byte
+			if err = tx.QueryRow(ctx, `SELECT observation FROM assets WHERE id='asset'`).Scan(&saved); err != nil {
+				t.Fatal(err)
+			}
+			var result Observation
+			_ = json.Unmarshal(saved, &result)
+			t.Logf("coverage=%s outcome=%s screenshot=%+v evidence=%s", result.Coverage, result.Outcome, result.Screenshot, result.Evidence)
+			var envelope struct {
+				Browser webevidence.BrowserResult `json:"browser"`
+			}
+			_ = json.Unmarshal([]byte(result.Evidence), &envelope)
+			if envelope.Browser.WAF == nil || !envelope.Browser.WAF.Blocked {
+				t.Error("detected WAF block must survive dispatch skip into visible evidence")
+			}
+			if result.Coverage == "complete" {
+				t.Error("WAF block must not promote site coverage to complete")
+			}
+			if result.Browser == nil || result.Browser.StopReason != "waf-blocked" || result.Screenshot.State != "not_applicable" || result.StatusCode != 403 || envelope.Browser.WAF.StatusCode != 403 || envelope.Browser.WAF.ResponseSHA256 != response.BodySHA256 {
+				t.Errorf("wrong stored WAF digest: got=%s expected=%s decoded_bytes=%d preview=%d DOMsource=%s", envelope.Browser.WAF.ResponseSHA256, response.BodySHA256, response.DecodedBytes, len(envelope.Browser.WAF.ResponseHTML), envelope.Browser.WAF.DOMSource)
+			}
+			var children int
+			if err = tx.QueryRow(ctx, `SELECT count(*) FROM tasks WHERE payload->>'phase'='browser'`).Scan(&children); err != nil || children != 0 {
+				t.Fatal("non HTML triggered browser", children, err)
+			}
+			if err = tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			var listed struct {
+				Items []Observation `json:"items"`
+			}
+			callAPI(t, s.Handler(), "GET", "/api/runs/review/http", "admin-policy", nil, 200, &listed)
+			var detail Observation
+			callAPI(t, s.Handler(), "GET", "/api/observations/asset", "admin-policy", nil, 200, &detail)
+			if len(listed.Items) != 1 || listed.Items[0].Coverage != "partial" || listed.Items[0].Browser.StopReason != "waf-blocked" || listed.Items[0].Screenshot.StopReason != result.Screenshot.StopReason || detail.Evidence != result.Evidence || detail.StatusCode != 403 {
+				t.Fatal("API read lost stored WAF evidence", listed, detail)
+			}
+			t.Logf("committed + read list/detail: HTTP=403 coverage=partial block=waf-blocked render=%s browser tasks=0", result.Screenshot.StopReason)
+		})
+	}
+}
