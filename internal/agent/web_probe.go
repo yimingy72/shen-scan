@@ -21,7 +21,6 @@ import (
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
-	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
@@ -1043,11 +1042,8 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 		}
 		deadline, err := admitHTTPPermitMode(permitCtx, fixedIP, target.Hostname(), permitPort, wait)
 		if err != nil {
-			if errors.Is(err, httpadmission.ErrPending) {
-				http.Error(w, "pending", http.StatusTooManyRequests)
-				return
-			}
-			http.Error(w, "admission failed", 503)
+			status, reason := localAdmissionFailureStatus(err)
+			http.Error(w, reason, status)
 			return
 		}
 		now := time.Now()
