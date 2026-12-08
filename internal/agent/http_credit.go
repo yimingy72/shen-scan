@@ -66,30 +66,48 @@ func (local *localHTTPCredit) take(wait bool) (*httpPermitSlot, error) {
 		sent, received, server = local.clock.sent, local.clock.received, local.clock.server
 	}
 	for local.next < local.lease.Count {
-		offset := local.lease.Start.Sub(server) + time.Duration(local.next)*httpcredit.Interval
+		slotStart := local.lease.Start.Add(time.Duration(local.next) * httpcredit.Interval)
+		slotUntil := slotStart.Add(httpcredit.Window)
+		offset := slotStart.Sub(server)
 		notBefore := received.Add(offset)
 		validUntil := sent.Add(offset + httpcredit.Window - httpcredit.Safety)
 		if local.clock != nil {
-			// The clock sample cannot see a backward step that happened after a
-			// server lock had already been taken. A completion stamp taken after
-			// the ledger commit cancels every such step in start-completed and
-			// opens the window only after the persisted start plus response
-			// transit. Keep the sample-anchored validUntil: it is conservative on
-			// the far edge, so a large hidden step expires the slot instead of
-			// extending it.
-			if !local.completed.IsZero() {
-				completedOffset := local.lease.Start.Sub(local.completed) + time.Duration(local.next)*httpcredit.Interval
-				if completed := local.received.Add(completedOffset); completed.After(notBefore) {
-					notBefore = completed
+			sampleLatest := notBefore
+			if now.After(sampleLatest) {
+				sampleLatest = now
+			}
+			sampleDrift := httpClockDrift(local.clock.sent, sampleLatest.Add(httpcredit.Window))
+			if local.completed.IsZero() {
+				notBefore = notBefore.Add(sampleDrift)
+				validUntil = validUntil.Add(-sampleDrift)
+			} else {
+				// The post-commit stamp observes every step up to the ledger
+				// commit, so it anchors both ends of the slot. A forward step
+				// between the sample and the commit cancels in
+				// slot-relative arithmetic instead of pushing the deadline
+				// past the persisted valid_until. The pre-grant sample remains
+				// only as a conservative right-edge cross-check; the completion
+				// stamp is never max()-ed with it on the left edge.
+				if !local.completed.Before(slotUntil) {
+					// The persisted window ended at or before the commit. The
+					// sample's older right edge must not resurrect it.
+					local.next++
+					continue
 				}
+				completedNotBefore := local.received.Add(slotStart.Sub(local.completed))
+				completedLatest := completedNotBefore
+				if now.After(completedLatest) {
+					completedLatest = now
+				}
+				completedDrift := httpClockDrift(local.received, completedLatest.Add(httpcredit.Window))
+				completedUntil := local.received.Add(slotUntil.Sub(local.completed) - httpcredit.Safety - completedDrift)
+				if sampleUntil := validUntil.Add(-sampleDrift); sampleUntil.Before(completedUntil) {
+					validUntil = sampleUntil
+				} else {
+					validUntil = completedUntil
+				}
+				notBefore = completedNotBefore.Add(completedDrift)
 			}
-			latest := notBefore
-			if now.After(latest) {
-				latest = now
-			}
-			drift := httpClockDrift(local.clock.sent, latest.Add(httpcredit.Window))
-			notBefore = notBefore.Add(drift)
-			validUntil = validUntil.Add(-drift)
 		}
 		slot := httpPermitSlot{notBefore, validUntil}
 		if !validHTTPPermitDeadline(slot.validUntil) || !slot.notBefore.Before(slot.validUntil) {

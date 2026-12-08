@@ -311,12 +311,13 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 
 // completeHTTPGrant commits the ledger and then stamps the PostgreSQL clock
 // immediately before the grant response is written. Because the completion
-// stamp is taken after every lock and the whole persistence delay, a backward
-// clock step anywhere before it cancels in start_at-completed_at; the Agent's
-// mapped window is then late by at most response transit, never by the server's
-// pre-sampling or commit latency. A missing stamp is a protocol failure for an
-// Agent that negotiated it; the committed lease is burned rather than answered
-// with an unverifiable timestamp.
+// stamp is taken after every lock and the whole persistence delay, a clock step
+// anywhere before it (backward or forward) cancels in start_at-completed_at and
+// the Agent maps both ends from the completion stamp, not the older sample. A
+// step after this stamp is outside every server observation and remains the
+// client-side residual. A missing stamp is a protocol failure for an Agent that
+// negotiated it; the committed lease is burned rather than answered with an
+// unverifiable timestamp.
 func (s *Server) completeHTTPGrant(ctx context.Context, tx pgx.Tx, req httpPermitRequest, out httpPermitResponse) (httpPermitResponse, int, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return out, 503, err

@@ -21,9 +21,10 @@ const (
 	// clock-enabled permit path: the PostgreSQL time at request arrival (before
 	// any row lock) and the time immediately after the ledger commit. The
 	// arrival stamp bounds a clock step hidden in server pre-sampling work; the
-	// completion stamp anchors the slot mapping after all server locks and
-	// commit delays, leaving only response transit exposed. Legacy Control omits
-	// both fields and legacy Agents ignore them.
+	// completion stamp anchors both ends of the slot mapping after all server
+	// locks and commit delays. A step after that stamp remains outside every
+	// server observation and is the documented client-side residual. Legacy
+	// Control omits both fields and legacy Agents ignore them.
 	ClockArrivalVersion = 1
 	// ClockMaxLead is the largest future offset a client may request inside the
 	// existing one-second admission bound.
