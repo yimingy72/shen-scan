@@ -285,9 +285,11 @@ func shardPortSeeds(seeds []taskSeed, workers int) []taskSeed {
 	})
 	rate = min(rate, portTargetQuota())
 	workers = max(workers, 1)
-	// One contiguous, balanced IP block per online node. Size the execution
-	// bound for the complete block instead of paying the receive tail in waves.
-	shards := min(workers, len(addresses))
+	// Keep one balanced wave when it fits. Larger ranges use bounded blocks
+	// in whole waves so a failed block can be recovered without a giant rescan.
+	maximum := max(1, (portShardTargetSeconds-wait)*rate/(2*65535))
+	waves := (len(addresses) + maximum*workers - 1) / (maximum * workers)
+	shards := min(len(addresses), waves*workers)
 	for index := 0; index < shards; index++ {
 		start, end := index*len(addresses)/shards, (index+1)*len(addresses)/shards
 		targets := addresses[start:end]

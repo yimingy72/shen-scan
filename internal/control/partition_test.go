@@ -22,7 +22,7 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 		seeds = append(seeds, seeds[0])
 		for _, nodes := range []int{1, 5, 15, 30} {
 			shards := shardPortSeeds(seeds, nodes)
-			if len(shards) != nodes {
+			if len(shards) < nodes || len(shards)%nodes != 0 {
 				t.Fatalf("%d IPs/%d nodes: %d shards", total, nodes, len(shards))
 			}
 			seen := map[string]bool{}
@@ -61,6 +61,42 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 				t.Fatalf("missing/unbalanced partition: %d/%d %d..%d", len(seen), total, smallest, largest)
 			}
 		}
+	}
+}
+
+func TestPortShardsBoundLargeRanges(t *testing.T) {
+	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "20000")
+	for _, tc := range []struct{ targets, workers, shards int }{{256, 1, 4}, {256, 5, 5}, {65536, 30, 900}} {
+		t.Run(fmt.Sprintf("%d-IPs-%d-nodes", tc.targets, tc.workers), func(t *testing.T) {
+			targets := make([]string, tc.targets)
+			for i := range targets {
+				targets[i] = fmt.Sprintf("198.18.%d.%d", i/256, i%256)
+			}
+			seeds := []taskSeed{{typeName: "port", payload: map[string]any{"targets": targets, "rate_pps": 20000, "wait_seconds": 5, "http_enabled": true}}}
+			shards := shardPortSeeds(seeds, tc.workers)
+			if len(shards) != tc.shards {
+				t.Fatalf("got %d blocks, want %d", len(shards), tc.shards)
+			}
+			seen, smallest, largest := 0, tc.targets, 0
+			for _, shard := range shards {
+				p := shard.payload.(map[string]any)
+				ips := p["targets"].([]string)
+				smallest, largest = min(smallest, len(ips)), max(largest, len(ips))
+				work := (len(ips)*65535*2+19999)/20000 + 5
+				if work > 500 || p["timeout_seconds"].(int) < work+30 || p["execution_timeout_seconds"].(int) < p["timeout_seconds"].(int)+30 || p["ports"] != "1-65535" || p["http_enabled"] != true {
+					t.Fatalf("incomplete block budget: %+v", p)
+				}
+				for _, ip := range ips {
+					if seen >= len(targets) || ip != targets[seen] {
+						t.Fatalf("overlap or missing IP at %d: %s", seen, ip)
+					}
+					seen++
+				}
+			}
+			if seen != tc.targets || largest-smallest > 1 {
+				t.Fatalf("incomplete or uneven partition: %d targets, %d..%d IPs/block", seen, smallest, largest)
+			}
+		})
 	}
 }
 

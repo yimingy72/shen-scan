@@ -5,6 +5,8 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
+const portShardTargetSeconds = 500
+
 // ScanSpeed is frozen with the run; changing fleet defaults cannot change it.
 type ScanSpeed struct {
 	Profile         string `json:"scan_speed_profile,omitempty"`

@@ -652,19 +652,18 @@ func (a *Agent) runTask(ctx context.Context, cancel context.CancelCauseFunc, tas
 
 func taskExecutionTimeout(payload json.RawMessage) (time.Duration, error) {
 	var limits struct {
-		Targets                 []string `json:"targets"`
-		Rate                    int      `json:"rate_pps"`
-		Wait                    int      `json:"wait_seconds"`
-		ExecutionTimeoutSeconds int      `json:"execution_timeout_seconds"`
-		WebExecutionProfile     string   `json:"web_execution_profile"`
+		portPayload
+		ExecutionTimeoutSeconds int    `json:"execution_timeout_seconds"`
+		WebExecutionProfile     string `json:"web_execution_profile"`
 	}
 	if err := json.Unmarshal(payload, &limits); err != nil {
 		return 0, &TaskError{Reason: "invalid task payload: " + err.Error(), Retryable: false}
 	}
-	maximum := maxTaskExecution
-	if len(limits.Targets) > 0 && len(limits.Targets) <= 65536 && limits.Rate >= 1000 && limits.Rate <= maxMasscanRatePPS && limits.Wait >= 2 && limits.Wait <= 30 {
-		maximum = max(maximum, time.Duration((len(limits.Targets)*65535*2+limits.Rate-1)/limits.Rate+limits.Wait+60)*time.Second)
+	if len(limits.Targets) > 0 {
+		// Leave result draining outside the exact same inner port deadline.
+		return portExecutionTimeout(limits.portPayload) + 30*time.Second, nil
 	}
+	maximum := maxTaskExecution
 	if limits.WebExecutionProfile == "web-full-v2" {
 		maximum = 21 * time.Minute
 	}
