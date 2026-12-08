@@ -208,11 +208,17 @@ func (b *httpTaskBudget) observeHTTPCreditRPC(rtt time.Duration) {
 }
 
 // The grant server_time and the clock sample must be causally consistent and
-// from the same advertised domain. A jump beyond the conservative bound or a
-// changed domain falls back to the legacy mapping (which fails closed when the
-// RPC is too slow) instead of trusting a stale anchor.
+// from the same advertised domain. The sample was received before the grant
+// was sent, so PostgreSQL must have advanced by at least that local interval;
+// the tolerance only absorbs the documented drift and safety budget, never a
+// measurable step backwards. An impossible local order, a jump beyond the
+// bound or a changed domain falls back to the legacy mapping (which fails
+// closed when the RPC is too slow) instead of trusting a stale anchor.
 func validHTTPCreditClock(clock *httpClockSample, server time.Time, lease *httpcredit.Lease, sent, received time.Time) bool {
-	if clock == nil || lease == nil || clock.domain == "" || lease.ClockDomain != clock.domain || server.IsZero() || !received.After(sent) || !received.After(clock.received) {
+	if clock == nil || lease == nil || clock.domain == "" || lease.ClockDomain != clock.domain || server.IsZero() {
+		return false
+	}
+	if !received.After(sent) || !received.After(clock.received) || sent.Before(clock.received) {
 		return false
 	}
 	if !lease.Start.After(clock.server) {
@@ -221,7 +227,10 @@ func validHTTPCreditClock(clock *httpClockSample, server time.Time, lease *httpc
 	elapsed := received.Sub(clock.sent)
 	tolerance := httpcredit.Safety + httpClockDrift(clock.sent, received)
 	delta := server.Sub(clock.server)
-	return delta >= -tolerance && delta <= elapsed+tolerance
+	// The grant request left after the sample response arrived, so the server
+	// clock must cover grantSent-sample.received minus the drift budget.
+	lower := sent.Sub(clock.received) - tolerance
+	return delta >= lower && delta <= elapsed+tolerance
 }
 
 func (b *httpTaskBudget) creditRequest(key httpPermitKey, seq int64, c httpcredit.Request) map[string]any {
