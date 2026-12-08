@@ -509,6 +509,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, "load idempotent claim failed")
 				return
 			}
+			loaded.HTTPClockVersion = httpcredit.ClockVersion
 			loaded.ServerTime = utcNow()
 			task = &loaded
 		} else if !expired && previousTaskID != nil {
@@ -767,7 +768,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		payload, err = remainingPOCRules(r.Context(), tx, taskID, payload)
 	}
 	task := Task{ID: taskID, RunID: runID, Type: typeName, AttemptNo: attempt, Payload: payload,
-		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation, HTTPCreditVersion: 1}
+		LeaseUntil: leaseUntil, RateUntil: rateUntil, ServerTime: serverTime, ControlGeneration: generation, HTTPCreditVersion: 1, HTTPClockVersion: httpcredit.ClockVersion}
 	task.HTTPPassivePool = typeName == "http" && httpcredit.PassiveReservation(payload) != nil
 	task.HTTPServicePool = typeName == "service"
 	var ownershipSpec struct {
@@ -869,6 +870,7 @@ func loadTask(ctx context.Context, tx pgx.Tx, id string, attempt int) (Task, err
 		task.RateUntil = rate.UTC()
 	}
 	task.ServerTime = task.ServerTime.UTC()
+	task.HTTPClockVersion = httpcredit.ClockVersion
 	if err == nil {
 		task.Payload, err = attachClaimRules(ctx, tx, task.RunID, task.Type, task.Payload, false)
 	}

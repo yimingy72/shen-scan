@@ -69,6 +69,9 @@ type httpPermitRequest struct {
 	ConnectIP        string              `json:"connect_ip"`
 	Host             string              `json:"host"`
 	Port             int                 `json:"port"`
+	// LeadMS is negotiated out of band in the query string so a Control that
+	// strictly rejects unknown JSON fields never sees a new body key.
+	LeadMS int64 `json:"-"`
 }
 
 type httpPermitResponse struct {
@@ -102,6 +105,22 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 	if req.Count < 0 || req.Count > 10 {
 		writeError(w, 400, "count must be between 0 and 10")
 		return
+	}
+	query := r.URL.Query()
+	if query.Has("clock_version") || query.Has("lead_ms") {
+		if query.Get("clock_version") != strconv.Itoa(httpcredit.ClockVersion) {
+			writeError(w, 400, "unsupported HTTP clock version")
+			return
+		}
+		lead, leadErr := int64(0), error(nil)
+		if query.Has("lead_ms") {
+			lead, leadErr = strconv.ParseInt(query.Get("lead_ms"), 10, 64)
+		}
+		if leadErr != nil || lead < 0 || lead > httpcredit.ClockMaxLead.Milliseconds() {
+			writeError(w, 400, "lead_ms must be within the existing one-second bound")
+			return
+		}
+		req.LeadMS = lead
 	}
 	seq, err := strconv.ParseInt(req.RequestID, 10, 64)
 	ip, ipErr := netip.ParseAddr(req.ConnectIP)

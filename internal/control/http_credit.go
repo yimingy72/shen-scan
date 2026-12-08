@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -35,11 +36,37 @@ ALTER TABLE http_credit_leases ADD COLUMN IF NOT EXISTS requested_count integer 
 CREATE INDEX IF NOT EXISTS http_credit_expiry_idx ON http_credit_leases(valid_until);
 `
 
+func (s *Server) httpClock(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		WorkerID  string `json:"worker_id"`
+		SessionID string `json:"session_id"`
+	}
+	if err := decodeJSONLimit(w, r, &req, 4096); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	if err := s.authenticateWorker(r.Context(), req.WorkerID, req.SessionID); err != nil {
+		writeError(w, 401, err.Error())
+		return
+	}
+	// A read-only sample from the same PostgreSQL clock domain as the credit
+	// ledger. It takes no task/run lock and writes no row.
+	out := httpcredit.Clock{Version: httpcredit.ClockVersion, Domain: s.clockDomain}
+	if err := s.db.QueryRow(r.Context(), `SELECT clock_timestamp()`).Scan(&out.Server); err != nil {
+		writeError(w, 503, "HTTP clock unavailable")
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
 func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPermitRequest, seq int64) (httpPermitResponse, int, error) {
 	out := httpPermitResponse{CreditVersion: httpcredit.Version, RateRPS: httpBudgetRPS, ClusterRPS: httpClusterRPS, Burst: 1}
 	c := req.Credit
 	if c == nil || c.IssuerNonce == "" || len(c.IssuerNonce) > 64 || c.Count < 0 || c.Count > httpcredit.MaxCount || c.Consumed < 0 || c.Consumed > httpcredit.MaxCount || seq > math.MaxInt64-httpcredit.MaxCount || c.LeaseID == "" && (c.Count == 0 || c.Consumed != 0) || c.LeaseID != "" && c.Count != 0 {
 		return out, 400, errors.New("invalid credit request")
+	}
+	if req.LeadMS < 0 || req.LeadMS > httpcredit.ClockMaxLead.Milliseconds() {
+		return out, 400, errors.New("invalid credit clock lead")
 	}
 	// Contending pollers do not open a write transaction behind an already
 	// reserved IP. The locked path below remains authoritative on every grant.
@@ -113,6 +140,7 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 			return out, 200, tx.Commit(ctx)
 		}
 		old.IntervalMS, old.WindowMS = httpcredit.Interval.Milliseconds(), httpcredit.Window.Milliseconds()
+		old.ClockDomain = s.clockDomain
 		out.Credit, out.Granted = &old, true
 		return out, 200, tx.Commit(ctx)
 	}
@@ -210,6 +238,14 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 			start = next
 		}
 	}
+	// A client that sampled the same PostgreSQL clock asks for enough lead to
+	// cover its measured lease RPC. The lead is still bounded by the original
+	// one-second admission window and cannot move an already-persisted slot.
+	if req.LeadMS > 0 {
+		if lead := out.ServerTime.Add(time.Duration(req.LeadMS) * time.Millisecond); lead.After(start) {
+			start = lead
+		}
+	}
 	// Do not queue an unbounded future lease behind a competing Agent. No writes
 	// or new reservation on contention; the caller retries after the existing one.
 	if start.Sub(out.ServerTime) > time.Second {
@@ -222,7 +258,7 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 	if count == 0 {
 		return out, 409, errors.New("authorization too short for a credit slot")
 	}
-	credit := httpcredit.Lease{IssuerNonce: c.IssuerNonce, SessionPool: c.SessionPool, ID: newID(), SeqStart: seq, SeqEnd: seq + int64(count) - 1, Count: count, Start: start, Until: start.Add(time.Duration(count-1)*httpcredit.Interval + httpcredit.Window), IntervalMS: httpcredit.Interval.Milliseconds(), WindowMS: httpcredit.Window.Milliseconds()}
+	credit := httpcredit.Lease{IssuerNonce: c.IssuerNonce, SessionPool: c.SessionPool, ID: newID(), SeqStart: seq, SeqEnd: seq + int64(count) - 1, Count: count, Start: start, Until: start.Add(time.Duration(count-1)*httpcredit.Interval + httpcredit.Window), IntervalMS: httpcredit.Interval.Milliseconds(), WindowMS: httpcredit.Window.Milliseconds(), ClockDomain: s.clockDomain}
 	// Reserve cumulative budgets up front. A crash or a lost acknowledgement
 	// burns the reservation; only an exact, timely close can refund its unused tail.
 	if full.Profile == webevidence.FullProfile && !c.SessionPool {

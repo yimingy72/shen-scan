@@ -13,13 +13,29 @@ import (
 	"scanplatform/internal/httpcredit"
 )
 
+type httpClockSample struct {
+	sent, received time.Time
+	server         time.Time
+	domain         string
+}
+
 type localHTTPCredit struct {
 	lease                  httpcredit.Lease
 	sent, received, server time.Time
+	clock                  *httpClockSample
 	next, consumed         int
 }
 
 var errCreditExpired = errors.New("HTTP credit expired before use")
+
+// A conservative drift allowance for the interval between a clock sample and
+// the slot it maps. Both ends of the mapped window are tightened.
+func httpClockDrift(from, to time.Time) time.Duration {
+	if !to.After(from) {
+		return 0
+	}
+	return time.Duration(int64(to.Sub(from)) * int64(httpcredit.ClockDriftPerSecond) / int64(time.Second))
+}
 
 // A wall/monotonic discontinuity (including a suspended VM whose monotonic
 // clock stopped) fails closed. Fixed wall-clock skew is irrelevant: all local
@@ -33,14 +49,37 @@ func validHTTPPermitDeadline(deadline time.Time) bool {
 }
 
 func (local *localHTTPCredit) take(wait bool) (*httpPermitSlot, error) {
+	now := time.Now()
+	sent, received, server := local.sent, local.received, local.server
+	if local.clock != nil {
+		age := now.Sub(local.clock.received)
+		if age < 0 || age > httpcredit.ClockMaxAge {
+			// The sample can no longer anchor a safe window. Charge the lease as
+			// exhausted and let the caller obtain a fresh sample and lease.
+			local.next = local.lease.Count
+			return nil, nil
+		}
+		sent, received, server = local.clock.sent, local.clock.received, local.clock.server
+	}
 	for local.next < local.lease.Count {
-		offset := local.lease.Start.Sub(local.server) + time.Duration(local.next)*httpcredit.Interval
-		slot := httpPermitSlot{local.received.Add(offset), local.sent.Add(offset + httpcredit.Window - httpcredit.Safety)}
+		offset := local.lease.Start.Sub(server) + time.Duration(local.next)*httpcredit.Interval
+		notBefore := received.Add(offset)
+		validUntil := sent.Add(offset + httpcredit.Window - httpcredit.Safety)
+		if local.clock != nil {
+			latest := notBefore
+			if now.After(latest) {
+				latest = now
+			}
+			drift := httpClockDrift(local.clock.sent, latest.Add(httpcredit.Window))
+			notBefore = notBefore.Add(drift)
+			validUntil = validUntil.Add(-drift)
+		}
+		slot := httpPermitSlot{notBefore, validUntil}
 		if !validHTTPPermitDeadline(slot.validUntil) || !slot.notBefore.Before(slot.validUntil) {
 			local.next++
 			continue
 		}
-		if !wait && time.Now().Before(slot.notBefore) {
+		if !wait && now.Before(slot.notBefore) {
 			return nil, httpadmission.ErrPending
 		}
 		local.next++
@@ -85,13 +124,22 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	b.seq++
 	seq := b.seq
 	request := b.creditRequest(key, seq, httpcredit.Request{Count: count, SessionPool: b.sessionPool, IssuerNonce: b.agent.creditNonce})
+	clock := b.sampleHTTPClock(ctx)
+	permitPath := "/api/tasks/" + url.PathEscape(b.task.ID) + "/http-permit"
+	if clock != nil {
+		query := url.Values{}
+		query.Set("clock_version", strconv.Itoa(httpcredit.ClockVersion))
+		query.Set("lead_ms", strconv.FormatInt(b.creditLead().Milliseconds(), 10))
+		permitPath += "?" + query.Encode()
+	}
 	var response struct {
 		Granted bool              `json:"granted"`
 		Server  time.Time         `json:"server_time"`
 		Retry   int64             `json:"retry_after_ms"`
 		Credit  *httpcredit.Lease `json:"credit"`
 	}
-	sent, err := b.agent.client.do(ctx, b.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-permit", b.agent.client.workerToken, request, &response)
+	sent, err := b.agent.client.do(ctx, b.agent.client.control, http.MethodPost, permitPath, b.agent.client.workerToken, request, &response)
+	received := time.Now()
 	if err != nil {
 		return nil, 0, fmt.Errorf("HTTP credit: %w", err)
 	}
@@ -101,6 +149,7 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 		}
 		return nil, time.Duration(response.Retry) * time.Millisecond, nil
 	}
+	b.observeHTTPCreditRPC(received.Sub(sent))
 	c := response.Credit
 	if c == nil || c.IssuerNonce != b.agent.creditNonce || c.SessionPool != b.sessionPool || c.ID == "" || c.Count < 1 || c.Count > count || c.SeqStart != seq || c.SeqEnd != seq+int64(c.Count)-1 || c.IntervalMS != httpcredit.Interval.Milliseconds() || c.WindowMS != httpcredit.Window.Milliseconds() || response.Server.IsZero() || c.Start.IsZero() || !c.Until.Equal(c.Start.Add(time.Duration(c.Count-1)*httpcredit.Interval+httpcredit.Window)) || c.Until.Sub(response.Server) > httpcredit.TTL {
 		return nil, 0, fmt.Errorf("invalid HTTP credit lease")
@@ -109,13 +158,70 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	if !c.SessionPool {
 		b.grants.Add(int64(c.Count))
 	}
-	b.credits[key] = &localHTTPCredit{lease: *c, sent: sent, received: time.Now(), server: response.Server}
-	// The next pass allocates locally; never recurse on an unusable remote lease.
-	local = b.credits[key]
+	local = &localHTTPCredit{lease: *c, sent: sent, received: received, server: response.Server}
+	if validHTTPCreditClock(clock, response.Server, c, sent, received) {
+		local.clock = clock
+	}
+	b.credits[key] = local
 	if slot, err := local.take(wait); slot != nil || err != nil {
 		return slot, 0, err
 	}
 	return nil, 0, errCreditExpired
+}
+
+// sampleHTTPClock reads the authoritative PostgreSQL clock without taking a
+// task/run lock. The local send/receive monotonic times bracket the sample and
+// make the mapping interval explicit. Any unavailable or too-wide sample falls
+// back to the legacy grant-relative mapping rather than pretending zero RTT.
+func (b *httpTaskBudget) sampleHTTPClock(ctx context.Context) *httpClockSample {
+	if !b.clockSupported {
+		return nil
+	}
+	request := map[string]any{"worker_id": b.agent.workerID, "session_id": b.agent.cfg.SessionID}
+	var response httpcredit.Clock
+	sent, err := b.agent.client.do(ctx, b.agent.client.control, http.MethodPost, "/api/http-clock", b.agent.client.workerToken, request, &response)
+	received := time.Now()
+	if err != nil || response.Version != httpcredit.ClockVersion || response.Domain == "" || response.Server.IsZero() || !received.After(sent) {
+		return nil
+	}
+	if received.Sub(sent) >= httpcredit.Window-httpcredit.Safety {
+		return nil
+	}
+	return &httpClockSample{sent: sent, received: received, server: response.Server, domain: response.Domain}
+}
+
+func (b *httpTaskBudget) creditLead() time.Duration {
+	lead := time.Duration(b.agent.httpCreditLeadNS.Load())
+	if lead <= 0 || lead > httpcredit.ClockMaxLead {
+		return httpcredit.ClockMaxLead
+	}
+	return lead
+}
+
+func (b *httpTaskBudget) observeHTTPCreditRPC(rtt time.Duration) {
+	if rtt <= 0 {
+		return
+	}
+	margin := max(25*time.Millisecond, rtt/4)
+	lead := min(httpcredit.ClockMaxLead, rtt+margin)
+	b.agent.httpCreditLeadNS.Store(int64(lead))
+}
+
+// The grant server_time and the clock sample must be causally consistent and
+// from the same advertised domain. A jump beyond the conservative bound or a
+// changed domain falls back to the legacy mapping (which fails closed when the
+// RPC is too slow) instead of trusting a stale anchor.
+func validHTTPCreditClock(clock *httpClockSample, server time.Time, lease *httpcredit.Lease, sent, received time.Time) bool {
+	if clock == nil || lease == nil || clock.domain == "" || lease.ClockDomain != clock.domain || server.IsZero() || !received.After(sent) || !received.After(clock.received) {
+		return false
+	}
+	if !lease.Start.After(clock.server) {
+		return false
+	}
+	elapsed := received.Sub(clock.sent)
+	tolerance := httpcredit.Safety + httpClockDrift(clock.sent, received)
+	delta := server.Sub(clock.server)
+	return delta >= -tolerance && delta <= elapsed+tolerance
 }
 
 func (b *httpTaskBudget) creditRequest(key httpPermitKey, seq int64, c httpcredit.Request) map[string]any {

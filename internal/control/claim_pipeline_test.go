@@ -59,7 +59,10 @@ func TestPostgresPipelineEmptyClaimsAndConnectCapacity(t *testing.T) {
 	if first == nil {
 		t.Fatal("uncommitted empty poll prevented new work")
 	}
-	if replay := claim("transient", true, true); replay == nil || replay.ID != first.ID || replay.AttemptNo != first.AttemptNo {
+	if first.HTTPClockVersion != httpcredit.ClockVersion {
+		t.Fatal("claim did not advertise the clock sample capability", first.HTTPClockVersion)
+	}
+	if replay := claim("transient", true, true); replay == nil || replay.ID != first.ID || replay.AttemptNo != first.AttemptNo || replay.HTTPClockVersion != httpcredit.ClockVersion {
 		t.Fatal("committed claim replay changed", first, replay)
 	}
 	var inserts int
