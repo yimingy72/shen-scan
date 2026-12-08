@@ -395,6 +395,16 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 // HTTPBudgetStatus is the read-only HTTP admission section of scheduler status.
 func (s *Server) HTTPBudgetStatus(ctx context.Context) (map[string]any, error) {
 	var activeIPs, receipts int64
-	err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM http_ip_budgets WHERE next_at>clock_timestamp()-interval '1 minute'),(SELECT count(*) FROM http_permit_receipts WHERE valid_until>clock_timestamp())`).Scan(&activeIPs, &receipts)
-	return map[string]any{"per_connect_ip_rps": httpBudgetRPS, "cluster_rps": httpClusterRPS, "admission_burst": 1, "permit_lifetime_ms": httpPermitLifetime.Milliseconds(), "active_connect_ips": activeIPs, "unexpired_permit_receipts": receipts, "enforcement": "cooperative_request_admission"}, err
+	var nodes int
+	var profile string
+	err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM http_ip_budgets WHERE next_at>clock_timestamp()-interval '1 minute'),
+ (SELECT count(*) FROM http_permit_receipts WHERE valid_until>clock_timestamp()),fetch_profile,
+ (SELECT count(*) FROM workers w WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '45 seconds'
+ AND spec->>'http_fetch_version'='1' AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.worker_id=w.id AND q.state IN('suspect','revoking')))
+ FROM http_cluster_budget WHERE singleton`).Scan(&activeIPs, &receipts, &profile, &nodes)
+	clusterRPS := httpClusterRPS
+	if profile == webevidence.FetchProfile {
+		clusterRPS *= nodes
+	}
+	return map[string]any{"per_connect_ip_rps": httpBudgetRPS, "fast_nomiss_max_ip_rps": 25, "cluster_rps": clusterRPS, "fetch_node_rps": httpClusterRPS, "active_fetch_nodes": nodes, "admission_burst": 1, "permit_lifetime_ms": httpPermitLifetime.Milliseconds(), "active_connect_ips": activeIPs, "unexpired_permit_receipts": receipts, "enforcement": "cooperative_request_admission"}, err
 }

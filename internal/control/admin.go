@@ -39,6 +39,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	var request struct {
+		ScanSpeed
 		HTTPFetchProfile string                      `json:"http_fetch_profile"`
 		WebScanOptions   *webevidence.WebScanOptions `json:"web_scan_options"`
 		Name             string                      `json:"name"`
@@ -77,6 +78,20 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if err = request.ScanSpeed.normalize(); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	if request.ScanSpeed.Profile != "" {
+		request.PortRatePPS = min(request.PortRatePPS, portTargetQuota())
+		request.HTTPFetchProfile = webevidence.FetchProfile
+		for _, seed := range seeds {
+			if seed.typeName == "port" {
+				p := seed.payload.(map[string]any)
+				p["rate_pps"], p["wait_seconds"] = request.PortRatePPS, request.PortWaitSeconds
+			}
+		}
 	}
 	initialWidth := 1
 	if err = s.db.QueryRow(r.Context(), `SELECT GREATEST(1,count(*)) FROM workers w
@@ -134,10 +149,15 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	snapshot.WebProfile = webevidence.Profile
 	snapshot.WebEnrichmentProfile = webevidence.EnrichmentProfile
 	snapshotJSON, _ := json.Marshal(snapshot)
-	if request.HTTPFetchProfile != "" {
+	if request.HTTPFetchProfile != "" || request.Profile != "" {
 		var frozen map[string]any
 		_ = json.Unmarshal(snapshotJSON, &frozen)
 		frozen["http_fetch_profile"] = request.HTTPFetchProfile
+		if request.Profile != "" {
+			frozen["scan_speed"] = request.ScanSpeed
+			frozen["http_rate_profile"] = request.HTTPRateProfile
+			frozen["full_port_fingerprint_coverage"] = true
+		}
 		snapshotJSON, _ = json.Marshal(frozen)
 	}
 	requiresHTTPXCFF := false
@@ -154,6 +174,9 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		taskRows := make([][]any, 0, len(seeds))
 		targetRows := make([][]any, 0, len(seeds))
 		for _, seed := range seeds {
+			if request.Profile != "" {
+				seed.payload.(map[string]any)["http_rate_profile"] = request.HTTPRateProfile
+			}
 			if request.HTTPFetchProfile != "" {
 				seed.payload.(map[string]any)["http_fetch_profile"] = request.HTTPFetchProfile
 			}
@@ -225,6 +248,8 @@ func shardPortSeeds(seeds []taskSeed, workers int) []taskSeed {
 	var rest []taskSeed
 	ips := map[string]bool{}
 	httpEnabled := false
+	rate, _ := portScanSettings()
+	wait := portWaitSeconds()
 	for _, seed := range seeds {
 		if seed.typeName != "port" {
 			rest = append(rest, seed)
@@ -234,8 +259,16 @@ func shardPortSeeds(seeds []taskSeed, workers int) []taskSeed {
 		var p struct {
 			Targets     []string
 			HTTPEnabled bool `json:"http_enabled"`
+			Rate        int  `json:"rate_pps"`
+			Wait        int  `json:"wait_seconds"`
 		}
 		_ = json.Unmarshal(raw, &p)
+		if p.Rate > 0 {
+			rate = p.Rate
+		}
+		if p.Wait > 0 {
+			wait = p.Wait
+		}
 		for _, ip := range p.Targets {
 			ips[ip] = true
 		}
@@ -250,26 +283,23 @@ func shardPortSeeds(seeds []taskSeed, workers int) []taskSeed {
 		b, _ := netip.ParseAddr(addresses[j])
 		return a.Compare(b) < 0
 	})
-	rate, cap := portScanSettings()
 	rate = min(rate, portTargetQuota())
-	wait := portWaitSeconds()
-	cap = min(cap, max(1, (180-wait-30)*rate/(2*65535)))
 	workers = max(workers, 1)
-	// Whole waves have equal-sized slices, so a partially filled final wave
-	// cannot leave most nodes idle. Hard PPS/wait/timeout caps are unchanged.
-	width := min(workers, len(addresses))
-	shards := min(len(addresses), ((len(addresses)+cap*workers-1)/(cap*workers))*width)
+	// One contiguous, balanced IP block per online node. Size the execution
+	// bound for the complete block instead of paying the receive tail in waves.
+	shards := min(workers, len(addresses))
 	for index := 0; index < shards; index++ {
 		start, end := index*len(addresses)/shards, (index+1)*len(addresses)/shards
 		targets := addresses[start:end]
+		timeout := portShardTimeout(len(targets), rate, wait)
 		rest = append(rest, taskSeed{typeName: "port", key: fmt.Sprintf("ports:%d", index), payload: map[string]any{
-			"targets": targets, "ports": "1-65535", "rate_pps": rate, "wait_seconds": wait, "timeout_seconds": 180, "execution_timeout_seconds": 180, "http_enabled": httpEnabled}})
+			"targets": targets, "ports": "1-65535", "rate_pps": rate, "wait_seconds": wait, "timeout_seconds": timeout, "execution_timeout_seconds": timeout + 30, "http_enabled": httpEnabled}})
 	}
 	return rest
 }
 
 func portScanSettings() (rate, shardMax int) {
-	rate, shardMax = 10000, 12
+	rate, shardMax = 20000, 12
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SCAN_PORT_RATE_PPS"))); err == nil && n >= 1000 && n <= 20000 {
 		rate = n
 	}
@@ -472,7 +502,7 @@ func runSelect(targets, runs string) string {
 	return `SELECT r.id,r.name,` + targets + `,r.modes,r.status,r.created_at,r.updated_at,
 	 COALESCE(ts.task_total,0),COALESCE(ts.task_done,0),COALESCE(ts.task_failed,0),COALESCE(ac.asset_count,0),r.error,
 	 COALESCE(tgs.target_count,0),COALESCE(rs.open_port_count,0),COALESCE(rs.http_count,0),COALESCE(tgs.target_done,0),jsonb_array_length(r.targets),
-	 r.poc_enabled,COALESCE(pc.finding_count,0),COALESCE(pc.verification_finding_count,0),COALESCE(pc.check_match_count,0),COALESCE(pc.discovery_match_count,0),COALESCE(pc.checked_count,0),r.rules_snapshot->'web_scan_options'
+	 r.poc_enabled,COALESCE(pc.finding_count,0),COALESCE(pc.verification_finding_count,0),COALESCE(pc.check_match_count,0),COALESCE(pc.discovery_match_count,0),COALESCE(pc.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
 	 FROM ` + runs + ` r
 	 LEFT JOIN LATERAL (SELECT count(*) task_total,count(*) FILTER(WHERE state='completed') task_done,
 	  count(*) FILTER(WHERE state='failed') task_failed FROM tasks WHERE run_id=r.id) ts ON true
@@ -498,11 +528,16 @@ type rowScanner interface{ Scan(...any) error }
 
 func scanRun(row rowScanner) (Run, error) {
 	var run Run
-	var targets, scanOptions []byte
+	var targets, scanOptions, scanSpeed []byte
 	err := row.Scan(&run.ID, &run.Name, &targets, &run.Modes, &run.Status, &run.CreatedAt, &run.UpdatedAt,
 		&run.TaskTotal, &run.TaskDone, &run.TaskFailed, &run.AssetCount, &run.Error, &run.TargetCount, &run.OpenPortCount, &run.HTTPCount, &run.TargetDone, &run.InputCount,
-		&run.POCEnabled, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions)
+		&run.POCEnabled, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed)
 	if err == nil {
+		if len(scanSpeed) > 0 && string(scanSpeed) != "null" {
+			if err = json.Unmarshal(scanSpeed, &run.ScanSpeed); err != nil {
+				return run, err
+			}
+		}
 		if len(scanOptions) > 0 && string(scanOptions) != "null" {
 			var options webevidence.WebScanOptions
 			if err = json.Unmarshal(scanOptions, &options); err != nil {

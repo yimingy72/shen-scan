@@ -601,7 +601,8 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "claim task failed")
 		return
 	}
-	if err = tx.QueryRow(r.Context(), `SELECT id,COALESCE(rules_snapshot->>'http_fetch_profile','') FROM runs WHERE id=$1 AND status IN('pending','running') FOR SHARE`, runID).Scan(&runID, &fetchProfile); err != nil {
+	var rateProfile string
+	if err = tx.QueryRow(r.Context(), `SELECT id,COALESCE(rules_snapshot->>'http_fetch_profile',''),COALESCE(rules_snapshot->>'http_rate_profile','safe') FROM runs WHERE id=$1 AND status IN('pending','running') FOR SHARE`, runID).Scan(&runID, &fetchProfile, &rateProfile); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeJSON(w, 200, map[string]any{"task": nil})
 		} else {
@@ -712,6 +713,7 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			fields["http_fetch_profile"], _ = json.Marshal(fetchProfile)
+			fields["http_rate_profile"], _ = json.Marshal(rateProfile)
 			payload, _ = json.Marshal(fields)
 		}
 		var previousAttemptNo int

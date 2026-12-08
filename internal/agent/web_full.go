@@ -10,6 +10,7 @@ import (
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
@@ -225,6 +226,21 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		beforeMatch := budget.count()
 		matchStarted := time.Now()
 		match, err = a.matchProfiledHTTPBundle(segmentCtx, request, payload.FingerprintBundleSchema, resolve)
+		if localHTTPFetch(ctx) && err == nil && match.Identity == identity && match.Active != nil && match.Active.ReusedRequests != nil && *match.Active.ReusedRequests >= 0 {
+			permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+			permits.fetchMu.Lock()
+			if permits.fetchCounts == nil {
+				permits.fetchCounts = make(map[string]httpcredit.FetchCheckpoint)
+			}
+			c := permits.fetchCounts[ip]
+			reused := *match.Active.ReusedRequests
+			if c.ReusedRequests != nil {
+				reused += *c.ReusedRequests
+			}
+			c.ReusedRequests = &reused
+			permits.fetchCounts[ip] = c
+			permits.fetchMu.Unlock()
+		}
 		a.log.Info("active matcher finished", "task_id", task.ID, "seconds", time.Since(matchStarted).Seconds(), "error", err)
 		if closeErr := closeAdmission(); closeErr != nil {
 			return emit(failure(closeErr))

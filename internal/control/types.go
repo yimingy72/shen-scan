@@ -10,6 +10,7 @@ import (
 )
 
 type Run struct {
+	ScanSpeed                *ScanSpeed                  `json:"scan_speed,omitempty"`
 	WebScanOptions           *webevidence.WebScanOptions `json:"web_scan_options,omitempty"`
 	ID                       string                      `json:"id"`
 	Name                     string                      `json:"name"`

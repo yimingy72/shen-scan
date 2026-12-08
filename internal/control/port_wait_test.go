@@ -13,12 +13,12 @@ func TestPortWaitSettingsAndFrozenSeeds(t *testing.T) {
 		raw           string
 		wait, maximum int
 	}{
-		{"", 5, 11}, {"2", 2, 11}, {"30", 30, 9}, {"1", 5, 11}, {"31", 5, 11}, {"bad", 5, 11},
+		{"", 5, 12}, {"2", 2, 12}, {"30", 30, 12}, {"1", 5, 12}, {"31", 5, 12}, {"bad", 5, 12},
 	} {
 		t.Run(tc.raw, func(t *testing.T) {
 			t.Setenv("SCAN_PORT_WAIT_SECONDS", tc.raw)
 			rate, maximum := portScanSettings()
-			if rate != 10000 || maximum != tc.maximum || portWaitSeconds() != tc.wait {
+			if rate != 20000 || maximum != tc.maximum || portWaitSeconds() != tc.wait {
 				t.Fatal(rate, maximum, portWaitSeconds())
 			}
 			// Seeds only: the target guard rejects documentation address blocks.
@@ -33,7 +33,7 @@ func TestPortWaitSettingsAndFrozenSeeds(t *testing.T) {
 				Wait  int    `json:"wait_seconds"`
 				Ports string `json:"ports"`
 			}
-			if json.Unmarshal(raw, &payload) != nil || payload.Rate != 10000 || payload.Wait != tc.wait || payload.Ports != "1-65535" {
+			if json.Unmarshal(raw, &payload) != nil || payload.Rate != 20000 || payload.Wait != tc.wait || payload.Ports != "1-65535" {
 				t.Fatal(string(raw))
 			}
 			if (180-tc.wait-30)*rate/(2*65535) < maximum {

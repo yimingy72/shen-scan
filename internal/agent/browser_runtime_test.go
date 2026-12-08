@@ -53,7 +53,7 @@ func TestRuntimeCapabilityUpdatesAreScoped(t *testing.T) {
 }
 
 func TestBrowserConcurrencyRequiresBoundedHelperCapability(t *testing.T) {
-	for _, test := range []struct{ advertised, want int }{{0, 1}, {-1, 1}, {3, 3}, {99, 3}} {
+	for _, test := range []struct{ advertised, want int }{{0, 1}, {-1, 1}, {3, 3}, {4, 4}, {99, 4}} {
 		t.Run(fmt.Sprint(test.advertised), func(t *testing.T) {
 			helper := filepath.Join(t.TempDir(), "helper")
 			raw := fmt.Sprintf("#!/bin/sh\nprintf '{\"concurrent_browser_items\":%d}'\n", test.advertised)
@@ -186,5 +186,21 @@ printf '{"js_dom_runtime":{"engine":"chrome","ready":true,"version":"Google Chro
 	t.Logf("elapsed=%s ready=%v reason=%q", time.Since(started), status.Ready, status.UnavailableReason)
 	if !status.Ready || status.JSDOM == nil || !status.JSDOM.Ready || status.Screenshot == nil || !status.Screenshot.Ready {
 		t.Fatalf("slow Chrome capability query failed: %+v", status)
+	}
+}
+
+func TestBrowserMemoryAdaptiveConcurrency(t *testing.T) {
+	t.Setenv("WEB_BROWSER_CONTEXTS", "")
+	for _, test := range []struct {
+		available float64
+		want      int
+	}{{0, 1}, {768, 1}, {1400, 1}, {1536, 2}, {2048, 3}, {2560, 4}, {4096, 4}} {
+		if got := browserConcurrency(test.available); got != test.want {
+			t.Fatalf("available=%v got=%d want=%d", test.available, got, test.want)
+		}
+	}
+	t.Setenv("WEB_BROWSER_CONTEXTS", "2")
+	if browserConcurrency(4096) != 2 || browserConcurrency(768) != 1 {
+		t.Fatal("explicit cap bypassed memory admission")
 	}
 }

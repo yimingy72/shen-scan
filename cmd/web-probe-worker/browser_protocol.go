@@ -38,7 +38,8 @@ func serveBrowser(input io.Reader, output io.Writer) error {
 		pendingMu.Unlock()
 		workers.Wait()
 	}()
-	slots := make(chan struct{}, browserContextLimit())
+	// Runtime memory admission is recalculated for every context in the pool.
+	slots := make(chan struct{}, 4)
 	for scanner.Scan() {
 		var request struct {
 			webevidence.BrowserRPCRequest

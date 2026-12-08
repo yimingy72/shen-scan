@@ -15,6 +15,21 @@ import (
 
 const FetchProfile = "agent-fetch-v1"
 
+const (
+	HTTPRateSafe = "safe"
+	HTTPRateFast = "fast-nomiss"
+)
+
+func ValidHTTPRateProfile(profile string) bool {
+	return profile == HTTPRateSafe || profile == HTTPRateFast
+}
+
+// Leave 512 MiB for the host and reserve 512 MiB per admitted context.
+// Missing memory telemetry admits at most one; the Agent also enforces PSI.
+func BrowserContexts(availableMiB float64) int {
+	return max(1, min(4, int((availableMiB-512)/512)))
+}
+
 // Fetch is a tokenized loopback contract. Only the Agent holds Control
 // credentials, owns the actual IP and opens target sockets. Redirects are
 // returned to the caller so every hop has its own logical sequence number.

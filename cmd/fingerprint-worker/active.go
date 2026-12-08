@@ -395,6 +395,10 @@ func executeActivePlanWithProof(engine *fingers.Engine, input webevidence.MatchR
 		}
 	}
 	out.Requests, out.Responses = transport.snapshot()
+	transport.mu.Lock()
+	reused := transport.reused
+	transport.mu.Unlock()
+	out.ReusedRequests = &reused
 	out.Complete = len(out.RemainingRuleIDs) == 0
 	if out.StopReason == "" && !out.Complete {
 		out.StopReason = "execution_errors"

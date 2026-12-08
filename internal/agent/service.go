@@ -18,7 +18,7 @@ type servicePayload struct {
 	RulesRef       string         `json:"rules_ref,omitempty"`
 }
 
-func (a *Agent) runService(ctx context.Context, task Task, emit func(Observation) error) error {
+func (a *Agent) runService(ctx context.Context, task Task, emit func(Observation) error) (runErr error) {
 	var payload servicePayload
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
 		return &TaskError{Reason: "invalid service payload: " + err.Error()}
@@ -27,6 +27,7 @@ func (a *Agent) runService(ctx context.Context, task Task, emit func(Observation
 		return &TaskError{Reason: "service task has no endpoints"}
 	}
 	ctx = a.withHTTPBudget(ctx, task)
+	defer finishHTTPFetchBudget(ctx, &runErr)
 	defer settleHTTPBudget(ctx)
 	defer finishHTTPOwnershipBudget(ctx)
 	if payload.Executor == "" || payload.Executor == "nmap" {

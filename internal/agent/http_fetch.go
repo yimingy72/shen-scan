@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"scanplatform/internal/httpcredit"
@@ -27,6 +28,9 @@ import (
 )
 
 type httpFetchLane struct{ next time.Time }
+
+const fetchLaneInterval = 100 * time.Millisecond
+
 type httpFetchPool struct {
 	mu     sync.Mutex
 	lanes  chan *httpFetchLane
@@ -41,13 +45,13 @@ func (p *httpFetchPool) setLanes(ids []int) {
 	}
 	p.lanes = make(chan *httpFetchLane, len(ids))
 	for range ids {
-		p.lanes <- &httpFetchLane{next: time.Now().Add(httpcredit.Interval)}
+		p.lanes <- &httpFetchLane{next: time.Now().Add(fetchLaneInterval)}
 	}
 }
 
 // A lane is held through Write, then dated from that actual write's completion.
 // Delayed goroutines therefore cannot turn old reservations into a burst.
-func (p *httpFetchPool) beginSend(ctx context.Context, owner *httpOwner) (func(bool), error) {
+func (p *httpFetchPool) beginSend(ctx context.Context, owner *httpOwner, profile string) (func(bool), error) {
 	p.mu.Lock()
 	lanes := p.lanes
 	p.mu.Unlock()
@@ -60,21 +64,46 @@ func (p *httpFetchPool) beginSend(ctx context.Context, owner *httpOwner) (func(b
 	case <-ctx.Done():
 		return nil, context.Cause(ctx)
 	}
-	next := lane.next
-	if owner.fetchNext.After(next) {
-		next = owner.fetchNext
-	}
-	if err := waitHTTPPermit(ctx, time.Until(next)); err != nil {
-		lanes <- lane
-		return nil, err
+	owner.fetchMu.Lock()
+	for {
+		next := owner.fetchLast.Add(owner.fetchInterval(profile))
+		if lane.next.After(next) {
+			next = lane.next
+		}
+		if owner.fetchBackoff.After(next) {
+			next = owner.fetchBackoff
+		}
+		if !next.After(time.Now()) {
+			break
+		}
+		if err := waitHTTPPermit(ctx, time.Until(next)); err != nil {
+			owner.fetchMu.Unlock()
+			lanes <- lane
+			return nil, err
+		}
 	}
 	return func(sent bool) {
 		if sent {
-			lane.next = time.Now().Add(httpcredit.Interval)
-			owner.fetchNext = lane.next
+			owner.fetchLast = time.Now()
+			lane.next = owner.fetchLast.Add(fetchLaneInterval)
 		}
+		owner.fetchMu.Unlock()
 		lanes <- lane
 	}, nil
+}
+
+func (o *httpOwner) fetchConcurrency(profile string) int {
+	if profile == webevidence.HTTPRateFast && o.fetchSafeUsers.Load() == 0 && o.fetchHealthy.Load() && !o.fetchDegraded.Load() {
+		return 2
+	}
+	return 1
+}
+
+func (o *httpOwner) fetchInterval(profile string) time.Duration {
+	if o.fetchConcurrency(profile) == 2 {
+		return time.Second / 25
+	}
+	return time.Second / 10
 }
 
 type httpFetchReplay struct {
@@ -202,6 +231,38 @@ type httpFetch struct {
 	order                  []int64
 	replayBytes            int
 	requests               int
+	retryErr               error
+}
+
+// Reusing an IP epoch still needs this task's frozen cumulative allowance.
+// The initial takeHTTPOwner reply already supplies it, so it is not posted twice.
+func (a *Agent) ensureHTTPFetchBudget(ctx context.Context, b *httpTaskBudget, owner *httpOwner, key httpPermitKey) error {
+	if !b.localFetch {
+		return nil
+	}
+	b.fetchMu.Lock()
+	defer b.fetchMu.Unlock()
+	if b.fetchLimitKnown {
+		return nil
+	}
+	req := owner.req
+	var err error
+	req.ID, err = RandomID()
+	if err != nil {
+		return err
+	}
+	req.AttemptNo, req.Host, req.FetchVersion = b.task.AttemptNo, key.host, 1
+	req.Port, _ = strconv.Atoi(key.port)
+	var out httpcredit.OwnershipResponse
+	_, err = a.client.do(ctx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-ownership", a.client.workerToken, req, &out)
+	if err != nil {
+		return err
+	}
+	if !out.Granted || out.ID != owner.id || out.FetchVersion != 1 {
+		return errors.New("fetch task budget is unavailable")
+	}
+	b.fetchRequestLimit, b.fetchLimitKnown = out.FetchMaxRequests, true
+	return nil
 }
 
 // Agent callers bind the execution and optional frozen HTTP Host/TLS SNI here.
@@ -270,34 +331,6 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	b.agent.httpOwners.mu.Lock()
 	owner := b.agent.httpOwners.ips[ip.String()]
 	b.agent.httpOwners.mu.Unlock()
-	b.fetchMu.Lock()
-	known := b.fetchLimitKnown
-	b.fetchMu.Unlock()
-	if !known {
-		// Reusing an IP epoch does not reuse another task's cumulative budget.
-		req := owner.req
-		req.ID, err = RandomID()
-		if err == nil {
-			req.AttemptNo = b.task.AttemptNo
-			req.Host = base.Hostname()
-			req.Port, _ = strconv.Atoi(urlPort(base))
-			req.FetchVersion = 1
-			var out httpcredit.OwnershipResponse
-			_, err = b.agent.client.do(ctx, b.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-ownership", b.agent.client.workerToken, req, &out)
-			if err == nil && (!out.Granted || out.ID != owner.id || out.FetchVersion != 1) {
-				err = errors.New("fetch task budget is unavailable")
-			}
-			if err == nil {
-				b.fetchMu.Lock()
-				b.fetchRequestLimit, b.fetchLimitKnown = out.FetchMaxRequests, true
-				b.fetchMu.Unlock()
-			}
-		}
-		if err != nil {
-			end()
-			return webevidence.FetchEndpoint{}, nil, err
-		}
-	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		end()
@@ -313,6 +346,9 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	copyBase := *base
 	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), base: &copyBase,
 		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
+	if b.fetchRateProfile != webevidence.HTTPRateFast {
+		owner.fetchSafeUsers.Add(1)
+	}
 	if len(authority) > 0 && authority[0] != "" {
 		p.host = authority[0]
 	}
@@ -396,6 +432,15 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		}
 		result := old.result
 		result.ActualSent = false
+		p.budget.fetchMu.Lock()
+		c := p.budget.fetchCounts[p.ip]
+		reused := int64(1)
+		if c.ReusedRequests != nil {
+			reused += *c.ReusedRequests
+		}
+		c.ReusedRequests = &reused
+		p.budget.fetchCounts[p.ip] = c
+		p.budget.fetchMu.Unlock()
 		return result
 	}
 	if in.LogicalSeq <= p.high {
@@ -414,14 +459,47 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		return fail("fetch_request_budget")
 	}
 	p.high = in.LogicalSeq
-	result := p.send(ctx, outbound)
-	if result.ActualSent {
-		p.budget.grants.Add(1)
-		p.budget.fetchMu.Lock()
-		c := p.budget.fetchCounts[p.ip]
-		c.ActualSent++
-		p.budget.fetchCounts[p.ip] = c
-		p.budget.fetchMu.Unlock()
+	var result webevidence.FetchResponse
+	recovering := false
+	for attempt := 0; ; attempt++ {
+		var retry bool
+		result, retry = p.send(ctx, outbound.Clone(ctx))
+		if result.ActualSent {
+			p.budget.grants.Add(1)
+			p.budget.fetchMu.Lock()
+			c := p.budget.fetchCounts[p.ip]
+			c.ActualSent++
+			p.budget.fetchCounts[p.ip] = c
+			p.budget.fetchMu.Unlock()
+		}
+		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast {
+			if recovering && (result.Response == nil || result.StopReason != "") {
+				p.retryErr = &TaskError{Reason: "fast-nomiss recovery interrupted; coverage incomplete", Retryable: true}
+			}
+			break
+		}
+		recovering = true
+		// One-way decrease for this actual-IP epoch. Recovery starts only with
+		// a fresh owner, never by immediately testing a fragile target again.
+		p.owner.fetchDegraded.Store(true)
+		delay := time.Second << min(attempt, 3)
+		if result.Response != nil {
+			value := result.Response.Headers.Get("Retry-After")
+			if retryAfter, err := time.ParseDuration(value + "s"); err == nil && retryAfter > 0 {
+				delay = max(delay, retryAfter)
+			} else if at, err := http.ParseTime(value); err == nil {
+				delay = max(delay, time.Until(at))
+			}
+		}
+		p.owner.fetchMu.Lock()
+		p.owner.fetchBackoff = time.Now().Add(delay)
+		p.owner.fetchMu.Unlock()
+		if attempt >= 3 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consume() {
+			p.retryErr = &TaskError{Reason: "fast-nomiss request could not recover safely; coverage incomplete", Retryable: in.Method == http.MethodGet || in.Method == http.MethodHead}
+			result.StopReason = "fetch_retry_exhausted"
+			break
+		}
+		p.dropConnection()
 	}
 	p.remember(in.LogicalSeq, digest, result)
 	return result
@@ -434,6 +512,9 @@ func (p *httpFetch) consume() bool {
 		p.budget.fetchCounts = make(map[string]httpcredit.FetchCheckpoint)
 	}
 	c := p.budget.fetchCounts[p.ip]
+	if c.ReusedRequests == nil {
+		c.ReusedRequests = new(int64)
+	}
 	if c.LogicalAttempts >= int64(p.maximum) {
 		return false
 	}
@@ -459,16 +540,15 @@ func (p *httpFetch) consume() bool {
 	return true
 }
 
-// One request write, no transparent retry or redirect. Request.Write and
-// ReadResponse provide HTTP/1 framing while the Agent owns connection reuse.
-func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevidence.FetchResponse) {
-	endIP, err := p.agent.acquireHTTPTarget(ctx, p.ip)
+// One wire attempt, no redirect. The caller accounts and bounds safe retries.
+func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevidence.FetchResponse, retry bool) {
+	endIP, err := p.agent.acquireHTTPTargetLimit(ctx, p.ip, func() int { return p.owner.fetchConcurrency(p.budget.fetchRateProfile) })
 	if err != nil {
 		result.StopReason = "fetch_canceled"
 		return
 	}
 	defer endIP()
-	endLane, err := p.agent.httpFetches.beginSend(ctx, p.owner)
+	endLane, err := p.agent.httpFetches.beginSend(ctx, p.owner, p.budget.fetchRateProfile)
 	if err != nil {
 		result.StopReason = "fetch_canceled"
 		return
@@ -485,6 +565,18 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevid
 	}
 	netCtx, cancel := context.WithTimeout(ctx, networkTimeout)
 	defer cancel()
+	started := time.Now()
+	var networkErr error
+	defer func() {
+		var timeout net.Error
+		retry = retry || errors.Is(networkErr, syscall.ECONNRESET) || errors.Is(networkErr, syscall.EPIPE) || errors.Is(networkErr, io.EOF) || errors.Is(networkErr, io.ErrUnexpectedEOF) || errors.As(networkErr, &timeout) && timeout.Timeout() || netCtx.Err() != nil && ctx.Err() == nil
+		if retry && p.budget.fetchRateProfile == webevidence.HTTPRateFast {
+			p.owner.fetchDegraded.Store(true)
+		}
+		if !retry && result.Response != nil && result.Response.Completeness == "full" && result.Response.StatusCode < 400 && time.Since(started) <= 500*time.Millisecond {
+			p.owner.fetchHealthy.Store(true)
+		}
+	}()
 	origin := req.URL.Scheme + "://" + req.URL.Host
 	if p.conn != nil && p.origin != origin {
 		p.dropConnection()
@@ -497,12 +589,14 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevid
 		}
 		conn, dialErr := (&net.Dialer{}).DialContext(netCtx, "tcp", net.JoinHostPort(ip, urlPort(req.URL)))
 		if dialErr != nil {
+			networkErr = dialErr
 			result.StopReason = "fetch_network_error"
 			return
 		}
 		if req.URL.Scheme == "https" {
 			secure := tls.Client(conn, &tls.Config{ServerName: p.sni, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, NextProtos: []string{"http/1.1"}})
 			if dialErr = secure.HandshakeContext(netCtx); dialErr != nil {
+				networkErr = dialErr
 				conn.Close()
 				result.StopReason = "fetch_tls_error"
 				return
@@ -529,6 +623,7 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevid
 	endLane(result.ActualSent)
 	ended = true
 	if err != nil {
+		networkErr = err
 		p.dropConnection()
 		result.StopReason = "fetch_write_error"
 		return
@@ -539,12 +634,15 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevid
 		response, err = http.ReadResponse(p.reader, req)
 	}
 	if err != nil {
+		networkErr = err
 		p.dropConnection()
 		result.StopReason = "fetch_response_error"
 		return
 	}
 	p.readLimit.N = 1 << 62 // Framing is streamed; only headers and retained bodies need memory bounds.
 	body, readErr := io.ReadAll(io.LimitReader(response.Body, webevidence.MaxBody+1))
+	networkErr = readErr
+	retry = response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusServiceUnavailable
 	evidence := &webevidence.Response{URL: req.URL.String(), ConnectIP: p.ip, Host: req.Host, ObservedAt: time.Now().UTC(), StatusCode: response.StatusCode,
 		Proto: response.Proto, Headers: response.Header.Clone(), Body: body, BodyStorage: "inline", EncodedBytes: int64(len(body)), DecodedBytes: len(body), Completeness: "full"}
 	if readErr != nil || len(body) > webevidence.MaxBody || response.StatusCode == http.StatusSwitchingProtocols {
@@ -664,9 +762,20 @@ func (p *httpFetch) close() error {
 			_, p.closeErr = p.agent.client.do(ctx, p.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(p.budget.task.ID)+"/http-ownership", p.agent.client.workerToken, req, &out)
 			cancel()
 		}
+		if p.closeErr == nil {
+			p.closeErr = p.retryErr
+		}
+		if p.closeErr != nil {
+			p.budget.fetchMu.Lock()
+			p.budget.fetchErr = p.closeErr
+			p.budget.fetchMu.Unlock()
+		}
 		p.agent.httpFetches.mu.Lock()
 		delete(p.agent.httpFetches.scopes, p)
 		p.agent.httpFetches.mu.Unlock()
+		if p.budget.fetchRateProfile != webevidence.HTTPRateFast {
+			p.owner.fetchSafeUsers.Add(-1)
+		}
 		p.endOwner()
 	})
 	return p.closeErr

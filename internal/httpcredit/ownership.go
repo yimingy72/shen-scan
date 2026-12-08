@@ -35,8 +35,9 @@ type OwnershipResponse struct {
 // Cumulative task/IP counters are checkpointed at entry close, not per request.
 // Retries can only raise the high water marks for this exact execution.
 type FetchCheckpoint struct {
-	LogicalAttempts int64 `json:"logical_attempts"`
-	ActualSent      int64 `json:"actual_sent"`
+	LogicalAttempts int64  `json:"logical_attempts"`
+	ActualSent      int64  `json:"actual_sent"`
+	ReusedRequests  *int64 `json:"reused_requests,omitempty"`
 }
 
 type OwnershipStatusRequest struct {

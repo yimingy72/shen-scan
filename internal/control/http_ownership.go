@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS http_inflight_waiters (
  PRIMARY KEY(actual_ip,request_id)
 );
 CREATE TABLE IF NOT EXISTS http_inflight_upgrade(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton));
+ALTER TABLE http_fetch_checkpoints ADD COLUMN IF NOT EXISTS reused_requests bigint;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM http_inflight_upgrade) THEN
   INSERT INTO http_inflight_owners(id,actual_ip,task_id,attempt_no,worker_id,instance_id,session_id,issuer_nonce)
@@ -287,7 +288,7 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Checkpoint != nil {
 		c := req.Checkpoint
-		if c.ActualSent < 0 || c.LogicalAttempts < c.ActualSent {
+		if c.ActualSent < 0 || c.LogicalAttempts < c.ActualSent || c.ReusedRequests != nil && *c.ReusedRequests < 0 {
 			writeError(w, 400, "invalid fetch checkpoint")
 			return
 		}
@@ -298,10 +299,11 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, "fetch ownership changed")
 			return
 		}
-		_, err = tx.Exec(r.Context(), `INSERT INTO http_fetch_checkpoints(task_id,attempt_no,worker_id,session_id,actual_ip,logical_attempts,actual_sent)
- VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(task_id,attempt_no,worker_id,session_id,actual_ip) DO UPDATE SET
+		_, err = tx.Exec(r.Context(), `INSERT INTO http_fetch_checkpoints(task_id,attempt_no,worker_id,session_id,actual_ip,logical_attempts,actual_sent,reused_requests)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(task_id,attempt_no,worker_id,session_id,actual_ip) DO UPDATE SET
  logical_attempts=GREATEST(http_fetch_checkpoints.logical_attempts,EXCLUDED.logical_attempts),
- actual_sent=GREATEST(http_fetch_checkpoints.actual_sent,EXCLUDED.actual_sent),updated_at=now()`, r.PathValue("id"), req.AttemptNo, req.WorkerID, req.SessionID, req.IP, c.LogicalAttempts, c.ActualSent)
+ actual_sent=GREATEST(http_fetch_checkpoints.actual_sent,EXCLUDED.actual_sent),
+ reused_requests=CASE WHEN EXCLUDED.reused_requests IS NULL THEN http_fetch_checkpoints.reused_requests ELSE GREATEST(COALESCE(http_fetch_checkpoints.reused_requests,0),EXCLUDED.reused_requests) END,updated_at=now()`, r.PathValue("id"), req.AttemptNo, req.WorkerID, req.SessionID, req.IP, c.LogicalAttempts, c.ActualSent, c.ReusedRequests)
 		if err != nil || tx.Commit(r.Context()) != nil {
 			writeError(w, 503, "fetch checkpoint failed")
 			return
@@ -330,9 +332,8 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// A session owns one of the existing 25 lanes until confirmed worker stop.
-// Legacy credit allocation skips it. No cross-machine clock or per-send RPC
-// is involved; an Agent serializes starts at the unchanged 110ms interval.
+// Each session owns 25 lanes until confirmed worker stop. Adding a node adds
+// capacity without moving actual-IP owners or recycling an unknown session.
 func acquireHTTPFetchLanes(ctx context.Context, tx pgx.Tx, req httpcredit.OwnershipRequest) ([]int, error) {
 	var profile string
 	if err := tx.QueryRow(ctx, `SELECT fetch_profile FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&profile); err != nil {
@@ -343,22 +344,28 @@ func acquireHTTPFetchLanes(ctx context.Context, tx pgx.Tx, req httpcredit.Owners
 	}
 	var lanes []int
 	err := tx.QueryRow(ctx, `SELECT array_agg(lane ORDER BY lane) FROM http_credit_lanes WHERE owner_worker=$1 AND owner_session=$2 AND owner_nonce=$3`, req.WorkerID, req.SessionID, req.Nonce).Scan(&lanes)
-	if err != nil || len(lanes) > 0 {
+	if err != nil || len(lanes) >= httpcredit.ClusterLanes {
 		return lanes, err
 	}
-	var nodes int
-	if err = tx.QueryRow(ctx, `SELECT GREATEST(1,count(*)) FROM workers WHERE status IN('ready','running') AND NOT maintenance
- AND last_heartbeat>now()-interval '45 seconds' AND spec->>'http_fetch_version'='1'`).Scan(&nodes); err != nil {
+	missing := httpcredit.ClusterLanes - len(lanes)
+	var free int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM http_credit_lanes WHERE owner_worker IS NULL AND next_at<=clock_timestamp()`).Scan(&free); err != nil {
 		return nil, err
 	}
+	if missing > free {
+		// The cluster-budget row above serializes ID allocation. Legacy credit
+		// only uses its original range, including after fleet scale-in.
+		if _, err = tx.Exec(ctx, `INSERT INTO http_credit_lanes(lane)
+ SELECT COALESCE((SELECT max(lane) FROM http_credit_lanes),-1)+n FROM generate_series(1,$1::int) n`, missing-free); err != nil {
+			return nil, err
+		}
+	}
+	var added []int
 	err = tx.QueryRow(ctx, `WITH free AS (SELECT lane FROM http_credit_lanes WHERE owner_worker IS NULL AND next_at<=clock_timestamp()
  ORDER BY lane LIMIT $4 FOR UPDATE SKIP LOCKED), assigned AS (
  UPDATE http_credit_lanes l SET owner_worker=$1,owner_session=$2,owner_nonce=$3 FROM free WHERE l.lane=free.lane RETURNING l.lane)
- SELECT array_agg(lane ORDER BY lane) FROM assigned`, req.WorkerID, req.SessionID, req.Nonce, max(1, httpcredit.ClusterLanes/nodes)).Scan(&lanes)
-	if err == nil && len(lanes) == 0 {
-		err = pgx.ErrNoRows
-	}
-	return lanes, err
+ SELECT array_agg(lane ORDER BY lane) FROM assigned`, req.WorkerID, req.SessionID, req.Nonce, missing).Scan(&added)
+	return append(lanes, added...), err
 }
 
 func (s *Server) httpOwnershipStatus(w http.ResponseWriter, r *http.Request) {

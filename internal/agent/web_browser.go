@@ -64,7 +64,7 @@ func (a *Agent) canAdmitBrowser() bool {
 	return used+3 <= a.cfg.EndpointConcurrency
 }
 
-func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observation) error) error {
+func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observation) error) (runErr error) {
 	var p httpPayload
 	if err := json.Unmarshal(task.Payload, &p); err != nil {
 		return &TaskError{Reason: "invalid browser payload", Retryable: false}
@@ -92,6 +92,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	ctx, cancelTask := context.WithDeadline(ctx, p.BrowserDeadline)
 	defer cancelTask()
 	ctx = a.withHTTPBudget(ctx, task)
+	defer finishHTTPFetchBudget(ctx, &runErr)
 	defer settleHTTPBudget(ctx)
 	defer finishHTTPOwnershipBudget(ctx)
 	permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)

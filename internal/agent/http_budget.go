@@ -40,6 +40,8 @@ type httpTaskBudget struct {
 	fetchCounts       map[string]httpcredit.FetchCheckpoint
 	fetchLimitKnown   bool
 	fetchRequestLimit int
+	fetchRateProfile  string
+	fetchErr          error
 	agent             *Agent
 	task              Task
 	lock              chan struct{}
@@ -66,8 +68,10 @@ func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
 	budget := &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1), creditSupported: task.HTTPCreditVersion == 1, clockSupported: task.HTTPClockVersion == httpcredit.ClockVersion, arrivalSupported: task.HTTPArrivalVersion == httpcredit.ClockArrivalVersion}
 	var profile struct {
 		Fetch string `json:"http_fetch_profile"`
+		Rate  string `json:"http_rate_profile"`
 	}
 	budget.localFetch = json.Unmarshal(task.Payload, &profile) == nil && profile.Fetch == webevidence.FetchProfile
+	budget.fetchRateProfile = profile.Rate
 	if budget.localFetch {
 		return context.WithValue(ctx, httpBudgetKey{}, budget)
 	}
@@ -82,6 +86,15 @@ func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
 		budget.sessionPool = true
 	}
 	return context.WithValue(ctx, httpBudgetKey{}, budget)
+}
+
+func finishHTTPFetchBudget(ctx context.Context, runErr *error) {
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchMu.Lock()
+	defer b.fetchMu.Unlock()
+	if b.fetchErr != nil {
+		*runErr = b.fetchErr
+	}
 }
 
 func admitHTTPRequest(ctx context.Context, ip, host, port string) error {
