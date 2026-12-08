@@ -490,7 +490,7 @@ func TestPostgresHTTPClockSampleAndLead(t *testing.T) {
 	}
 	req := creditReq(0, 1, httpcredit.Request{Count: 8})
 	rawPermit, _ := json.Marshal(req)
-	w, raw = call("/api/tasks/0/http-permit?clock_version=1&lead_ms=250", "credit-token-0", rawPermit)
+	w, raw = call("/api/tasks/0/http-permit?clock_version=1&lead_ms=250&arrival_version=1", "credit-token-0", rawPermit)
 	var out httpPermitResponse
 	if w.Code != 200 || json.Unmarshal(raw, &out) != nil || !out.Granted || out.Credit == nil {
 		t.Fatalf("lead permit: status=%d body=%s", w.Code, raw)
@@ -498,10 +498,19 @@ func TestPostgresHTTPClockSampleAndLead(t *testing.T) {
 	if out.Credit.ClockDomain != clock.Domain {
 		t.Fatal("permit changed the advertised clock domain", out.Credit.ClockDomain, clock.Domain)
 	}
+	if out.ServerArrival.IsZero() || out.ServerCompleted.IsZero() || out.ServerArrival.After(out.ServerTime) || out.ServerCompleted.Before(out.ServerTime) {
+		t.Fatalf("arrival/completion stamps are missing or out of order: arrival=%s grant=%s completed=%s", out.ServerArrival, out.ServerTime, out.ServerCompleted)
+	}
 	if lead := out.Credit.Start.Sub(out.ServerTime); lead < 250*time.Millisecond || lead > httpcredit.ClockMaxLead {
 		t.Fatal("permit did not apply the bounded future lead", lead)
 	}
-	for _, query := range []string{"?clock_version=2&lead_ms=1", "?clock_version=1&lead_ms=1001", "?lead_ms=1"} {
+	// Legacy Agents do not negotiate the extra stamps and must see the old
+	// response shape (zero fields) with no extra query.
+	w, raw = call("/api/tasks/0/http-permit?clock_version=1&lead_ms=250", "credit-token-0", rawPermit)
+	if w.Code != 200 || json.Unmarshal(raw, &out) != nil || !out.ServerArrival.IsZero() || !out.ServerCompleted.IsZero() {
+		t.Fatalf("legacy permit saw arrival fields: status=%d body=%s", w.Code, raw)
+	}
+	for _, query := range []string{"?clock_version=2&lead_ms=1", "?clock_version=1&lead_ms=1001", "?lead_ms=1", "?clock_version=1&lead_ms=1&arrival_version=2"} {
 		if w, _ = call("/api/tasks/0/http-permit"+query, "credit-token-0", rawPermit); w.Code != 400 {
 			t.Fatal("invalid clock query accepted", query, w.Code)
 		}

@@ -98,7 +98,7 @@ func TestPostgresHTTPCreditCommitDelayCoverage(t *testing.T) {
 	f.exec(`UPDATE tasks SET type='http',payload=$2 WHERE id=$1`, "commit-http", payload)
 	httpCtx, stopHTTP := context.WithTimeout(f.b.withHTTPBudget(f.ctx, Task{
 		ID: "commit-http", Type: "http", AttemptNo: 1, Payload: payload,
-		HTTPCreditVersion: 1, HTTPOwnershipVersion: 1, HTTPClockVersion: 1,
+		HTTPCreditVersion: 1, HTTPOwnershipVersion: 1, HTTPClockVersion: 1, HTTPArrivalVersion: httpcredit.ClockArrivalVersion,
 	}), 12*time.Second)
 	defer stopHTTP()
 	httpCtx = context.WithValue(httpCtx, httpFullSegmentKey{}, 1)

@@ -22,8 +22,12 @@ type httpClockSample struct {
 type localHTTPCredit struct {
 	lease                  httpcredit.Lease
 	sent, received, server time.Time
-	clock                  *httpClockSample
-	next, consumed         int
+	// completed is an optional PostgreSQL stamp from a Control that negotiated
+	// ClockArrivalVersion. It is sampled after the ledger commit and is the safe
+	// anchor for future slots.
+	completed      time.Time
+	clock          *httpClockSample
+	next, consumed int
 }
 
 var errCreditExpired = errors.New("HTTP credit expired before use")
@@ -66,6 +70,19 @@ func (local *localHTTPCredit) take(wait bool) (*httpPermitSlot, error) {
 		notBefore := received.Add(offset)
 		validUntil := sent.Add(offset + httpcredit.Window - httpcredit.Safety)
 		if local.clock != nil {
+			// The clock sample cannot see a backward step that happened after a
+			// server lock had already been taken. A completion stamp taken after
+			// the ledger commit cancels every such step in start-completed and
+			// opens the window only after the persisted start plus response
+			// transit. Keep the sample-anchored validUntil: it is conservative on
+			// the far edge, so a large hidden step expires the slot instead of
+			// extending it.
+			if !local.completed.IsZero() {
+				completedOffset := local.lease.Start.Sub(local.completed) + time.Duration(local.next)*httpcredit.Interval
+				if completed := local.received.Add(completedOffset); completed.After(notBefore) {
+					notBefore = completed
+				}
+			}
 			latest := notBefore
 			if now.After(latest) {
 				latest = now
@@ -130,13 +147,18 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 		query := url.Values{}
 		query.Set("clock_version", strconv.Itoa(httpcredit.ClockVersion))
 		query.Set("lead_ms", strconv.FormatInt(b.creditLead().Milliseconds(), 10))
+		if b.arrivalSupported {
+			query.Set("arrival_version", strconv.Itoa(httpcredit.ClockArrivalVersion))
+		}
 		permitPath += "?" + query.Encode()
 	}
 	var response struct {
-		Granted bool              `json:"granted"`
-		Server  time.Time         `json:"server_time"`
-		Retry   int64             `json:"retry_after_ms"`
-		Credit  *httpcredit.Lease `json:"credit"`
+		Granted         bool              `json:"granted"`
+		Server          time.Time         `json:"server_time"`
+		ServerArrival   time.Time         `json:"server_arrival"`
+		ServerCompleted time.Time         `json:"server_completed"`
+		Retry           int64             `json:"retry_after_ms"`
+		Credit          *httpcredit.Lease `json:"credit"`
 	}
 	sent, err := b.agent.client.do(ctx, b.agent.client.control, http.MethodPost, permitPath, b.agent.client.workerToken, request, &response)
 	received := time.Now()
@@ -158,8 +180,15 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	if !c.SessionPool {
 		b.grants.Add(int64(c.Count))
 	}
-	local = &localHTTPCredit{lease: *c, sent: sent, received: received, server: response.Server}
-	if validHTTPCreditClock(clock, response.Server, c, sent, received) {
+	local = &localHTTPCredit{lease: *c, sent: sent, received: received, server: response.Server, completed: response.ServerCompleted}
+	if b.arrivalSupported {
+		// A Control that advertised the capability must stamp both ends. If it
+		// did not, fall back to the legacy grant-relative mapping rather than
+		// trusting an unverifiable sample anchor.
+		if !response.ServerArrival.IsZero() && !response.ServerCompleted.IsZero() && validHTTPCreditClockArrival(clock, response.ServerArrival, response.Server, c, sent, received) {
+			local.clock = clock
+		}
+	} else if validHTTPCreditClock(clock, response.Server, c, sent, received) {
 		local.clock = clock
 	}
 	b.credits[key] = local
@@ -215,6 +244,19 @@ func (b *httpTaskBudget) observeHTTPCreditRPC(rtt time.Duration) {
 // bound or a changed domain falls back to the legacy mapping (which fails
 // closed when the RPC is too slow) instead of trusting a stale anchor.
 func validHTTPCreditClock(clock *httpClockSample, server time.Time, lease *httpcredit.Lease, sent, received time.Time) bool {
+	return validHTTPCreditClockAt(clock, time.Time{}, server, lease, sent, received)
+}
+
+// The arrival stamp closes the server pre-sampling gap: it is sampled before
+// any grant row lock, so the same causal floor applies to it even when the
+// post-lock server_time is delayed by an unbounded lock wait. A Control that
+// negotiated ClockArrivalVersion must also return a post-commit stamp; the
+// caller only reaches this check with both present.
+func validHTTPCreditClockArrival(clock *httpClockSample, arrival, server time.Time, lease *httpcredit.Lease, sent, received time.Time) bool {
+	return !arrival.IsZero() && validHTTPCreditClockAt(clock, arrival, server, lease, sent, received)
+}
+
+func validHTTPCreditClockAt(clock *httpClockSample, arrival, server time.Time, lease *httpcredit.Lease, sent, received time.Time) bool {
 	if clock == nil || lease == nil || clock.domain == "" || lease.ClockDomain != clock.domain || server.IsZero() {
 		return false
 	}
@@ -226,11 +268,25 @@ func validHTTPCreditClock(clock *httpClockSample, server time.Time, lease *httpc
 	}
 	elapsed := received.Sub(clock.sent)
 	tolerance := httpcredit.Safety + httpClockDrift(clock.sent, received)
-	delta := server.Sub(clock.server)
 	// The grant request left after the sample response arrived, so the server
 	// clock must cover grantSent-sample.received minus the drift budget.
 	lower := sent.Sub(clock.received) - tolerance
-	return delta >= lower && delta <= elapsed+tolerance
+	delta := server.Sub(clock.server)
+	if delta < lower || delta > elapsed+tolerance {
+		return false
+	}
+	if !arrival.IsZero() {
+		deltaArrival := arrival.Sub(clock.server)
+		if deltaArrival < lower || deltaArrival > elapsed+tolerance {
+			return false
+		}
+		// The post-lock stamp happens after arrival; a larger backward step in
+		// between is measurable without assuming any lock duration.
+		if server.Before(arrival.Add(-tolerance)) {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *httpTaskBudget) creditRequest(key httpPermitKey, seq int64, c httpcredit.Request) map[string]any {

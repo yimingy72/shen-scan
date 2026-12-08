@@ -72,6 +72,9 @@ type httpPermitRequest struct {
 	// LeadMS is negotiated out of band in the query string so a Control that
 	// strictly rejects unknown JSON fields never sees a new body key.
 	LeadMS int64 `json:"-"`
+	// ArrivalVersion similarly selects the optional arrival/completion stamps
+	// only for Agents whose claim advertised the capability.
+	ArrivalVersion int `json:"-"`
 }
 
 type httpPermitResponse struct {
@@ -82,11 +85,15 @@ type httpPermitResponse struct {
 	IntervalMS    int64             `json:"interval_ms,omitempty"`
 	Granted       bool              `json:"granted"`
 	ServerTime    time.Time         `json:"server_time"`
-	ValidUntil    time.Time         `json:"valid_until,omitempty"`
-	RetryAfterMS  int64             `json:"retry_after_ms,omitempty"`
-	RateRPS       int               `json:"rate_rps"`
-	ClusterRPS    int               `json:"cluster_rps"`
-	Burst         int               `json:"burst"`
+	// ServerArrival is sampled before any grant row lock; ServerCompleted is
+	// sampled after the ledger commit. Either is omitted for legacy Agents.
+	ServerArrival   time.Time `json:"server_arrival,omitempty"`
+	ServerCompleted time.Time `json:"server_completed,omitempty"`
+	ValidUntil      time.Time `json:"valid_until,omitempty"`
+	RetryAfterMS    int64     `json:"retry_after_ms,omitempty"`
+	RateRPS         int       `json:"rate_rps"`
+	ClusterRPS      int       `json:"cluster_rps"`
+	Burst           int       `json:"burst"`
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -121,6 +128,13 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.LeadMS = lead
+	}
+	if query.Has("arrival_version") {
+		if query.Get("clock_version") != strconv.Itoa(httpcredit.ClockVersion) || query.Get("arrival_version") != strconv.Itoa(httpcredit.ClockArrivalVersion) {
+			writeError(w, 400, "unsupported HTTP arrival version")
+			return
+		}
+		req.ArrivalVersion = httpcredit.ClockArrivalVersion
 	}
 	seq, err := strconv.ParseInt(req.RequestID, 10, 64)
 	ip, ipErr := netip.ParseAddr(req.ConnectIP)

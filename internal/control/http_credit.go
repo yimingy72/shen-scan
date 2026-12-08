@@ -61,6 +61,15 @@ func (s *Server) httpClock(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPermitRequest, seq int64) (httpPermitResponse, int, error) {
 	out := httpPermitResponse{CreditVersion: httpcredit.Version, RateRPS: httpBudgetRPS, ClusterRPS: httpClusterRPS, Burst: 1}
+	// Sample PostgreSQL before the first row lock of this grant. The stamp is
+	// the only way an Agent can tell a backward clock step hidden in server
+	// pre-sampling work from ordinary processing delay. Legacy Agents do not
+	// negotiate it and pay no extra query.
+	if req.ArrivalVersion == httpcredit.ClockArrivalVersion {
+		if err := s.db.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&out.ServerArrival); err != nil {
+			return out, 503, err
+		}
+	}
 	c := req.Credit
 	if c == nil || c.IssuerNonce == "" || len(c.IssuerNonce) > 64 || c.Count < 0 || c.Count > httpcredit.MaxCount || c.Consumed < 0 || c.Consumed > httpcredit.MaxCount || seq > math.MaxInt64-httpcredit.MaxCount || c.LeaseID == "" && (c.Count == 0 || c.Consumed != 0) || c.LeaseID != "" && c.Count != 0 {
 		return out, 400, errors.New("invalid credit request")
@@ -142,7 +151,7 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 		old.IntervalMS, old.WindowMS = httpcredit.Interval.Milliseconds(), httpcredit.Window.Milliseconds()
 		old.ClockDomain = s.clockDomain
 		out.Credit, out.Granted = &old, true
-		return out, 200, tx.Commit(ctx)
+		return s.completeHTTPGrant(ctx, tx, req, out)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return out, 503, err
@@ -297,7 +306,27 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 	if _, err = tx.Exec(ctx, `DELETE FROM http_ip_budgets WHERE connect_ip IN(SELECT connect_ip FROM http_ip_budgets WHERE next_at<clock_timestamp()-interval '1 hour' LIMIT 32 FOR UPDATE SKIP LOCKED)`); err != nil {
 		return out, 503, err
 	}
-	return out, 200, tx.Commit(ctx)
+	return s.completeHTTPGrant(ctx, tx, req, out)
+}
+
+// completeHTTPGrant commits the ledger and then stamps the PostgreSQL clock
+// immediately before the grant response is written. Because the completion
+// stamp is taken after every lock and the whole persistence delay, a backward
+// clock step anywhere before it cancels in start_at-completed_at; the Agent's
+// mapped window is then late by at most response transit, never by the server's
+// pre-sampling or commit latency. A missing stamp is a protocol failure for an
+// Agent that negotiated it; the committed lease is burned rather than answered
+// with an unverifiable timestamp.
+func (s *Server) completeHTTPGrant(ctx context.Context, tx pgx.Tx, req httpPermitRequest, out httpPermitResponse) (httpPermitResponse, int, error) {
+	if err := tx.Commit(ctx); err != nil {
+		return out, 503, err
+	}
+	if req.ArrivalVersion == httpcredit.ClockArrivalVersion && out.Granted && out.Credit != nil {
+		if err := s.db.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&out.ServerCompleted); err != nil {
+			return out, 503, err
+		}
+	}
+	return out, 200, nil
 }
 
 func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPermitRequest, seq int64, out httpPermitResponse, payload []byte) (httpPermitResponse, int, error) {
