@@ -349,9 +349,9 @@ END $$;
 DROP TRIGGER IF EXISTS source_local_generation ON rule_library;
 CREATE TRIGGER source_local_generation AFTER INSERT OR UPDATE OR DELETE ON rule_library
  FOR EACH ROW EXECUTE FUNCTION source_local_generation();
+CREATE INDEX IF NOT EXISTS runs_created_at_idx ON runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS tasks_browser_parent_idx ON tasks(run_id, (payload->'browser_parent'->>'observation_id'))
  WHERE state='completed' AND (payload->>'phase')='browser';
-CREATE INDEX IF NOT EXISTS assets_task_attempt_idx ON assets(task_id, attempt_no);
 CREATE INDEX IF NOT EXISTS assets_run_kind_idx ON assets(run_id, (observation->>'kind'), task_id, attempt_no);
 CREATE INDEX IF NOT EXISTS assets_port_http_kind_idx ON assets(run_id, target_key, (observation->>'kind'))
  WHERE (observation->>'kind') IN ('port','service','http','poc');

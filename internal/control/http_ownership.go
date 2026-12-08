@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS http_inflight_ip_idx ON http_inflight_owners(actual_i
 CREATE INDEX IF NOT EXISTS http_inflight_actor_idx ON http_inflight_owners(worker_id,session_id,issuer_nonce);
 CREATE INDEX IF NOT EXISTS http_inflight_yield_idx ON http_inflight_owners(worker_id,session_id,issuer_nonce) WHERE want_yield;
 CREATE INDEX IF NOT EXISTS http_inflight_created_idx ON http_inflight_owners(created_at);
-CREATE INDEX IF NOT EXISTS target_quotas_active_epoch_idx ON target_quotas(epoch) WHERE state<>'released';
+DROP INDEX IF EXISTS target_quotas_active_epoch_idx;
 ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_worker text;
 ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_session text;
 ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_nonce text;

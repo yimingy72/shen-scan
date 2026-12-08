@@ -44,15 +44,16 @@ export function Workspace({ api, logout }: { api: ApiClient; logout: () => void 
   const [createSource, setCreateSource] = useState<Run>()
   const [createKey, setCreateKey] = useState(0)
   const [deletedIDs, setDeletedIDs] = useState<Set<string>>(() => new Set())
-  const [runPoll, setRunPoll] = useState(10000)
+  const [runPoll, setRunPoll] = useState(0)
   const runsData = useLoad<{ items: Run[] }>(api, ['workers', 'library'].includes(route.page) ? null : '/runs?summary=true', runPoll)
   const loadedRuns = useMemo(() => (runsData.data?.items || []).filter(run => !deletedIDs.has(run.id)), [runsData.data, deletedIDs])
   const lastRuns = useRef<Run[]>([])
   if (runsData.data) lastRuns.current = loadedRuns
   const runs = runsData.data ? loadedRuns : lastRuns.current
   useEffect(() => {
-    if (runsData.data) setRunPoll(runsData.data.items.some(r => ['pending', 'running', 'paused'].includes(r.status)) ? 10000 : 60000)
-  }, [runsData.data])
+    const hasActive = !!runsData.data?.items.some(r => ['pending', 'running', 'paused'].includes(r.status))
+    setRunPoll(route.page === 'runs' && hasActive ? 6000 : 0)
+  }, [runsData.data, route.page])
   useEffect(() => {
     setMounted(previous => previous.has(route.page) ? previous : new Set(previous).add(route.page))
   }, [route.page])

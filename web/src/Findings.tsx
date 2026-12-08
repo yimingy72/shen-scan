@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Pagination, Segmented, Select, Table, Tag, Tooltip } from 'antd'
 import { ApiClient, type Asset, type PageData } from './api'
-import { LoadError, NoData, number, useLoad } from './ui'
+import { LoadError, NoData, number, useResultLoad } from './ui'
 import { RulePurpose, Severity, severityNames } from './RuleBadges'
 
 export function findingEvidence(value = '') {
@@ -20,7 +20,7 @@ export function FindingsTable({ api, runId, polling, openEvidence }: { api: ApiC
   const [severity, setSeverity] = useState('')
   const [purpose, setPurpose] = useState('')
   const [page, setPage] = useState(1)
-  const data = useLoad<PageData<Asset> & { summary: { matched: number; not_matched: number; error: number; incomplete?: number; verification_matched: number; discovery_matched: number } }>(api, `/runs/${encodeURIComponent(runId)}/findings?${new URLSearchParams({ status, severity, purpose, limit: '50', offset: String((page - 1) * 50) })}`, polling ? 10000 : 0)
+  const data = useResultLoad<PageData<Asset> & { summary: { matched: number; not_matched: number; error: number; incomplete?: number; verification_matched: number; discovery_matched: number } }>(api, `/runs/${encodeURIComponent(runId)}/findings?${new URLSearchParams({ status, severity, purpose, limit: '50', offset: String((page - 1) * 50) })}`, polling)
   const ids = data.data?.items.map(a => a.id) || []
   const checked = data.data ? data.data.summary.matched + data.data.summary.not_matched + data.data.summary.error + (data.data.summary.incomplete || 0) : 0
   const emptyText = checked ? (status === 'matched' ? '当前没有命中项；可查看未命中、证据不足和检测错误' : '没有符合条件的检查记录') : polling ? '等待符合关联指纹的端点产生检查结果' : '本任务没有 PoC 检查记录；未匹配规则的端点会跳过'

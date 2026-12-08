@@ -18,9 +18,9 @@ export function RunMetrics({ run }: { run: Run }) {
 }
 
 export const RunMonitor = memo(function RunMonitor({ api, run, logsOnly = false }: { api: ApiClient; run: Run; logsOnly?: boolean }) {
-  const polling = ['running', 'pending', 'paused'].includes(run.status) ? 10000 : 0
+  const polling = ['running', 'pending', 'paused'].includes(run.status) ? 6000 : 0
   const data = useLoad<RunOverview>(api, `/runs/${encodeURIComponent(run.id)}/overview`, polling)
-  const workers = useLoad<{ items: Worker[] }>(api, logsOnly ? null : '/workers', 15000)
+  const workers = useLoad<{ items: Worker[] }>(api, logsOnly || !polling ? null : '/workers', polling ? 8000 : 0)
   const activeNodes = useMemo(() => workers.data?.items.filter(w => w.active_tasks?.some(t => t.run_id === run.id)) || [], [workers.data, run.id])
   const overview = data.data
   return <div className="run-monitor"><LoadError error={data.error} retry={() => void data.reload()} />

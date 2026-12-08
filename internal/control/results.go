@@ -76,6 +76,34 @@ const browserSupersededCTE = `browser_superseded AS MATERIALIZED (
   AND EXISTS(SELECT 1 FROM assets ba WHERE ba.task_id=b.id AND ba.attempt_no=b.accepted_attempt_no)
 )`
 
+const browserSupersededKeyCTE = `browser_superseded AS MATERIALIZED (
+ SELECT DISTINCT (b.payload->'browser_parent'->>'observation_id')||chr(31)||(b.payload->>'source_task_id')||chr(31)||((b.payload->>'source_attempt_no')::int)::text||chr(31)||(b.payload->>'source_completion_id') k
+ FROM tasks b
+ WHERE b.run_id=$1 AND b.state='completed' AND b.payload->>'phase'='browser'
+  AND NULLIF(b.payload->'browser_parent'->>'observation_id','') IS NOT NULL
+  AND NULLIF(b.payload->>'source_task_id','') IS NOT NULL
+  AND NULLIF(b.payload->>'source_attempt_no','') IS NOT NULL
+  AND NULLIF(b.payload->>'source_completion_id','') IS NOT NULL
+  AND EXISTS(SELECT 1 FROM assets ba WHERE ba.task_id=b.id AND ba.attempt_no=b.accepted_attempt_no)
+)`
+
+const validTasksCTE = `valid_tasks AS MATERIALIZED (
+ SELECT t.id,t.state,t.attempt_no,t.accepted_attempt_no,t.completion_id,COALESCE(t.accepted_attempt_no,t.attempt_no) eff_attempt
+ FROM tasks t
+ WHERE t.run_id=$1
+  AND (COALESCE(t.payload->>'phase','')<>'browser' OR EXISTS(
+   SELECT 1 FROM tasks bp JOIN assets pa ON pa.task_id=bp.id AND pa.id=t.payload->'browser_parent'->>'observation_id'
+   WHERE bp.id=t.payload->>'source_task_id' AND bp.state='completed'
+    AND bp.accepted_attempt_no=(t.payload->>'source_attempt_no')::int
+    AND bp.completion_id=t.payload->>'source_completion_id'))
+)`
+
+const receiptIDsCTE = `receipt_ids AS MATERIALIZED (
+ SELECT observation_id FROM port_positive_receipts WHERE run_id=$1
+ UNION
+ SELECT p.observation_id FROM poc_template_receipts p JOIN tasks pt ON pt.id=p.task_id WHERE pt.run_id=$1
+)`
+
 const currentResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.updated_at,t.error,t.coverage,tt.target_key FROM tasks t JOIN task_targets tt ON tt.task_id=t.id WHERE t.run_id=$1),
  ` + browserSupersededCTE + `,
  ob AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key,t.payload task_payload FROM assets a JOIN tasks t
@@ -84,71 +112,123 @@ const currentResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.up
  AND (a.observation->>'kind'<>'http' OR NOT EXISTS(SELECT 1 FROM browser_superseded bs WHERE bs.obs_id=a.id AND bs.src_task_id=t.id AND bs.src_attempt_no=t.accepted_attempt_no AND bs.src_completion_id=t.completion_id)))`
 
 const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.updated_at,t.error,t.coverage,tt.target_key FROM tasks t JOIN task_targets tt ON tt.task_id=t.id WHERE t.run_id=$1),
- ` + browserSupersededCTE + `,
- ob AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key FROM assets a JOIN tasks t
- ON t.id=a.task_id WHERE a.run_id=$1 AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
- AND (COALESCE(t.payload->>'phase','')<>'browser' OR EXISTS(SELECT 1 FROM tasks bp JOIN assets pa ON pa.task_id=bp.id AND pa.id=t.payload->'browser_parent'->>'observation_id' WHERE bp.id=t.payload->>'source_task_id' AND bp.state='completed' AND bp.accepted_attempt_no=(t.payload->>'source_attempt_no')::int AND bp.completion_id=t.payload->>'source_completion_id'))
- AND (a.observation->>'kind'<>'http' OR NOT EXISTS(SELECT 1 FROM browser_superseded bs WHERE bs.obs_id=a.id AND bs.src_task_id=t.id AND bs.src_attempt_no=t.accepted_attempt_no AND bs.src_completion_id=t.completion_id))),
- ts AS (SELECT target_key AS target,count(*) task_total,count(*) FILTER(WHERE state='completed') task_done,
- count(*) FILTER(WHERE state='failed') task_failed,COALESCE(max(NULLIF(error,'')) FILTER(WHERE state='failed'),'') failure_reason,
- CASE WHEN bool_or(state='leased') THEN 'running' WHEN bool_or(state='queued') THEN 'pending'
- WHEN bool_or(state='failed') THEN 'failed' WHEN bool_or(state='cancelled') THEN 'cancelled' ELSE 'completed' END state,
- CASE WHEN count(*) FILTER(WHERE type='port')=0 THEN 'not_scanned'
- WHEN bool_or(state='leased' AND type='port') THEN 'running' WHEN bool_or(state='queued' AND type='port') THEN 'pending'
- WHEN bool_or(state='failed' AND type='port') THEN 'failed' WHEN bool_or(state='cancelled' AND type='port') THEN 'cancelled' ELSE 'completed' END port_state,
- CASE WHEN count(*) FILTER(WHERE type='port')=0 THEN 'not_scanned'
- WHEN count(*) FILTER(WHERE type='port' AND state='completed' AND coverage='complete')=count(*) FILTER(WHERE type='port') THEN 'complete'
- WHEN bool_or(type='port' AND state IN('completed','failed','cancelled')) OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.run_id=$1 AND p.target_key=rt.target_key) THEN 'partial' ELSE 'unconfirmed' END port_coverage,
- max(updated_at) updated_at FROM rt GROUP BY target_key),
+ ` + browserSupersededKeyCTE + `,
+ ` + validTasksCTE + `,
+ ` + receiptIDsCTE + `,
+ ppr_targets AS MATERIALIZED (SELECT DISTINCT target_key FROM port_positive_receipts WHERE run_id=$1),
+ ob AS (SELECT a.target_key,
+  x.kind,
+  CASE WHEN x.kind='port' AND COALESCE(x.error,'')='' THEN NULLIF(x.port,'')::int END open_port,
+  CASE WHEN x.kind='http' AND COALESCE(x.status_code,0)>0 THEN x.url END http_url,
+  COALESCE(x.error,'')<>'' has_error,
+  NULLIF(x.ip,'') ip,
+  CASE WHEN x.kind IN('service','http') THEN COALESCE(NULLIF(x.service,''),CASE WHEN COALESCE(x.status_code,0)>0 THEN x.protocol END) END svc,
+  CASE WHEN x.kind IN('service','http') THEN COALESCE(NULLIF(x.product,''),NULLIF(x.server,'')) END prod,
+  NULLIF(x.title,'') title,
+  CASE WHEN x.kind IN('service','http') AND jsonb_typeof(x.technologies)='array' AND jsonb_array_length(x.technologies)>0 THEN x.technologies END techs,
+  CASE WHEN $2<>'' THEN x.port END port_text
+  FROM (
+   SELECT a.id,a.task_id,a.target_key,a.observation,t.accepted_attempt_no,t.completion_id
+   FROM assets a JOIN valid_tasks t ON t.id=a.task_id
+   WHERE a.run_id=$1
+    AND ((t.eff_attempt=a.attempt_no AND t.state='completed') OR a.id IN (SELECT observation_id FROM receipt_ids))
+   OFFSET 0
+  ) a
+  CROSS JOIN LATERAL jsonb_to_record(a.observation) AS x(kind text,port text,url text,status_code int,error text,ip text,service text,protocol text,product text,server text,title text,technologies jsonb)
+  WHERE x.kind<>'http' OR a.accepted_attempt_no IS NULL OR a.completion_id IS NULL OR (a.id||chr(31)||a.task_id||chr(31)||a.accepted_attempt_no::text||chr(31)||a.completion_id) NOT IN (SELECT k FROM browser_superseded)),
+ ts AS (SELECT rt.target_key AS target,count(*) task_total,count(*) FILTER(WHERE rt.state='completed') task_done,
+ count(*) FILTER(WHERE rt.state='failed') task_failed,COALESCE(max(NULLIF(rt.error,'')) FILTER(WHERE rt.state='failed'),'') failure_reason,
+ CASE WHEN bool_or(rt.state='leased') THEN 'running' WHEN bool_or(rt.state='queued') THEN 'pending'
+ WHEN bool_or(rt.state='failed') THEN 'failed' WHEN bool_or(rt.state='cancelled') THEN 'cancelled' ELSE 'completed' END state,
+ CASE WHEN count(*) FILTER(WHERE rt.type='port')=0 THEN 'not_scanned'
+ WHEN bool_or(rt.state='leased' AND rt.type='port') THEN 'running' WHEN bool_or(rt.state='queued' AND rt.type='port') THEN 'pending'
+ WHEN bool_or(rt.state='failed' AND rt.type='port') THEN 'failed' WHEN bool_or(rt.state='cancelled' AND rt.type='port') THEN 'cancelled' ELSE 'completed' END port_state,
+ CASE WHEN count(*) FILTER(WHERE rt.type='port')=0 THEN 'not_scanned'
+ WHEN count(*) FILTER(WHERE rt.type='port' AND rt.state='completed' AND rt.coverage='complete')=count(*) FILTER(WHERE rt.type='port') THEN 'complete'
+ WHEN bool_or(rt.type='port' AND rt.state IN('completed','failed','cancelled')) OR bool_or(ppr_t.target_key IS NOT NULL) THEN 'partial' ELSE 'unconfirmed' END port_coverage,
+ max(rt.updated_at) updated_at FROM rt LEFT JOIN ppr_targets ppr_t ON ppr_t.target_key=rt.target_key GROUP BY rt.target_key),
  os AS (SELECT target_key,
- count(DISTINCT (observation->>'port')::int) FILTER(WHERE observation->>'kind'='port' AND COALESCE(observation->>'error','')='') open_port_count,
- (array_agg(DISTINCT (observation->>'port')::int ORDER BY (observation->>'port')::int) FILTER(WHERE observation->>'kind'='port' AND COALESCE(observation->>'error','')=''))[1:32] ports,
- count(DISTINCT observation->>'url') FILTER(WHERE observation->>'kind'='http' AND COALESCE((observation->>'status_code')::int,0)>0) http_count,
- count(*) FILTER(WHERE COALESCE(observation->>'error','')<>'') error_count,
- (array_agg(DISTINCT observation->>'ip') FILTER(WHERE COALESCE(observation->>'ip','')<>''))[1:8] ips,
- (array_agg(DISTINCT COALESCE(NULLIF(observation->>'service',''),CASE WHEN COALESCE((observation->>'status_code')::int,0)>0 THEN observation->>'protocol' END)) FILTER(WHERE observation->>'kind' IN('service','http')))[1:12] services,
- (array_agg(DISTINCT COALESCE(NULLIF(observation->>'product',''),NULLIF(observation->>'server',''))) FILTER(WHERE observation->>'kind' IN('service','http')))[1:12] products,
- (array_agg(DISTINCT observation->>'title') FILTER(WHERE COALESCE(observation->>'title','')<>''))[1:3] titles
+ count(DISTINCT open_port) open_port_count,
+ (array_agg(DISTINCT open_port ORDER BY open_port) FILTER(WHERE open_port IS NOT NULL))[1:32] ports,
+ count(DISTINCT http_url) http_count,
+ count(*) FILTER(WHERE has_error) error_count,
+ (array_agg(DISTINCT ip) FILTER(WHERE ip IS NOT NULL))[1:8] ips,
+ (array_agg(DISTINCT svc) FILTER(WHERE svc IS NOT NULL))[1:12] services,
+ (array_agg(DISTINCT prod) FILTER(WHERE prod IS NOT NULL))[1:12] products,
+ (array_agg(DISTINCT title) FILTER(WHERE title IS NOT NULL))[1:3] titles
  FROM ob GROUP BY target_key),
  tech AS (SELECT target_key,(array_agg(DISTINCT (t->>'name') || CASE WHEN t->>'candidate'='true' THEN '（候选）' ELSE '' END))[1:12] technologies FROM ob
- CROSS JOIN LATERAL jsonb_array_elements(COALESCE(observation->'technologies','[]'::jsonb)) t GROUP BY target_key),
+ CROSS JOIN LATERAL jsonb_array_elements(ob.techs) t WHERE ob.techs IS NOT NULL GROUP BY target_key),
  results AS (SELECT ts.*,COALESCE(os.open_port_count,0) open_port_count,COALESCE(os.ports,'{}'::int[]) ports,
  COALESCE(os.http_count,0) http_count,COALESCE(os.error_count,0) error_count,
- COALESCE(os.ips,'{}'::text[]) ips,array_remove(COALESCE(os.services,'{}'::text[]),NULL) services,
- array_remove(COALESCE(os.products,'{}'::text[]),NULL) products,COALESCE(os.titles,'{}'::text[]) titles,COALESCE(tech.technologies,'{}'::text[]) technologies,COALESCE(pol.open_flood,false) open_flood,COALESCE(pol.fingerprint_count,0) fingerprint_count,COALESCE(pol.open_flood AND pol.fingerprint_count<pol.open_port_count,false) fingerprint_limited
+ COALESCE(os.ips,'{}'::text[]) ips,COALESCE(os.services,'{}'::text[]) services,
+ COALESCE(os.products,'{}'::text[]) products,COALESCE(os.titles,'{}'::text[]) titles,COALESCE(tech.technologies,'{}'::text[]) technologies,COALESCE(pol.open_flood,false) open_flood,COALESCE(pol.fingerprint_count,0) fingerprint_count,COALESCE(pol.open_flood AND pol.fingerprint_count<pol.open_port_count,false) fingerprint_limited
  FROM ts LEFT JOIN os ON os.target_key=ts.target LEFT JOIN tech ON tech.target_key=ts.target LEFT JOIN run_target_policies pol ON pol.run_id=$1 AND pol.target_key=ts.target),
  filtered AS (SELECT * FROM results WHERE ($2='' OR target ILIKE '%'||$2||'%' OR
- array_to_string(ips||services||products||technologies||titles,' ') ILIKE '%'||$2||'%' OR EXISTS(SELECT 1 FROM ob WHERE ob.target_key=results.target AND ob.observation->>'port' ILIKE '%'||$2||'%')) AND
+ array_to_string(ips||services||products||technologies||titles,' ') ILIKE '%'||$2||'%' OR EXISTS(SELECT 1 FROM ob WHERE ob.target_key=results.target AND ob.port_text ILIKE '%'||$2||'%')) AND
  ($3='' OR ($3='ports' AND open_port_count>0) OR ($3='http' AND http_count>0) OR
- ($3='errors' AND task_failed>0) OR ($3='limited' AND fingerprint_limited) OR ($3='empty' AND open_port_count=0 AND port_state='completed')))`
+ ($3='errors' AND (task_failed>0 OR error_count>0)) OR ($3='limited' AND fingerprint_limited) OR ($3='empty' AND open_port_count=0 AND port_state='completed')))`
 
-const portResultBase = `WITH latest AS (SELECT DISTINCT ON(a.observation->>'kind',a.observation->>'port') a.id,a.observed_at,a.observation,receipt.id positive_port_receipt_id
-	 FROM assets a JOIN tasks t ON t.id=a.task_id LEFT JOIN port_positive_receipts receipt ON receipt.observation_id=a.id
+const portResultBase = `WITH latest AS (SELECT DISTINCT ON(a.observation->>'kind',a.observation->>'port') a.id,a.observed_at,
+  a.observation->>'kind' kind,(a.observation->>'port')::int port,a.observation->>'service' service,
+  a.observation->>'product' product,a.observation->>'version' version,a.observation->>'error' error,
+  receipt.id positive_port_receipt_id
+	 FROM assets a JOIN tasks t ON t.id=a.task_id AND t.run_id=$1
+	 LEFT JOIN port_positive_receipts receipt ON receipt.observation_id=a.id
+	 LEFT JOIN poc_template_receipts poc_rc ON poc_rc.observation_id=a.id
 	 WHERE a.run_id=$1 AND a.target_key=$2 AND a.observation->>'kind' IN('port','service')
- AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
+  AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR receipt.observation_id IS NOT NULL OR poc_rc.observation_id IS NOT NULL)
 	 ORDER BY a.observation->>'kind',a.observation->>'port',(COALESCE(a.observation->>'error','')='') DESC,(receipt.id IS NOT NULL) DESC,a.observed_at DESC,a.id DESC),
- ports AS (SELECT (observation->>'port')::int port,bool_or(observation->>'kind'='port') is_open,
- max(observation->>'service') service,max(observation->>'product') product,max(observation->>'version') version,
- max(observation->>'error') error,max(observed_at) observed_at,max(id) FILTER(WHERE observation->>'kind'='service') service_observation_id,
- max(id) FILTER(WHERE observation->>'kind'='port') port_observation_id,max(positive_port_receipt_id) positive_port_receipt_id
- FROM latest GROUP BY (observation->>'port')::int)`
+ ports AS (SELECT port,bool_or(kind='port') is_open,
+ max(service) service,max(product) product,max(version) version,
+ max(error) error,max(observed_at) observed_at,max(id) FILTER(WHERE kind='service') service_observation_id,
+ max(id) FILTER(WHERE kind='port') port_observation_id,max(positive_port_receipt_id) positive_port_receipt_id
+ FROM latest GROUP BY port)`
 
-const httpResultBase = `WITH ` + browserSupersededCTE + `,
- ob AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key FROM assets a JOIN tasks t
- ON t.id=a.task_id WHERE a.run_id=$1 AND a.observation->>'kind'='http' AND ($2='' OR a.target_key=$2)
- AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
- AND (COALESCE(t.payload->>'phase','')<>'browser' OR EXISTS(SELECT 1 FROM tasks bp JOIN assets pa ON pa.task_id=bp.id AND pa.id=t.payload->'browser_parent'->>'observation_id' WHERE bp.id=t.payload->>'source_task_id' AND bp.state='completed' AND bp.accepted_attempt_no=(t.payload->>'source_attempt_no')::int AND bp.completion_id=t.payload->>'source_completion_id'))
- AND NOT EXISTS(SELECT 1 FROM browser_superseded bs WHERE bs.obs_id=a.id AND bs.src_task_id=t.id AND bs.src_attempt_no=t.accepted_attempt_no AND bs.src_completion_id=t.completion_id)),
- latest AS(SELECT DISTINCT ON(target_key,COALESCE(observation->>'url',observation->>'target')) * FROM ob
- ORDER BY target_key,COALESCE(observation->>'url',observation->>'target'),(COALESCE((observation->>'status_code')::int,0)>0) DESC,observed_at DESC,id DESC), filtered AS(SELECT * FROM latest WHERE ($3='' OR (observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress')::text ILIKE '%'||$3||'%' OR target_key ILIKE '%'||$3||'%') AND ($4='' OR $4='all' OR ($4='responded' AND COALESCE((observation->>'status_code')::int,0)>0) OR ($4='no_response' AND COALESCE((observation->>'status_code')::int,0)=0)))`
+const slimTechnologiesJSON = `CASE WHEN jsonb_typeof(a.observation->'technologies')='array' THEN COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('name',tech->'name','version',tech->'version','candidate',tech->'candidate'))) FROM jsonb_array_elements(a.observation->'technologies') tech),'[]'::jsonb) ELSE '[]'::jsonb END`
 
-const findingResultBase = `WITH findings AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key,t.payload task_payload FROM assets a JOIN tasks t
- ON t.id=a.task_id WHERE a.run_id=$1 AND a.observation->>'kind'='poc'
- AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))),
-	 filtered AS (SELECT * FROM findings WHERE ($2='all' OR observation->>'finding_status'=$2)
-	 AND ($3='' OR observation->>'severity'=$3) AND ($4='' OR
-	 (observation-'request_raw'-'response_raw'-'body_excerpt'-'headers')::text ILIKE '%'||$4||'%' OR target_key ILIKE '%'||$4||'%')
-	 AND ($5='' OR COALESCE(NULLIF(observation->>'purpose',''),'discovery')=$5))`
+func buildHTTPResultQuery(facets string, activeExpr string) string {
+	return `WITH ` + browserSupersededKeyCTE + `,
+ ` + validTasksCTE + `,
+ ` + receiptIDsCTE + `,
+ ob AS (SELECT a.id,a.target_key,a.observed_at,
+  COALESCE(a.observation->>'url',a.observation->>'target') dedup_url,
+  a.observation->>'url' obs_url,
+  COALESCE((a.observation->>'status_code')::int,0) status_code
+  FROM assets a JOIN valid_tasks t ON t.id=a.task_id LEFT JOIN receipt_ids rc ON rc.observation_id=a.id
+  WHERE a.run_id=$1 AND a.observation->>'kind'='http' AND ($2='' OR a.target_key=$2)
+  AND ((t.eff_attempt=a.attempt_no AND t.state='completed') OR rc.observation_id IS NOT NULL)
+  AND (t.accepted_attempt_no IS NULL OR t.completion_id IS NULL OR (a.id||chr(31)||t.id||chr(31)||t.accepted_attempt_no::text||chr(31)||t.completion_id) NOT IN (SELECT k FROM browser_superseded))),
+ latest AS (SELECT DISTINCT ON(target_key,dedup_url) id,target_key,observed_at,obs_url,status_code FROM ob
+  ORDER BY target_key,dedup_url,(status_code>0) DESC,observed_at DESC,id DESC),
+ filtered AS (SELECT l.id,l.target_key,l.obs_url FROM latest l
+  LEFT JOIN assets a ON a.id=l.id AND (` + activeExpr + `)
+  WHERE ($4='' OR $4='all' OR ($4='responded' AND l.status_code>0) OR ($4='no_response' AND l.status_code=0))
+  AND ($3='' OR (a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress')::text ILIKE '%'||$3||'%' OR l.target_key ILIKE '%'||$3||'%')` + facets + `),
+ page AS (SELECT id,target_key,obs_url FROM filtered ORDER BY target_key,obs_url,id LIMIT $5 OFFSET $6)
+ SELECT (SELECT count(*) FROM filtered),COALESCE((SELECT jsonb_agg(
+  (a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress'-'checks'-'banner'-'verification'-'technologies') ||
+  CASE WHEN jsonb_typeof(a.observation->'technologies')='array' THEN jsonb_build_object('technologies',` + slimTechnologiesJSON + `) ELSE '{}'::jsonb END ||
+  CASE WHEN jsonb_typeof(a.observation->'http_progress'->'complete')='boolean' THEN jsonb_build_object('http_progress',jsonb_build_object('complete',a.observation->'http_progress'->'complete','stop_reason',a.observation->'http_progress'->'stop_reason')) ELSE '{}'::jsonb END ||
+  jsonb_build_object('id',a.id,'source_target',p.target_key,'observed_at',a.observed_at,
+   'has_html',COALESCE(a.observation->>'body_excerpt','')<>'' OR COALESCE(a.observation->>'response_raw','')<>'',
+   'has_dom',COALESCE(a.observation->'browser'->'js_dom'->>'state','') IN('complete','partial') OR COALESCE(a.observation->'browser'->>'state','') IN('complete','partial'),
+   'has_waf_body',COALESCE(a.observation->'browser'->>'stop_reason','')='waf-blocked' OR COALESCE(a.observation->'screenshot'->>'stop_reason','')='waf-blocked')
+  ORDER BY p.target_key,p.obs_url,p.id) FROM page p JOIN assets a ON a.id=p.id),'[]'::jsonb)`
+}
+
+const findingResultBase = `WITH findings AS (SELECT a.id,a.task_id,a.observed_at,a.target_key,
+  a.observation->>'finding_status' finding_status,
+  a.observation->>'severity' severity,
+  COALESCE(NULLIF(a.observation->>'purpose',''),'discovery') purpose
+  FROM assets a JOIN tasks t ON t.id=a.task_id AND t.run_id=$1
+  LEFT JOIN poc_template_receipts p ON p.observation_id=a.id
+  WHERE a.run_id=$1 AND a.observation->>'kind'='poc'
+  AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR p.observation_id IS NOT NULL)),
+	 filtered AS (SELECT f.* FROM findings f LEFT JOIN assets a ON a.id=f.id AND $4<>'' WHERE ($2='all' OR f.finding_status=$2)
+	 AND ($3='' OR f.severity=$3) AND ($4='' OR
+	 (a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'checks')::text ILIKE '%'||$4||'%' OR f.target_key ILIKE '%'||$4||'%')
+	 AND ($5='' OR f.purpose=$5))`
 
 const targetResultPageQuery = targetResults + `, page AS (SELECT * FROM filtered
  ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target LIMIT $4 OFFSET $5)
@@ -158,8 +238,8 @@ const targetResultPageQuery = targetResults + `, page AS (SELECT * FROM filtered
 const portResultPageQuery = portResultBase + `, page AS (SELECT * FROM ports WHERE is_open ORDER BY port LIMIT $3 OFFSET $4),
 	 http_latest AS (SELECT DISTINCT ON((a.observation->>'port')::int,a.observation->>'url')
 	  (a.observation->>'port')::int port,a.observation->>'url' url,
-	  jsonb_build_object('id',a.id,'url',a.observation->>'url','status_code',a.observation->'status_code','title',a.observation->>'title','technologies',a.observation->'technologies') item
-	 FROM assets a JOIN tasks t ON t.id=a.task_id AND COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed'
+	  jsonb_build_object('id',a.id,'url',a.observation->>'url','status_code',a.observation->'status_code','title',a.observation->>'title','technologies',` + slimTechnologiesJSON + `) item
+	 FROM assets a JOIN tasks t ON t.id=a.task_id AND t.run_id=$1 AND COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed'
 	 WHERE a.run_id=$1 AND a.target_key=$2 AND a.observation->>'kind'='http' AND a.observation->>'ip'=$2 AND COALESCE((a.observation->>'status_code')::int,0)>0
 	 ORDER BY (a.observation->>'port')::int,a.observation->>'url',a.observed_at DESC,a.id DESC),
 	 http_by_port AS (SELECT port,jsonb_agg(item ORDER BY url) http FROM (
@@ -183,44 +263,42 @@ var portFilteredPageQuery = strings.ReplaceAll(portResultPageQuery, "WHERE is_op
 
 // Keep the original unfiltered query for callers and exports. Additional facets
 // are applied before pagination, never to just the visible page.
-const httpWAFExpression = `EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(observation->'technologies','[]'::jsonb)) tech WHERE tech->>'name' ~* 'waf|cloudflare|safedog|safeline|yunsuo|安全狗|雷池|云锁')`
-const httpStoredScreenshot = `COALESCE(observation->'screenshot'->>'id','')<>'' AND COALESCE(observation->'screenshot'->>'sha256','')<>'' AND COALESCE((observation->'screenshot'->>'bytes')::bigint,0)>0 AND observation->'screenshot'->>'state' IN('complete','partial')`
+const httpWAFExpression = `EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(a.observation->'technologies','[]'::jsonb)) tech WHERE tech->>'name' ~* 'waf|cloudflare|safedog|safeline|yunsuo|安全狗|雷池|云锁')`
+const httpStoredScreenshot = `COALESCE(a.observation->'screenshot'->>'id','')<>'' AND COALESCE(a.observation->'screenshot'->>'sha256','')<>'' AND COALESCE((a.observation->'screenshot'->>'bytes')::bigint,0)>0 AND a.observation->'screenshot'->>'state' IN('complete','partial')`
 const httpScreenshotExpression = `CASE
- WHEN observation->'screenshot'->>'stop_reason' ~* 'non.html|not.html' THEN 'non_html'
- WHEN (` + httpStoredScreenshot + `) AND (observation->'screenshot'->>'stop_reason' ~* 'blank|empty.image' OR observation->'screenshot'->>'dhash' IN('0000000000000000','ffffffffffffffff')) THEN 'blank'
- WHEN (` + httpStoredScreenshot + `) THEN observation->'screenshot'->>'state'
- WHEN observation->'screenshot'->>'state' IN('error','failed') THEN 'error'
- WHEN observation->'screenshot'->>'state' IN('pending','not_applicable','not_selected') THEN observation->'screenshot'->>'state'
+ WHEN a.observation->'screenshot'->>'stop_reason' ~* 'non.html|not.html' THEN 'non_html'
+ WHEN (` + httpStoredScreenshot + `) AND (a.observation->'screenshot'->>'stop_reason' ~* 'blank|empty.image' OR a.observation->'screenshot'->>'dhash' IN('0000000000000000','ffffffffffffffff')) THEN 'blank'
+ WHEN (` + httpStoredScreenshot + `) THEN a.observation->'screenshot'->>'state'
+ WHEN a.observation->'screenshot'->>'state' IN('error','failed') THEN 'error'
+ WHEN a.observation->'screenshot'->>'state' IN('pending','not_applicable','not_selected') THEN a.observation->'screenshot'->>'state'
  ELSE 'missing' END`
 const httpErrorExpression = `CASE
- WHEN COALESCE(observation->>'error','')='' THEN 'none'
- WHEN observation->>'error' ~* 'timeout|deadline|timed out' THEN 'timeout'
- WHEN observation->>'error' ~* 'browser|chrom|obscura|render' THEN 'browser'
- WHEN observation->>'error' ~* 'connect|dns|network|refused|reset|tls' THEN 'network'
+ WHEN COALESCE(a.observation->>'error','')='' THEN 'none'
+ WHEN a.observation->>'error' ~* 'timeout|deadline|timed out' THEN 'timeout'
+ WHEN a.observation->>'error' ~* 'browser|chrom|obscura|render' THEN 'browser'
+ WHEN a.observation->>'error' ~* 'connect|dns|network|refused|reset|tls' THEN 'network'
  ELSE 'other' END`
-const httpFacets = ` AND ($7='' OR observation->>'status_code'=$7 OR
- (right($7,2)='xx' AND left(observation->>'status_code',1)=left($7,1)))
+const httpFacets = ` AND ($7='' OR a.observation->>'status_code'=$7 OR
+ (right($7,2)='xx' AND left(a.observation->>'status_code',1)=left($7,1)))
  AND ($8='' OR (` + httpScreenshotExpression + `)=CASE WHEN $8='failed' THEN 'error' ELSE $8 END)
  AND ($9='' OR ($9='yes' AND (` + httpWAFExpression + `)) OR ($9='no' AND NOT (` + httpWAFExpression + `)))
  AND ($10='' OR (` + httpErrorExpression + `)=$10)`
 
-const httpResultPageQuery = httpResultBase + `, page AS (SELECT * FROM filtered ORDER BY target_key,observation->>'url',id LIMIT $5 OFFSET $6)
- SELECT count(*),COALESCE((SELECT jsonb_agg((observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress') ||
- CASE WHEN jsonb_typeof(observation->'http_progress'->'complete')='boolean' THEN jsonb_build_object('http_progress',jsonb_build_object('complete',observation->'http_progress'->'complete','stop_reason',observation->'http_progress'->'stop_reason')) ELSE '{}'::jsonb END ||
- jsonb_build_object('id',id,'source_target',target_key,'observed_at',observed_at) ORDER BY target_key,observation->>'url',id) FROM page),'[]'::jsonb) FROM filtered`
+var httpResultPageQuery = buildHTTPResultQuery("", "$3<>''")
+var httpFacetedPageQuery = buildHTTPResultQuery(httpFacets, "$3<>'' OR $7<>'' OR $8<>'' OR $9<>'' OR $10<>''")
 
-var httpFacetedPageQuery = strings.Replace(httpResultPageQuery, "), page AS", httpFacets+"), page AS", 1)
-
-const findingResultPageQuery = findingResultBase + `, page AS (SELECT * FROM filtered ORDER BY observed_at DESC,id DESC LIMIT $6 OFFSET $7)
-	 SELECT (SELECT count(*) FROM filtered),count(*) FILTER(WHERE observation->>'finding_status'='matched'),
-	 count(*) FILTER(WHERE observation->>'finding_status'='not_matched'),count(*) FILTER(WHERE observation->>'finding_status'='error'),count(*) FILTER(WHERE observation->>'finding_status'='incomplete'),
-	 count(*) FILTER(WHERE observation->>'finding_status'='matched' AND COALESCE(NULLIF(observation->>'purpose',''),'discovery')='verification'),
-	 count(*) FILTER(WHERE observation->>'finding_status'='matched' AND COALESCE(NULLIF(observation->>'purpose',''),'discovery')='check'),
-	 count(*) FILTER(WHERE observation->>'finding_status'='matched' AND COALESCE(NULLIF(observation->>'purpose',''),'discovery')='discovery'),
-	 COALESCE((SELECT jsonb_agg((observation-'request_raw'-'response_raw'-'body_excerpt'-'headers') ||
-	 jsonb_build_object('id',id,'run_id',$1::text,'source_target',target_key,'observed_at',observed_at,
-	 'matched_products',COALESCE(task_payload->'rule_triggers'->(observation->>'rule_id')->'matched_products',task_payload->'matched_products','[]'::jsonb),'trigger_reason',COALESCE(task_payload->'rule_triggers'->(observation->>'rule_id')->>'trigger_reason',task_payload->>'trigger_reason',''))
-	 ORDER BY observed_at DESC,id DESC) FROM page),'[]'::jsonb)
+const findingResultPageQuery = findingResultBase + `, page AS (SELECT id,task_id,observed_at,target_key FROM filtered ORDER BY observed_at DESC,id DESC LIMIT $6 OFFSET $7)
+	 SELECT (SELECT count(*) FROM filtered),count(*) FILTER(WHERE finding_status='matched'),
+	 count(*) FILTER(WHERE finding_status='not_matched'),count(*) FILTER(WHERE finding_status='error'),count(*) FILTER(WHERE finding_status='incomplete'),
+	 count(*) FILTER(WHERE finding_status='matched' AND purpose='verification'),
+	 count(*) FILTER(WHERE finding_status='matched' AND purpose='check'),
+	 count(*) FILTER(WHERE finding_status='matched' AND purpose='discovery'),
+	 COALESCE((SELECT jsonb_agg((a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'checks'-'banner'-'technologies') ||
+	 jsonb_build_object('id',p.id,'run_id',$1::text,'source_target',p.target_key,'observed_at',p.observed_at,
+	 'evidence',split_part(COALESCE(a.observation->>'evidence',''),'; JSONL: ',1),
+	 'has_evidence',COALESCE(a.observation->>'evidence','')<>'',
+	 'matched_products',COALESCE(t.payload->'rule_triggers'->(a.observation->>'rule_id')->'matched_products',t.payload->'matched_products','[]'::jsonb),'trigger_reason',COALESCE(t.payload->'rule_triggers'->(a.observation->>'rule_id')->>'trigger_reason',t.payload->>'trigger_reason',''))
+	 ORDER BY p.observed_at DESC,p.id DESC) FROM page p JOIN assets a ON a.id=p.id JOIN tasks t ON t.id=p.task_id),'[]'::jsonb)
 	 FROM findings`
 
 func (s *Server) requireResultRun(w http.ResponseWriter, r *http.Request) bool {

@@ -235,6 +235,13 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		w, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		return w
+	},
+}
+
 func gzipJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if binaryResponsePath(r.URL.Path) || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
@@ -244,8 +251,13 @@ func gzipJSON(next http.Handler) http.Handler {
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Add("Vary", "Accept-Encoding")
 		w.Header().Del("Content-Length")
-		writer := gzip.NewWriter(w)
-		defer writer.Close()
+		writer := gzipWriterPool.Get().(*gzip.Writer)
+		writer.Reset(w)
+		defer func() {
+			_ = writer.Close()
+			writer.Reset(io.Discard)
+			gzipWriterPool.Put(writer)
+		}()
 		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, writer: writer}, r)
 	})
 }

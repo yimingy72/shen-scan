@@ -1,8 +1,9 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Alert, App as AntApp, Button, Input, InputNumber, Segmented, Space, Table, Tag, Tooltip } from 'antd'
 import { CloudServerOutlined, PlayCircleOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons'
 import { ApiClient, type CloudConfig, type CloudInstance, type Pool, type Worker, formatTime } from './api'
 import { LoadError, NoData, Refresh, Status, number, relativeTime, useLoad, PageSkeleton } from './ui'
+import { useDebouncedValue } from './useLoad'
 import { SchedulerPanel } from './Scheduler'
 import { StoragePanel } from './Storage'
 const CloudSettings = lazy(() => import('./CloudSettings').then(m => ({ default: m.CloudSettings })))
@@ -30,17 +31,18 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
   const [tab, setTab] = useState('nodes')
   const [filter, setFilter] = useState('current')
   const [search, setSearch] = useState('')
-  const searchValue = useDeferredValue(search.toLowerCase())
+  const searchValue = useDebouncedValue(search.trim().toLowerCase(), 200)
   const [desired, setDesired] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [maintaining, setMaintaining] = useState('')
   const [selected, setSelected] = useState<string>()
   useEffect(() => { if (!active) setSelected(undefined) }, [active])
-  const poolData = useLoad<Pool>(api, '/worker-pool', 10000)
-  const workerData = useLoad<{ items: Worker[] }>(api, '/workers', 10000)
-  const cloudNodes = useLoad<{ items: CloudInstance[] }>(api, '/cloud/aliyun/instances', 10000)
-  const cloud = useLoad<CloudConfig>(api, '/cloud/aliyun')
+  const nodeTab = tab === 'nodes'
+  const poolData = useLoad<Pool>(api, '/worker-pool', nodeTab ? 10000 : 0)
+  const workerData = useLoad<{ items: Worker[] }>(api, nodeTab ? '/workers' : null, nodeTab ? 10000 : 0)
+  const cloudNodes = useLoad<{ items: CloudInstance[] }>(api, ['nodes', 'account', 'resources'].includes(tab) ? '/cloud/aliyun/instances' : null, nodeTab ? 10000 : 0)
+  const cloud = useLoad<CloudConfig>(api, ['nodes', 'account', 'resources'].includes(tab) ? '/cloud/aliyun' : null)
   const pool = poolData.data
   useEffect(() => { if (pool && !dirty) setDesired(pool.desired_workers) }, [pool, dirty])
   const nodes = useMemo(() => combineNodes(workerData.data?.items || [], cloudNodes.data?.items || []), [workerData.data, cloudNodes.data])
