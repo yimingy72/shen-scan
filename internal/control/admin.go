@@ -156,7 +156,6 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		if request.Profile != "" {
 			frozen["scan_speed"] = request.ScanSpeed
 			frozen["http_rate_profile"] = request.HTTPRateProfile
-			frozen["full_port_fingerprint_coverage"] = true
 		}
 		snapshotJSON, _ = json.Marshal(frozen)
 	}

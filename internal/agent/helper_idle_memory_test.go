@@ -216,8 +216,8 @@ func TestHelperMemoryPressureRealWarmCycles(t *testing.T) {
 			}
 		}
 		// Reclamation itself is not proof of adequate RAM. Remain denied until a
-		// later (synthetic here, /proc/meminfo in production) sample exceeds 768.
-		memoryFixtureSample(a, 700)
+		// later (synthetic here, /proc/meminfo in production) sample meets 420 MiB.
+		memoryFixtureSample(a, 400)
 		if a.canAdmitBrowser() {
 			t.Fatal("browser floor lowered")
 		}

@@ -1,6 +1,10 @@
 package agent
 
-const helperMinAvailableMiB = 512
+const (
+	helperMinAvailableMiB = 512
+	idleBrowserReclaimMiB = 768
+	browserTightMemoryMiB = 1024
+)
 
 func (a *Agent) activeBrowserCount() int {
 	a.mu.Lock()
@@ -51,7 +55,7 @@ func (a *Agent) reclaimIdleHelpers() bool {
 	defer a.httpHelpers.RUnlock()
 	metrics := a.resources.metrics()
 	available, known := metrics["mem_available_mib"].(float64)
-	if !known || available >= browserMinAvailableMiB {
+	if !known || available >= idleBrowserReclaimMiB {
 		return false
 	}
 	reclaimed := 0
@@ -113,6 +117,40 @@ func (a *Agent) reclaimIdleHelpers() bool {
 	if reclaimed > 0 {
 		a.idleHelpersReclaimed.Add(int64(reclaimed))
 		a.log.Info("reclaimed idle helpers under memory pressure", "processes", reclaimed, "mem_available_mib", available, "browser_min_available_mib", browserMinAvailableMiB)
+	}
+	return reclaimed > 0
+}
+
+// Reclaim idle fingerprint-worker processes before Chrome runs when node
+// MemAvailable is tight, so 2 GiB nodes do not hold ~500 MiB of idle caches.
+func (a *Agent) reclaimIdleFingerprintsForBrowser() bool {
+	if a.resources == nil {
+		return false
+	}
+	metrics := a.resources.metrics()
+	available, known := metrics["mem_available_mib"].(float64)
+	if !known || available >= browserTightMemoryMiB {
+		return false
+	}
+	a.httpHelpers.RLock()
+	defer a.httpHelpers.RUnlock()
+	reclaimed := 0
+	for _, matcher := range []*fingerprintProcess{&a.fingerprints, &a.activeFingerprints} {
+		select {
+		case matcher.slot <- struct{}{}:
+			if matcher.cmd != nil {
+				matcher.stop()
+				reclaimed++
+			}
+			<-matcher.slot
+		default:
+		}
+	}
+	if reclaimed > 0 {
+		a.idleHelpersReclaimed.Add(int64(reclaimed))
+		if a.log != nil {
+			a.log.Info("reclaimed idle fingerprint helpers for browser", "processes", reclaimed, "mem_available_mib", available)
+		}
 	}
 	return reclaimed > 0
 }

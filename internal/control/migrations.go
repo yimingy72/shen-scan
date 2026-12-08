@@ -156,7 +156,12 @@ CREATE TABLE IF NOT EXISTS port_start_tickets (
 );
 CREATE INDEX IF NOT EXISTS tasks_run_target_idx ON tasks (run_id,target_key);
 CREATE INDEX IF NOT EXISTS tasks_ready_target_idx ON tasks(run_id,target_key,created_at,id) WHERE state IN ('queued','leased');
+CREATE INDEX IF NOT EXISTS tasks_queued_claim_idx ON tasks(run_id,type,COALESCE(payload->>'phase',''),target_key,created_at,id) WHERE state='queued' AND attempt_no=0;
+CREATE INDEX IF NOT EXISTS tasks_retry_claim_idx ON tasks(run_id,type,COALESCE(payload->>'phase',''),created_at,id) WHERE (state='queued' AND attempt_no>0) OR state='leased';
+CREATE INDEX IF NOT EXISTS tasks_worker_reserved_idx ON tasks(worker_id,session_id,reserved_until) WHERE state='queued' AND worker_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tasks_worker_target_active_idx ON tasks(worker_id,session_id,target_key,type,lease_until) WHERE state='leased';
+CREATE INDEX IF NOT EXISTS port_start_tickets_root_idx ON port_start_tickets(root_task_id) WHERE task_id IS NULL;
+CREATE INDEX IF NOT EXISTS target_quotas_task_active_idx ON target_quotas(task_id,attempt_no) WHERE state IN('active','suspect','revoking');
 CREATE INDEX IF NOT EXISTS tasks_missing_target_idx ON tasks(id) WHERE target_key='';
 CREATE TABLE IF NOT EXISTS task_targets (
  task_id text NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,

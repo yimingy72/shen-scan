@@ -534,11 +534,37 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, response)
 		return
 	}
-	var runID, lastTargetKey, lastServiceTargetKey string
 	portCapacity := workerPortCapacity(workerSpec, request.ConcurrentConnect)
 	browserCapacity := workerBrowserCapacity(workerSpec)
-	var requiresHTTPXCFF bool
-	var fetchProfile string
+	var activePorts, activeBrowsers int
+	var hasReserved bool
+	if err = tx.QueryRow(r.Context(), `SELECT
+		count(*) FILTER (WHERE type='port'),
+		count(*) FILTER (WHERE type='http' AND payload->>'phase'='browser'),
+		EXISTS(SELECT 1 FROM tasks WHERE worker_id=$1 AND session_id=$2 AND state='queued' AND reserved_until>now())
+		FROM tasks WHERE worker_id=$1 AND session_id=$2 AND state='leased' AND lease_until>now()`,
+		request.WorkerID, request.SessionID).Scan(&activePorts, &activeBrowsers, &hasReserved); err != nil {
+		writeError(w, 503, "load worker capacity failed")
+		return
+	}
+	claimTypes := make([]string, 0, len(types))
+	for _, stage := range types {
+		if stage == "port" && activePorts >= portCapacity {
+			continue
+		}
+		if stage == "http" && request.HTTPPhase == "browser" && (request.WebBrowserProfile != webevidence.BrowserProfile || activeBrowsers >= browserCapacity) {
+			continue
+		}
+		claimTypes = append(claimTypes, stage)
+	}
+	if len(claimTypes) == 0 {
+		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
+			writeError(w, http.StatusInternalServerError, "record empty claim failed")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"task": nil})
+		return
+	}
 	// Candidate discovery is read-only. A shared run fence below excludes
 	// cancellation/finalization without serializing independent claimers.
 	var reservedRunID string
@@ -548,49 +574,38 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "load startup reservation failed")
 		return
 	}
-	if reservedRunID != "" {
-		err = tx.QueryRow(r.Context(), `SELECT id,last_claim_target_key,last_service_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running')`, reservedRunID).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
-	} else {
-		err = tx.QueryRow(r.Context(), `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff FROM runs r
-		WHERE r.status IN ('pending','running') AND EXISTS (
-			SELECT 1 FROM tasks t WHERE t.run_id=r.id AND t.type=ANY($1)
-			AND (t.state='queued' OR (t.state='leased' AND t.lease_until <= now()))
-            AND t.attempt_no<6 AND (t.first_started_at IS NULL OR t.first_started_at>now()-interval '30 minutes')
-            AND (t.type<>'port' OR $6 OR t.payload->>'ports'='1-65535')
-            AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$2 AND t.session_id=$3))
-            AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
-            AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
- AND (t.type='port' OR COALESCE(r.rules_snapshot->>'http_fetch_profile','')='' OR NOT EXISTS(
- SELECT 1 FROM target_quotas owner WHERE owner.state<>'released' AND owner.dimension IN('service_jobs','web_jobs','http_inflight')
- AND (owner.worker_id<>$2 OR owner.session_id<>$3)
- AND (owner.scope=t.target_key OR owner.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id WHERE bound.run_id=t.run_id AND bound.target_key=t.target_key))))
-			AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$9)
-            AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$14)
- AND (NOT (t.payload ? 'web_scan_options') OR $16)
- AND (COALESCE(t.payload->'web_scan_options'->>'passive_matcher_profile','')='' OR t.payload->'web_scan_options'->>'passive_matcher_profile'=$21)
- AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')<>'browser' OR ($15='wapp-browser-v1' AND (SELECT count(*) FROM tasks b WHERE b.worker_id=$2 AND b.session_id=$3 AND b.payload->>'phase'='browser' AND b.state='leased' AND b.lease_until>now())<$20))
- AND (t.type<>'http' OR NOT r.requires_httpx_cff OR $4)
-            AND (t.type<>'http' OR COALESCE(t.payload->>'web_profile','')='' OR (t.payload->>'web_profile'=$7 AND CASE WHEN COALESCE(t.payload->>'fingerprint_bundle_schema','')='' THEN (t.payload->>'fingerprint_bundle'=$8 OR t.payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $8='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE $10<>'' AND (t.payload->>'fingerprint_bundle_schema'=$10 OR t.payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $10='shen-fingerprint-bundle-v2') END))
-            AND (t.type<>'http' OR COALESCE(t.payload->>'web_enrichment_profile','')='' OR t.payload->>'web_enrichment_profile'=$12)
- AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$13)
-			AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $5)
- AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $11)
- AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $19='nuclei-3.11.1-clustered-http-batch-v1')
-			AND ((t.type='port' AND (SELECT count(*) FROM tasks active_port
-				WHERE active_port.worker_id=$2 AND active_port.session_id=$3 AND active_port.type='port'
-				AND active_port.state='leased' AND active_port.lease_until > now())<$17)
-			OR (t.type<>'port' AND NOT EXISTS (SELECT 1 FROM tasks active_target
-				WHERE active_target.worker_id=$2 AND active_target.session_id=$3
-				AND active_target.type IN ('service','http','poc') AND active_target.target_key=t.target_key
- AND (NOT $18 OR t.type NOT IN('service','http') OR active_target.type NOT IN('service','http') OR active_target.type=t.type)
- AND COALESCE(active_target.payload->>'phase','')=COALESCE(t.payload->>'phase','')
-                AND (t.type<>'http' OR active_target.type<>'http' OR
-                    ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
-				AND active_target.state='leased' AND active_target.lease_until > now()))))
-		ORDER BY r.last_claim_at,r.created_at,r.id LIMIT 1`,
-			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
+	type activeRunInfo struct {
+		id, lastTarget, lastServiceTarget string
+		requiresHTTPXCFF, hasRetry        bool
+		fetchProfile, rateProfile         string
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	var runs []activeRunInfo
+	var runRows pgx.Rows
+	runRetryExpr := `EXISTS(SELECT 1 FROM tasks t WHERE t.run_id=r.id AND ((t.state='queued' AND t.attempt_no>0) OR (t.state='leased' AND t.lease_until<=now())))`
+	if reservedRunID != "" {
+		runRows, err = tx.Query(r.Context(), `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff,`+runRetryExpr+`,COALESCE(r.rules_snapshot->>'http_fetch_profile',''),COALESCE(r.rules_snapshot->>'http_rate_profile','safe') FROM runs r WHERE r.id=$1 AND r.status IN('pending','running')`, reservedRunID)
+	} else {
+		runRows, err = tx.Query(r.Context(), `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff,`+runRetryExpr+`,COALESCE(r.rules_snapshot->>'http_fetch_profile',''),COALESCE(r.rules_snapshot->>'http_rate_profile','safe') FROM runs r WHERE r.status IN('pending','running') ORDER BY r.last_claim_at,r.created_at,r.id`)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "claim task failed")
+		return
+	}
+	for runRows.Next() {
+		var item activeRunInfo
+		if scanErr := runRows.Scan(&item.id, &item.lastTarget, &item.lastServiceTarget, &item.requiresHTTPXCFF, &item.hasRetry, &item.fetchProfile, &item.rateProfile); scanErr != nil {
+			runRows.Close()
+			writeError(w, http.StatusInternalServerError, "claim task failed")
+			return
+		}
+		runs = append(runs, item)
+	}
+	runRows.Close()
+	if err = runRows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "claim task failed")
+		return
+	}
+	if len(runs) == 0 {
 		if err := finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims); err != nil {
 			writeError(w, http.StatusInternalServerError, "record empty claim failed")
 			return
@@ -598,184 +613,395 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"task": nil})
 		return
 	}
+	var foreignScopes []string
+	scopeRows, err := tx.Query(r.Context(), `SELECT DISTINCT scope FROM target_quotas
+		WHERE state<>'released' AND dimension IN('service_jobs','web_jobs','http_inflight')
+		AND (worker_id<>$1 OR session_id<>$2)`, request.WorkerID, request.SessionID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "claim task failed")
 		return
 	}
-	var rateProfile string
-	if err = tx.QueryRow(r.Context(), `SELECT id,COALESCE(rules_snapshot->>'http_fetch_profile',''),COALESCE(rules_snapshot->>'http_rate_profile','safe') FROM runs WHERE id=$1 AND status IN('pending','running')`, runID).Scan(&runID, &fetchProfile, &rateProfile); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeJSON(w, 200, map[string]any{"task": nil})
-		} else {
-			writeError(w, 503, "fence run failed")
-		}
-		return
-	}
-	if fetchProfile != "" {
-		var capability struct {
-			Version int `json:"http_fetch_version"`
-		}
-		if json.Unmarshal(workerSpec, &capability) != nil || capability.Version != 1 {
-			writeJSON(w, 200, map[string]any{"task": nil, "blocked_reason": "agent_upgrade_required"})
+	for scopeRows.Next() {
+		var scope string
+		if scanErr := scopeRows.Scan(&scope); scanErr != nil {
+			scopeRows.Close()
+			writeError(w, http.StatusInternalServerError, "claim task failed")
 			return
 		}
+		foreignScopes = append(foreignScopes, scope)
 	}
-	var taskID, typeName, targetKey string
-	if hint, ok := claimCursorHints.Load(runID); ok && hint.(*claimCursorHint).server == s {
-		lastTargetKey, lastServiceTargetKey = hint.(*claimCursorHint).target, hint.(*claimCursorHint).service
+	scopeRows.Close()
+	if err = scopeRows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "claim task failed")
+		return
 	}
-	var payload json.RawMessage
-	// Retry work precedes fresh work across all requested types. Fresh mixed
-	// requests compare the next service and non-service tasks by creation time;
-	// each stream wraps its own cursor before that comparison. A HTTP/browser
-	// claim therefore cannot put a wrapped service target behind a fresh cursor.
+	var workerCapability struct {
+		Version int `json:"http_fetch_version"`
+	}
+	_ = json.Unmarshal(workerSpec, &workerCapability)
+
 	const candidateLimit = 8
-	excludedIDs, blockedServiceTargets := []string{}, []string{}
-	retry := true
+	commonPredicate := `AND NOT(t.id=ANY($4::text[]))
+		AND NOT(t.target_key=ANY($5::text[]))
+		AND (t.type='port' OR NOT(t.target_key=ANY($6::text[])))
+		AND t.attempt_no<6 AND (t.first_started_at IS NULL OR t.first_started_at>now()-interval '30 minutes')
+		AND (t.type<>'port' OR $7 OR t.payload->>'ports'='1-65535')
+		AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$2 AND t.session_id=$3))
+		AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
+		AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
+		AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$8)
+		AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$9)
+		AND (NOT (t.payload ? 'web_scan_options') OR $10)
+		AND (COALESCE(t.payload->'web_scan_options'->>'passive_matcher_profile','')='' OR t.payload->'web_scan_options'->>'passive_matcher_profile'=$11)
+		AND (t.type<>'http' OR COALESCE(t.payload->>'web_profile','')='' OR (t.payload->>'web_profile'=$12 AND CASE WHEN COALESCE(t.payload->>'fingerprint_bundle_schema','')='' THEN (t.payload->>'fingerprint_bundle'=$13 OR t.payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $13='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE $14<>'' AND (t.payload->>'fingerprint_bundle_schema'=$14 OR t.payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $14='shen-fingerprint-bundle-v2') END))
+		AND (t.type<>'http' OR COALESCE(t.payload->>'web_enrichment_profile','')='' OR t.payload->>'web_enrichment_profile'=$15)
+		AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$16)
+		AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $17)
+		AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $18)
+		AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $19='nuclei-3.11.1-clustered-http-batch-v1')
+		AND (t.type='port' OR NOT EXISTS (SELECT 1 FROM tasks active_target
+			WHERE active_target.worker_id=$2 AND active_target.session_id=$3
+			AND active_target.type IN ('service','http','poc') AND active_target.target_key=t.target_key
+			AND (NOT $20 OR t.type NOT IN('service','http') OR active_target.type NOT IN('service','http') OR active_target.type=t.type)
+			AND COALESCE(active_target.payload->>'phase','')=COALESCE(t.payload->>'phase','')
+			AND (t.type<>'http' OR active_target.type<>'http' OR
+				((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
+			AND active_target.state='leased' AND active_target.lease_until > now()))`
+
+	retrySQL := `SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.attempt_no
+		FROM tasks t JOIN runs r ON r.id=t.run_id
+		WHERE t.run_id=$1 AND r.status IN('pending','running') AND t.type=ANY($21::text[])
+		AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0))
+		` + commonPredicate + `
+		ORDER BY (t.worker_id=$2 AND t.session_id=$3 AND t.reserved_until>now()) DESC NULLS LAST,
+			t.target_key,t.created_at,t.id
+		LIMIT 1 FOR UPDATE OF t SKIP LOCKED`
+
+	reservedSQL := `SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.attempt_no
+		FROM tasks t JOIN runs r ON r.id=t.run_id
+		WHERE t.worker_id=$2 AND t.session_id=$3 AND t.state='queued' AND t.attempt_no=0 AND t.reserved_until>now()
+		AND t.run_id=$1 AND r.status IN('pending','running') AND t.type=ANY($21::text[])
+		` + commonPredicate + `
+		ORDER BY t.target_key,t.created_at,t.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED`
+
+	singleTypeSQL := `WITH cand AS (
+			(SELECT t.id,t.created_at,0 AS wrap,t.target_key
+			FROM tasks t
+			WHERE t.run_id=$1 AND t.type=$21
+			AND COALESCE(t.payload->>'phase','')=$22
+			AND t.state='queued' AND t.attempt_no=0 AND t.target_key>$23
+			` + commonPredicate + `
+			ORDER BY t.target_key,t.created_at,t.id LIMIT 16)
+			UNION ALL
+			(SELECT t.id,t.created_at,1 AS wrap,t.target_key
+			FROM tasks t
+			WHERE t.run_id=$1 AND t.type=$21
+			AND COALESCE(t.payload->>'phase','')=$22
+			AND t.state='queued' AND t.attempt_no=0 AND t.target_key<=$23
+			` + commonPredicate + `
+			ORDER BY t.target_key,t.created_at,t.id LIMIT 16)
+		)
+		SELECT locked.id,locked.run_id,locked.type,locked.payload,locked.target_key,locked.attempt_no
+		FROM (SELECT id,wrap,target_key,created_at FROM cand ORDER BY wrap,target_key,created_at,id) c
+		CROSS JOIN LATERAL (
+			SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.attempt_no
+			FROM tasks t JOIN runs r ON r.id=t.run_id
+			WHERE t.id=c.id AND r.status IN('pending','running') AND t.state='queued' AND t.attempt_no=0
+			FOR UPDATE OF t SKIP LOCKED
+		) locked
+		LIMIT 1`
+
+	multiNonServiceSQL := `WITH other_raw AS (
+			SELECT picked.id,picked.target_key,picked.created_at,picked.wrap
+			FROM unnest($21::text[]) AS req(type_name)
+			CROSS JOIN LATERAL (
+				(SELECT t.id,t.target_key,t.created_at,0 AS wrap
+				FROM tasks t
+				WHERE t.run_id=$1 AND t.type=req.type_name
+				AND COALESCE(t.payload->>'phase','')=CASE WHEN req.type_name='http' THEN $9 ELSE '' END
+				AND t.state='queued' AND t.attempt_no=0 AND t.target_key>$22
+				` + commonPredicate + `
+				ORDER BY t.target_key,t.created_at,t.id LIMIT 16)
+				UNION ALL
+				(SELECT t.id,t.target_key,t.created_at,1 AS wrap
+				FROM tasks t
+				WHERE t.run_id=$1 AND t.type=req.type_name
+				AND COALESCE(t.payload->>'phase','')=CASE WHEN req.type_name='http' THEN $9 ELSE '' END
+				AND t.state='queued' AND t.attempt_no=0 AND t.target_key<=$22
+				` + commonPredicate + `
+				ORDER BY t.target_key,t.created_at,t.id LIMIT 16)
+			) AS picked
+		)
+		SELECT locked.id,locked.run_id,locked.type,locked.payload,locked.target_key,locked.attempt_no
+		FROM (SELECT id,wrap,target_key,created_at FROM other_raw ORDER BY wrap,target_key,created_at,id) c
+		CROSS JOIN LATERAL (
+			SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.attempt_no
+			FROM tasks t JOIN runs r ON r.id=t.run_id
+			WHERE t.id=c.id AND r.status IN('pending','running') AND t.state='queued' AND t.attempt_no=0
+			FOR UPDATE OF t SKIP LOCKED
+		) locked
+		LIMIT 1`
+
+	mixedLaneSQL := `WITH service_after AS (
+			SELECT t.id,t.target_key,t.created_at,0 AS wrap
+			FROM tasks t
+			WHERE t.run_id=$1 AND t.type='service' AND COALESCE(t.payload->>'phase','')=''
+			AND t.state='queued' AND t.attempt_no=0 AND t.target_key>$21
+			` + commonPredicate + `
+			ORDER BY t.target_key,t.created_at,t.id LIMIT 16
+		),
+		service_wrap AS (
+			SELECT t.id,t.target_key,t.created_at,1 AS wrap
+			FROM tasks t
+			WHERE t.run_id=$1 AND t.type='service' AND COALESCE(t.payload->>'phase','')=''
+			AND t.state='queued' AND t.attempt_no=0 AND t.target_key<=$21
+			` + commonPredicate + `
+			ORDER BY t.target_key,t.created_at,t.id LIMIT 16
+		),
+		service_lane AS (
+			SELECT id,created_at,row_number() OVER (ORDER BY wrap,target_key,created_at,id) AS position
+			FROM (SELECT * FROM service_after UNION ALL SELECT * FROM service_wrap) s
+		),
+		other_raw AS (
+			SELECT picked.id,picked.target_key,picked.created_at,picked.wrap
+			FROM unnest($22::text[]) AS req(type_name)
+			CROSS JOIN LATERAL (
+				(SELECT t.id,t.target_key,t.created_at,0 AS wrap
+				FROM tasks t
+				WHERE t.run_id=$1 AND t.type=req.type_name
+				AND COALESCE(t.payload->>'phase','')=CASE WHEN req.type_name='http' THEN $9 ELSE '' END
+				AND t.state='queued' AND t.attempt_no=0 AND t.target_key>$23
+				` + commonPredicate + `
+				ORDER BY t.target_key,t.created_at,t.id LIMIT 16)
+				UNION ALL
+				(SELECT t.id,t.target_key,t.created_at,1 AS wrap
+				FROM tasks t
+				WHERE t.run_id=$1 AND t.type=req.type_name
+				AND COALESCE(t.payload->>'phase','')=CASE WHEN req.type_name='http' THEN $9 ELSE '' END
+				AND t.state='queued' AND t.attempt_no=0 AND t.target_key<=$23
+				` + commonPredicate + `
+				ORDER BY t.target_key,t.created_at,t.id LIMIT 16)
+			) AS picked
+		),
+		other_lane AS (
+			SELECT id,created_at,row_number() OVER (ORDER BY wrap,target_key,created_at,id) AS position
+			FROM other_raw
+		),
+		candidates AS (
+			SELECT id,created_at,position FROM service_lane
+			UNION ALL
+			SELECT id,created_at,position FROM other_lane
+		)
+		SELECT locked.id,locked.run_id,locked.type,locked.payload,locked.target_key,locked.attempt_no
+		FROM (SELECT id,position,created_at FROM candidates ORDER BY position,created_at,id) c
+		CROSS JOIN LATERAL (
+			SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.attempt_no
+			FROM tasks t JOIN runs r ON r.id=t.run_id
+			WHERE t.id=c.id AND r.status IN('pending','running') AND t.state='queued' AND t.attempt_no=0
+			FOR UPDATE OF t SKIP LOCKED
+		) locked
+		LIMIT 1`
+
+	var runID, fetchProfile, rateProfile, lastTargetKey, lastServiceTargetKey string
+	var taskID, typeName, targetKey string
+	var previousAttemptNo int
+	var payload json.RawMessage
+	var blockedRunID, blockedTargetCursor, blockedServiceCursor string
 	blocked, claimed := false, false
 	serverTime := utcNow()
 	leaseUntil, rateUntil := serverTime.Add(leaseDuration), serverTime.Add(rateDuration)
-	for tried := 0; ; {
-		if tried >= candidateLimit {
-			if retry {
-				retry = false
-				tried = 0
+
+	for _, run := range runs {
+		runTypes := make([]string, 0, len(claimTypes))
+		var nonServiceTypes []string
+		hasService := false
+		for _, stage := range claimTypes {
+			if stage == "http" && run.requiresHTTPXCFF && !httpxCapable {
 				continue
 			}
-			break
-		}
-		err = tx.QueryRow(r.Context(), `WITH candidates AS MATERIALIZED (SELECT next.*,
-                row_number() OVER (PARTITION BY lane.service ORDER BY next.reserved DESC NULLS LAST,
-                    CASE WHEN NOT $5 AND next.target_key<=CASE WHEN next.type='service' THEN $22 ELSE $7 END THEN 1 ELSE 0 END,
-                    next.target_key,next.created_at,next.id) AS position
-            FROM (VALUES(true),(false)) AS lane(service)
-            CROSS JOIN LATERAL (
-            SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.created_at,
-                (t.worker_id=$3 AND t.session_id=$4 AND t.reserved_until>now()) AS reserved
-            FROM tasks t
-			WHERE t.run_id=$1 AND t.type=ANY($2)
-			AND (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
-				OR (NOT $5 AND t.state='queued' AND t.attempt_no=0))
-			AND NOT(t.id=ANY($6::text[]))
-            AND NOT(t.target_key=ANY($23::text[]))
-            AND ($5 OR (t.type='service')=lane.service)
-            AND t.attempt_no<6 AND (t.first_started_at IS NULL OR t.first_started_at>now()-interval '30 minutes')
-            AND (t.type<>'port' OR $11 OR t.payload->>'ports'='1-65535')
-            AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$3 AND t.session_id=$4))
-            AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
-            AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
- AND (t.type='port' OR $29 OR NOT EXISTS(
- SELECT 1 FROM target_quotas owner WHERE owner.state<>'released' AND owner.dimension IN('service_jobs','web_jobs','http_inflight')
- AND (owner.worker_id<>$3 OR owner.session_id<>$4)
- AND (owner.scope=t.target_key OR owner.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id WHERE bound.run_id=t.run_id AND bound.target_key=t.target_key))))
-			AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$14)
-            AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$19)
- AND (NOT (t.payload ? 'web_scan_options') OR $21)
- AND (COALESCE(t.payload->'web_scan_options'->>'passive_matcher_profile','')='' OR t.payload->'web_scan_options'->>'passive_matcher_profile'=$28)
- AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')<>'browser' OR ($20='wapp-browser-v1' AND (SELECT count(*) FROM tasks b WHERE b.worker_id=$3 AND b.session_id=$4 AND b.payload->>'phase'='browser' AND b.state='leased' AND b.lease_until>now())<$27))
- AND (t.type<>'http' OR NOT $8 OR $9)
-            AND (t.type<>'http' OR COALESCE(t.payload->>'web_profile','')='' OR (t.payload->>'web_profile'=$12 AND CASE WHEN COALESCE(t.payload->>'fingerprint_bundle_schema','')='' THEN (t.payload->>'fingerprint_bundle'=$13 OR t.payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $13='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE $15<>'' AND (t.payload->>'fingerprint_bundle_schema'=$15 OR t.payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $15='shen-fingerprint-bundle-v2') END))
-            AND (t.type<>'http' OR COALESCE(t.payload->>'web_enrichment_profile','')='' OR t.payload->>'web_enrichment_profile'=$17)
- AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$18)
-			AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $10)
- AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $16)
- AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $26='nuclei-3.11.1-clustered-http-batch-v1')
-			AND ((t.type='port' AND (SELECT count(*) FROM tasks active_port
-				WHERE active_port.worker_id=$3 AND active_port.session_id=$4 AND active_port.type='port'
-				AND active_port.state='leased' AND active_port.lease_until > now())<$24)
-			OR (t.type<>'port' AND NOT EXISTS (SELECT 1 FROM tasks active_target
-				WHERE active_target.worker_id=$3 AND active_target.session_id=$4
-				AND active_target.type IN ('service','http','poc') AND active_target.target_key=t.target_key
- AND (NOT $25 OR t.type NOT IN('service','http') OR active_target.type NOT IN('service','http') OR active_target.type=t.type)
- AND COALESCE(active_target.payload->>'phase','')=COALESCE(t.payload->>'phase','')
-                AND (t.type<>'http' OR active_target.type<>'http' OR
-                    ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
-				AND active_target.state='leased' AND active_target.lease_until > now())))
-            ORDER BY reserved DESC NULLS LAST,
-                CASE WHEN NOT $5 AND t.target_key<=CASE WHEN t.type='service' THEN $22 ELSE $7 END THEN 1 ELSE 0 END,
-                t.target_key,t.created_at,t.id LIMIT 32
-            ) AS next
-            WHERE NOT $5 OR lane.service)
-            SELECT t.id,t.run_id,t.type,t.payload,t.target_key FROM candidates c JOIN tasks t ON t.id=c.id JOIN runs r ON r.id=t.run_id
-            WHERE r.status IN('pending','running')
-            AND (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
-                OR (NOT $5 AND t.state='queued' AND t.attempt_no=0))
-            ORDER BY c.reserved DESC NULLS LAST,c.position,c.created_at,c.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED`,
-			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
-			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile, fetchProfile == "").Scan(
-			&taskID, &runID, &typeName, &payload, &targetKey)
-		if errors.Is(err, pgx.ErrNoRows) {
-			if retry {
-				retry = false
-				continue
+			runTypes = append(runTypes, stage)
+			if stage == "service" {
+				hasService = true
+			} else {
+				nonServiceTypes = append(nonServiceTypes, stage)
 			}
-			break
 		}
-		if err != nil {
-			writeError(w, 500, "claim task failed")
-			return
+		if len(runTypes) == 0 {
+			continue
 		}
-		tried++
-		if fetchProfile != "" {
-			var fields map[string]json.RawMessage
-			if err = json.Unmarshal(payload, &fields); err != nil {
-				writeError(w, 500, "invalid task payload")
+		foreignTargets := []string{}
+		if run.fetchProfile != "" && len(foreignScopes) > 0 {
+			foreignTargets = append(foreignTargets, foreignScopes...)
+			bindRows, bindErr := tx.Query(r.Context(), `SELECT DISTINCT bound.target_key
+				FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id
+				WHERE host(b.connect_ip)=ANY($1::text[]) AND bound.run_id=$2`, foreignScopes, run.id)
+			if bindErr != nil {
+				writeError(w, 500, "claim task failed")
 				return
 			}
-			fields["http_fetch_profile"], _ = json.Marshal(fetchProfile)
-			fields["http_rate_profile"], _ = json.Marshal(rateProfile)
-			payload, _ = json.Marshal(fields)
-		}
-		var previousAttemptNo int
-		if err = tx.QueryRow(r.Context(), `SELECT attempt_no FROM tasks WHERE id=$1`, taskID).Scan(&previousAttemptNo); err != nil {
-			writeError(w, 500, "load execution identity failed")
-			return
-		}
-		// Roll back a rejected allocation to release its advisory locks before
-		// trying another target. Across runs, retaining several rejected target
-		// locks in cursor order could otherwise deadlock concurrent claimers.
-		quotaTx, quotaErr := tx.Begin(r.Context())
-		if quotaErr != nil {
-			writeError(w, 500, "reserve target quota failed")
-			return
-		}
-		allowed, quotaErr := acquireTaskQuota(r.Context(), quotaTx, taskID, previousAttemptNo+1, request.WorkerID, request.SessionID, typeName, payload, rateUntil)
-		if quotaErr == nil && allowed {
-			quotaErr = quotaTx.Commit(r.Context())
-		} else {
-			rollbackErr := quotaTx.Rollback(r.Context())
-			if quotaErr == nil {
-				quotaErr = rollbackErr
+			for bindRows.Next() {
+				var boundTarget string
+				if scanErr := bindRows.Scan(&boundTarget); scanErr != nil {
+					bindRows.Close()
+					writeError(w, 500, "claim task failed")
+					return
+				}
+				foreignTargets = append(foreignTargets, boundTarget)
+			}
+			bindRows.Close()
+			if bindErr = bindRows.Err(); bindErr != nil {
+				writeError(w, 500, "claim task failed")
+				return
 			}
 		}
-		if quotaErr != nil {
-			writeError(w, 500, "reserve target quota failed")
-			return
+		curTarget, curServiceTarget := run.lastTarget, run.lastServiceTarget
+		if hint, ok := claimCursorHints.Load(run.id); ok && hint.(*claimCursorHint).server == s {
+			curTarget, curServiceTarget = hint.(*claimCursorHint).target, hint.(*claimCursorHint).service
 		}
-		if typeName == "service" {
-			lastServiceTargetKey = targetKey
-		} else {
-			lastTargetKey = targetKey
+		excludedIDs, blockedServiceTargets := []string{}, []string{}
+		retry := run.hasRetry
+		for tried := 0; ; {
+			if tried >= candidateLimit {
+				if retry {
+					retry = false
+					tried = 0
+					continue
+				}
+				break
+			}
+			if retry {
+				err = tx.QueryRow(r.Context(), retrySQL,
+					run.id, request.WorkerID, request.SessionID, excludedIDs, blockedServiceTargets, foreignTargets,
+					request.SupportsPortRanges, request.ServiceProfile, request.HTTPPhase, request.SupportsWebScanOptions, request.PassiveMatcherProfile,
+					request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile,
+					originalNucleiCapable, request.SupportsNucleiHTTPBatch, request.NucleiClusterProfile, request.ConcurrentServiceHTTP,
+					runTypes).Scan(&taskID, &runID, &typeName, &payload, &targetKey, &previousAttemptNo)
+			} else {
+				err = pgx.ErrNoRows
+				if hasReserved {
+					err = tx.QueryRow(r.Context(), reservedSQL,
+						run.id, request.WorkerID, request.SessionID, excludedIDs, blockedServiceTargets, foreignTargets,
+						request.SupportsPortRanges, request.ServiceProfile, request.HTTPPhase, request.SupportsWebScanOptions, request.PassiveMatcherProfile,
+						request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile,
+						originalNucleiCapable, request.SupportsNucleiHTTPBatch, request.NucleiClusterProfile, request.ConcurrentServiceHTTP,
+						runTypes).Scan(&taskID, &runID, &typeName, &payload, &targetKey, &previousAttemptNo)
+				}
+				if errors.Is(err, pgx.ErrNoRows) {
+					switch {
+					case hasService && len(nonServiceTypes) == 0:
+						err = tx.QueryRow(r.Context(), singleTypeSQL,
+							run.id, request.WorkerID, request.SessionID, excludedIDs, blockedServiceTargets, foreignTargets,
+							request.SupportsPortRanges, request.ServiceProfile, request.HTTPPhase, request.SupportsWebScanOptions, request.PassiveMatcherProfile,
+							request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile,
+							originalNucleiCapable, request.SupportsNucleiHTTPBatch, request.NucleiClusterProfile, request.ConcurrentServiceHTTP,
+							"service", "", curServiceTarget).Scan(&taskID, &runID, &typeName, &payload, &targetKey, &previousAttemptNo)
+					case !hasService && len(nonServiceTypes) == 1:
+						phase := ""
+						if nonServiceTypes[0] == "http" {
+							phase = request.HTTPPhase
+						}
+						err = tx.QueryRow(r.Context(), singleTypeSQL,
+							run.id, request.WorkerID, request.SessionID, excludedIDs, blockedServiceTargets, foreignTargets,
+							request.SupportsPortRanges, request.ServiceProfile, request.HTTPPhase, request.SupportsWebScanOptions, request.PassiveMatcherProfile,
+							request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile,
+							originalNucleiCapable, request.SupportsNucleiHTTPBatch, request.NucleiClusterProfile, request.ConcurrentServiceHTTP,
+							nonServiceTypes[0], phase, curTarget).Scan(&taskID, &runID, &typeName, &payload, &targetKey, &previousAttemptNo)
+					case !hasService:
+						err = tx.QueryRow(r.Context(), multiNonServiceSQL,
+							run.id, request.WorkerID, request.SessionID, excludedIDs, blockedServiceTargets, foreignTargets,
+							request.SupportsPortRanges, request.ServiceProfile, request.HTTPPhase, request.SupportsWebScanOptions, request.PassiveMatcherProfile,
+							request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile,
+							originalNucleiCapable, request.SupportsNucleiHTTPBatch, request.NucleiClusterProfile, request.ConcurrentServiceHTTP,
+							nonServiceTypes, curTarget).Scan(&taskID, &runID, &typeName, &payload, &targetKey, &previousAttemptNo)
+					default:
+						err = tx.QueryRow(r.Context(), mixedLaneSQL,
+							run.id, request.WorkerID, request.SessionID, excludedIDs, blockedServiceTargets, foreignTargets,
+							request.SupportsPortRanges, request.ServiceProfile, request.HTTPPhase, request.SupportsWebScanOptions, request.PassiveMatcherProfile,
+							request.WebEvidenceProfile, request.FingerprintBundle, request.FingerprintBundleSchema, request.WebEnrichmentProfile, request.WebExecutionProfile,
+							originalNucleiCapable, request.SupportsNucleiHTTPBatch, request.NucleiClusterProfile, request.ConcurrentServiceHTTP,
+							curServiceTarget, nonServiceTypes, curTarget).Scan(&taskID, &runID, &typeName, &payload, &targetKey, &previousAttemptNo)
+					}
+				}
+			}
+			if errors.Is(err, pgx.ErrNoRows) {
+				if retry {
+					retry = false
+					tried = 0
+					continue
+				}
+				break
+			}
+			if err != nil {
+				writeError(w, 500, "claim task failed")
+				return
+			}
+			if run.fetchProfile != "" && workerCapability.Version != 1 {
+				writeJSON(w, 200, map[string]any{"task": nil, "blocked_reason": "agent_upgrade_required"})
+				return
+			}
+			tried++
+			fetchProfile, rateProfile = run.fetchProfile, run.rateProfile
+			if fetchProfile != "" {
+				var fields map[string]json.RawMessage
+				if err = json.Unmarshal(payload, &fields); err != nil {
+					writeError(w, 500, "invalid task payload")
+					return
+				}
+				fields["http_fetch_profile"], _ = json.Marshal(fetchProfile)
+				fields["http_rate_profile"], _ = json.Marshal(rateProfile)
+				payload, _ = json.Marshal(fields)
+			}
+			// Roll back a rejected allocation to release its advisory locks before
+			// trying another target. Across runs, retaining several rejected target
+			// locks in cursor order could otherwise deadlock concurrent claimers.
+			quotaTx, quotaErr := tx.Begin(r.Context())
+			if quotaErr != nil {
+				writeError(w, 500, "reserve target quota failed")
+				return
+			}
+			allowed, quotaErr := acquireTaskQuota(r.Context(), quotaTx, taskID, previousAttemptNo+1, request.WorkerID, request.SessionID, typeName, payload, rateUntil)
+			if quotaErr == nil && allowed {
+				quotaErr = quotaTx.Commit(r.Context())
+			} else {
+				rollbackErr := quotaTx.Rollback(r.Context())
+				if quotaErr == nil {
+					quotaErr = rollbackErr
+				}
+			}
+			if quotaErr != nil {
+				writeError(w, 500, "reserve target quota failed")
+				return
+			}
+			if typeName == "service" {
+				curServiceTarget = targetKey
+			} else {
+				curTarget = targetKey
+			}
+			if allowed {
+				claimed = true
+				lastTargetKey, lastServiceTargetKey = curTarget, curServiceTarget
+				break
+			}
+			blocked = true
+			blockedRunID, blockedTargetCursor, blockedServiceCursor = run.id, curTarget, curServiceTarget
+			// Skip a blocked service target as a whole, rather than spending the
+			// finite budget on its other batches. Other dimensions remain eligible.
+			if typeName == "service" || fetchProfile != "" {
+				blockedServiceTargets = append(blockedServiceTargets, targetKey)
+			}
+			excludedIDs = append(excludedIDs, taskID)
 		}
-		if allowed {
-			claimed = true
+		if claimed {
 			break
 		}
-		blocked = true
-		// Skip a blocked service target as a whole, rather than spending the
-		// finite budget on its other batches. Other dimensions remain eligible.
-		if typeName == "service" || fetchProfile != "" {
-			blockedServiceTargets = append(blockedServiceTargets, targetKey)
-		}
-		excludedIDs = append(excludedIDs, taskID)
 	}
 	if !claimed {
 		if finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims) != nil {
 			writeError(w, 503, "record empty claim failed")
 			return
 		}
-		if blocked {
-			s.rememberClaimCursor(runID, lastTargetKey, lastServiceTargetKey)
+		if blocked && blockedRunID != "" {
+			s.rememberClaimCursor(blockedRunID, blockedTargetCursor, blockedServiceCursor)
 		}
 		response := map[string]any{"task": nil}
 		if blocked {

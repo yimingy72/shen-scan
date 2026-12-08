@@ -217,7 +217,8 @@ func serviceProbeOrder(endpoints []Endpoint) []Endpoint {
 
 func serviceHTTPPort(port int) bool {
 	switch port {
-	case 80, 443, 8000, 8080, 8081, 8443, 8888, 9000, 9443:
+	case 80, 443, 8000, 8008, 8080, 8081, 8088, 8443, 8880, 8888,
+		3000, 3001, 5000, 7001, 7002, 8090, 9000, 9001, 9080, 9090, 9200, 9443:
 		return true
 	}
 	return false

@@ -321,3 +321,57 @@ func TestHelperMemoryPressureThresholdsAndHeartbeat(t *testing.T) {
 	}
 	t.Logf("unknown/768/1400 retained PIDs; 400 reclaimed=2 browser_memory_paused=1; 170 admission_paused=1; no fabricated RAM")
 }
+
+func TestTwoGiBNodeBrowserMemoryAdmissionAndFingerprintReclaim(t *testing.T) {
+	binary, _ := memoryIPCHelper(t)
+	t.Setenv("FINGERPRINT_WORKER_BINARY", binary)
+	a := newHTTPXTestAgent(t, "unused")
+	startMemoryFixtureSampler(t, a)
+	a.client.webCapabilityOnce.Do(func() {})
+	a.client.serviceCapabilityOnce.Do(func() {})
+	a.browserCapabilityOnce.Do(func() {})
+	var heartbeat HeartbeatRequest
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/workers/heartbeat" {
+			json.NewDecoder(r.Body).Decode(&heartbeat)
+			fmt.Fprint(w, `{"action":"continue"}`)
+		} else {
+			fmt.Fprint(w, `{"task":null}`)
+		}
+	}))
+	defer control.Close()
+	a.client.baseURL = control.URL
+
+	// Warm a fingerprint-worker process at 1737 MiB MemTotal / 500 MiB MemAvailable.
+	memoryFixtureSample(a, 500)
+	if _, err := a.fingerprints.match(context.Background(), webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: "fp-warm", ExpectedBundle: fb.EmbeddedBundle}); err != nil {
+		t.Fatal(err)
+	}
+	if a.fingerprints.cmd == nil {
+		t.Fatal("expected fingerprint-worker to be warm")
+	}
+
+	// At MemAvailable=500MiB: 1 browser context is admitted, browser_memory_paused=0,
+	// 2+ contexts stay capped at 1 (<1024MiB), and idle fingerprint-worker is reclaimed for browser.
+	if !a.canAdmitBrowser() || browserConcurrency(500) != 1 || browserConcurrency(900) != 1 || browserConcurrency(1536) != 2 {
+		t.Fatalf("unexpected 2GiB browser admission/concurrency: admit=%t c500=%d c900=%d c1536=%d",
+			a.canAdmitBrowser(), browserConcurrency(500), browserConcurrency(900), browserConcurrency(1536))
+	}
+	a.sendHeartbeat(context.Background(), func() { t.Error("unexpected stop") })
+	if heartbeat.Metrics["browser_memory_paused"] != float64(0) {
+		t.Fatalf("expected browser_memory_paused=0 at 500MiB, got %v", heartbeat.Metrics["browser_memory_paused"])
+	}
+	if !a.reclaimIdleFingerprintsForBrowser() || a.fingerprints.cmd != nil {
+		t.Fatal("expected idle fingerprint-worker to be reclaimed before browser execution")
+	}
+
+	// Below 420 MiB (<420MiB): browser admission pauses protectively.
+	memoryFixtureSample(a, 400)
+	if a.canAdmitBrowser() {
+		t.Fatal("expected MemAvailable=400MiB (<420MiB) to pause browser admission")
+	}
+	a.sendHeartbeat(context.Background(), func() { t.Error("unexpected stop") })
+	if heartbeat.Metrics["browser_memory_paused"] != float64(1) {
+		t.Fatalf("expected browser_memory_paused=1 at 400MiB, got %v", heartbeat.Metrics["browser_memory_paused"])
+	}
+}

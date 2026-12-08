@@ -184,6 +184,9 @@ func main() {
 		}
 		return prepareBundle(embedded)
 	}
+	installFromPackage := func() (fb.Package, error) {
+		return loadPackage()
+	}
 	loadSDK := func(activeOnly bool) (*fingers.Engine, error) {
 		if legacyEmbedded {
 			engine, err := fingers.NewHTTPEngine(legacyEngines...)
@@ -194,11 +197,6 @@ func main() {
 			}
 			return engine, err
 		}
-		p, err := loadPackage()
-		if err != nil {
-			return nil, err
-		}
-		installResources(p)
 		// Restore compressed embedded resources after compilation. External
 		// Effective byte arrays must not remain pinned by SDK package globals.
 		defer func() {
@@ -209,18 +207,35 @@ func main() {
 			resources.AliasesData = embedded.Files["resources/aliases.yaml"]
 		}()
 		if activeOnly {
+			// Drop the decoded Package before NewActiveHTTPEngine allocates so
+			// both large structures never stay live on the stack together.
+			if err := func() error {
+				p, err := installFromPackage()
+				if err != nil {
+					return err
+				}
+				installResources(p)
+				return nil
+			}(); err != nil {
+				return nil, err
+			}
 			engine, err := fingers.NewActiveHTTPEngine(fingers.FingersEngine, fingers.FingerPrintEngine)
 			if err == nil {
 				engine.EnableMatchDetail()
 			}
 			return engine, err
 		}
+		p, err := loadPackage()
+		if err != nil {
+			return nil, err
+		}
+		installResources(p)
 		return loadSnapshotEngine(p)
 	}
 	var err error
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetGCPercent(25)
-		debug.SetMemoryLimit(96 << 20)
+		debug.SetMemoryLimit(256 << 20)
 	}
 
 	if snapshot != nil && os.Args[1] == "--check-bundle" {
@@ -263,6 +278,7 @@ func main() {
 	handle := func(raw []byte) {
 		var engine *fingers.Engine
 		var input webevidence.MatchRequest
+		hadHeavyWork := false
 		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle, SocketsClosed: true}
 		if err := json.Unmarshal(raw, &input); err != nil {
 			result.Error = err.Error()
@@ -291,6 +307,7 @@ func main() {
 							if passiveInitErr == nil {
 								passiveIR, passiveInitErr = newPassiveRuntime(p)
 							}
+							p = fb.Package{}
 							debug.FreeOSMemory()
 						})
 						if passiveInitErr != nil {
@@ -303,6 +320,7 @@ func main() {
 							sdkMu.Lock()
 							defer sdkMu.Unlock()
 							engine, err = loadSDK(false)
+							hadHeavyWork = true
 						}
 						if err == nil {
 							result.Matches, err = matchEvidence(engine, input, rootOnly || legacyEmbedded, rootOnly)
@@ -315,6 +333,7 @@ func main() {
 						sdkMu.Lock()
 						defer sdkMu.Unlock()
 						engine, err = loadSDK(true)
+						hadHeavyWork = true
 					}
 					if err == nil {
 						activeMatches, result.Active, err = executeActivePlanWithProof(engine, input, nil, &result.SocketsClosed, newActiveTransport)
@@ -326,15 +345,17 @@ func main() {
 				}
 			}
 		}
-		// No decoded package or complete SDK engine survives an IPC item.
-		if engine != nil {
-			engine = nil
+		// Release on-demand SDKs back to the OS before writing the reply so
+		// callers immediately see freed physical memory.
+		engine = nil
+		if hadHeavyWork {
 			debug.FreeOSMemory()
 		}
 		outputMu.Lock()
-		defer outputMu.Unlock()
-		if err := encoder.Encode(result); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		encodeErr := encoder.Encode(result)
+		outputMu.Unlock()
+		if encodeErr != nil {
+			fmt.Fprintln(os.Stderr, encodeErr)
 			os.Exit(1)
 		}
 	}

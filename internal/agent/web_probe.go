@@ -755,7 +755,7 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		p.binary = binary
 		p.bundle = expected
 		p.schema = schema
-		p.cmd.Env = []string{"NO_COLOR=1", "SHEN_HELPER_READY=1", helperGoLimit()}
+		p.cmd.Env = []string{"NO_COLOR=1", "SHEN_HELPER_READY=1", helperGoLimit(), p.helperMemoryLimit()}
 		p.stderr = &stderrTail{limit: 32 << 10}
 		p.cmd.Stderr = p.stderr
 		p.stdin, err = p.cmd.StdinPipe()
@@ -853,6 +853,15 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		return reply.result, nil
 	}
 }
+func (p *fingerprintProcess) helperMemoryLimit() string {
+	if p.resources != nil {
+		if total, ok := p.resources.metrics()["mem_total_mib"].(float64); ok && total > 0 && total <= 2560 {
+			return "GOMEMLIMIT=256MiB"
+		}
+	}
+	return "GOMEMLIMIT=280MiB"
+}
+
 func (p *fingerprintProcess) stop() {
 	p.rpcMu.Lock()
 	defer p.rpcMu.Unlock()

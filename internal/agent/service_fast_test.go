@@ -325,3 +325,41 @@ func FuzzServiceFrames(f *testing.F) {
 		_ = bytes.IndexByte(b, 0)
 	})
 }
+
+func TestFastServiceBlackholeVsWebCandidate(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	// Closed/refused high port -> pure network error, WebCandidate must become false.
+	closedLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedPort := closedLn.Addr().(*net.TCPAddr).Port
+	closedLn.Close()
+	obsRefused, known := a.fastService(context.Background(), Endpoint{IP: "127.0.0.1", Port: closedPort})
+	if known || obsRefused.WebCandidate == nil || *obsRefused.WebCandidate {
+		t.Fatalf("refused non-web port should clear WebCandidate: known=%t obs=%+v", known, obsRefused)
+	}
+	// Blackhole TCP port (accepts, sends 0 bytes, drops/times out) -> WebCandidate false.
+	blackhole := serviceFixture(t, 0, func(c net.Conn) { io.Copy(io.Discard, c) })
+	obsBlackhole, known := a.fastService(context.Background(), blackhole)
+	if known || obsBlackhole.WebCandidate == nil || *obsBlackhole.WebCandidate {
+		t.Fatalf("0-byte blackhole high port should clear WebCandidate: known=%t obs=%+v", known, obsBlackhole)
+	}
+	// HTTP response bytes on non-standard port -> WebCandidate true.
+	http403 := serviceFixture(t, 0, func(c net.Conn) {
+		buf := make([]byte, 512)
+		_, _ = c.Read(buf)
+		_, _ = c.Write([]byte("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"))
+	})
+	obs403, known := a.fastService(context.Background(), http403)
+	if !known || obs403.WebCandidate == nil || !*obs403.WebCandidate || obs403.StatusCode != 403 {
+		t.Fatalf("HTTP 403 port lost WebCandidate: known=%t obs=%+v", known, obs403)
+	}
+	// Parent context cancelled -> transient internal cancellation keeps WebCandidate true.
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	obsCanceled, _ := a.fastService(canceledCtx, blackhole)
+	if obsCanceled.WebCandidate == nil || !*obsCanceled.WebCandidate {
+		t.Fatalf("canceled probe lost WebCandidate: %+v", obsCanceled)
+	}
+}

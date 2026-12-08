@@ -20,7 +20,7 @@ import (
 
 const (
 	browserMaxRequests     = 96
-	browserMinAvailableMiB = 768
+	browserMinAvailableMiB = 420
 )
 
 func browserTask(payload []byte) bool {
@@ -223,6 +223,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if err != nil {
 		return finish(err.Error())
 	}
+	a.reclaimIdleFingerprintsForBrowser()
 	output, err := a.browser.run(ctx, binary, input, a.resources)
 	endOwner()
 	if err != nil {

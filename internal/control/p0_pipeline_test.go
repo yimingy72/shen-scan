@@ -594,3 +594,95 @@ func TestP0ServiceWebDispatchPreservesSchemeEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestFastNoMissOpenFloodAndServiceWebBlackholeFiltering(t *testing.T) {
+	s, h := newPolicyTestServer(t, "fast_nomiss_flood_web")
+	ctx := context.Background()
+	var run Run
+	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{
+		"name":               "fast-nomiss flood guard",
+		"targets":            []string{"93.184.216.85", "93.184.216.75"},
+		"modes":              []string{"port", "http"},
+		"scan_speed_profile": "fast-nomiss",
+	}, 201, &run)
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+
+	// Simulate an open_flood host with 2,727 open ports including common Web ports.
+	floodPorts := make([]int, 0, 2727)
+	seenPort := map[int]bool{}
+	for _, p := range []int{80, 443, 8000, 8008, 8080, 8081, 8088, 8443, 8888, 9000, 9001, 9090, 9443, 7001, 8090} {
+		floodPorts = append(floodPorts, p)
+		seenPort[p] = true
+	}
+	for p := 20000; len(floodPorts) < 2727; p++ {
+		if !seenPort[p] {
+			floodPorts = append(floodPorts, p)
+		}
+	}
+	selected, err := fingerprintPorts(ctx, tx, run.ID, "93.184.216.85", floodPorts, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(selected) != defaultOpenFloodFingerprintLimit {
+		t.Fatalf("expected open_flood under fast-nomiss capped at %d, got %d", defaultOpenFloodFingerprintLimit, len(selected))
+	}
+	chosen := map[int]bool{}
+	for _, p := range selected {
+		chosen[p] = true
+	}
+	for _, webPort := range []int{80, 443, 8080, 8443, 7001, 8090, 9001, 9090} {
+		if !chosen[webPort] {
+			t.Fatalf("common web port %d missing from flood selection", webPort)
+		}
+	}
+
+	var parentID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND type='port' ORDER BY id LIMIT 1`, run.ID).Scan(&parentID); err != nil {
+		t.Fatal(err)
+	}
+	yes, no := true, false
+	serviceObs := []Observation{
+		// Non-common high ports with pure network blackhole errors -> must NOT derive HTTP.
+		{Kind: "service", IP: "93.184.216.75", Port: 23456, Service: "unknown", Outcome: "unknown", WebCandidate: &no, Error: `Head "http://93.184.216.75:23456/": context deadline exceeded`},
+		{Kind: "service", IP: "93.184.216.75", Port: 23457, Service: "unknown", Outcome: "unknown", WebCandidate: &yes, Error: "Agent fetch: fetch_response_error"},
+		// Common Web ports with network timeout -> MUST derive HTTP.
+		{Kind: "service", IP: "93.184.216.75", Port: 80, Service: "unknown", Outcome: "unknown", WebCandidate: &yes, Error: "context deadline exceeded"},
+		{Kind: "service", IP: "93.184.216.75", Port: 7001, Service: "unknown", Outcome: "unknown", WebCandidate: &yes, Error: "EOF"},
+		{Kind: "service", IP: "93.184.216.75", Port: 8090, Service: "unknown", Outcome: "unknown", WebCandidate: &yes, Error: "connection refused"},
+		// High non-standard port that returned real HTTP/TLS bytes -> MUST derive HTTP.
+		{Kind: "service", IP: "93.184.216.75", Port: 9680, Service: "http", StatusCode: 403, Banner: "HTTP/1.1 403 Forbidden\r\n\r\n", Outcome: "identified", ServiceConfidence: "protocol_confirmed", WebCandidate: &yes},
+		{Kind: "service", IP: "93.184.216.75", Port: 18443, Service: "unknown", ServiceTunnel: "tls", Outcome: "unknown", WebCandidate: &yes, Error: "Agent fetch: fetch_response_error"},
+		// High port that hit internal ownership/admission error -> MUST derive HTTP.
+		{Kind: "service", IP: "93.184.216.75", Port: 23458, Service: "unknown", Outcome: "unknown", WebCandidate: &yes, Error: "http-ownership: context deadline exceeded"},
+	}
+	for i, o := range serviceObs {
+		raw, _ := json.Marshal(o)
+		if _, err := tx.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation) VALUES($1,$2,$3,1,0,$4,$5)`, newID(), run.ID, parentID, i, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := deriveServiceWebTasks(ctx, tx, parentID, run.ID, 1, []byte(`{"http_enabled":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(ctx, `SELECT (payload->'endpoints'->0->>'port')::int FROM tasks WHERE run_id=$1 AND target_key='93.184.216.75' AND type='http' ORDER BY 1`, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var derivedPorts []int
+	for rows.Next() {
+		var p int
+		if err := rows.Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		derivedPorts = append(derivedPorts, p)
+	}
+	if got := fmt.Sprint(derivedPorts); got != "[80 7001 8090 9680 18443 23458]" {
+		t.Fatalf("derived HTTP ports = %s, want [80 7001 8090 9680 18443 23458]", got)
+	}
+}

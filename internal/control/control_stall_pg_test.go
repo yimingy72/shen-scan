@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"scanplatform/internal/httpcredit"
+	"scanplatform/internal/webevidence"
 )
 
 func TestPostgresFiveWorkersNoLockConvoyOrStall(t *testing.T) {
@@ -354,5 +356,165 @@ func TestServiceNeedsWebPreservesExplicitCandidateOnTransientError(t *testing.T)
 	yes := true
 	if !serviceNeedsWeb(Observation{Service: "unknown", Error: "http-ownership: context deadline exceeded", WebCandidate: &yes}) {
 		t.Fatal("expected explicit web_candidate=true with transient error to remain eligible for HTTP probing")
+	}
+}
+
+func TestClaimTaskOnce3000QueuedTasksLatencyAndBrowserFairness(t *testing.T) {
+	s, h := newPolicyTestServer(t, "claim_3k_perf")
+	ctx := context.Background()
+	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE http_cluster_budget SET fetch_profile='agent-fetch-v1' WHERE singleton`); err != nil {
+		t.Fatal(err)
+	}
+	var targets []string
+	for i := 1; i <= 100; i++ {
+		targets = append(targets, fmt.Sprintf("93.184.%d.%d", 200+i/250, i))
+	}
+	var run Run
+	callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+		"name":               "claim-3k-regression",
+		"targets":            targets,
+		"modes":              []string{"port", "http"},
+		"scan_speed_profile": "fast-nomiss",
+	}, 201, &run)
+	if _, err := s.db.Exec(ctx, `UPDATE tasks SET state='completed',attempt_no=1,accepted_attempt_no=1,coverage='complete' WHERE run_id=$1`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bulk-insert 3,000 queued HTTP tasks across 100 targets plus 4 browser tasks.
+	httpRows := make([][]any, 0, 3000)
+	for i := 0; i < 3000; i++ {
+		target := targets[i%len(targets)]
+		port := 10000 + i
+		tid := newID()
+		payload := fmt.Sprintf(`{"http_enabled":true,"http_fetch_profile":"agent-fetch-v1","http_rate_profile":"fast-nomiss","endpoints":[{"ip":%q,"port":%d,"work_key":"http:%s:%d"}]}`, target, port, target, port)
+		httpRows = append(httpRows, []any{tid, run.ID, "http", []byte(payload), fmt.Sprintf("http:%s:%d", target, port), target})
+	}
+	if _, err := s.db.CopyFrom(ctx, pgx.Identifier{"tasks"}, []string{"id", "run_id", "type", "payload", "derived_key", "target_key"}, pgx.CopyFromRows(httpRows)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Register 2 workers: worker0 holds active web_jobs/http_endpoint_bindings on target[0],
+	// while worker1 claims both http and browser tasks.
+	type workerCred struct {
+		ID    string `json:"worker_id"`
+		Token string `json:"worker_token"`
+	}
+	var w0, w1 workerCred
+	callAPI(t, h, http.MethodPost, "/api/workers/register", "join-policy", map[string]any{
+		"instance_id": "perf-0", "hostname": "perf-0", "session_id": "s0",
+		"spec": map[string]any{"http_fetch_version": 1, "stage_capacity": map[string]int{"browser": 1}},
+	}, 200, &w0)
+	callAPI(t, h, http.MethodPost, "/api/workers/register", "join-policy", map[string]any{
+		"instance_id": "perf-1", "hostname": "perf-1", "session_id": "s1",
+		"spec": map[string]any{"http_fetch_version": 1, "stage_capacity": map[string]int{"browser": 1}},
+	}, 200, &w1)
+
+	// Bind target[0] to worker0 via target_quotas and http_endpoint_bindings.
+	var busyTaskID string
+	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND target_key=$2 AND type='http' LIMIT 1`, run.ID, targets[0]).Scan(&busyTaskID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE tasks SET state='leased',attempt_no=1,worker_id=$2,session_id='s0',lease_until=now()+interval '5 minutes' WHERE id=$1`, busyTaskID, w0.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until)
+		VALUES('ep-busy',$1,1,$2,'perf-0','s0',$3,'web_jobs',1,'active',now()+interval '5 minutes')`, busyTaskID, w0.ID, targets[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO http_endpoint_bindings(task_id,host,port,attempt_no,worker_id,session_id,connect_ip)
+		VALUES($1,$2::text,10000,1,$3,'s0',$2::inet)`, busyTaskID, targets[0], w0.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Enqueue 1 browser task on busy targets[0] (must be excluded for w1!) and 1 on free targets[1].
+	for _, idx := range []int{0, 1} {
+		target := targets[idx]
+		parentID := newID()
+		obsID := newID()
+		bURL := "http://" + target + ":80/"
+		probe := webevidence.ProbeResult{Response: webevidence.Response{URL: bURL, ConnectIP: target}}
+		ev, _ := json.Marshal(map[string]any{"probe": probe})
+		obsRaw, _ := json.Marshal(Observation{Kind: "http", IP: target, URL: bURL, Evidence: string(ev)})
+		if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,state,attempt_no,accepted_attempt_no,completion_id,derived_key,target_key)
+			VALUES($1,$2,'http','{}','completed',1,1,$1,$1,$3)`, parentID, run.ID, target); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation,target_key)
+			VALUES($1,$2,$3,1,0,0,$4,$5)`, obsID, run.ID, parentID, obsRaw, target); err != nil {
+			t.Fatal(err)
+		}
+		var canonical []byte
+		if err := s.db.QueryRow(ctx, `SELECT observation FROM assets WHERE id=$1`, obsID).Scan(&canonical); err != nil {
+			t.Fatal(err)
+		}
+		bp, _ := json.Marshal(map[string]any{
+			"phase":               "browser",
+			"web_browser_profile": webevidence.BrowserProfile,
+			"browser_url":         bURL,
+			"browser_connect_ip":  target,
+			"browser_parent":      webevidence.BrowserParentIdentity{TaskID: parentID, AttemptNo: 1, CompletionID: parentID, ObservationID: obsID, ObservationSHA256: webevidence.SHA256(canonical)},
+			"endpoints":           []map[string]any{{"ip": target, "port": 80, "url": bURL, "work_key": "browser:" + target + ":80"}},
+		})
+		if _, err := s.db.Exec(ctx, `INSERT INTO tasks(id,run_id,type,payload,derived_key,target_key) VALUES($1,$2,'http',$3,$4,$5)`,
+			newID(), run.ID, bp, fmt.Sprintf("browser:%s", target), target); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+
+
+	// Measure HTTP claims and browser claim under 3,000 queued tasks.
+	var maxElapsed time.Duration
+	for i := 0; i < 5; i++ {
+		started := time.Now()
+		var resp struct {
+			Task *Task `json:"task"`
+		}
+		callAPI(t, h, http.MethodPost, "/api/tasks/claim", w1.Token, map[string]any{
+			"worker_id": w1.ID, "session_id": "s1", "request_id": newID(),
+			"types": []string{"http"}, "transient_empty_claims": true,
+			"supports_confirmed_stop": true, "supports_http_request_budget": true,
+			"use_rule_sets": true, "supports_web_scan_options": true,
+		}, 200, &resp)
+		elapsed := time.Since(started)
+		if elapsed > maxElapsed {
+			maxElapsed = elapsed
+		}
+		if resp.Task == nil {
+			t.Fatalf("http claim %d returned nil", i)
+		}
+	}
+
+	// Browser claim must immediately claim targets[1] in <50ms, skipping busy targets[0].
+	bStarted := time.Now()
+	var bResp struct {
+		Task *Task `json:"task"`
+	}
+	callAPI(t, h, http.MethodPost, "/api/tasks/claim", w1.Token, map[string]any{
+		"worker_id": w1.ID, "session_id": "s1", "request_id": newID(),
+		"types": []string{"http"}, "http_phase": "browser", "web_browser_profile": "wapp-browser-v1",
+		"transient_empty_claims": true, "supports_confirmed_stop": true, "supports_http_request_budget": true,
+		"use_rule_sets": true, "supports_web_scan_options": true,
+	}, 200, &bResp)
+	bElapsed := time.Since(bStarted)
+	if bElapsed > maxElapsed {
+		maxElapsed = bElapsed
+	}
+	if bResp.Task == nil || !browserTaskPayload(bResp.Task.Payload) {
+		t.Fatalf("browser claim starved by 3k http tasks: %+v", bResp.Task)
+	}
+	var bCheck struct {
+		IP string `json:"browser_connect_ip"`
+	}
+	_ = json.Unmarshal(bResp.Task.Payload, &bCheck)
+	if bCheck.IP != targets[1] {
+		t.Fatalf("browser claim violated busy target exclusion: got %s want %s", bCheck.IP, targets[1])
+	}
+	t.Logf("3000-task claimTaskOnce max=%s browser_claim=%s", maxElapsed, bElapsed)
+	if maxElapsed >= 50*time.Millisecond {
+		t.Fatalf("claimTaskOnce latency regression under 3,000 queued tasks: max=%s browser=%s (want < 50ms)", maxElapsed, bElapsed)
 	}
 }
