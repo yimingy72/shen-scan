@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -28,6 +29,8 @@ CREATE TABLE IF NOT EXISTS http_inflight_owners (
 CREATE INDEX IF NOT EXISTS http_inflight_ip_idx ON http_inflight_owners(actual_ip);
 CREATE INDEX IF NOT EXISTS http_inflight_actor_idx ON http_inflight_owners(worker_id,session_id,issuer_nonce);
 CREATE INDEX IF NOT EXISTS http_inflight_yield_idx ON http_inflight_owners(worker_id,session_id,issuer_nonce) WHERE want_yield;
+CREATE INDEX IF NOT EXISTS http_inflight_created_idx ON http_inflight_owners(created_at);
+CREATE INDEX IF NOT EXISTS target_quotas_active_epoch_idx ON target_quotas(epoch) WHERE state<>'released';
 ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_worker text;
 ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_session text;
 ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_nonce text;
@@ -325,7 +328,13 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 			out.FetchMaxRequests, err = reserveHTTPFetchBudget(r.Context(), tx, r.PathValue("id"), req.AttemptNo, payload)
 		}
 	}
-	if err != nil || tx.Commit(r.Context()) != nil {
+	if err != nil {
+		slog.Error("acquire ownership failed", "task_id", r.PathValue("id"), "error", err)
+		writeError(w, 503, "acquire ownership failed")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		slog.Error("acquire ownership commit failed", "task_id", r.PathValue("id"), "error", err)
 		writeError(w, 503, "acquire ownership failed")
 		return
 	}
@@ -336,7 +345,7 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 // capacity without moving actual-IP owners or recycling an unknown session.
 func acquireHTTPFetchLanes(ctx context.Context, tx pgx.Tx, req httpcredit.OwnershipRequest) ([]int, error) {
 	var profile string
-	if err := tx.QueryRow(ctx, `SELECT fetch_profile FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&profile); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT fetch_profile FROM http_cluster_budget WHERE singleton`).Scan(&profile); err != nil {
 		return nil, err
 	}
 	if profile != webevidence.FetchProfile {
@@ -344,6 +353,17 @@ func acquireHTTPFetchLanes(ctx context.Context, tx pgx.Tx, req httpcredit.Owners
 	}
 	var lanes []int
 	err := tx.QueryRow(ctx, `SELECT array_agg(lane ORDER BY lane) FROM http_credit_lanes WHERE owner_worker=$1 AND owner_session=$2 AND owner_nonce=$3`, req.WorkerID, req.SessionID, req.Nonce).Scan(&lanes)
+	if err != nil || len(lanes) >= httpcredit.ClusterLanes {
+		return lanes, err
+	}
+	// Serialize new lane allocations on http_cluster_budget only when needed.
+	if err := tx.QueryRow(ctx, `SELECT fetch_profile FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&profile); err != nil {
+		return nil, err
+	}
+	if profile != webevidence.FetchProfile {
+		return nil, errors.New("cluster requires drained local-fetch cutover")
+	}
+	err = tx.QueryRow(ctx, `SELECT array_agg(lane ORDER BY lane) FROM http_credit_lanes WHERE owner_worker=$1 AND owner_session=$2 AND owner_nonce=$3`, req.WorkerID, req.SessionID, req.Nonce).Scan(&lanes)
 	if err != nil || len(lanes) >= httpcredit.ClusterLanes {
 		return lanes, err
 	}

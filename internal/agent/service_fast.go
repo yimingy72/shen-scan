@@ -123,13 +123,9 @@ func (a *Agent) fastHTTPService(ctx context.Context, ep Endpoint, obs Observatio
 }
 
 func (a *Agent) fastHTTPProbe(ctx context.Context, ep Endpoint, obs Observation, secured bool) (Observation, bool) {
-	timeout := 350 * time.Millisecond
-	// Four same-IP probes share 110ms paced sends. Queue within the existing
-	// 1.5s endpoint deadline; /fetch starts the 250ms network timer after pacing.
-	if localHTTPFetch(ctx) {
-		timeout = fastServiceTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	// Keep the 250ms network timer below; allow the full 1.5s service endpoint
+	// budget for HTTP admission/ownership queueing before dialing.
+	ctx, cancel := context.WithTimeout(ctx, fastServiceTimeout)
 	defer cancel()
 	ctx = context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 	transport := &http.Transport{DialContext: a.safeDialer(ep.IP, serviceHost(ep)), DisableKeepAlives: true, MaxResponseHeaderBytes: 4096,

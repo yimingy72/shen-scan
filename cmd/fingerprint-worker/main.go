@@ -209,7 +209,7 @@ func main() {
 			resources.AliasesData = embedded.Files["resources/aliases.yaml"]
 		}()
 		if activeOnly {
-			engine, err := fingers.NewHTTPEngine(fingers.FingersEngine, fingers.FingerPrintEngine)
+			engine, err := fingers.NewActiveHTTPEngine(fingers.FingersEngine, fingers.FingerPrintEngine)
 			if err == nil {
 				engine.EnableMatchDetail()
 			}
@@ -219,8 +219,8 @@ func main() {
 	}
 	var err error
 	if os.Getenv("GOMEMLIMIT") == "" {
-		debug.SetGCPercent(50)
-		debug.SetMemoryLimit(256 << 20)
+		debug.SetGCPercent(25)
+		debug.SetMemoryLimit(96 << 20)
 	}
 
 	if snapshot != nil && os.Args[1] == "--check-bundle" {

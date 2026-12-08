@@ -367,7 +367,10 @@ func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, has
 	if err != nil {
 		return nil, err
 	}
-	mr := engine.webTemplateIndex.Match(strings.ToLower(event["all_headers"].(string)), strings.ToLower(event["body"].(string)))
+	var mr MatchResult
+	if engine.webTemplateIndex != nil {
+		mr = engine.webTemplateIndex.Match(strings.ToLower(event["all_headers"].(string)), strings.ToLower(event["body"].(string)))
+	}
 	expectedURLs := make(map[string]*url.URL, 2)
 	for id := range wantedIDs {
 		if !wantedIDs[id] {
@@ -391,7 +394,7 @@ func (engine *FingerPrintHubEngine) matchSimpleRootTemplates(content []byte, has
 		if !sameRootURL(expected, request.URL) {
 			return nil, fmt.Errorf("response URL does not match root request")
 		}
-		if !mr.Matched[pi] && !mr.NeedsCheck[pi] {
+		if engine.webTemplateIndex != nil && !mr.Matched[pi] && !mr.NeedsCheck[pi] {
 			continue
 		}
 		tmpl := engine.webTemplates[pi]

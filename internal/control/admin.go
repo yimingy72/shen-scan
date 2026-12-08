@@ -502,28 +502,40 @@ func contains(values []string, wanted string) bool {
 
 func runSelect(targets, runs string) string {
 	return `SELECT r.id,r.name,` + targets + `,r.modes,r.status,r.created_at,r.updated_at,
-	 COALESCE(ts.task_total,0),COALESCE(ts.task_done,0),COALESCE(ts.task_failed,0),COALESCE(ac.asset_count,0),r.error,
-	 COALESCE(tgs.target_count,0),COALESCE(rs.open_port_count,0),COALESCE(rs.http_count,0),COALESCE(tgs.target_done,0),jsonb_array_length(r.targets),
-	 r.poc_enabled,COALESCE(pc.finding_count,0),COALESCE(pc.verification_finding_count,0),COALESCE(pc.check_match_count,0),COALESCE(pc.discovery_match_count,0),COALESCE(pc.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
+	 COALESCE(ts.task_total,0),COALESCE(ts.task_done,0),COALESCE(ts.task_failed,0),COALESCE(ast.asset_count,0),r.error,
+	 COALESCE(tgs.target_count,0),COALESCE(ast.open_port_count,0),COALESCE(ast.http_count,0),COALESCE(tgs.target_done,0),jsonb_array_length(r.targets),
+	 r.poc_enabled,COALESCE(ast.finding_count,0),COALESCE(ast.verification_finding_count,0),COALESCE(ast.check_match_count,0),COALESCE(ast.discovery_match_count,0),COALESCE(ast.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
 	 FROM ` + runs + ` r
 	 LEFT JOIN LATERAL (SELECT count(*) task_total,count(*) FILTER(WHERE state='completed') task_done,
 	  count(*) FILTER(WHERE state='failed') task_failed FROM tasks WHERE run_id=r.id) ts ON true
 	 LEFT JOIN LATERAL (SELECT count(*) target_count,count(*) FILTER(WHERE finished) target_done FROM (
 	  SELECT bool_and(t.state='completed') finished FROM tasks t JOIN task_targets tt ON tt.task_id=t.id WHERE t.run_id=r.id GROUP BY tt.target_key) target_states) tgs ON true
-	 LEFT JOIN LATERAL (SELECT count(*) asset_count FROM assets a JOIN tasks t ON t.id=a.task_id WHERE a.run_id=r.id AND ((a.attempt_no=COALESCE(t.accepted_attempt_no,t.attempt_no) AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id)) AND NOT EXISTS(SELECT 1 FROM tasks b JOIN assets ba ON ba.task_id=b.id AND ba.attempt_no=b.accepted_attempt_no WHERE b.state='completed' AND b.payload->>'phase'='browser' AND b.payload->'browser_parent'->>'observation_id'=a.id AND b.payload->>'source_task_id'=t.id AND (b.payload->>'source_attempt_no')::int=t.accepted_attempt_no AND b.payload->>'source_completion_id'=t.completion_id)) ac ON true
-	 LEFT JOIN LATERAL (SELECT count(*) FILTER(WHERE a.observation->>'finding_status'='matched') finding_count,
-	  count(*) FILTER(WHERE a.observation->>'finding_status'='matched' AND COALESCE(NULLIF(a.observation->>'purpose',''),'discovery')='verification') verification_finding_count,
-	  count(*) FILTER(WHERE a.observation->>'finding_status'='matched' AND COALESCE(NULLIF(a.observation->>'purpose',''),'discovery')='check') check_match_count,
-	  count(*) FILTER(WHERE a.observation->>'finding_status'='matched' AND COALESCE(NULLIF(a.observation->>'purpose',''),'discovery')='discovery') discovery_match_count,
-	  count(*) checked_count
-	  FROM assets a JOIN tasks t ON t.id=a.task_id
-	  WHERE a.run_id=r.id AND a.observation->>'kind'='poc' AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))) pc ON true
-	 LEFT JOIN LATERAL (SELECT count(*) FILTER(WHERE kind='port') open_port_count,count(*) FILTER(WHERE kind='http') http_count FROM (
-	  SELECT a.target_key,a.observation->>'kind' kind,CASE WHEN a.observation->>'kind'='port' THEN a.observation->>'port' ELSE a.observation->>'url' END result_key
-	  FROM assets a JOIN tasks t ON t.id=a.task_id
-	  WHERE a.run_id=r.id AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id)) AND ((a.observation->>'kind'='port' AND COALESCE(a.observation->>'error','')='')
-	   OR (a.observation->>'kind'='http' AND COALESCE((a.observation->>'status_code')::int,0)>0))
-	  GROUP BY a.target_key,a.observation->>'kind',CASE WHEN a.observation->>'kind'='port' THEN a.observation->>'port' ELSE a.observation->>'url' END) grouped_results) rs ON true`
+	 LEFT JOIN LATERAL (
+	  WITH browser_obs AS MATERIALIZED (
+	   SELECT DISTINCT (b.payload->'browser_parent'->>'observation_id') obs_id,
+	    b.payload->>'source_task_id' src_task_id,
+	    (b.payload->>'source_attempt_no')::int src_attempt_no,
+	    b.payload->>'source_completion_id' src_completion_id
+	   FROM tasks b
+	   WHERE b.run_id=r.id AND b.state='completed' AND b.payload->>'phase'='browser'
+	    AND EXISTS(SELECT 1 FROM assets ba WHERE ba.task_id=b.id AND ba.attempt_no=b.accepted_attempt_no)
+	  ),
+	  valid AS MATERIALIZED (
+	   SELECT a.id,a.target_key,a.observation,(a.observation->>'kind') kind,
+	    (a.observation->>'kind'='http' AND EXISTS(SELECT 1 FROM browser_obs bo WHERE bo.obs_id=a.id AND bo.src_task_id=t.id AND bo.src_attempt_no=t.accepted_attempt_no AND bo.src_completion_id=t.completion_id)) suppressed
+	   FROM assets a JOIN tasks t ON t.id=a.task_id
+	   WHERE a.run_id=r.id AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
+	  )
+	  SELECT count(*) FILTER(WHERE NOT suppressed) asset_count,
+	   count(*) FILTER(WHERE kind='poc' AND observation->>'finding_status'='matched') finding_count,
+	   count(*) FILTER(WHERE kind='poc' AND observation->>'finding_status'='matched' AND COALESCE(NULLIF(observation->>'purpose',''),'discovery')='verification') verification_finding_count,
+	   count(*) FILTER(WHERE kind='poc' AND observation->>'finding_status'='matched' AND COALESCE(NULLIF(observation->>'purpose',''),'discovery')='check') check_match_count,
+	   count(*) FILTER(WHERE kind='poc' AND observation->>'finding_status'='matched' AND COALESCE(NULLIF(observation->>'purpose',''),'discovery')='discovery') discovery_match_count,
+	   count(*) FILTER(WHERE kind='poc') checked_count,
+	   count(DISTINCT CASE WHEN kind='port' AND COALESCE(observation->>'error','')='' THEN COALESCE(target_key,'<null>')||chr(31)||COALESCE(observation->>'port','<null>') END) open_port_count,
+	   count(DISTINCT CASE WHEN kind='http' AND COALESCE((observation->>'status_code')::int,0)>0 THEN COALESCE(target_key,'<null>')||chr(31)||COALESCE(observation->>'url','<null>') END) http_count
+	  FROM valid
+	 ) ast ON true`
 }
 
 type rowScanner interface{ Scan(...any) error }
@@ -617,20 +629,75 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("summary") == "true" {
 		targets = `CASE WHEN jsonb_array_length(r.targets)>2 THEN jsonb_build_array(r.targets->0,r.targets->1) ELSE r.targets END`
 	}
-	rows, err := s.db.Query(r.Context(), runSelect(targets, `(SELECT * FROM runs ORDER BY created_at DESC LIMIT 500)`)+` ORDER BY r.created_at DESC`)
+	query := `WITH recent AS MATERIALIZED (SELECT * FROM runs ORDER BY created_at DESC LIMIT 500),
+	 cached AS (
+	  SELECT r.id,r.name,` + targets + ` AS run_targets,r.modes,r.status,r.created_at,r.updated_at,
+	   rs.task_total,rs.task_done,rs.task_failed,rs.asset_count,r.error,
+	   rs.target_count,rs.open_port_count,rs.http_count,rs.target_done,jsonb_array_length(r.targets),
+	   r.poc_enabled,rs.finding_count,rs.verification_finding_count,rs.check_match_count,rs.discovery_match_count,rs.checked_count,
+	   r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed', false AS needs_cache
+	  FROM recent r JOIN run_summaries rs ON rs.run_id=r.id
+	  WHERE r.status IN ('completed','partial','failed','cancelled') AND rs.run_status=r.status AND rs.run_updated_at=r.updated_at
+	 ),
+	 uncached AS (
+	  SELECT u.*, (u.status IN ('completed','partial','failed','cancelled')) AS needs_cache
+	  FROM (` + runSelect(targets, `(SELECT * FROM recent r WHERE NOT EXISTS(SELECT 1 FROM cached c WHERE c.id=r.id))`) + `) u
+	 )
+	 SELECT * FROM cached UNION ALL SELECT * FROM uncached ORDER BY created_at DESC`
+	rows, err := s.db.Query(r.Context(), query)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load runs failed")
 		return
 	}
 	defer rows.Close()
 	items := make([]Run, 0)
+	var toCache []Run
 	for rows.Next() {
-		run, err := scanRun(rows)
+		var run Run
+		var targetsJSON, scanOptions, scanSpeed []byte
+		var needsCache bool
+		err := rows.Scan(&run.ID, &run.Name, &targetsJSON, &run.Modes, &run.Status, &run.CreatedAt, &run.UpdatedAt,
+			&run.TaskTotal, &run.TaskDone, &run.TaskFailed, &run.AssetCount, &run.Error, &run.TargetCount, &run.OpenPortCount, &run.HTTPCount, &run.TargetDone, &run.InputCount,
+			&run.POCEnabled, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed, &needsCache)
+		if err == nil {
+			if len(scanSpeed) > 0 && string(scanSpeed) != "null" {
+				err = json.Unmarshal(scanSpeed, &run.ScanSpeed)
+			}
+			if err == nil && len(scanOptions) > 0 && string(scanOptions) != "null" {
+				var options webevidence.WebScanOptions
+				if err = json.Unmarshal(scanOptions, &options); err == nil {
+					run.WebScanOptions = &options
+				}
+			}
+			if err == nil {
+				err = json.Unmarshal(targetsJSON, &run.Targets)
+			}
+			run.CreatedAt = run.CreatedAt.UTC()
+			run.UpdatedAt = run.UpdatedAt.UTC()
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "load runs failed")
 			return
 		}
 		items = append(items, run)
+		if needsCache {
+			toCache = append(toCache, run)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "load runs failed")
+		return
+	}
+	if len(toCache) > 0 {
+		batch := &pgx.Batch{}
+		for _, run := range toCache {
+			batch.Queue(`INSERT INTO run_summaries(run_id,run_status,run_updated_at,task_total,task_done,task_failed,asset_count,target_count,open_port_count,http_count,target_done,finding_count,verification_finding_count,check_match_count,discovery_match_count,checked_count)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+ ON CONFLICT(run_id) DO UPDATE SET run_status=EXCLUDED.run_status,run_updated_at=EXCLUDED.run_updated_at,task_total=EXCLUDED.task_total,task_done=EXCLUDED.task_done,task_failed=EXCLUDED.task_failed,asset_count=EXCLUDED.asset_count,target_count=EXCLUDED.target_count,open_port_count=EXCLUDED.open_port_count,http_count=EXCLUDED.http_count,target_done=EXCLUDED.target_done,finding_count=EXCLUDED.finding_count,verification_finding_count=EXCLUDED.verification_finding_count,check_match_count=EXCLUDED.check_match_count,discovery_match_count=EXCLUDED.discovery_match_count,checked_count=EXCLUDED.checked_count`,
+				run.ID, run.Status, run.UpdatedAt, run.TaskTotal, run.TaskDone, run.TaskFailed, run.AssetCount, run.TargetCount, run.OpenPortCount, run.HTTPCount, run.TargetDone, run.FindingCount, run.VerificationFindingCount, run.CheckMatchCount, run.DiscoveryMatchCount, run.POCCheckedCount)
+		}
+		br := s.db.SendBatch(r.Context(), batch)
+		_ = br.Close()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -691,6 +758,9 @@ func (s *Server) changeRunStatus(w http.ResponseWriter, r *http.Request, action 
 		}
 	default:
 		err = errors.New("unknown action")
+	}
+	if err == nil {
+		_, err = tx.Exec(r.Context(), `DELETE FROM run_summaries WHERE run_id=$1`, id)
 	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		writeError(w, http.StatusInternalServerError, "update run failed")

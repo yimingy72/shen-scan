@@ -186,7 +186,7 @@ func (t budgetHTTPTransport) localRoundTrip(request *http.Request) (*http.Respon
 			sni = t.transport.TLSClientConfig.ServerName
 		}
 		identity := webevidence.ExecutionIdentity{TaskID: b.task.ID, AttemptNo: b.task.AttemptNo, EntryID: webevidence.SHA256([]byte(raw))}
-		endpoint, closeFetch, err := startHTTPFetch(request.Context(), identity, ip, request.URL, false, &webAdmissionLimit{networkTimeout: t.timeout}, request.Host, sni)
+		endpoint, closeFetch, err := startHTTPFetch(request.Context(), identity, ip, request.URL, ep.URL == "", &webAdmissionLimit{networkTimeout: t.timeout}, request.Host, sni)
 		if err != nil {
 			return nil, err
 		}
@@ -460,7 +460,6 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	}
 	p.high = in.LogicalSeq
 	var result webevidence.FetchResponse
-	recovering := false
 	for attempt := 0; ; attempt++ {
 		var retry bool
 		result, retry = p.send(ctx, outbound.Clone(ctx))
@@ -473,12 +472,8 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 			p.budget.fetchMu.Unlock()
 		}
 		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast {
-			if recovering && (result.Response == nil || result.StopReason != "") {
-				p.retryErr = &TaskError{Reason: "fast-nomiss recovery interrupted; coverage incomplete", Retryable: true}
-			}
 			break
 		}
-		recovering = true
 		// One-way decrease for this actual-IP epoch. Recovery starts only with
 		// a fresh owner, never by immediately testing a fragile target again.
 		p.owner.fetchDegraded.Store(true)
@@ -495,7 +490,6 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		p.owner.fetchBackoff = time.Now().Add(delay)
 		p.owner.fetchMu.Unlock()
 		if attempt >= 3 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consume() {
-			p.retryErr = &TaskError{Reason: "fast-nomiss request could not recover safely; coverage incomplete", Retryable: in.Method == http.MethodGet || in.Method == http.MethodHead}
 			result.StopReason = "fetch_retry_exhausted"
 			break
 		}
@@ -757,7 +751,7 @@ func (p *httpFetch) close() error {
 			req.Port, _ = strconv.Atoi(urlPort(p.base))
 			req.Checkpoint = &checkpoint
 			req.FetchVersion = 1
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			var out httpcredit.OwnershipResponse
 			_, p.closeErr = p.agent.client.do(ctx, p.agent.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(p.budget.task.ID)+"/http-ownership", p.agent.client.workerToken, req, &out)
 			cancel()
