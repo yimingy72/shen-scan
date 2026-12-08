@@ -24,7 +24,8 @@ type localHTTPCredit struct {
 	sent, received, server time.Time
 	// completed is the PostgreSQL post-commit stamp. It is set only for a grant
 	// from a Control that negotiated ClockArrivalVersion, where it is mandatory
-	// and anchors future slots. An unnegotiated stamp is ignored.
+	// and anchors future slots even when no clock sample was usable. An
+	// unnegotiated stamp is ignored.
 	completed      time.Time
 	clock          *httpClockSample
 	next, consumed int
@@ -74,45 +75,61 @@ func (local *localHTTPCredit) take(wait bool) (*httpPermitSlot, error) {
 	for local.next < local.lease.Count {
 		slotStart := local.lease.Start.Add(time.Duration(local.next) * httpcredit.Interval)
 		slotUntil := slotStart.Add(httpcredit.Window)
-		offset := slotStart.Sub(server)
-		notBefore := received.Add(offset)
-		validUntil := sent.Add(offset + httpcredit.Window - httpcredit.Safety)
-		if local.clock != nil {
-			sampleLatest := notBefore
-			if now.After(sampleLatest) {
-				sampleLatest = now
-			}
-			sampleDrift := httpClockDrift(local.clock.sent, sampleLatest.Add(httpcredit.Window))
-			if local.completed.IsZero() {
+		var notBefore, validUntil time.Time
+		if local.completed.IsZero() {
+			// No negotiated completion stamp: keep the legacy/sample anchor.
+			offset := slotStart.Sub(server)
+			notBefore = received.Add(offset)
+			validUntil = sent.Add(offset + httpcredit.Window - httpcredit.Safety)
+			if local.clock != nil {
+				sampleLatest := notBefore
+				if now.After(sampleLatest) {
+					sampleLatest = now
+				}
+				sampleDrift := httpClockDrift(local.clock.sent, sampleLatest.Add(httpcredit.Window))
 				notBefore = notBefore.Add(sampleDrift)
 				validUntil = validUntil.Add(-sampleDrift)
-			} else {
-				// The post-commit stamp observes every step up to the ledger
-				// commit, so it anchors both ends of the slot. A forward step
-				// between the sample and the commit cancels in
-				// slot-relative arithmetic instead of pushing the deadline
-				// past the persisted valid_until. The pre-grant sample remains
-				// only as a conservative right-edge cross-check; the completion
-				// stamp is never max()-ed with it on the left edge.
-				if !local.completed.Before(slotUntil) {
-					// The persisted window ended at or before the commit. The
-					// sample's older right edge must not resurrect it.
-					local.next++
-					continue
+			}
+		} else {
+			// The post-commit stamp observes every step up to the ledger
+			// commit, so it anchors both ends of the slot on its own. A clock
+			// sample is optional here: without one the completion mapping is
+			// still exact, and dropping back to the legacy grant-relative
+			// mapping would let a step after the grant sample open the window
+			// before the persisted start. A forward step between the grant
+			// sample and the commit cancels in slot-relative arithmetic
+			// instead of pushing the deadline past the persisted valid_until.
+			// The pre-grant sample remains only as a conservative right-edge
+			// cross-check; the completion stamp is never max()-ed with it on
+			// the left edge.
+			if !local.completed.Before(slotUntil) {
+				// The persisted window ended at or before the commit. Neither
+				// the sample's older right edge nor a legacy anchor may
+				// resurrect it.
+				local.next++
+				continue
+			}
+			completedNotBefore := local.received.Add(slotStart.Sub(local.completed))
+			completedLatest := completedNotBefore
+			if now.After(completedLatest) {
+				completedLatest = now
+			}
+			completedDrift := httpClockDrift(local.received, completedLatest.Add(httpcredit.Window))
+			completedUntil := local.received.Add(slotUntil.Sub(local.completed) - httpcredit.Safety - completedDrift)
+			notBefore = completedNotBefore.Add(completedDrift)
+			validUntil = completedUntil
+			if local.clock != nil {
+				sampleOffset := slotStart.Sub(local.clock.server)
+				sampleNotBefore := local.clock.received.Add(sampleOffset)
+				sampleValidUntil := local.clock.sent.Add(sampleOffset + httpcredit.Window - httpcredit.Safety)
+				sampleLatest := sampleNotBefore
+				if now.After(sampleLatest) {
+					sampleLatest = now
 				}
-				completedNotBefore := local.received.Add(slotStart.Sub(local.completed))
-				completedLatest := completedNotBefore
-				if now.After(completedLatest) {
-					completedLatest = now
-				}
-				completedDrift := httpClockDrift(local.received, completedLatest.Add(httpcredit.Window))
-				completedUntil := local.received.Add(slotUntil.Sub(local.completed) - httpcredit.Safety - completedDrift)
-				if sampleUntil := validUntil.Add(-sampleDrift); sampleUntil.Before(completedUntil) {
+				sampleDrift := httpClockDrift(local.clock.sent, sampleLatest.Add(httpcredit.Window))
+				if sampleUntil := sampleValidUntil.Add(-sampleDrift); sampleUntil.Before(validUntil) {
 					validUntil = sampleUntil
-				} else {
-					validUntil = completedUntil
 				}
-				notBefore = completedNotBefore.Add(completedDrift)
 			}
 		}
 		slot := httpPermitSlot{notBefore, validUntil}
@@ -241,10 +258,11 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 			return nil, 0, fmt.Errorf("%w: Control advertised http_arrival_version=%d but returned no %s", errCreditArrivalStampMissing, httpcredit.ClockArrivalVersion, missing)
 		}
 		local.completed = response.ServerCompleted
-		// Both stamps are present; the sample itself is still optional. An
-		// unavailable, too-slow or causally rejected sample keeps the
-		// conservative grant-relative mapping, which fails closed when it
-		// cannot be trusted.
+		// Both stamps are present; the sample itself is still optional. The
+		// completion stamp anchors both edges on its own, so a missing,
+		// too-slow or causally rejected sample keeps the completion mapping
+		// instead of falling back to the grant-relative (legacy) one; an
+		// accepted sample only tightens the right edge.
 		if validHTTPCreditClockArrival(clock, response.ServerArrival, response.Server, c, sent, received) {
 			local.clock = clock
 		}

@@ -166,11 +166,11 @@ func postEdgeAdmission(ctx context.Context, endpoint, token string) (int, string
 
 // Field reproduction: the clock sample fails, so there is no pre-grant anchor.
 // The task still negotiated the arrival capability, so the grant request must
-// ask for the two stamps; Control only returns them when asked. On the old
-// wiring the query was dropped with the sample and the Agent returned
-// "negotiated arrival stamps missing" (a terminal /admit 503). The fixed
-// wiring negotiates the stamps and then falls back to the legacy slot mapping
-// because there is no sample to anchor it.
+// ask for the two stamps; Control only returns them when asked. The old wiring
+// dropped the query with the sample and the Agent returned "negotiated arrival
+// stamps missing" (a terminal /admit 503). The fixed wiring negotiates the
+// stamps and anchors the slot on the completion stamp even though the sample
+// itself failed.
 func TestHTTPCreditArrivalNegotiationSurvivesClockSampleFailure(t *testing.T) {
 	var f *edgePermitFixture
 	f = newEdgePermitFixture(t, func(_ int32, request queryRequest, w http.ResponseWriter) {
