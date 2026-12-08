@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"scanplatform/internal/rulelib"
+	"sort"
 	"strings"
 )
 
@@ -107,6 +108,7 @@ func acceptPOCTemplates(ctx context.Context, tx pgx.Tx, taskID string, attempt, 
  AND COALESCE(a.observation->>'error','')='' AND COALESCE((a.observation->>'truncated')::boolean,false)=false
  AND COALESCE(a.observation->>'request_raw','')<>'' AND COALESCE(a.observation->>'response_raw','')<>''
  AND (a.observation->>'finding_status'='matched' OR COALESCE((a.observation->>'can_prove_no_match')::boolean,false))
+ ORDER BY a.observation->>'rule_id',a.item_index
  ON CONFLICT(task_id,rule_id) DO NOTHING`, taskID, attempt, batch, newID())
 	return err
 }
@@ -170,7 +172,13 @@ func groupDerivedPOCBatches(ctx context.Context, tx pgx.Tx, runID string) error 
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	for _, items := range groups {
+	groupKeys := make([]string, 0, len(groups))
+	for k := range groups {
+		groupKeys = append(groupKeys, k)
+	}
+	sort.Strings(groupKeys)
+	for _, groupKey := range groupKeys {
+		items := groups[groupKey]
 		for len(items) > 0 {
 			profile := rulelib.NucleiSingleResponseBatchProfile
 			if string(items[0].raw["nuclei_cluster"]) == "true" {
@@ -208,7 +216,9 @@ func groupDerivedPOCBatches(ctx context.Context, tx pgx.Tx, runID string) error 
 			if _, err = tx.Exec(ctx, `UPDATE tasks SET payload=$2 WHERE id=$1`, owner.id, payload); err != nil {
 				return err
 			}
-			for _, v := range batch[1:] {
+			aliases := append([]item(nil), batch[1:]...)
+			sort.Slice(aliases, func(i, j int) bool { return aliases[i].id < aliases[j].id })
+			for _, v := range aliases {
 				// Alias rows are not executable logical work; keep their deduplication keys
 				// in a dedicated table before removing them from scheduling/counts.
 				if _, err = tx.Exec(ctx, `INSERT INTO poc_batch_derived_keys(run_id,derived_key,owner_task_id) SELECT run_id,derived_key,$2 FROM tasks WHERE id=$1 ON CONFLICT DO NOTHING`, v.id, owner.id); err != nil {

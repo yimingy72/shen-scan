@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -269,7 +270,7 @@ func (s *Server) reconcileExpiredWork(ctx context.Context) error {
 	rows, err := tx.Query(ctx, `SELECT r.id FROM runs r WHERE r.status IN('pending','running','paused') AND EXISTS(
  SELECT 1 FROM tasks t WHERE t.run_id=r.id AND (t.state='queued' OR (t.state='leased' AND t.lease_until<=now()))
  AND t.first_started_at IS NOT NULL AND (t.attempt_no>=6 OR t.first_started_at<=now()-interval '30 minutes'))
- ORDER BY r.id FOR UPDATE OF r SKIP LOCKED LIMIT 100`)
+ ORDER BY r.id FOR NO KEY UPDATE OF r SKIP LOCKED LIMIT 100`)
 	if err != nil {
 		return err
 	}
@@ -362,7 +363,13 @@ func sealCompletionEvidence(ctx context.Context, tx pgx.Tx, taskID, typeName str
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	for key, item := range items {
+	keys := make([]string, 0, len(items))
+	for key := range items {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		item := items[key]
 		o := item.observation
 		outcome, coverage := o.Outcome, "complete"
 		if outcome == "" {

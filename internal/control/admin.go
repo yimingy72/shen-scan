@@ -728,7 +728,7 @@ func (s *Server) changeRunStatus(w http.ResponseWriter, r *http.Request, action 
 		return
 	}
 	var status string
-	if err := tx.QueryRow(r.Context(), `SELECT status FROM runs WHERE id=$1 FOR UPDATE`, id).Scan(&status); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT status FROM runs WHERE id=$1 FOR NO KEY UPDATE`, id).Scan(&status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "run not found")
 		} else {

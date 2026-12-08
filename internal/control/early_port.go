@@ -88,7 +88,7 @@ func acceptPortPositives(ctx context.Context, tx pgx.Tx, taskID, runID string, a
  FROM assets a JOIN task_batches b ON b.task_id=a.task_id AND b.attempt_no=a.attempt_no AND b.batch_seq=a.batch_seq
  WHERE a.task_id=$1 AND a.attempt_no=$3 AND a.batch_seq=$4 AND a.observation->>'kind'='port'
  AND COALESCE(a.observation->>'error','')='' AND (a.observation->>'port')::int BETWEEN 1 AND 65535
- ORDER BY a.item_index ON CONFLICT(run_id,target_key,port) DO NOTHING`, taskID, runID, attempt, batch)
+ ORDER BY a.target_key,(a.observation->>'port')::int,a.item_index ON CONFLICT(run_id,target_key,port) DO NOTHING`, taskID, runID, attempt, batch)
 	return err
 }
 
@@ -158,7 +158,7 @@ func insertPortServiceBatch(ctx context.Context, tx pgx.Tx, runID, parentID, tar
  AND COALESCE(payload->>'service_profile','')=$3 AND COALESCE((payload->>'http_enabled')::boolean,false)=$4
  AND payload->>'source_evidence_policy'='accepted_positive_port_batch_v1'
  AND jsonb_array_length(payload->'endpoints')<$5
- ORDER BY created_at,id LIMIT 1 FOR UPDATE`, runID, target, profile, httpEnabled, maximum).Scan(&taskID, &occupied)
+ ORDER BY created_at,id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`, runID, target, profile, httpEnabled, maximum).Scan(&taskID, &occupied)
 		if err != nil && err != pgx.ErrNoRows {
 			return err
 		}
