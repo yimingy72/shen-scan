@@ -124,6 +124,8 @@ type Agent struct {
 	portStartReserved     atomic.Bool
 	mu                    sync.Mutex
 	active                map[string]activeTask
+	browserColdStartCh    chan struct{}
+	smallNodeActiveMatch  chan struct{}
 	nextBrowserPoll       time.Time
 	startupHTTPClaims     int
 	startupPortPolled     bool
@@ -230,7 +232,7 @@ func New(cfg Config) (*Agent, error) {
 		log: cfg.Logger, portExecutor: cfg.PortExecutor,
 		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(),
 		probeRPC: browserProcess{probe: true}, probeSlots: make(chan struct{}, min(16, cfg.EndpointConcurrency)), webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
-		resources: resources, activeFingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
+		resources: resources, activeFingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), smallNodeActiveMatch: make(chan struct{}, 1), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
 	}, nil
 }
 

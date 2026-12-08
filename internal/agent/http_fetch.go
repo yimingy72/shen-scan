@@ -186,7 +186,7 @@ func (t budgetHTTPTransport) localRoundTrip(request *http.Request) (*http.Respon
 			sni = t.transport.TLSClientConfig.ServerName
 		}
 		identity := webevidence.ExecutionIdentity{TaskID: b.task.ID, AttemptNo: b.task.AttemptNo, EntryID: webevidence.SHA256([]byte(raw))}
-		endpoint, closeFetch, err := startHTTPFetch(request.Context(), identity, ip, request.URL, ep.URL == "", &webAdmissionLimit{networkTimeout: t.timeout, noRetry: t.singleAttempt}, request.Host, sni)
+		endpoint, closeFetch, err := startHTTPFetch(request.Context(), identity, ip, request.URL, ep.URL == "", &webAdmissionLimit{networkTimeout: t.timeout, noRetry: t.singleAttempt, permitPort: urlPort(base)}, request.Host, sni)
 		if err != nil {
 			return nil, err
 		}
@@ -208,6 +208,7 @@ type httpFetch struct {
 	owner                  *httpOwner
 	identity               webevidence.ExecutionIdentity
 	ip, host, sni          string
+	permitHost, permitPort string
 	base                   *url.URL
 	alternate, httpsLocked bool
 	limit                  *webAdmissionLimit
@@ -296,6 +297,11 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 		scope.Endpoints = append(scope.Endpoints, *scope.Endpoint)
 	}
 	authorized := false
+	requestedPort := ""
+	if limit != nil {
+		requestedPort = limit.permitPort
+	}
+	var permitHost, permitPort string
 	for _, endpoint := range scope.Endpoints {
 		raw, endpointErr := endpointURL(endpoint)
 		if endpointErr != nil {
@@ -315,16 +321,27 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 				continue
 			}
 		}
-		authorized = true
-		break
+		if !authorized {
+			authorized = true
+			permitHost = assigned.Hostname()
+			permitPort = urlPort(assigned)
+		}
+		if requestedPort == "" || urlPort(assigned) == requestedPort {
+			permitHost = assigned.Hostname()
+			permitPort = urlPort(assigned)
+			break
+		}
 	}
 	if !authorized {
 		return webevidence.FetchEndpoint{}, nil, errors.New("fetch origin does not match task")
 	}
+	if requestedPort != "" {
+		permitPort = requestedPort
+	}
 	if err = b.agent.policy.validateEndpoint(ctx, ip.String(), urlPort(base)); err != nil {
 		return webevidence.FetchEndpoint{}, nil, err
 	}
-	end, err := b.agent.takeHTTPOwner(ctx, b, httpPermitKey{ip: ip.String(), host: base.Hostname(), port: urlPort(base)}, false)
+	end, err := b.agent.takeHTTPOwner(ctx, b, httpPermitKey{ip: ip.String(), host: permitHost, port: permitPort}, false)
 	if err != nil {
 		return webevidence.FetchEndpoint{}, nil, fmt.Errorf("http-ownership: %w", err)
 	}
@@ -344,7 +361,7 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	}
 	scopeCtx, cancel := context.WithCancel(ctx)
 	copyBase := *base
-	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), base: &copyBase,
+	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), permitHost: permitHost, permitPort: permitPort, base: &copyBase,
 		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
 	if b.fetchRateProfile != webevidence.HTTPRateFast {
 		owner.fetchSafeUsers.Add(1)
@@ -747,8 +764,8 @@ func (p *httpFetch) close() error {
 			req := p.owner.req
 			req.ID = p.owner.id
 			req.AttemptNo = p.budget.task.AttemptNo
-			req.Host = p.base.Hostname()
-			req.Port, _ = strconv.Atoi(urlPort(p.base))
+			req.Host = p.permitHost
+			req.Port, _ = strconv.Atoi(p.permitPort)
 			req.Checkpoint = &checkpoint
 			req.FetchVersion = 1
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

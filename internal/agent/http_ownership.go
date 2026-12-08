@@ -278,6 +278,19 @@ func (a *Agent) beginHelperHTTP(ctx context.Context, ip string) (func(), error) 
 // for running IPCs, kills/waits every resident helper, then drops their pins.
 func (a *Agent) matchHTTPBundle(ctx context.Context, input webevidence.MatchRequest, schema string, resolve func(context.Context) (string, error)) (webevidence.MatchResult, error) {
 	if input.Active != nil {
+		if a.isSmallBrowserNode() {
+			if err := a.waitBrowserColdStart(ctx); err != nil {
+				return webevidence.MatchResult{}, err
+			}
+			if a.activeBrowserCount() > 0 && a.smallNodeActiveMatch != nil {
+				select {
+				case a.smallNodeActiveMatch <- struct{}{}:
+					defer func() { <-a.smallNodeActiveMatch }()
+				case <-ctx.Done():
+					return webevidence.MatchResult{}, context.Cause(ctx)
+				}
+			}
+		}
 		end, err := a.helperHTTPExecutionProof(ctx, input.Active.ConnectIP)
 		if err != nil {
 			return webevidence.MatchResult{}, err

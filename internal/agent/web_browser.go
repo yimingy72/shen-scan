@@ -205,50 +205,88 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		inputOptions = &copyOptions
 	}
 	result.JSDOMEnabled = &jsEnabled
-	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
-	closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: remaining})
-	if err != nil {
-		return finish(err.Error())
-	}
-	closeFetch = closeAdmission
-	defer closeAdmission()
-	input.RenderScope = task.RunID
 	binary, ok := webProbeBinary()
 	if !ok {
 		return finish("web browser helper is not installed", "browser-unavailable")
 	}
-	// IP/helper/pool admission consumes the fixed task budget, not the page's
-	// render budget. The helper starts that one deadline after acquiring a slot.
-	// Reclaim idle fingerprint-worker memory before helperHTTPExecution acquires
-	// a.httpHelpers.RLock(), because reclaimIdleFingerprintsForBrowser also takes RLock().
-	a.reclaimIdleFingerprintsForBrowser()
-	endOwner, err := a.helperHTTPExecution(ctx, ip)
-	if err != nil {
-		return finish(err.Error())
-	}
-	output, err := a.browser.run(ctx, binary, input, a.resources)
-	endOwner()
-	if err != nil {
+	defer func() { _ = closeFetch() }()
+	var collected webevidence.BrowserCollection
+	var priorRequests int
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			id, err = RandomID()
+			if err != nil {
+				return err
+			}
+			result.ID = id
+		}
+		attemptRemaining := remaining - budget.count()
+		if attemptRemaining <= 0 {
+			return finish("browser cumulative request budget exhausted", "cumulative-budget")
+		}
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		result.Requests = budget.count()
-		stopReason := "browser-error"
-		if errors.Is(err, context.DeadlineExceeded) {
-			stopReason = "browser-timeout"
-		} else {
-			for _, marker := range []string{"unavailable", "not installed", "no such file", "sandbox", "isolation"} {
-				if strings.Contains(strings.ToLower(err.Error()), marker) {
-					stopReason = "browser-unavailable"
-					break
+		priorRequests = budget.count()
+		input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, MaxRequests: attemptRemaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed, RenderScope: task.RunID}
+		closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: attemptRemaining})
+		if err != nil {
+			return finish(err.Error())
+		}
+		closeFetch = closeAdmission
+		// IP/helper/pool admission consumes the fixed task budget, not the page's
+		// render budget. The helper starts that one deadline after acquiring a slot.
+		// Reclaim idle fingerprint-worker memory before helperHTTPExecution acquires
+		// a.httpHelpers.RLock(), because reclaimIdleFingerprintsForBrowser also takes RLock().
+		a.reclaimIdleFingerprintsForBrowser()
+		endColdStart := a.beginBrowserColdStart(a.browser.needsStart())
+		endOwner, err := a.helperHTTPExecution(ctx, ip)
+		if err != nil {
+			endColdStart()
+			return finish(err.Error())
+		}
+		output, err := a.browser.run(ctx, binary, input, a.resources)
+		endOwner()
+		endColdStart()
+		if err != nil {
+			if ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
+			if attempt == 0 && isTransientBrowserFailure(err.Error()) && time.Until(p.BrowserDeadline) > 5*time.Second && remaining-budget.count() > 0 {
+				if closeErr := closeFetch(); closeErr != nil {
+					return finish(closeErr.Error())
+				}
+				closeFetch = func() error { return nil }
+				a.browser.stop()
+				continue
+			}
+			result.Requests = budget.count() - priorRequests
+			stopReason := "browser-error"
+			if errors.Is(err, context.DeadlineExceeded) {
+				stopReason = "browser-timeout"
+			} else {
+				for _, marker := range []string{"unavailable", "not installed", "no such file", "sandbox", "isolation"} {
+					if strings.Contains(strings.ToLower(err.Error()), marker) {
+						stopReason = "browser-unavailable"
+						break
+					}
 				}
 			}
+			return finish(err.Error(), stopReason)
 		}
-		return finish(err.Error(), stopReason)
-	}
-	var collected webevidence.BrowserCollection
-	if err = json.Unmarshal(output, &collected); err != nil {
-		return finish("invalid browser helper JSON", "browser-protocol-error")
+		collected = webevidence.BrowserCollection{}
+		if err = json.Unmarshal(output, &collected); err != nil {
+			return finish("invalid browser helper JSON", "browser-protocol-error")
+		}
+		if attempt == 0 && !collected.Complete && isTransientBrowserFailure(collected.Error) && ctx.Err() == nil && time.Until(p.BrowserDeadline) > 5*time.Second && remaining-budget.count() > 0 {
+			if closeErr := closeFetch(); closeErr != nil {
+				return finish(closeErr.Error())
+			}
+			closeFetch = func() error { return nil }
+			a.browser.stop()
+			continue
+		}
+		break
 	}
 	result = collected.BrowserResult
 	identityErr := webevidence.ValidateBrowserIdentity(result, identity, p.BrowserParent, p.BrowserCFFSHA256)
@@ -256,16 +294,23 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		identityErr = errors.New("browser result id mismatch")
 	}
 	if identityErr != nil {
-		result = webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser", Requests: budget.count()}
+		result = webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser", Requests: budget.count() - priorRequests}
 		return finish(identityErr.Error(), "browser-protocol-error")
 	}
 	if collected.Accounting != nil {
 		accounting.ActualSent = collected.Accounting.ActualSent
 	}
-	accounting.Mismatch = result.Requests != budget.count() || result.Requests < 0 || result.Requests > remaining
+	accounting.Mismatch = result.Requests != budget.count()-priorRequests || budget.count() < 0 || budget.count() > remaining
 	a.browser.referenceScreenshot(task, &result)
 	a.browser.noteScreenshot(task, result)
 	return finish("")
+}
+
+func isTransientBrowserFailure(msg string) bool {
+	lower := strings.ToLower(msg)
+	return strings.Contains(lower, "launch isolated renderer") ||
+		strings.Contains(lower, "shared browser engine unresponsive") ||
+		strings.Contains(lower, "browser helper ipc unresponsive")
 }
 
 // One reusable helper per Agent, separate from ordinary httpx helper processes.
@@ -360,6 +405,12 @@ func (p *browserProcess) startLocked(binary string, resources *resourceSampler) 
 	go func() { err := cmd.Wait(); release(); done <- err }()
 	go p.readReplies(p.scanner, p.generation)
 	return nil
+}
+
+func (p *browserProcess) needsStart() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.cmd == nil
 }
 
 func (p *browserProcess) run(ctx context.Context, binary string, input webevidence.BrowserRequest, resources *resourceSampler) ([]byte, error) {

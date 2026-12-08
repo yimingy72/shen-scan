@@ -1,8 +1,11 @@
 package cloud
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
@@ -160,5 +163,111 @@ func TestParseInterruptionContent(t *testing.T) {
 	want := time.Date(2026, 10, 16, 16, 7, 0, 0, time.UTC)
 	if got := instanceCreatedAt(ecs.Instance{CreationTime: "2026-10-16T16:07Z"}); !got.Equal(want) {
 		t.Fatalf("instanceCreatedAt() = %s, want %s", got, want)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestAliyunSpotDurationFallbackAndSKURotation(t *testing.T) {
+	cfg := config{
+		region:          "cn-beijing",
+		zone:            "cn-beijing-h",
+		accessKeyID:     "test-id",
+		accessKeySecret: "test-secret",
+		poolID:          "pool-spot-test",
+		imageID:         "ubuntu_22_04_x64",
+		securityGroupID: "sg-test",
+		instanceTypes:   []string{"ecs.e-c1m1.large", "ecs.u1-c1m1.large", "ecs.c6.large"},
+		vswitchIDs:      []string{"vsw-a"},
+		publicBandwidth: 5,
+	}
+	type recordedCall struct {
+		token        string
+		instanceType string
+		spotDuration string
+		spotStrategy string
+		amount       string
+	}
+	var calls []recordedCall
+	tokens := map[string]bool{}
+	prevTransport := aliyunClientTransport
+	aliyunClientTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		call := recordedCall{
+			token:        q.Get("ClientToken"),
+			instanceType: q.Get("InstanceType"),
+			spotDuration: q.Get("SpotDuration"),
+			spotStrategy: q.Get("SpotStrategy"),
+			amount:       q.Get("Amount"),
+		}
+		calls = append(calls, call)
+		if tokens[call.token] {
+			t.Fatalf("reused ClientToken across distinct RunInstances parameters: %s", call.token)
+		}
+		tokens[call.token] = true
+		resp := func(status int, body string) *http.Response {
+			return &http.Response{
+				StatusCode: status,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}
+		}
+		// Simulate ecs.e-c1m1.large rejecting SpotDuration=1 -> fallback SpotDuration=0 succeeds;
+		// Simulate ecs.u1-c1m1.large out of stock -> fallback to ecs.c6.large (SpotDuration=1) succeeds.
+		if call.instanceType == "ecs.e-c1m1.large" && call.spotDuration == "1" {
+			return resp(400, `{"Code":"InvalidSpotDuration.NotSupported","RequestId":"req-sd","Message":"unsupported"}`), nil
+		}
+		if call.instanceType == "ecs.u1-c1m1.large" {
+			return resp(403, `{"Code":"OperationDenied.NoStock","RequestId":"req-ns","Message":"no stock"}`), nil
+		}
+		return resp(200, fmt.Sprintf(`{"RequestId":"req-ok","InstanceIdSets":{"InstanceIdSet":["i-spot-%d"]}}`, len(calls))), nil
+	})
+	defer func() { aliyunClientTransport = prevTransport }()
+
+	ecsClient, _, _, err := newAliyunClients(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	countsByType := map[string]int{}
+	err = createInstancesLoop(context.Background(), cfg, 1, 10, 0, func(ctx context.Context, key string, opAmount int, details createDetails) (string, error) {
+		req := buildRunInstancesRequest(cfg, operation{Key: key, Amount: opAmount}, details, "#!/bin/sh\necho ok\n")
+		_, callErr := ecsClient.RunInstances(req)
+		if callErr == nil {
+			countsByType[details.InstanceType] += opAmount
+			return "done", nil
+		}
+		var serverErr *sdkerrors.ServerError
+		if errors.As(callErr, &serverErr) && serverErr.HttpStatus() > 0 && serverErr.HttpStatus() < 500 {
+			return "failed", callErr
+		}
+		return "unknown", callErr
+	})
+	if err != nil {
+		t.Fatalf("createInstancesLoop failed: %v", err)
+	}
+	totalCreated := 0
+	for _, n := range countsByType {
+		totalCreated += n
+	}
+	if totalCreated != 10 {
+		t.Fatalf("created %d instances, want 10 (counts=%v)", totalCreated, countsByType)
+	}
+	if countsByType["ecs.e-c1m1.large"] == 0 || countsByType["ecs.c6.large"] == 0 {
+		t.Fatalf("expected multi-SKU spread and NoStock fallback, got %v", countsByType)
+	}
+	if calls[0].spotStrategy != "SpotAsPriceGo" || calls[0].spotDuration != "1" || calls[1].instanceType != "ecs.e-c1m1.large" || calls[1].spotDuration != "0" {
+		t.Fatalf("expected SpotDuration=1 then immediate fallback to SpotDuration=0 on same SKU, got calls[0..1]=%+v", calls[:2])
+	}
+	// Verify SpotDuration=1 unsupported memory skips repeated SpotDuration=1 failures on ecs.e-c1m1.large.
+	eSpot1Calls := 0
+	for _, c := range calls {
+		if c.instanceType == "ecs.e-c1m1.large" && c.spotDuration == "1" {
+			eSpot1Calls++
+		}
+	}
+	if eSpot1Calls != 1 {
+		t.Fatalf("expected SpotDuration=1 retried 0 extra times on unsupported SKU, got %d calls", eSpot1Calls)
 	}
 }

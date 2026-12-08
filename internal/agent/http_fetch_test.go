@@ -454,3 +454,102 @@ func TestHTTPFetchPostgresClaimFenceAndMicrobatch(t *testing.T) {
 		t.Fatal("independent work/receipts", logical, err)
 	}
 }
+
+func TestHTTPFetchRescheduledSchemeUpgradeKeepsAssignmentOrigin(t *testing.T) {
+	var mu sync.Mutex
+	var ownershipReqs []httpcredit.OwnershipRequest
+	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tasks/upgrade-rescheduled/http-ownership" {
+			http.Error(w, "unexpected path", 404)
+			return
+		}
+		var req httpcredit.OwnershipRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		mu.Lock()
+		ownershipReqs = append(ownershipReqs, req)
+		mu.Unlock()
+		if !req.Release && (req.Host != "127.0.0.1" || req.Port != 80) {
+			http.Error(w, "ownership origin does not match task", 400)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(httpcredit.OwnershipResponse{
+			Granted:          !req.Release,
+			Released:         req.Release,
+			ID:               req.ID,
+			TaskID:           "upgrade-rescheduled",
+			AttemptNo:        req.AttemptNo,
+			FetchVersion:     1,
+			FetchLanes:       []int{0, 1},
+			FetchMaxRequests: 16,
+		})
+	}))
+	defer central.Close()
+
+	a, err := New(Config{
+		ControlURL:          central.URL,
+		JoinToken:           "fixture",
+		InstanceID:          "fetch-instance",
+		Hostname:            "fixture",
+		SessionID:           "fetch-session",
+		AllowPrivateTargets: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.workerID, a.client.workerToken = "fetch-worker", "control-only-token"
+	payload, _ := json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: 80}},
+		"max_requests":       16,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx = a.withHTTPBudget(ctx, Task{
+		ID:                   "upgrade-rescheduled",
+		AttemptNo:            6,
+		Type:                 "http",
+		Payload:              payload,
+		HTTPOwnershipVersion: 1,
+	})
+
+	// Simulate active phase entry URL after http:80 redirected to https://127.0.0.1/ (port 443),
+	// rescheduled onto AttemptNo=6, while original task endpoint remains port 80.
+	activeBase, _ := url.Parse("https://127.0.0.1/")
+	budget := &webEntryBudget{maximum: 8}
+	identity := webevidence.ExecutionIdentity{TaskID: "upgrade-rescheduled", AttemptNo: 6, EntryID: "entry-80", EntryURL: "http://127.0.0.1:80/"}
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", activeBase, true, &webAdmissionLimit{entry: budget, maxRequests: 8, permitPort: "80"})
+	if err != nil {
+		t.Fatalf("startHTTPFetch failed on upgraded origin: %v", err)
+	}
+	// Verify security guards remain intact: HTTPS lock and metadata IP blocking.
+	if resp := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: "127.0.0.1", SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: "http://127.0.0.1/downgrade",
+	}); resp.StopReason != "fetch_outside_origin" {
+		t.Fatalf("expected https->http downgrade blocked, got %+v", resp)
+	}
+	// Perform one HTTPS request on the upgraded origin (will fail dial on 127.0.0.1:443 or succeed if bound,
+	// either way consuming LogicalAttempts=1 so closeFetch() posts a checkpoint to /http-ownership).
+	_ = fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: "127.0.0.1", SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: "https://127.0.0.1/login",
+	})
+	if err := closeFetch(); err != nil {
+		t.Fatalf("closeFetch checkpoint failed (expected port 80 origin match): %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(ownershipReqs) < 2 {
+		t.Fatalf("expected acquire + checkpoint /http-ownership calls, got %d", len(ownershipReqs))
+	}
+	for i, req := range ownershipReqs {
+		if req.AttemptNo != 6 || req.Host != "127.0.0.1" || req.Port != 80 {
+			t.Fatalf("ownership req[%d] origin/attempt mismatch: %+v", i, req)
+		}
+	}
+}

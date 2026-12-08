@@ -40,6 +40,7 @@ type managedInstance struct {
 type createDetails struct {
 	InstanceType string `json:"instance_type"`
 	VSwitchID    string `json:"vswitch_id"`
+	SpotDuration *int   `json:"spot_duration,omitempty"`
 }
 
 type operation struct {
@@ -528,6 +529,8 @@ func capacityDeficit(desired, visible, reserved int) int {
 	return 0
 }
 
+type createRunner func(ctx context.Context, key string, amount int, details createDetails) (state string, err error)
+
 func (c *controller) createInstances(ctx context.Context, generation int64, amount int) error {
 	if amount <= 0 {
 		return nil
@@ -537,25 +540,117 @@ func (c *controller) createInstances(ctx context.Context, generation int64, amou
 		AND pool_id=$1 AND operation='create' AND generation=$2`, c.cfg.poolID, generation).Scan(&sequence); err != nil {
 		return err
 	}
-	placements := len(c.cfg.instanceTypes) * len(c.cfg.vswitchIDs)
-	choice := sequence % placements
-	details := createDetails{
-		InstanceType: c.cfg.instanceTypes[choice%len(c.cfg.instanceTypes)],
-		VSwitchID:    c.cfg.vswitchIDs[(choice/len(c.cfg.instanceTypes))%len(c.cfg.vswitchIDs)],
+	return createInstancesLoop(ctx, c.cfg, generation, amount, sequence, func(ctx context.Context, key string, opAmount int, details createDetails) (string, error) {
+		encoded, _ := json.Marshal(details)
+		result, err := c.db.Exec(ctx, `INSERT INTO cloud_operations
+			(idempotency_key,provider,pool_id,operation,state,generation,amount,details)
+			VALUES($1,'aliyun',$2,'create','prepared',$3,$4,$5) ON CONFLICT DO NOTHING`,
+			key, c.cfg.poolID, generation, opAmount, encoded)
+		if err != nil {
+			return "unknown", err
+		}
+		if result.RowsAffected() == 0 {
+			return "done", nil
+		}
+		err = c.runCreateOperation(ctx, operation{Key: key, State: "prepared", Generation: generation, Amount: opAmount, Details: encoded}, details)
+		if err == nil {
+			return "done", nil
+		}
+		var serverErr *sdkerrors.ServerError
+		if errors.As(err, &serverErr) && serverErr.HttpStatus() > 0 && serverErr.HttpStatus() < 500 {
+			return "failed", err
+		}
+		return "unknown", err
+	})
+}
+
+func createInstancesLoop(ctx context.Context, cfg config, generation int64, amount, sequence int, execOp createRunner) error {
+	placements := len(cfg.instanceTypes) * len(cfg.vswitchIDs)
+	if placements == 0 {
+		return errors.New("no instance type or vswitch placement configured")
 	}
-	key := operationKey(c.cfg.poolID, "create", generation, sequence+1)
-	encoded, _ := json.Marshal(details)
-	result, err := c.db.Exec(ctx, `INSERT INTO cloud_operations
-		(idempotency_key,provider,pool_id,operation,state,generation,amount,details)
-		VALUES($1,'aliyun',$2,'create','prepared',$3,$4,$5) ON CONFLICT DO NOTHING`,
-		key, c.cfg.poolID, generation, amount, encoded)
-	if err != nil {
-		return err
+	chunks := []int{amount}
+	if len(cfg.instanceTypes) > 1 && amount > 1 {
+		chunks = make([]int, amount)
+		for i := range chunks {
+			chunks[i] = 1
+		}
 	}
-	if result.RowsAffected() == 0 {
-		return nil
+	nextSeq := sequence
+	placementCursor := sequence % placements
+	spot1Unsupported := make(map[string]bool)
+	for _, opAmount := range chunks {
+		var lastErr error
+		created := false
+		for offset := 0; offset < placements && !created; offset++ {
+			idx := (placementCursor + offset) % placements
+			instType := cfg.instanceTypes[idx%len(cfg.instanceTypes)]
+			vswID := cfg.vswitchIDs[(idx/len(cfg.instanceTypes))%len(cfg.vswitchIDs)]
+			durations := []int{1, 0}
+			if spot1Unsupported[instType] {
+				durations = []int{0}
+			}
+			for _, dur := range durations {
+				nextSeq++
+				spotDuration := dur
+				details := createDetails{
+					InstanceType: instType,
+					VSwitchID:    vswID,
+					SpotDuration: &spotDuration,
+				}
+				key := operationKey(cfg.poolID, "create", generation, nextSeq)
+				state, err := execOp(ctx, key, opAmount, details)
+				if err == nil {
+					created = true
+					placementCursor = (idx + 1) % placements
+					break
+				}
+				lastErr = err
+				if state != "failed" {
+					return err
+				}
+				var serverErr *sdkerrors.ServerError
+				if !errors.As(err, &serverErr) {
+					return err
+				}
+				code := serverErr.ErrorCode()
+				if dur == 1 && isSpotDurationFallbackError(code) {
+					if !strings.Contains(strings.ToLower(code), "stock") {
+						spot1Unsupported[instType] = true
+					}
+					continue
+				}
+				if isPlacementFallbackError(code) {
+					break
+				}
+				return err
+			}
+		}
+		if !created {
+			return lastErr
+		}
 	}
-	return c.runCreateOperation(ctx, operation{Key: key, State: "prepared", Generation: generation, Amount: amount, Details: encoded}, details)
+	return nil
+}
+
+func isSpotDurationFallbackError(code string) bool {
+	lower := strings.ToLower(code)
+	for _, marker := range []string{"spotduration", "invalidspot", "operationdenied", "nostock", "stock", "notsupported", "unsupported"} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPlacementFallbackError(code string) bool {
+	lower := strings.ToLower(code)
+	for _, marker := range []string{"nostock", "stock", "instancetype", "notonsale", "operationdenied", "notsupported", "unsupported", "vswitch", "zone"} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *controller) runCreateOperation(ctx context.Context, op operation, details createDetails) error {
@@ -576,30 +671,7 @@ func (c *controller) runCreateOperation(ctx context.Context, op operation, detai
 		return err
 	}
 	_, _ = c.db.Exec(ctx, `UPDATE cloud_operations SET state='calling',error='',updated_at=now() WHERE idempotency_key=$1`, op.Key)
-	request := ecs.CreateRunInstancesRequest()
-	request.ClientToken = op.Key
-	request.ImageId = cfg.imageID
-	request.InstanceType = details.InstanceType
-	request.VSwitchId = details.VSwitchID
-	request.ZoneId = cfg.zone
-	request.SecurityGroupId = cfg.securityGroupID
-	request.InstanceChargeType = "PostPaid"
-	request.InternetChargeType = "PayByTraffic"
-	request.InternetMaxBandwidthOut = requests.NewInteger(cfg.publicBandwidth)
-	request.IoOptimized = "optimized"
-	request.SpotStrategy = "SpotAsPriceGo"
-	request.SpotDuration = requests.NewInteger(0)
-	request.SpotInterruptionBehavior = "Terminate"
-	request.Amount = requests.NewInteger(op.Amount)
-	request.MinAmount = requests.NewInteger(op.Amount)
-	request.UniqueSuffix = requests.NewBoolean(true)
-	request.InstanceName = "scan-worker"
-	request.UserData = base64.StdEncoding.EncodeToString([]byte(script))
-	request.Tag = &[]ecs.RunInstancesTag{{Key: poolTag, Value: cfg.poolID}, {Key: operationTag, Value: op.Key}}
-	if cfg.priceLimit != nil {
-		request.SpotStrategy = "SpotWithPriceLimit"
-		request.SpotPriceLimit = requests.NewFloat(*cfg.priceLimit)
-	}
+	request := buildRunInstancesRequest(cfg, op, details, script)
 	response, callErr := c.ecs.RunInstances(request)
 	if callErr != nil {
 		state := "unknown"
@@ -639,6 +711,38 @@ func (c *controller) runCreateOperation(ctx context.Context, op operation, detai
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func buildRunInstancesRequest(cfg config, op operation, details createDetails, script string) *ecs.RunInstancesRequest {
+	request := ecs.CreateRunInstancesRequest()
+	request.ClientToken = op.Key
+	request.ImageId = cfg.imageID
+	request.InstanceType = details.InstanceType
+	request.VSwitchId = details.VSwitchID
+	request.ZoneId = cfg.zone
+	request.SecurityGroupId = cfg.securityGroupID
+	request.InstanceChargeType = "PostPaid"
+	request.InternetChargeType = "PayByTraffic"
+	request.InternetMaxBandwidthOut = requests.NewInteger(cfg.publicBandwidth)
+	request.IoOptimized = "optimized"
+	spotDuration := 0
+	if details.SpotDuration != nil {
+		spotDuration = *details.SpotDuration
+	}
+	request.SpotStrategy = "SpotAsPriceGo"
+	request.SpotDuration = requests.NewInteger(spotDuration)
+	request.SpotInterruptionBehavior = "Terminate"
+	request.Amount = requests.NewInteger(op.Amount)
+	request.MinAmount = requests.NewInteger(op.Amount)
+	request.UniqueSuffix = requests.NewBoolean(true)
+	request.InstanceName = "scan-worker"
+	request.UserData = base64.StdEncoding.EncodeToString([]byte(script))
+	request.Tag = &[]ecs.RunInstancesTag{{Key: poolTag, Value: cfg.poolID}, {Key: operationTag, Value: op.Key}}
+	if cfg.priceLimit != nil {
+		request.SpotStrategy = "SpotWithPriceLimit"
+		request.SpotPriceLimit = requests.NewFloat(*cfg.priceLimit)
+	}
+	return request
 }
 
 func (c *controller) deleteManaged(ctx context.Context, generation int64, ids []string) error {
