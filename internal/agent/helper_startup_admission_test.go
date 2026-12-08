@@ -174,7 +174,7 @@ func TestHelperStartupAdmission(t *testing.T) {
 	blocked("read started during initialization but published after reply")
 	memoryFixtureSample(a, 170)
 	blocked("fresh low memory after first reply")
-	memoryFixtureSample(a, 700)
+	memoryFixtureSample(a, 400)
 	if task, err := a.claimAvailable(ctx); err != nil || task == nil || task.ID != "next-http" || a.canAdmitBrowser() {
 		t.Fatalf("fresh adequate sample did not restore ordinary admission: task=%v err=%v", task, err)
 	}

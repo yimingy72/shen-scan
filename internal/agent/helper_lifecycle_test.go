@@ -375,3 +375,56 @@ func TestTwoGiBNodeBrowserMemoryAdmissionAndFingerprintReclaim(t *testing.T) {
 		t.Fatalf("expected browser_memory_paused=1 at 400MiB, got %v", heartbeat.Metrics["browser_memory_paused"])
 	}
 }
+
+func TestBrowserReclaimNoNestedRLockDeadlockWithWriter(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+	startMemoryFixtureSampler(t, a)
+	memoryFixtureSample(a, 500)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	// Exercise sequential reclaimIdleFingerprintsForBrowser() -> helperHTTPExecution()
+	// ordering while a concurrent writer (like quiesceHTTPHelpers) acquires Lock().
+	stopWriter := make(chan struct{})
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		for {
+			select {
+			case <-stopWriter:
+				return
+			default:
+				a.httpHelpers.Lock()
+				time.Sleep(time.Millisecond)
+				a.httpHelpers.Unlock()
+			}
+		}
+	}()
+
+	done := make(chan error, 1)
+	go func() {
+		for i := 0; i < 32; i++ {
+			a.reclaimIdleFingerprintsForBrowser()
+			endOwner, err := a.helperHTTPExecution(ctx, "93.184.216.34")
+			if err != nil {
+				done <- err
+				return
+			}
+			endOwner()
+		}
+		done <- nil
+	}()
+
+	select {
+	case err := <-done:
+		close(stopWriter)
+		<-writerDone
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		close(stopWriter)
+		t.Fatal("deadlock waiting for reclaimIdleFingerprintsForBrowser + helperHTTPExecution under writer contention")
+	}
+}

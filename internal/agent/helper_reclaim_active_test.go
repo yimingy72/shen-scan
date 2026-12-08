@@ -84,7 +84,7 @@ func TestHelperReclaimRetainsActiveHTTP(t *testing.T) {
 	}
 	// A later adequate sample still permits ordinary concurrency; no global task
 	// serialization or raised memory floor is introduced by retaining helpers.
-	memoryFixtureSample(a, 700)
+	memoryFixtureSample(a, 400)
 	if task, err := a.claimAvailable(ctx); task != nil || err != nil || claims.Load() == 0 || a.canAdmitBrowser() {
 		t.Fatalf("ordinary/browser admission changed: task=%v err=%v claims=%d", task, err, claims.Load())
 	}

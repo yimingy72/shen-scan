@@ -219,11 +219,13 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	}
 	// IP/helper/pool admission consumes the fixed task budget, not the page's
 	// render budget. The helper starts that one deadline after acquiring a slot.
+	// Reclaim idle fingerprint-worker memory before helperHTTPExecution acquires
+	// a.httpHelpers.RLock(), because reclaimIdleFingerprintsForBrowser also takes RLock().
+	a.reclaimIdleFingerprintsForBrowser()
 	endOwner, err := a.helperHTTPExecution(ctx, ip)
 	if err != nil {
 		return finish(err.Error())
 	}
-	a.reclaimIdleFingerprintsForBrowser()
 	output, err := a.browser.run(ctx, binary, input, a.resources)
 	endOwner()
 	if err != nil {
