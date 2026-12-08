@@ -94,7 +94,15 @@ func deriveServiceWebTasks(ctx context.Context, tx pgx.Tx, taskID, runID string,
 }
 
 func serviceNeedsWeb(o Observation) bool {
-	if o.Error != "" || o.Outcome == "error" || o.Outcome == "incomplete" || o.Outcome == "skipped" || o.Outcome == "skipped_by_policy" {
+	if o.Outcome == "skipped" || o.Outcome == "skipped_by_policy" || o.Outcome == "not_open" {
+		return false
+	}
+	// Preserve explicit Web candidates even when service probing hits a
+	// transient error/timeout so HTTP probing still runs without coverage gaps.
+	if o.WebCandidate != nil && *o.WebCandidate {
+		return true
+	}
+	if o.Error != "" || o.Outcome == "error" || o.Outcome == "incomplete" {
 		return false
 	}
 	// An explicit false is trusted only with protocol evidence. Agents write

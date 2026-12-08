@@ -58,7 +58,16 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 	if databaseURL == "" || adminToken == "" || joinToken == "" {
 		return nil, errors.New("DATABASE_URL, SCAN_ADMIN_TOKEN and SCAN_JOIN_TOKEN are required")
 	}
-	db, err := pgxpool.New(ctx, databaseURL)
+	poolCfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse database url: %w", err)
+	}
+	// Ensure sufficient connections for concurrent heartbeats, task claims,
+	// ownership leases, and dashboard queries on low-core hosts.
+	if poolCfg.MaxConns < 32 {
+		poolCfg.MaxConns = 32
+	}
+	db, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}

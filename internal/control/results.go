@@ -66,15 +66,29 @@ func backfillTargetKeys(ctx context.Context, db *pgxpool.Pool) error {
 	return initializeEarlyPorts(ctx, db)
 }
 
+const browserSupersededCTE = `browser_superseded AS MATERIALIZED (
+ SELECT DISTINCT (b.payload->'browser_parent'->>'observation_id') obs_id,
+  b.payload->>'source_task_id' src_task_id,
+  (b.payload->>'source_attempt_no')::int src_attempt_no,
+  b.payload->>'source_completion_id' src_completion_id
+ FROM tasks b
+ WHERE b.run_id=$1 AND b.state='completed' AND b.payload->>'phase'='browser'
+  AND EXISTS(SELECT 1 FROM assets ba WHERE ba.task_id=b.id AND ba.attempt_no=b.accepted_attempt_no)
+)`
+
 const currentResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.updated_at,t.error,t.coverage,tt.target_key FROM tasks t JOIN task_targets tt ON tt.task_id=t.id WHERE t.run_id=$1),
+ ` + browserSupersededCTE + `,
  ob AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key,t.payload task_payload FROM assets a JOIN tasks t
  ON t.id=a.task_id WHERE a.run_id=$1 AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
  AND (COALESCE(t.payload->>'phase','')<>'browser' OR EXISTS(SELECT 1 FROM tasks bp JOIN assets pa ON pa.task_id=bp.id AND pa.id=t.payload->'browser_parent'->>'observation_id' WHERE bp.id=t.payload->>'source_task_id' AND bp.state='completed' AND bp.accepted_attempt_no=(t.payload->>'source_attempt_no')::int AND bp.completion_id=t.payload->>'source_completion_id'))
- AND NOT EXISTS(SELECT 1 FROM tasks b JOIN assets ba ON ba.task_id=b.id AND ba.attempt_no=b.accepted_attempt_no
- WHERE b.run_id=t.run_id AND b.state='completed' AND b.payload->>'phase'='browser' AND b.payload->'browser_parent'->>'observation_id'=a.id
- AND b.payload->>'source_task_id'=t.id AND (b.payload->>'source_attempt_no')::int=t.accepted_attempt_no AND b.payload->>'source_completion_id'=t.completion_id))`
+ AND (a.observation->>'kind'<>'http' OR NOT EXISTS(SELECT 1 FROM browser_superseded bs WHERE bs.obs_id=a.id AND bs.src_task_id=t.id AND bs.src_attempt_no=t.accepted_attempt_no AND bs.src_completion_id=t.completion_id)))`
 
-const targetResults = currentResults + `,
+const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.updated_at,t.error,t.coverage,tt.target_key FROM tasks t JOIN task_targets tt ON tt.task_id=t.id WHERE t.run_id=$1),
+ ` + browserSupersededCTE + `,
+ ob AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key FROM assets a JOIN tasks t
+ ON t.id=a.task_id WHERE a.run_id=$1 AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
+ AND (COALESCE(t.payload->>'phase','')<>'browser' OR EXISTS(SELECT 1 FROM tasks bp JOIN assets pa ON pa.task_id=bp.id AND pa.id=t.payload->'browser_parent'->>'observation_id' WHERE bp.id=t.payload->>'source_task_id' AND bp.state='completed' AND bp.accepted_attempt_no=(t.payload->>'source_attempt_no')::int AND bp.completion_id=t.payload->>'source_completion_id'))
+ AND (a.observation->>'kind'<>'http' OR NOT EXISTS(SELECT 1 FROM browser_superseded bs WHERE bs.obs_id=a.id AND bs.src_task_id=t.id AND bs.src_attempt_no=t.accepted_attempt_no AND bs.src_completion_id=t.completion_id))),
  ts AS (SELECT target_key AS target,count(*) task_total,count(*) FILTER(WHERE state='completed') task_done,
  count(*) FILTER(WHERE state='failed') task_failed,COALESCE(max(NULLIF(error,'')) FILTER(WHERE state='failed'),'') failure_reason,
  CASE WHEN bool_or(state='leased') THEN 'running' WHEN bool_or(state='queued') THEN 'pending'
@@ -119,10 +133,18 @@ const portResultBase = `WITH latest AS (SELECT DISTINCT ON(a.observation->>'kind
  max(id) FILTER(WHERE observation->>'kind'='port') port_observation_id,max(positive_port_receipt_id) positive_port_receipt_id
  FROM latest GROUP BY (observation->>'port')::int)`
 
-const httpResultBase = currentResults + `, latest AS(SELECT DISTINCT ON(target_key,COALESCE(observation->>'url',observation->>'target')) * FROM ob WHERE observation->>'kind'='http' AND ($2='' OR target_key=$2)
+const httpResultBase = `WITH ` + browserSupersededCTE + `,
+ ob AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key FROM assets a JOIN tasks t
+ ON t.id=a.task_id WHERE a.run_id=$1 AND a.observation->>'kind'='http' AND ($2='' OR a.target_key=$2)
+ AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM port_positive_receipts p WHERE p.observation_id=a.id) OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))
+ AND (COALESCE(t.payload->>'phase','')<>'browser' OR EXISTS(SELECT 1 FROM tasks bp JOIN assets pa ON pa.task_id=bp.id AND pa.id=t.payload->'browser_parent'->>'observation_id' WHERE bp.id=t.payload->>'source_task_id' AND bp.state='completed' AND bp.accepted_attempt_no=(t.payload->>'source_attempt_no')::int AND bp.completion_id=t.payload->>'source_completion_id'))
+ AND NOT EXISTS(SELECT 1 FROM browser_superseded bs WHERE bs.obs_id=a.id AND bs.src_task_id=t.id AND bs.src_attempt_no=t.accepted_attempt_no AND bs.src_completion_id=t.completion_id)),
+ latest AS(SELECT DISTINCT ON(target_key,COALESCE(observation->>'url',observation->>'target')) * FROM ob
  ORDER BY target_key,COALESCE(observation->>'url',observation->>'target'),(COALESCE((observation->>'status_code')::int,0)>0) DESC,observed_at DESC,id DESC), filtered AS(SELECT * FROM latest WHERE ($3='' OR (observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'evidence'-'http_progress')::text ILIKE '%'||$3||'%' OR target_key ILIKE '%'||$3||'%') AND ($4='' OR $4='all' OR ($4='responded' AND COALESCE((observation->>'status_code')::int,0)>0) OR ($4='no_response' AND COALESCE((observation->>'status_code')::int,0)=0)))`
 
-const findingResultBase = currentResults + `, findings AS (SELECT * FROM ob WHERE observation->>'kind'='poc'),
+const findingResultBase = `WITH findings AS (SELECT a.id,a.task_id,a.observed_at,a.observation,a.target_key,t.payload task_payload FROM assets a JOIN tasks t
+ ON t.id=a.task_id WHERE a.run_id=$1 AND a.observation->>'kind'='poc'
+ AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR EXISTS(SELECT 1 FROM poc_template_receipts p WHERE p.observation_id=a.id))),
 	 filtered AS (SELECT * FROM findings WHERE ($2='all' OR observation->>'finding_status'=$2)
 	 AND ($3='' OR observation->>'severity'=$3) AND ($4='' OR
 	 (observation-'request_raw'-'response_raw'-'body_excerpt'-'headers')::text ILIKE '%'||$4||'%' OR target_key ILIKE '%'||$4||'%')
@@ -130,7 +152,7 @@ const findingResultBase = currentResults + `, findings AS (SELECT * FROM ob WHER
 
 const targetResultPageQuery = targetResults + `, page AS (SELECT * FROM filtered
  ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target LIMIT $4 OFFSET $5)
- SELECT (SELECT count(*) FROM filtered),count(*),COALESCE(sum(open_port_count),0),COALESCE(sum(http_count),0),count(*) FILTER(WHERE task_failed>0),count(*) FILTER(WHERE fingerprint_limited),
+ SELECT (SELECT count(*) FROM filtered),count(*),COALESCE(sum(open_port_count),0),COALESCE(sum(http_count),0),count(*) FILTER(WHERE task_failed>0 OR error_count>0),count(*) FILTER(WHERE fingerprint_limited),
  COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target) FROM page p),'[]'::jsonb) FROM results`
 
 const portResultPageQuery = portResultBase + `, page AS (SELECT * FROM ports WHERE is_open ORDER BY port LIMIT $3 OFFSET $4),

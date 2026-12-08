@@ -349,5 +349,29 @@ END $$;
 DROP TRIGGER IF EXISTS source_local_generation ON rule_library;
 CREATE TRIGGER source_local_generation AFTER INSERT OR UPDATE OR DELETE ON rule_library
  FOR EACH ROW EXECUTE FUNCTION source_local_generation();
+CREATE INDEX IF NOT EXISTS tasks_browser_parent_idx ON tasks(run_id, (payload->'browser_parent'->>'observation_id'))
+ WHERE state='completed' AND (payload->>'phase')='browser';
+CREATE INDEX IF NOT EXISTS assets_task_attempt_idx ON assets(task_id, attempt_no);
+CREATE INDEX IF NOT EXISTS assets_run_kind_idx ON assets(run_id, (observation->>'kind'), task_id, attempt_no);
+CREATE INDEX IF NOT EXISTS assets_port_http_kind_idx ON assets(run_id, target_key, (observation->>'kind'))
+ WHERE (observation->>'kind') IN ('port','service','http','poc');
+CREATE TABLE IF NOT EXISTS run_summaries (
+ run_id text PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+ run_status text NOT NULL,
+ run_updated_at timestamptz NOT NULL,
+ task_total bigint NOT NULL,
+ task_done bigint NOT NULL,
+ task_failed bigint NOT NULL,
+ asset_count bigint NOT NULL,
+ target_count bigint NOT NULL,
+ open_port_count bigint NOT NULL,
+ http_count bigint NOT NULL,
+ target_done bigint NOT NULL,
+ finding_count bigint NOT NULL,
+ verification_finding_count bigint NOT NULL,
+ check_match_count bigint NOT NULL,
+ discovery_match_count bigint NOT NULL,
+ checked_count bigint NOT NULL
+);
 
 `

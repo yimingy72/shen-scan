@@ -64,6 +64,35 @@ func NewFingersEngine(httpData, socketData, portData []byte) (*FingersEngine, er
 	return NewEngineWithPreset(httpfs, socketfs, preset)
 }
 
+func NewActiveFingersEngine(httpData, portData []byte) (*FingersEngine, error) {
+	var preset *utils.PortPreset
+	if portData != nil {
+		var ports []*utils.PortConfig
+		if err := yaml.Unmarshal(portData, &ports); err != nil {
+			return nil, err
+		}
+		preset = utils.NewPortPreset(ports)
+	} else if resources.PrePort != nil {
+		preset = resources.PrePort
+	}
+
+	httpfs, err := LoadFingers(httpData)
+	if err != nil {
+		return nil, err
+	}
+
+	engine := &FingersEngine{
+		HTTPFingers: httpfs,
+		Favicons:    favicon.NewFavicons(),
+		portPreset:  preset,
+		activeOnly:  true,
+	}
+	if err := engine.Compile(); err != nil {
+		return nil, err
+	}
+	return engine, nil
+}
+
 type FingersEngine struct {
 	HTTPFingers              Fingers
 	HTTPFingersActiveFingers Fingers
@@ -73,6 +102,7 @@ type FingersEngine struct {
 	MatchDetailEnabled       bool
 	httpKeywordIndex         *KeywordIndex
 	portPreset               *utils.PortPreset
+	activeOnly               bool
 }
 
 func (engine *FingersEngine) Name() string {
@@ -141,7 +171,9 @@ func (engine *FingersEngine) Compile() error {
 		}
 	}
 
-	engine.httpKeywordIndex = NewKeywordIndex(engine.HTTPFingers)
+	if !engine.activeOnly {
+		engine.httpKeywordIndex = NewKeywordIndex(engine.HTTPFingers)
+	}
 
 	if engine.SocketFingers != nil {
 		for _, finger := range engine.SocketFingers {
@@ -173,7 +205,9 @@ func (engine *FingersEngine) Append(fingers Fingers) error {
 			engine.addToSocketGroup(f)
 		}
 	}
-	engine.httpKeywordIndex = NewKeywordIndex(engine.HTTPFingers)
+	if !engine.activeOnly {
+		engine.httpKeywordIndex = NewKeywordIndex(engine.HTTPFingers)
+	}
 	return nil
 }
 

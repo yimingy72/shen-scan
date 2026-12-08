@@ -372,6 +372,7 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 	defer a.wg.Done()
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
+	var lastStatusPoll time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -380,14 +381,25 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 		}
 		a.httpOwners.mu.Lock()
 		any := len(a.httpOwners.ips) > 0
+		pollInterval := 3 * time.Second
+		for _, o := range a.httpOwners.ips {
+			if o.req.FetchVersion == 0 {
+				pollInterval = 250 * time.Millisecond
+				break
+			}
+		}
 		a.httpOwners.mu.Unlock()
 		if !any {
 			continue
 		}
 		var status httpcredit.OwnershipStatus
-		statusCtx, cancel := context.WithTimeout(ctx, time.Second)
-		_, err := a.client.do(statusCtx, a.client.control, http.MethodPost, "/api/http-ownership/status", a.client.workerToken, httpcredit.OwnershipStatusRequest{WorkerID: a.workerID, SessionID: a.cfg.SessionID, Nonce: a.creditNonce}, &status)
-		cancel()
+		err := errors.New("skipped poll")
+		if lastStatusPoll.IsZero() || time.Since(lastStatusPoll) >= pollInterval {
+			lastStatusPoll = time.Now()
+			statusCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			_, err = a.client.do(statusCtx, a.client.control, http.MethodPost, "/api/http-ownership/status", a.client.workerToken, httpcredit.OwnershipStatusRequest{WorkerID: a.workerID, SessionID: a.cfg.SessionID, Nonce: a.creditNonce}, &status)
+			cancel()
+		}
 		needStop := false
 		a.httpOwners.mu.Lock()
 		if err == nil {
@@ -419,8 +431,10 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 func (a *Agent) releaseIdleHTTPOwners(ctx context.Context, all bool) {
 	a.httpOwners.mu.Lock()
 	var idle []*httpOwner
+	now := time.Now()
 	for _, o := range a.httpOwners.ips {
-		if o.id != "" && o.users == 0 && !o.pinned && !o.releasing && (all || o.draining) {
+		idleExpired := !o.last.IsZero() && now.Sub(o.last) >= 2*time.Second
+		if o.id != "" && o.users == 0 && !o.pinned && !o.releasing && (all || o.draining || idleExpired) {
 			o.releasing = true
 			idle = append(idle, o)
 		}
@@ -441,7 +455,7 @@ func (a *Agent) releaseIdleHTTPOwners(ctx context.Context, all bool) {
 			req.Release = true
 			req.Quiescent = true
 			var out httpcredit.OwnershipResponse
-			releaseCtx, cancel := context.WithTimeout(ctx, time.Second)
+			releaseCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			_, err := a.client.do(releaseCtx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(o.taskID)+"/http-ownership", a.client.workerToken, req, &out)
 			cancel()
 			a.httpOwners.mu.Lock()

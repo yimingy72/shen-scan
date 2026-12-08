@@ -382,29 +382,19 @@ func settleHTTPCredit(ctx context.Context, tx pgx.Tx, taskID string, req httpPer
 }
 
 func lockHTTPExecution(ctx context.Context, tx pgx.Tx, taskID string, req httpPermitRequest) (time.Time, time.Time, []byte, error) {
-	// Match cancellation/renewal's run-before-task lock order. Otherwise a
-	// cancellation holding the run row could deadlock a reader holding the task.
-	var runID string
-	var payload []byte
-	err := tx.QueryRow(ctx, `SELECT r.id FROM runs r WHERE r.id=(SELECT run_id FROM tasks WHERE id=$1) FOR SHARE`, taskID).Scan(&runID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, time.Time{}, nil, errors.New("HTTP execution is stale")
-	}
-	if err != nil {
-		return time.Time{}, time.Time{}, nil, errors.New("lock HTTP run failed")
-	}
 	var token []byte
 	var lease, rate time.Time
-	// Share locks serialize with task completion/cancel, run pause/cancel and worker
-	// registration. Revalidate the token inside this transaction to fence rotation.
-	err = tx.QueryRow(ctx, `SELECT w.token_hash,t.lease_until,t.rate_until,t.payload FROM tasks t JOIN runs r ON r.id=t.run_id JOIN workers w ON w.id=t.worker_id
+	var payload []byte
+	// Lock only the task row so HTTP permit/ownership checks never block behind
+	// runs FOR UPDATE or block worker heartbeats (UPDATE workers).
+	err := tx.QueryRow(ctx, `SELECT w.token_hash,t.lease_until,t.rate_until,t.payload FROM tasks t JOIN runs r ON r.id=t.run_id JOIN workers w ON w.id=t.worker_id
  WHERE t.id=$1 AND t.worker_id=$2 AND t.session_id=$3 AND w.session_id=$3 AND t.attempt_no=$4
  AND t.type IN('http','poc','service') AND t.state='leased' AND t.lease_until>clock_timestamp() AND t.rate_until>clock_timestamp()
  AND r.status IN('pending','running') AND w.status IN('ready','running','draining')
  AND EXISTS(SELECT 1 FROM worker_pool WHERE enabled)
  AND EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.worker_id=w.id AND q.session_id=t.session_id AND q.dimension=CASE WHEN t.type='service' THEN 'service_jobs' ELSE 'web_jobs' END AND q.state='active' AND q.valid_until>clock_timestamp())
  AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state IN('suspect','revoking'))
- FOR UPDATE OF t FOR SHARE OF r,w`, taskID, req.WorkerID, req.SessionID, req.AttemptNo).Scan(&token, &lease, &rate, &payload)
+ FOR UPDATE OF t`, taskID, req.WorkerID, req.SessionID, req.AttemptNo).Scan(&token, &lease, &rate, &payload)
 	hash, ok := ctx.Value(workerTokenKey{}).([32]byte)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && (!ok || subtle.ConstantTimeCompare(token, hash[:]) != 1) {
 		return time.Time{}, time.Time{}, nil, errors.New("HTTP execution is stale or stopped")
@@ -466,14 +456,10 @@ func lockSharedCreditSettlement(ctx context.Context, tx pgx.Tx, taskID string, r
 		_, _, payload, err := lockHTTPExecution(ctx, tx, taskID, req)
 		return payload, err
 	}
-	var runID string
-	if err := tx.QueryRow(ctx, `SELECT r.id FROM runs r WHERE r.id=(SELECT run_id FROM tasks WHERE id=$1) FOR SHARE`, taskID).Scan(&runID); err != nil {
-		return nil, err
-	}
 	var payload, token []byte
 	err := tx.QueryRow(ctx, `SELECT t.payload,w.token_hash FROM tasks t JOIN workers w ON w.id=t.worker_id
  WHERE t.id=$1 AND t.attempt_no=$2 AND t.worker_id=$3 AND t.session_id=$4 AND w.session_id=$4 AND t.state='completed' AND t.type IN('http','service')
- FOR UPDATE OF t FOR SHARE OF w`, taskID, req.AttemptNo, req.WorkerID, req.SessionID).Scan(&payload, &token)
+ FOR UPDATE OF t`, taskID, req.AttemptNo, req.WorkerID, req.SessionID).Scan(&payload, &token)
 	hash, ok := ctx.Value(workerTokenKey{}).([32]byte)
 	if err != nil || !ok || subtle.ConstantTimeCompare(token, hash[:]) != 1 || !sharedCreditPayload(payload) {
 		return nil, errors.New("session credit settlement is stale or budgeted")

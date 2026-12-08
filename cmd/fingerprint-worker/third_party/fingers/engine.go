@@ -46,21 +46,28 @@ var (
 )
 
 func NewEngine(engines ...string) (*Engine, error) {
-	return newEngine(false, engines...)
+	return newEngine(false, false, engines...)
 }
 
 // NewHTTPEngine retains the same HTTP rules, identities and aliases without
 // loading service-only rules. HTTP workers never call the socket matcher.
 func NewHTTPEngine(engines ...string) (*Engine, error) {
-	return newEngine(true, engines...)
+	return newEngine(true, false, engines...)
 }
 
-func newEngine(httpOnly bool, engines ...string) (*Engine, error) {
+// NewActiveHTTPEngine loads HTTP active templates without compiling passive
+// Aho-Corasick DFAs (~164 MiB), used when passive scanning runs via passive IR.
+func NewActiveHTTPEngine(engines ...string) (*Engine, error) {
+	return newEngine(true, true, engines...)
+}
+
+func newEngine(httpOnly, activeOnly bool, engines ...string) (*Engine, error) {
 	if engines == nil {
 		engines = DefaultEnableEngines
 	}
 	engine := &Engine{
 		httpOnly:     httpOnly,
+		activeOnly:   activeOnly,
 		EnginesImpl:  make(map[string]EngineImpl),
 		Enabled:      make(map[string]bool),
 		Capabilities: make(map[string]common.EngineCapability),
@@ -100,6 +107,7 @@ type EngineImpl interface {
 
 type Engine struct {
 	httpOnly    bool
+	activeOnly  bool
 	EnginesImpl map[string]EngineImpl
 	*alias.Aliases
 	Enabled      map[string]bool
@@ -178,24 +186,37 @@ func (engine *Engine) InitEngine(name string) error {
 	if _, ok := engine.EnginesImpl[name]; !ok {
 		switch name {
 		case FingersEngine:
-			socketData := resources.FingersSocketData
-			if engine.httpOnly {
-				socketData = []byte("[]")
+			if engine.activeOnly {
+				impl, err = fingers.NewActiveFingersEngine(
+					resources.FingersHTTPData,
+					resources.PortData,
+				)
+			} else {
+				socketData := resources.FingersSocketData
+				if engine.httpOnly {
+					socketData = []byte("[]")
+				}
+				impl, err = fingers.NewFingersEngine(
+					resources.FingersHTTPData,
+					socketData,
+					resources.PortData,
+				)
 			}
-			impl, err = fingers.NewFingersEngine(
-				resources.FingersHTTPData,
-				socketData,
-				resources.PortData,
-			)
 		case FingerPrintEngine:
-			serviceData := resources.FingerprinthubServiceData
-			if engine.httpOnly {
-				serviceData = []byte("[]")
+			if engine.activeOnly {
+				impl, err = fingerprinthub.NewActiveEngine(
+					resources.FingerprinthubWebData,
+				)
+			} else {
+				serviceData := resources.FingerprinthubServiceData
+				if engine.httpOnly {
+					serviceData = []byte("[]")
+				}
+				impl, err = fingerprinthub.NewFingerPrintHubEngine(
+					resources.FingerprinthubWebData,
+					serviceData,
+				)
 			}
-			impl, err = fingerprinthub.NewFingerPrintHubEngine(
-				resources.FingerprinthubWebData,
-				serviceData,
-			)
 		case WappalyzerEngine:
 			impl, err = wappalyzer.NewWappalyzeEngine(resources.WappalyzerData)
 		case EHoleEngine:

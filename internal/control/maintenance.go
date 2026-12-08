@@ -49,7 +49,8 @@ func (s *Server) maintainExecutionRows(ctx context.Context) error {
 		}
 		_, cursorErr = s.db.Exec(ctx, `UPDATE runs SET status=CASE WHEN status='pending' AND EXISTS(
  SELECT 1 FROM tasks WHERE run_id=runs.id AND state='leased') THEN 'running' ELSE status END,
- last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3 WHERE id=$1`, hint.run, hint.target, hint.service)
+ last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3
+ WHERE id IN (SELECT id FROM runs WHERE id=$1 AND (status='pending' OR last_claim_target_key IS DISTINCT FROM $2 OR last_service_claim_target_key IS DISTINCT FROM $3 OR last_claim_at < now()-interval '5 seconds') FOR UPDATE SKIP LOCKED)`, hint.run, hint.target, hint.service)
 		if cursorErr != nil {
 			return false
 		}
@@ -83,7 +84,12 @@ func (s *Server) maintainExecutionRows(ctx context.Context) error {
  AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state='active' AND q.valid_until>now()
  AND q.dimension=CASE WHEN t.type='service' THEN 'service_jobs' ELSE 'web_jobs' END)
  AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no
- AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state IN('suspect','revoking')));`)
+ AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state IN('suspect','revoking')));
+ DELETE FROM http_inflight_owners WHERE id IN(
+  SELECT o.id FROM http_inflight_owners o
+  WHERE o.created_at<clock_timestamp()-interval '5 minutes'
+  AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.epoch=o.id AND q.state<>'released')
+  LIMIT 256 FOR UPDATE SKIP LOCKED);`)
 	if err != nil {
 		return err
 	}

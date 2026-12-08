@@ -39,16 +39,22 @@ type FingerPrintHubEngine struct {
 
 // NewFingerPrintHubEngine creates a new engine instance.
 func NewFingerPrintHubEngine(webData, serviceData []byte) (*FingerPrintHubEngine, error) {
-	return newFingerPrintHubEngine(webData, serviceData, true)
+	return newFingerPrintHubEngine(webData, serviceData, true, true)
+}
+
+// NewActiveEngine builds only the active HTTP execution metadata and templates,
+// skipping the ~94 MiB passive Aho-Corasick DFA used by passive WebMatch.
+func NewActiveEngine(webData []byte) (*FingerPrintHubEngine, error) {
+	return newFingerPrintHubEngine(webData, []byte("[]"), true, false)
 }
 
 // NewPassiveEngine keeps only compatibility response matchers, without the
 // second set of compiled network templates used by active SDK execution.
 func NewPassiveEngine(webData []byte) (*FingerPrintHubEngine, error) {
-	return newFingerPrintHubEngine(webData, []byte("[]"), false)
+	return newFingerPrintHubEngine(webData, []byte("[]"), false, true)
 }
 
-func newFingerPrintHubEngine(webData, serviceData []byte, active bool) (*FingerPrintHubEngine, error) {
+func newFingerPrintHubEngine(webData, serviceData []byte, active, buildKeywordIndex bool) (*FingerPrintHubEngine, error) {
 	engine := &FingerPrintHubEngine{
 		CaseInsensitive: false,
 	}
@@ -83,7 +89,9 @@ func newFingerPrintHubEngine(webData, serviceData []byte, active bool) (*FingerP
 
 	logs.Log.Infof("resources type=fingerprints source=fingerprinthub web=%d", webCount)
 
-	engine.webTemplateIndex = NewTemplateKeywordIndex(engine.webTemplates)
+	if buildKeywordIndex {
+		engine.webTemplateIndex = NewTemplateKeywordIndex(engine.webTemplates)
+	}
 
 	return engine, nil
 }
@@ -229,7 +237,15 @@ func (engine *FingerPrintHubEngine) WebMatch(content []byte) common.Frameworks {
 		lowerHeaderStr = strings.ToLower(headerStr)
 	}
 
-	mr := engine.webTemplateIndex.Match(lowerHeaderStr, lowerBodyStr)
+	var mr MatchResult
+	if engine.webTemplateIndex != nil {
+		mr = engine.webTemplateIndex.Match(lowerHeaderStr, lowerBodyStr)
+	} else {
+		mr.NeedsCheck = make(map[int]bool, len(engine.webTemplates))
+		for i := range engine.webTemplates {
+			mr.NeedsCheck[i] = true
+		}
+	}
 
 	if engine.CaseInsensitive && !engine.MatchDetailEnabled {
 		for _, ti := range sortedIndices(mr.Matched) {
@@ -325,7 +341,15 @@ func (engine *FingerPrintHubEngine) WebMatchWithIconsAtURL(content []byte, icons
 	// still checks URL scope, matcher conditions, case, negatives and favicon.
 	body, _ := event["body"].(string)
 	header, _ := event["all_headers"].(string)
-	candidates := engine.webTemplateIndex.Match(strings.ToLower(header), strings.ToLower(body))
+	var candidates MatchResult
+	if engine.webTemplateIndex != nil {
+		candidates = engine.webTemplateIndex.Match(strings.ToLower(header), strings.ToLower(body))
+	} else {
+		candidates.NeedsCheck = make(map[int]bool, len(engine.webTemplates))
+		for i := range engine.webTemplates {
+			candidates.NeedsCheck[i] = true
+		}
+	}
 	for i := range candidates.Matched {
 		candidates.NeedsCheck[i] = true
 	}

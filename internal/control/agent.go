@@ -559,7 +559,7 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
             AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$2 AND t.session_id=$3))
             AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
             AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
- AND (t.type='port' OR COALESCE((SELECT rules_snapshot->>'http_fetch_profile' FROM runs WHERE id=t.run_id),'')='' OR NOT EXISTS(
+ AND (t.type='port' OR COALESCE(r.rules_snapshot->>'http_fetch_profile','')='' OR NOT EXISTS(
  SELECT 1 FROM target_quotas owner WHERE owner.state<>'released' AND owner.dimension IN('service_jobs','web_jobs','http_inflight')
  AND (owner.worker_id<>$2 OR owner.session_id<>$3)
  AND (owner.scope=t.target_key OR owner.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id WHERE bound.run_id=t.run_id AND bound.target_key=t.target_key))))
@@ -602,7 +602,7 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var rateProfile string
-	if err = tx.QueryRow(r.Context(), `SELECT id,COALESCE(rules_snapshot->>'http_fetch_profile',''),COALESCE(rules_snapshot->>'http_rate_profile','safe') FROM runs WHERE id=$1 AND status IN('pending','running') FOR SHARE`, runID).Scan(&runID, &fetchProfile, &rateProfile); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT id,COALESCE(rules_snapshot->>'http_fetch_profile',''),COALESCE(rules_snapshot->>'http_rate_profile','safe') FROM runs WHERE id=$1 AND status IN('pending','running')`, runID).Scan(&runID, &fetchProfile, &rateProfile); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeJSON(w, 200, map[string]any{"task": nil})
 		} else {
@@ -634,7 +634,15 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 	blocked, claimed := false, false
 	serverTime := utcNow()
 	leaseUntil, rateUntil := serverTime.Add(leaseDuration), serverTime.Add(rateDuration)
-	for tried := 0; tried < candidateLimit; {
+	for tried := 0; ; {
+		if tried >= candidateLimit {
+			if retry {
+				retry = false
+				tried = 0
+				continue
+			}
+			break
+		}
 		err = tx.QueryRow(r.Context(), `WITH candidates AS MATERIALIZED (SELECT next.*,
                 row_number() OVER (PARTITION BY lane.service ORDER BY next.reserved DESC NULLS LAST,
                     CASE WHEN NOT $5 AND next.target_key<=CASE WHEN next.type='service' THEN $22 ELSE $7 END THEN 1 ELSE 0 END,
@@ -655,7 +663,7 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
             AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$3 AND t.session_id=$4))
             AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
             AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
- AND (t.type='port' OR COALESCE((SELECT rules_snapshot->>'http_fetch_profile' FROM runs WHERE id=t.run_id),'')='' OR NOT EXISTS(
+ AND (t.type='port' OR $29 OR NOT EXISTS(
  SELECT 1 FROM target_quotas owner WHERE owner.state<>'released' AND owner.dimension IN('service_jobs','web_jobs','http_inflight')
  AND (owner.worker_id<>$3 OR owner.session_id<>$4)
  AND (owner.scope=t.target_key OR owner.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id WHERE bound.run_id=t.run_id AND bound.target_key=t.target_key))))
@@ -687,12 +695,13 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
                 t.target_key,t.created_at,t.id LIMIT 32
             ) AS next
             WHERE NOT $5 OR lane.service)
-            SELECT t.id,t.run_id,t.type,t.payload,t.target_key FROM candidates c JOIN tasks t ON t.id=c.id
-            WHERE (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
+            SELECT t.id,t.run_id,t.type,t.payload,t.target_key FROM candidates c JOIN tasks t ON t.id=c.id JOIN runs r ON r.id=t.run_id
+            WHERE r.status IN('pending','running')
+            AND (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
                 OR (NOT $5 AND t.state='queued' AND t.attempt_no=0))
             ORDER BY c.reserved DESC NULLS LAST,c.position,c.created_at,c.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED`,
 			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
-			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile).Scan(
+			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile, fetchProfile == "").Scan(
 			&taskID, &runID, &typeName, &payload, &targetKey)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if retry {
@@ -947,17 +956,12 @@ func (s *Server) renewTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "renew task failed")
 		return
 	}
-	var runStatus string
-	if err = tx.QueryRow(r.Context(), `SELECT status FROM runs WHERE id=$1 FOR SHARE`, runID).Scan(&runStatus); err != nil {
-		writeError(w, http.StatusInternalServerError, "renew task failed")
-		return
-	}
-	var state, typeName string
+	var state, typeName, runStatus string
 	var payload []byte
 	var currentLease *time.Time
-	err = tx.QueryRow(r.Context(), `SELECT state,lease_until,type,payload FROM tasks
-		WHERE id=$1 AND run_id=$2 AND worker_id=$3 AND session_id=$4 AND attempt_no=$5 FOR UPDATE`,
-		r.PathValue("id"), runID, identity.WorkerID, identity.SessionID, identity.AttemptNo).Scan(&state, &currentLease, &typeName, &payload)
+	err = tx.QueryRow(r.Context(), `SELECT t.state,t.lease_until,t.type,t.payload,r.status FROM tasks t JOIN runs r ON r.id=t.run_id
+		WHERE t.id=$1 AND t.run_id=$2 AND t.worker_id=$3 AND t.session_id=$4 AND t.attempt_no=$5 FOR UPDATE OF t`,
+		r.PathValue("id"), runID, identity.WorkerID, identity.SessionID, identity.AttemptNo).Scan(&state, &currentLease, &typeName, &payload, &runStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "task execution is stale")
 		return
@@ -1078,15 +1082,18 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "store batch failed")
 		return
 	}
-	// Serialize derived work with completion/cancellation, always locking run before task.
-	var lockedRunID string
-	if err = tx.QueryRow(r.Context(), `SELECT run_id FROM tasks WHERE id=$1`, r.PathValue("id")).Scan(&lockedRunID); err != nil {
+	// Lock runs FOR UPDATE only for port batches (which derive new tasks on the
+	// run). Service/HTTP/PoC batches lock only the task row to avoid run lock convoys.
+	var lockedRunID, lockedType string
+	if err = tx.QueryRow(r.Context(), `SELECT run_id,type FROM tasks WHERE id=$1`, r.PathValue("id")).Scan(&lockedRunID, &lockedType); err != nil {
 		writeError(w, http.StatusConflict, "task execution is stale")
 		return
 	}
-	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, lockedRunID).Scan(&lockedRunID); err != nil {
-		writeError(w, http.StatusInternalServerError, "lock source run failed")
-		return
+	if lockedType == "port" {
+		if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, lockedRunID).Scan(&lockedRunID); err != nil {
+			writeError(w, http.StatusInternalServerError, "lock source run failed")
+			return
+		}
 	}
 	var runID, typeName, state, sourceTarget string
 	var payload json.RawMessage
@@ -1829,5 +1836,8 @@ func finalizeRun(ctx context.Context, tx pgx.Tx, runID string) error {
 		status = "failed"
 	}
 	_, err := tx.Exec(ctx, `UPDATE runs SET status=$1,error=COALESCE((SELECT NULLIF(error,'') FROM tasks WHERE run_id=$2 AND state='failed' ORDER BY updated_at DESC LIMIT 1),''),updated_at=now() WHERE id=$2 AND status NOT IN ('cancelled','cancelling')`, status, runID)
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM run_summaries WHERE run_id=$1`, runID)
+	}
 	return err
 }
