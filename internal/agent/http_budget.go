@@ -323,8 +323,9 @@ func localAdmissionFailureStatus(err error) (int, string) {
 }
 
 type budgetHTTPTransport struct {
-	transport *http.Transport
-	timeout   time.Duration
+	transport     *http.Transport
+	timeout       time.Duration
+	singleAttempt bool
 }
 
 func (b budgetHTTPTransport) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -356,6 +357,7 @@ type webAdmissionLimit struct {
 	maxRequests    int
 	permitPort     string // Original assignment port when execution follows a verified upgrade.
 	networkTimeout time.Duration
+	noRetry        bool
 }
 
 func startWebAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool) (string, string, func(), error) {

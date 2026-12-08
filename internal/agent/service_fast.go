@@ -26,6 +26,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	obs := nmapObservation(ep)
 	obs.Engine = "go-fastpath-v1"
 	obs.Service, obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "unknown", "incomplete", webCandidate(true)
+	parentCtx := ctx
 	ctx, cancel := context.WithTimeout(ctx, fastServiceTimeout)
 	defer cancel()
 	if strings.ContainsAny(serviceHost(ep), "\r\n\x00") {
@@ -62,6 +63,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	conn, err := a.safeDialer(ep.IP)(ctx, "tcp", net.JoinHostPort(ep.IP, port))
 	if err != nil {
 		obs.Error = err.Error()
+		maybeClearBlackholeWebCandidate(parentCtx, ep, &obs)
 		return obs, false
 	}
 	defer conn.Close()
@@ -108,7 +110,34 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	if serviceHTTPPort(ep.Port) {
 		return obs, false
 	}
-	return a.fastHTTPService(ctx, ep, obs)
+	obs, known := a.fastHTTPService(ctx, ep, obs)
+	if !known {
+		maybeClearBlackholeWebCandidate(parentCtx, ep, &obs)
+	}
+	return obs, known
+}
+
+func maybeClearBlackholeWebCandidate(parentCtx context.Context, ep Endpoint, obs *Observation) {
+	if serviceHTTPPort(ep.Port) || len(obs.Banner) > 0 || obs.StatusCode > 0 || obs.ServiceTunnel != "" ||
+		(obs.Service != "" && obs.Service != "unknown") || parentCtx.Err() != nil ||
+		obs.Error == "" || isInternalServiceProbeError(obs.Error) {
+		return
+	}
+	obs.WebCandidate = webCandidate(false)
+}
+
+func isInternalServiceProbeError(errText string) bool {
+	lower := strings.ToLower(errText)
+	for _, marker := range []string{
+		"http-ownership", "ownership", "admission", "budget", "local fetch",
+		"fetch_canceled", "fetch_request_budget", "cancel", "revoked",
+		"outside fetch task scope", "target address guard", "private/reserved",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *Agent) fastHTTPService(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
@@ -131,7 +160,7 @@ func (a *Agent) fastHTTPProbe(ctx context.Context, ep Endpoint, obs Observation,
 	transport := &http.Transport{DialContext: a.safeDialer(ep.IP, serviceHost(ep)), DisableKeepAlives: true, MaxResponseHeaderBytes: 4096,
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, ServerName: serviceHost(ep)}} // scanner accepts self-signed certificates
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: budgetHTTPTransport{transport: transport, timeout: 250 * time.Millisecond},
+	client := &http.Client{Transport: budgetHTTPTransport{transport: transport, timeout: 250 * time.Millisecond, singleAttempt: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	scheme := "http"
 	if secured {
@@ -151,6 +180,9 @@ func (a *Agent) fastHTTPProbe(ctx context.Context, ep Endpoint, obs Observation,
 	}
 	banner, err := httputil.DumpResponse(response, false)
 	response.Body.Close()
+	if err == nil && len(banner) > 0 && obs.Banner == "" {
+		obs.Banner = string(banner)
+	}
 	if err != nil || !confirmFastBanner(&obs, banner) {
 		obs.Error = "incomplete HTTP service response"
 		return obs, false

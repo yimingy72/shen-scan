@@ -417,8 +417,14 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 			return nil, err
 		}
 		task, err := a.client.claimPhase(ctx, a.workerID, a.cfg.SessionID, id, []string{"http"}, false, "browser")
-		if err != nil || task != nil {
-			return task, err
+		if err != nil {
+			return nil, err
+		}
+		if task != nil {
+			if a.reclaimIdleFingerprintsForBrowser() && a.resources != nil {
+				_ = a.resources.refreshMemory(ctx)
+			}
+			return task, nil
 		}
 		a.nextBrowserPoll = time.Now().Add(200 * time.Millisecond)
 	}

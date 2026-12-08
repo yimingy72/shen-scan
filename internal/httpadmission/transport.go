@@ -77,7 +77,7 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 	var deadline time.Time
 	for {
 		if state.ctx.Err() != nil {
-			return state.ctx, context.Cause(state.ctx)
+			return state.ctx, fmt.Errorf("admission: %w", context.Cause(state.ctx))
 		}
 		var err error
 		deadline, err = state.permit(state.ctx, ip, host, port, true)
@@ -85,7 +85,7 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 			break
 		}
 		if err != nil && !pendingPermit(err) {
-			return state.ctx, err
+			return state.ctx, fmt.Errorf("admission: %w", err)
 		}
 		// IPC delivery or scheduling may consume an otherwise valid slot.
 		// Burn it and re-enter admission without a target socket or a wider
@@ -94,7 +94,7 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 		select {
 		case <-state.ctx.Done():
 			timer.Stop()
-			return state.ctx, context.Cause(state.ctx)
+			return state.ctx, fmt.Errorf("admission: %w", context.Cause(state.ctx))
 		case <-timer.C:
 		}
 	}
@@ -102,7 +102,7 @@ func BeforeDial(ctx context.Context, ip, host, port string) (context.Context, er
 	// queueing/burning unusable credit: a shorter task on another Agent must be
 	// able to acquire it while this request still has no target socket.
 	if err := state.beginLifetime(ip, host, port); err != nil {
-		return state.ctx, err
+		return state.ctx, fmt.Errorf("admission: %w", err)
 	}
 	if !time.Now().Before(deadline) {
 		// Ownership queueing can consume the slot. Join/release this unsent

@@ -99,7 +99,7 @@ func warmMemoryWeb(t *testing.T, a *Agent, ctx context.Context, binary string) {
 // in-flight memory read inside reclamation. The process is real, not a busy flag.
 func TestHelperFreshSampleFenceNotifications(t *testing.T) {
 	for _, notification := range []string{"before", "during", "after"} {
-		for _, available := range []float64{700, 170, 1100} {
+		for _, available := range []float64{400, 170, 1100} {
 			t.Run(fmt.Sprintf("%s/%.0f", notification, available), func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
@@ -201,9 +201,9 @@ func TestHelperFreshSampleFenceNotifications(t *testing.T) {
 					t.Fatal("claim consumed completion notification")
 				}
 				switch available {
-				case 700:
+				case 400:
 					if reply.task == nil || reply.task.ID != "ordinary-1" || ordinary.Load() != 1 || browser.Load() != 0 {
-						t.Fatal("fresh 700", reply.task)
+						t.Fatal("fresh 400", reply.task)
 					}
 				case 170:
 					if reply.task != nil || ordinary.Load() != 0 || browser.Load() != 0 {

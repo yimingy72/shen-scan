@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS http_endpoint_bindings (
  attempt_no integer NOT NULL,worker_id text NOT NULL,session_id text NOT NULL,
  connect_ip inet NOT NULL,
  PRIMARY KEY(task_id,host,port)
-);` + pocReceiptSchema
+);
+CREATE INDEX IF NOT EXISTS http_endpoint_bindings_ip_idx ON http_endpoint_bindings(host(connect_ip),task_id);` + pocReceiptSchema
 
 type httpPermitRequest struct {
 	OwnershipVersion int                 `json:"ownership_version,omitempty"`

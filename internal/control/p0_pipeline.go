@@ -98,23 +98,63 @@ func serviceNeedsWeb(o Observation) bool {
 	if o.Outcome == "skipped" || o.Outcome == "skipped_by_policy" || o.Outcome == "not_open" {
 		return false
 	}
-	// Preserve explicit Web candidates even when service probing hits a
-	// transient error/timeout so HTTP probing still runs without coverage gaps.
+	// An explicit false is trusted when probing hit a pure network blackhole,
+	// errored/incomplete, or returned protocol-confirmed non-Web evidence.
+	if o.WebCandidate != nil && !*o.WebCandidate {
+		if o.Error != "" || o.Outcome == "error" || o.Outcome == "incomplete" ||
+			o.ServiceConfidence == "protocol_confirmed" || o.ServiceConfidence == "nmap_probed" {
+			return false
+		}
+	}
+	// Preserve explicit Web candidates on common Web ports, when any HTTP/TLS/
+	// unclassified response bytes arrived, or on internal/admission transient errors.
+	// Skip non-common high ports that completed real wire probing with pure
+	// blackhole timeouts/EOF/refused/reset and zero response bytes.
 	if o.WebCandidate != nil && *o.WebCandidate {
-		return true
+		if o.Error == "" || isCommonWebPort(o.Port) || o.Banner != "" || o.StatusCode > 0 ||
+			serviceTunnelTLS(o) || !serviceIsUnknown(o) || isTransientInternalServiceError(o.Error) {
+			return true
+		}
+		return !isPureNetworkServiceError(o.Error)
 	}
 	if o.Error != "" || o.Outcome == "error" || o.Outcome == "incomplete" {
-		return false
-	}
-	// An explicit false is trusted only with protocol evidence. Agents write
-	// "protocol_confirmed" for a probed match at conf>=8; "nmap_probed" is the
-	// same parser evidence under the legacy label. Table guesses and unknown
-	// services never carry an explicit false, so they stay candidates.
-	if o.WebCandidate != nil && !*o.WebCandidate && o.Error == "" &&
-		(o.ServiceConfidence == "protocol_confirmed" || o.ServiceConfidence == "nmap_probed") {
-		return false
+		return isCommonWebPort(o.Port) || o.Banner != "" || o.StatusCode > 0 ||
+			serviceTunnelTLS(o) || isTransientInternalServiceError(o.Error)
 	}
 	return true
+}
+
+func isTransientInternalServiceError(errText string) bool {
+	lower := strings.ToLower(errText)
+	for _, marker := range []string{
+		"http-ownership", "ownership", "admission", "budget", "local fetch",
+		"fetch_canceled", "fetch_request_budget", "cancel", "revoked",
+		"outside fetch task scope",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPureNetworkServiceError(errText string) bool {
+	if errText == "" || isTransientInternalServiceError(errText) {
+		return false
+	}
+	lower := strings.ToLower(errText)
+	for _, marker := range []string{
+		"context deadline exceeded", "i/o timeout", "eof",
+		"connection refused", "connection reset", "broken pipe",
+		"no route to host", "network is unreachable",
+		"fetch_network_error", "fetch_response_error",
+		"fetch_write_error", "fetch_tls_error", "fetch_retry_exhausted",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // serviceIsUnknown reports whether Nmap failed to identify the protocol. Such

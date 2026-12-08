@@ -186,7 +186,7 @@ func (t budgetHTTPTransport) localRoundTrip(request *http.Request) (*http.Respon
 			sni = t.transport.TLSClientConfig.ServerName
 		}
 		identity := webevidence.ExecutionIdentity{TaskID: b.task.ID, AttemptNo: b.task.AttemptNo, EntryID: webevidence.SHA256([]byte(raw))}
-		endpoint, closeFetch, err := startHTTPFetch(request.Context(), identity, ip, request.URL, ep.URL == "", &webAdmissionLimit{networkTimeout: t.timeout}, request.Host, sni)
+		endpoint, closeFetch, err := startHTTPFetch(request.Context(), identity, ip, request.URL, ep.URL == "", &webAdmissionLimit{networkTimeout: t.timeout, noRetry: t.singleAttempt}, request.Host, sni)
 		if err != nil {
 			return nil, err
 		}
@@ -326,7 +326,7 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	}
 	end, err := b.agent.takeHTTPOwner(ctx, b, httpPermitKey{ip: ip.String(), host: base.Hostname(), port: urlPort(base)}, false)
 	if err != nil {
-		return webevidence.FetchEndpoint{}, nil, err
+		return webevidence.FetchEndpoint{}, nil, fmt.Errorf("http-ownership: %w", err)
 	}
 	b.agent.httpOwners.mu.Lock()
 	owner := b.agent.httpOwners.ips[ip.String()]
@@ -471,7 +471,7 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 			p.budget.fetchCounts[p.ip] = c
 			p.budget.fetchMu.Unlock()
 		}
-		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast {
+		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast || (p.limit != nil && p.limit.noRetry) {
 			break
 		}
 		// One-way decrease for this actual-IP epoch. Recovery starts only with

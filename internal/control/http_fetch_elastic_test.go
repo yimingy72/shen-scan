@@ -73,16 +73,29 @@ func TestPostgresHTTPFetchElasticLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	ports := make([]int, 1101)
-	for i := range ports {
-		ports[i] = i + 1
+	// Dense non-flood targets keep full service coverage under fast-nomiss,
+	// while true open-flood hosts (>= 1024 ports) stay bounded at 64 priority ports.
+	densePorts := make([]int, 223)
+	for i := range densePorts {
+		densePorts[i] = i + 1
 	}
-	selected, err := fingerprintPorts(ctx, tx, run.ID, "coverage.example.test", ports, true)
-	if err != nil || len(selected) != len(ports) {
-		t.Fatal("new profile cropped service coverage", len(selected), err)
+	selectedDense, err := fingerprintPorts(ctx, tx, run.ID, "dense.example.test", densePorts, false)
+	if err != nil || len(selectedDense) != len(densePorts) {
+		t.Fatal("dense non-flood host lost coverage", len(selectedDense), err)
 	}
-	if limited, err := targetOpenFlood(ctx, tx, run.ID, "coverage.example.test"); err != nil || limited {
-		t.Fatal("new profile cropped HTTP follow-up", limited, err)
+	if limited, err := targetOpenFlood(ctx, tx, run.ID, "dense.example.test"); err != nil || limited {
+		t.Fatal("dense non-flood host treated as open_flood", limited, err)
+	}
+	floodPorts := make([]int, 1101)
+	for i := range floodPorts {
+		floodPorts[i] = i + 1
+	}
+	selectedFlood, err := fingerprintPorts(ctx, tx, run.ID, "coverage.example.test", floodPorts, false)
+	if err != nil || len(selectedFlood) != defaultOpenFloodFingerprintLimit {
+		t.Fatal("open-flood host bypassed 64-port protection", len(selectedFlood), err)
+	}
+	if limited, err := targetOpenFlood(ctx, tx, run.ID, "coverage.example.test"); err != nil || !limited {
+		t.Fatal("open-flood host failed to retain flood guard under fast-nomiss", limited, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatal(err)
