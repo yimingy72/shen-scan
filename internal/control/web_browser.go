@@ -290,7 +290,8 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 		return err
 	}
 	var e struct {
-		Browser webevidence.BrowserResult `json:"browser"`
+		Browser    webevidence.BrowserResult     `json:"browser"`
+		Accounting webevidence.BrowserAccounting `json:"browser_accounting"`
 	}
 	if json.Unmarshal([]byte(item.Evidence), &e) != nil {
 		return errors.New("invalid browser result evidence")
@@ -300,13 +301,13 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	expected.TaskID = taskID
 	expected.AttemptNo = attempt
 	expected.Segment = 0
-	grantsValid := b.Requests >= p.BrowserRequestsUsed || attempt > 1 // legacy Agent contract
-	if b.PermitGrants != nil {
-		grantsValid = *b.PermitGrants == p.BrowserRequestsUsed && *b.PermitGrants >= 0 && *b.PermitGrants <= browserMaxRequests
+	if err := webevidence.ValidateBrowserIdentity(b, expected, p.BrowserParent, p.BrowserCFFSHA256); err != nil {
+		return err
 	}
-	if b.ID == "" || b.Protocol != webevidence.Protocol || b.Profile != webevidence.BrowserProfile || b.Identity != expected || b.Parent != p.BrowserParent || b.CFFSHA256 != p.BrowserCFFSHA256 || b.Requests < 0 || b.Requests > browserMaxRequests || !grantsValid {
-		return errors.New("browser result identity or request count mismatch")
-	}
+	// The payload is Control's charged high-water mark. Never refund it from a
+	// result or require equality with an Agent's settle/ACK snapshot to keep DOM
+	// and pixels. A mismatch limits aggregate coverage, not evidence validity.
+	e.Accounting.Reconcile(b, p.BrowserRequestsUsed, browserMaxRequests)
 	if err := validateRenderSource(ctx, tx, p, b); err != nil {
 		return err
 	}
@@ -441,7 +442,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if jsStage.State == "not_applicable" {
 		state = "not_applicable"
 	}
-	if jsComplete && screenshotComplete && baseComplete && (b.WAF == nil || !b.WAF.Blocked) {
+	if jsComplete && screenshotComplete && baseComplete && !e.Accounting.Mismatch && (b.WAF == nil || !b.WAF.Blocked) {
 		base.Coverage, base.Outcome = "complete", "identified"
 	}
 	base.Browser = nil
@@ -466,6 +467,18 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	// Evidence is kept separate; the original probe's execution identity is intact.
 	raw, _ := json.Marshal(b)
 	envelope["browser"] = raw
+	envelope["browser_accounting"], _ = json.Marshal(e.Accounting)
+	network := webevidence.WebStage{State: "complete"}
+	if !networkComplete {
+		network.State, network.StopReason = "partial", "browser-network-partial"
+	} else if b.Error != "" && len(b.Attempts) == 0 {
+		network.State, network.StopReason = "unknown", "network-not-observed"
+	}
+	envelope["network_coverage"], _ = json.Marshal(network)
+	envelope["js_dom_coverage"], _ = json.Marshal(jsStage)
+	if screenshot != nil {
+		envelope["screenshot_quality"], _ = json.Marshal(screenshot.WebStage)
+	}
 	raw, _ = json.Marshal(envelope)
 	base.Evidence = string(raw)
 	*item = base

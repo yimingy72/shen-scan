@@ -25,42 +25,71 @@ type coverageDelayTransport struct {
 	base http.RoundTripper
 }
 
-// Fallback shares the assigned task budget per IP and never extends the task.
-// Four seconds of protocol work was impossible with the former 3s override.
+// Only unexplained response bytes qualify for deep fallback. Each run/IP gets
+// one independent budget capped at four seconds, shared across microtasks.
 func TestServiceFallbackUsesTaskBudget(t *testing.T) {
 	for _, tc := range []struct {
 		name                  string
 		budget, parent, total time.Duration
-		identified            int
 	}{
-		{"configured", 6 * time.Second, 10 * time.Second, 6 * time.Second, 1},
-		{"shorter", time.Second, 10 * time.Second, time.Second, 0},
-		{"parent", 6 * time.Second, 2 * time.Second, 2 * time.Second, 0},
+		{"configured", 6 * time.Second, 10 * time.Second, 4 * time.Second},
+		{"shorter", time.Second, 10 * time.Second, time.Second},
+		{"parent", 6 * time.Second, 2 * time.Second, 2 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), tc.parent)
 				defer cancel()
 				start := time.Now()
-				fast := func(context.Context, Endpoint) (Observation, bool) { return Observation{}, false }
-				slow := func(ctx context.Context, ep Endpoint) Observation {
-					select {
-					case <-time.After(4 * time.Second):
-						return Observation{Outcome: "identified"}
-					case <-ctx.Done():
-						return Observation{Outcome: "timeout"}
+				pool := &serviceProbePool{}
+				slots := make(chan struct{}, 64)
+				endpoints := []Endpoint{{IP: "127.0.0.2", Port: 1}, {IP: "127.0.0.2", Port: 2}, {IP: "127.0.0.3", Port: 3}, {IP: "127.0.0.4", Port: 4}, {IP: "127.0.0.5", Port: 22}}
+				fast := func(_ context.Context, ep Endpoint) (Observation, bool) {
+					obs := nmapObservation(ep)
+					obs.Service, obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "unknown", "incomplete", webCandidate(true)
+					if ep.Port == 22 {
+						confirmFastService(&obs, "ssh", "OpenSSH", "9.6")
+						return obs, true
 					}
+					if ep.Port != 4 { // Silence alone is never a reason to run Nmap.
+						obs.Banner = "\x01\x00\x02\x03"
+					}
+					return obs, false
 				}
-				identified := 0
-				err := runServiceLanes(ctx, []Endpoint{{IP: "127.0.0.1", Port: 1}, {IP: "127.0.0.1", Port: 2}},
-					make(chan struct{}, 1), make(chan struct{}, 1), tc.budget, fast, slow, func(obs Observation) error {
-						if obs.Outcome == "identified" {
-							identified++
+				var deepCalls atomic.Int32
+				deep := func(ctx context.Context, _ Endpoint, obs Observation) Observation {
+					deepCalls.Add(1)
+					deadline, ok := ctx.Deadline()
+					if !ok || time.Until(deadline) > 4*time.Second {
+						t.Error("deep probe exceeded four-second budget")
+					}
+					<-ctx.Done()
+					obs.Error = context.Cause(ctx).Error()
+					return obs
+				}
+				identified, seen := 0, 0
+				err := runServiceLanes(ctx, endpoints, slots, pool, tc.budget, fast, deep, func(obs Observation) error {
+					seen++
+					if obs.Outcome == "identified" {
+						identified++
+						if time.Since(start) != 0 {
+							t.Error("deep fallback held native result")
 						}
-						return nil
-					})
-				if err != nil && !errors.Is(err, context.DeadlineExceeded) || identified != tc.identified || time.Since(start) != tc.total {
-					t.Fatalf("fallback budget: identified=%d elapsed=%s error=%v", identified, time.Since(start), err)
+					}
+					return nil
+				})
+				if err != nil && !errors.Is(err, context.DeadlineExceeded) || identified != 1 || time.Since(start) != tc.total || deepCalls.Load() != 2 || len(slots) != 0 {
+					t.Fatalf("fallback budget: identified=%d deep=%d elapsed=%s slots=%d error=%v", identified, deepCalls.Load(), time.Since(start), len(slots), err)
+				}
+				if ctx.Err() == nil {
+					if seen != len(endpoints) {
+						t.Fatal("unknown endpoint lost terminal observation", seen)
+					}
+					// A second microtask cannot restart either IP's deep budget.
+					err = runServiceLanes(ctx, endpoints[:4], slots, pool, tc.budget, fast, deep, func(Observation) error { return nil })
+					if err != nil || deepCalls.Load() != 2 || time.Since(start) != tc.total {
+						t.Fatal("deep budget reset across microtasks", err, deepCalls.Load(), time.Since(start))
+					}
 				}
 			})
 		})

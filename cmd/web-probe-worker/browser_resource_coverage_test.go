@@ -122,21 +122,11 @@ func TestBrowserJSDOMResourceCallbacksOwnedLocal(t *testing.T) {
 					}
 					actualHits, actualPermits := hits.Load()-beforeHits, permits.Load()-beforePermits
 					t.Logf("resource=%s screenshot=%t complete=%t js=%s callbacks=%t/%t HTTP=%d permits=%d blocked=%d", fixture.resourceType, screenshot, out.Complete, out.JSDOM.State, matched["CallbackJS"], matched["CallbackDOM"], actualHits, actualPermits, out.BlockedCount)
-					if screenshot {
-						if !out.Complete || out.JSDOM.State != "complete" || !matched["CallbackJS"] || !matched["CallbackDOM"] || out.Screenshot == nil || out.Screenshot.State != "complete" || out.BlockedCount != 0 || actualHits != 1 || actualPermits != 1 || out.Requests != 1 {
-							t.Fatal("admitted resource did not initialize JS and DOM completely")
-						}
-						return
+					if !out.Complete || out.JSDOM.State != "complete" || !matched["CallbackJS"] || !matched["CallbackDOM"] || out.BlockedCount != 0 || actualHits != 1 || actualPermits != 1 || out.Requests != 1 {
+						t.Fatal("default same-origin resource did not initialize JS and DOM completely")
 					}
-					if out.Complete || out.JSDOM.State != "partial" || out.JSDOM.Error == "" || out.StopReason != "browser-network-partial" || matched["CallbackJS"] || matched["CallbackDOM"] || out.Screenshot != nil || actualHits != 0 || actualPermits != 0 || out.Requests != 0 {
-						t.Fatal("omitted callback resource produced dishonest JS/DOM coverage")
-					}
-					blocked := false
-					for _, resource := range out.Blocked {
-						blocked = blocked || resource.Reason == "resource_type_blocked: "+fixture.resourceType
-					}
-					if out.BlockedCount == 0 || !blocked {
-						t.Fatal("omitted resource lost its explicit blocked diagnostic", out.Blocked)
+					if screenshot && (out.Screenshot == nil || out.Screenshot.State != "complete") || !screenshot && out.Screenshot != nil {
+						t.Fatal("screenshot selection changed")
 					}
 				})
 			}

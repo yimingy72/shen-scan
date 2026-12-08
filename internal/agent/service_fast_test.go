@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -165,64 +164,6 @@ func TestFastServiceGuardAndTarpitDeadline(t *testing.T) {
 	obs, known := a.fastService(context.Background(), ep)
 	if known || time.Since(start) > fastServiceTimeout+100*time.Millisecond {
 		t.Fatal("tarpit escaped fast budget", known, obs, time.Since(start))
-	}
-}
-
-func TestServiceLanesIsolationCancellationAndMicro(t *testing.T) {
-	endpoints := make([]Endpoint, 24)
-	for i := range endpoints {
-		endpoints[i] = Endpoint{IP: fmt.Sprintf("127.0.0.%d", i+2), Port: 10000 + i}
-	}
-	fast := func(ctx context.Context, ep Endpoint) (Observation, bool) {
-		return Observation{IP: ep.IP, Port: ep.Port, Kind: "service", Outcome: "identified", Coverage: "complete"}, ep.Port >= 10004
-	}
-	var active, peak atomic.Int32
-	slow := func(ctx context.Context, ep Endpoint) Observation {
-		n := active.Add(1)
-		defer active.Add(-1)
-		for {
-			old := peak.Load()
-			if n <= old || peak.CompareAndSwap(old, n) {
-				break
-			}
-		}
-		select {
-		case <-time.After(150 * time.Millisecond):
-		case <-ctx.Done():
-		}
-		return Observation{IP: ep.IP, Port: ep.Port, Kind: "service", Coverage: "incomplete"}
-	}
-	start := time.Now()
-	var latestFast time.Duration
-	var seen int
-	err := runServiceLanes(context.Background(), endpoints, make(chan struct{}, 3), make(chan struct{}, 1), 3*time.Second, fast, slow, func(obs Observation) error {
-		seen++
-		if obs.Outcome == "identified" {
-			latestFast = time.Since(start)
-		}
-		return nil
-	})
-	elapsed := time.Since(start)
-	if err != nil || seen != 24 || peak.Load() > 1 || latestFast > 100*time.Millisecond {
-		t.Fatal("slow lane blocked fast evidence", err, seen, peak.Load(), latestFast)
-	}
-	// Replay an undivided serial queue with identical fixture costs.
-	baseline := time.Now()
-	for _, ep := range endpoints {
-		if _, known := fast(context.Background(), ep); !known {
-			slow(context.Background(), ep)
-		}
-	}
-	old := time.Since(baseline)
-	t.Logf("fast_identified=20/24 fallback=4/24 fast_completion=%s lane_total=%s undivided_fast_completion=%s fast_evidence_speedup=%.1fx (injected protocol cost fixture)", latestFast, elapsed, old, float64(old)/float64(max(time.Nanosecond, latestFast)))
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := runServiceLanes(ctx, endpoints, make(chan struct{}, 2), make(chan struct{}, 1), 3*time.Second, fast, slow, func(Observation) error { return nil }); !errors.Is(err, context.Canceled) {
-		t.Fatal("lane cancellation", err)
-	}
-	sentinel := errors.New("emit failed")
-	if err := runServiceLanes(context.Background(), endpoints, make(chan struct{}, 2), make(chan struct{}, 1), 3*time.Second, fast, slow, func(Observation) error { return sentinel }); !errors.Is(err, sentinel) {
-		t.Fatal("emission failure", err)
 	}
 }
 

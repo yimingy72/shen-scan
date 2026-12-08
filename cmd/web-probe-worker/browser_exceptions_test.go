@@ -88,8 +88,8 @@ func TestBrowserScriptExceptionLifecycle(t *testing.T) {
 					}
 					return
 				}
-				if out.Complete || out.JSDOM.State != "partial" || out.Screenshot.State != "partial" || len(out.Matches) != 0 || out.Screenshot.Error == "" {
-					t.Fatal("failed initialization was reported as complete or matched")
+				if out.Complete || out.JSDOM.State != "partial" || out.Screenshot.State != "complete" || len(out.Matches) != 0 || out.Screenshot.Error != "" {
+					t.Fatal("JS initialization coverage and independently captured pixels were conflated")
 				}
 				hasReason := false
 				for _, blocked := range out.Blocked {

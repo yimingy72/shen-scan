@@ -31,6 +31,7 @@ type httpOwner struct {
 	retained                    bool
 	pinned, draining, releasing bool
 	last                        time.Time
+	fetchNext                   time.Time
 }
 
 // One owner epoch per actual IP, independently of cached rate credit. Pending
@@ -84,6 +85,9 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 			}
 		}
 		o := &httpOwner{taskID: b.task.ID, req: httpcredit.OwnershipRequest{WorkerID: a.workerID, SessionID: a.cfg.SessionID, AttemptNo: b.task.AttemptNo, IP: key.ip, Host: key.host, Nonce: a.creditNonce}, ready: make(chan struct{}), done: make(chan struct{}), users: 1, pinned: pin, last: time.Now()}
+		if b.localFetch {
+			o.req.FetchVersion = 1
+		}
 		o.req.Port, err = strconv.Atoi(key.port)
 		if err != nil {
 			a.httpOwners.mu.Unlock()
@@ -107,8 +111,19 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 					err = errors.New("ownership reply has no epoch")
 					break
 				}
+				if b.localFetch && (response.FetchVersion != 1 || len(response.FetchLanes) == 0) {
+					err = errors.New("local fetch lane was not granted")
+					break
+				}
+				if b.localFetch {
+					a.httpFetches.setLanes(response.FetchLanes)
+					b.fetchMu.Lock()
+					b.fetchRequestLimit, b.fetchLimitKnown = response.FetchMaxRequests, true
+					b.fetchMu.Unlock()
+				}
 				a.httpOwners.mu.Lock()
 				o.id = response.ID
+				o.fetchNext = time.Now().Add(httpcredit.Interval)
 				if response.TaskID != "" {
 					o.taskID = response.TaskID
 					o.req.AttemptNo = response.AttemptNo
@@ -116,6 +131,10 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 				close(o.ready)
 				a.httpOwners.mu.Unlock()
 				return a.httpOwnerUse(o), nil
+			}
+			if b.localFetch && response.OwnerWorkerID != "" && response.OwnerWorkerID != a.workerID {
+				err = &TaskError{Reason: "actual IP belongs to another Agent; requeue to sticky owner", Retryable: true}
+				break
 			}
 			if response.RetryMS < 1 || response.RetryMS > 5000 {
 				err = errors.New("invalid ownership retry")
@@ -200,6 +219,7 @@ func finishHTTPOwnershipBudget(ctx context.Context) {
 	if b == nil {
 		return
 	}
+	b.agent.closeHTTPFetches(b.task.ID)
 	b.ownerMu.Lock()
 	defer b.ownerMu.Unlock()
 	for ip, end := range b.ownerScopes {
@@ -275,6 +295,9 @@ func (a *Agent) helperHTTPExecution(ctx context.Context, ip string) (func(), err
 }
 
 func (a *Agent) helperHTTPExecutionProof(ctx context.Context, ip string) (func(bool), error) {
+	if localHTTPFetch(ctx) {
+		return func(bool) {}, nil
+	}
 	for {
 		end, err := a.beginHelperHTTP(ctx, ip)
 		if err != nil {
@@ -373,6 +396,9 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 			needStop = needStop || o.draining && o.pinned && (o.retained || o.helperUsers == 0)
 		}
 		a.httpOwners.mu.Unlock()
+		if err == nil {
+			a.closeHTTPFetchOwners(status.Yield)
+		}
 		if needStop {
 			a.quiesceHTTPHelpers()
 		}

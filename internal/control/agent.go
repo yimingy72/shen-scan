@@ -87,7 +87,8 @@ func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "register worker failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"worker_id": workerID, "worker_token": workerToken, "heartbeat_seconds": heartbeatInterval, "pipeline_version": 1})
+	s.startMaintenance()
+	writeJSON(w, http.StatusOK, map[string]any{"worker_id": workerID, "worker_token": workerToken, "heartbeat_seconds": heartbeatInterval, "pipeline_version": 1, "claim_wait_version": 1})
 }
 
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
@@ -300,7 +301,7 @@ func validateWorkerMetrics(raw json.RawMessage) (map[string]float64, error) {
 	return metrics, nil
 }
 
-func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		WorkerID                   string   `json:"worker_id"`
 		SessionID                  string   `json:"session_id"`
@@ -367,10 +368,6 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		}
 		types = filtered
 	}
-	if err := s.reconcileExpiredWork(r.Context()); err != nil {
-		writeError(w, 503, "reconcile execution limits failed")
-		return
-	}
 	if request.SupportsConfirmedStop && request.SupportsPortRanges && request.PortStartReserved && contains(types, "port") {
 		if err := s.preparePortStart(r.Context(), request.WorkerID, request.SessionID, request.RequestID); err != nil {
 			writeError(w, 503, "prepare startup reservation failed")
@@ -393,10 +390,6 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workerClaimLockNamespace, request.WorkerID); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "database unavailable")
-		return
-	}
-	if err = expireQuotas(r.Context(), tx); err != nil {
-		writeError(w, 503, "quota reconciliation failed")
 		return
 	}
 	var workerStatus string
@@ -544,8 +537,9 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	portCapacity := workerPortCapacity(workerSpec, request.ConcurrentConnect)
 	browserCapacity := workerBrowserCapacity(workerSpec)
 	var requiresHTTPXCFF bool
-	// Startup-selected workers wait briefly for their reserved run lock rather
-	// than losing the reserved slot to SKIP LOCKED and a polling delay.
+	var fetchProfile string
+	// Candidate discovery is read-only. A shared run fence below excludes
+	// cancellation/finalization without serializing independent claimers.
 	var reservedRunID string
 	reserveErr := tx.QueryRow(r.Context(), `SELECT t.run_id FROM port_start_tickets p JOIN tasks t ON t.id=p.task_id
         WHERE p.worker_id=$1 AND p.session_id=$2 AND p.request_id=$3 AND t.state='queued' AND t.reserved_until>now()`, request.WorkerID, request.SessionID, request.RequestID).Scan(&reservedRunID)
@@ -554,7 +548,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reservedRunID != "" {
-		err = tx.QueryRow(r.Context(), `SELECT id,last_claim_target_key,last_service_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running') FOR UPDATE`, reservedRunID).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
+		err = tx.QueryRow(r.Context(), `SELECT id,last_claim_target_key,last_service_claim_target_key,requires_httpx_cff FROM runs WHERE id=$1 AND status IN('pending','running')`, reservedRunID).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	} else {
 		err = tx.QueryRow(r.Context(), `SELECT r.id,r.last_claim_target_key,r.last_service_claim_target_key,r.requires_httpx_cff FROM runs r
 		WHERE r.status IN ('pending','running') AND EXISTS (
@@ -565,6 +559,10 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
             AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$2 AND t.session_id=$3))
             AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
             AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
+ AND (t.type='port' OR COALESCE((SELECT rules_snapshot->>'http_fetch_profile' FROM runs WHERE id=t.run_id),'')='' OR NOT EXISTS(
+ SELECT 1 FROM target_quotas owner WHERE owner.state<>'released' AND owner.dimension IN('service_jobs','web_jobs','http_inflight')
+ AND (owner.worker_id<>$2 OR owner.session_id<>$3)
+ AND (owner.scope=t.target_key OR owner.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id WHERE bound.run_id=t.run_id AND bound.target_key=t.target_key))))
 			AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$9)
             AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$14)
  AND (NOT (t.payload ? 'web_scan_options') OR $16)
@@ -588,7 +586,7 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
                 AND (t.type<>'http' OR active_target.type<>'http' OR
                     ((active_target.payload->'endpoints'->0) - 'work_key') = ((t.payload->'endpoints'->0) - 'work_key'))
 				AND active_target.state='leased' AND active_target.lease_until > now()))))
-		ORDER BY r.last_claim_at,r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`,
+		ORDER BY r.last_claim_at,r.created_at,r.id LIMIT 1`,
 			types, request.WorkerID, request.SessionID, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile).Scan(&runID, &lastTargetKey, &lastServiceTargetKey, &requiresHTTPXCFF)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -603,7 +601,27 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "claim task failed")
 		return
 	}
+	if err = tx.QueryRow(r.Context(), `SELECT id,COALESCE(rules_snapshot->>'http_fetch_profile','') FROM runs WHERE id=$1 AND status IN('pending','running') FOR SHARE`, runID).Scan(&runID, &fetchProfile); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeJSON(w, 200, map[string]any{"task": nil})
+		} else {
+			writeError(w, 503, "fence run failed")
+		}
+		return
+	}
+	if fetchProfile != "" {
+		var capability struct {
+			Version int `json:"http_fetch_version"`
+		}
+		if json.Unmarshal(workerSpec, &capability) != nil || capability.Version != 1 {
+			writeJSON(w, 200, map[string]any{"task": nil, "blocked_reason": "agent_upgrade_required"})
+			return
+		}
+	}
 	var taskID, typeName, targetKey string
+	if hint, ok := claimCursorHints.Load(runID); ok && hint.(*claimCursorHint).server == s {
+		lastTargetKey, lastServiceTargetKey = hint.(*claimCursorHint).target, hint.(*claimCursorHint).service
+	}
 	var payload json.RawMessage
 	// Retry work precedes fresh work across all requested types. Fresh mixed
 	// requests compare the next service and non-service tasks by creation time;
@@ -616,7 +634,10 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 	serverTime := utcNow()
 	leaseUntil, rateUntil := serverTime.Add(leaseDuration), serverTime.Add(rateDuration)
 	for tried := 0; tried < candidateLimit; {
-		err = tx.QueryRow(r.Context(), `SELECT next.id,next.run_id,next.type,next.payload,next.target_key
+		err = tx.QueryRow(r.Context(), `WITH candidates AS MATERIALIZED (SELECT next.*,
+                row_number() OVER (PARTITION BY lane.service ORDER BY next.reserved DESC NULLS LAST,
+                    CASE WHEN NOT $5 AND next.target_key<=CASE WHEN next.type='service' THEN $22 ELSE $7 END THEN 1 ELSE 0 END,
+                    next.target_key,next.created_at,next.id) AS position
             FROM (VALUES(true),(false)) AS lane(service)
             CROSS JOIN LATERAL (
             SELECT t.id,t.run_id,t.type,t.payload,t.target_key,t.created_at,
@@ -626,13 +647,17 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 			AND (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
 				OR (NOT $5 AND t.state='queued' AND t.attempt_no=0))
 			AND NOT(t.id=ANY($6::text[]))
-            AND NOT(t.type='service' AND t.target_key=ANY($23::text[]))
+            AND NOT(t.target_key=ANY($23::text[]))
             AND ($5 OR (t.type='service')=lane.service)
             AND t.attempt_no<6 AND (t.first_started_at IS NULL OR t.first_started_at>now()-interval '30 minutes')
             AND (t.type<>'port' OR $11 OR t.payload->>'ports'='1-65535')
             AND (t.state<>'queued' OR t.worker_id IS NULL OR t.reserved_until<=now() OR (t.worker_id=$3 AND t.session_id=$4))
             AND NOT EXISTS(SELECT 1 FROM port_start_tickets p WHERE p.root_task_id=t.id AND p.task_id IS NULL AND p.expires_at>now())
             AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.state IN('active','suspect','revoking'))
+ AND (t.type='port' OR COALESCE((SELECT rules_snapshot->>'http_fetch_profile' FROM runs WHERE id=t.run_id),'')='' OR NOT EXISTS(
+ SELECT 1 FROM target_quotas owner WHERE owner.state<>'released' AND owner.dimension IN('service_jobs','web_jobs','http_inflight')
+ AND (owner.worker_id<>$3 OR owner.session_id<>$4)
+ AND (owner.scope=t.target_key OR owner.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks bound ON bound.id=b.task_id WHERE bound.run_id=t.run_id AND bound.target_key=t.target_key))))
 			AND (t.type<>'service' OR COALESCE(t.payload->>'service_profile','')='' OR t.payload->>'service_profile'=$14)
             AND (t.type<>'http' OR COALESCE(t.payload->>'phase','')=$19)
  AND (NOT (t.payload ? 'web_scan_options') OR $21)
@@ -658,10 +683,13 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 				AND active_target.state='leased' AND active_target.lease_until > now())))
             ORDER BY reserved DESC NULLS LAST,
                 CASE WHEN NOT $5 AND t.target_key<=CASE WHEN t.type='service' THEN $22 ELSE $7 END THEN 1 ELSE 0 END,
-                t.target_key,t.created_at,t.id FOR UPDATE OF t SKIP LOCKED LIMIT 1
+                t.target_key,t.created_at,t.id LIMIT 32
             ) AS next
-            WHERE NOT $5 OR lane.service
-            ORDER BY next.reserved DESC NULLS LAST,next.created_at,next.id LIMIT 1`,
+            WHERE NOT $5 OR lane.service)
+            SELECT t.id,t.run_id,t.type,t.payload,t.target_key FROM candidates c JOIN tasks t ON t.id=c.id
+            WHERE (($5 AND ((t.state='leased' AND t.lease_until<=now()) OR (t.state='queued' AND t.attempt_no>0)))
+                OR (NOT $5 AND t.state='queued' AND t.attempt_no=0))
+            ORDER BY c.reserved DESC NULLS LAST,c.position,c.created_at,c.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED`,
 			runID, types, request.WorkerID, request.SessionID, retry, excludedIDs, lastTargetKey,
 			requiresHTTPXCFF, httpxCapable, originalNucleiCapable, request.SupportsPortRanges, request.WebEvidenceProfile, request.FingerprintBundle, request.ServiceProfile, request.FingerprintBundleSchema, request.SupportsNucleiHTTPBatch, request.WebEnrichmentProfile, request.WebExecutionProfile, request.HTTPPhase, request.WebBrowserProfile, request.SupportsWebScanOptions, lastServiceTargetKey, blockedServiceTargets, portCapacity, request.ConcurrentServiceHTTP, request.NucleiClusterProfile, browserCapacity, request.PassiveMatcherProfile).Scan(
 			&taskID, &runID, &typeName, &payload, &targetKey)
@@ -677,17 +705,19 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tried++
+		if fetchProfile != "" {
+			var fields map[string]json.RawMessage
+			if err = json.Unmarshal(payload, &fields); err != nil {
+				writeError(w, 500, "invalid task payload")
+				return
+			}
+			fields["http_fetch_profile"], _ = json.Marshal(fetchProfile)
+			payload, _ = json.Marshal(fields)
+		}
 		var previousAttemptNo int
 		if err = tx.QueryRow(r.Context(), `SELECT attempt_no FROM tasks WHERE id=$1`, taskID).Scan(&previousAttemptNo); err != nil {
 			writeError(w, 500, "load execution identity failed")
 			return
-		}
-		if typeName == "service" && previousAttemptNo == 0 {
-			payload, err = resizeUnclaimedServiceBatch(r.Context(), tx, taskID, runID, targetKey, payload)
-			if err != nil {
-				writeError(w, 500, "resize unclaimed service batch failed")
-				return
-			}
 		}
 		// Roll back a rejected allocation to release its advisory locks before
 		// trying another target. Across runs, retaining several rejected target
@@ -722,20 +752,18 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		blocked = true
 		// Skip a blocked service target as a whole, rather than spending the
 		// finite budget on its other batches. Other dimensions remain eligible.
-		if typeName == "service" {
+		if typeName == "service" || fetchProfile != "" {
 			blockedServiceTargets = append(blockedServiceTargets, targetKey)
 		}
 		excludedIDs = append(excludedIDs, taskID)
 	}
 	if !claimed {
-		if blocked {
-			_, err = tx.Exec(r.Context(), `UPDATE runs SET last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3 WHERE id=$1`, runID, lastTargetKey, lastServiceTargetKey)
-		} else {
-			err = nil
-		}
-		if err != nil || finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims && !blocked) != nil {
+		if finishEmptyClaim(r.Context(), tx, request.TransientEmptyClaims) != nil {
 			writeError(w, 503, "record empty claim failed")
 			return
+		}
+		if blocked {
+			s.rememberClaimCursor(runID, lastTargetKey, lastServiceTargetKey)
 		}
 		response := map[string]any{"task": nil}
 		if blocked {
@@ -749,13 +777,9 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		workerPortCostProfile = ""
 	}
 	err = tx.QueryRow(r.Context(), `UPDATE tasks SET state='leased' ,attempt_no=attempt_no+1,worker_id=$1,session_id=$2,
-		payload=CASE WHEN type='port' AND attempt_no=0 THEN jsonb_set(payload,'{port_cost_profile}',to_jsonb($6::text)) ELSE payload END,
+		payload=CASE WHEN type='port' AND attempt_no=0 THEN jsonb_set($7::jsonb,'{port_cost_profile}',to_jsonb($6::text)) ELSE $7::jsonb END,
 		lease_until=$3,rate_until=$4,last_batch_seq=-1,first_started_at=COALESCE(first_started_at,now()),reserved_until=NULL,updated_at=now() WHERE id=$5 RETURNING attempt_no,payload`,
-		request.WorkerID, request.SessionID, leaseUntil, rateUntil, taskID, workerPortCostProfile).Scan(&attempt, &payload)
-	if err == nil {
-		_, err = tx.Exec(r.Context(), `UPDATE runs SET status='running',last_claim_at=now(),
-			last_claim_target_key=$2,last_service_claim_target_key=$3,updated_at=CASE WHEN status='pending' THEN now() ELSE updated_at END WHERE id=$1`, runID, lastTargetKey, lastServiceTargetKey)
-	}
+		request.WorkerID, request.SessionID, leaseUntil, rateUntil, taskID, workerPortCostProfile, payload).Scan(&attempt, &payload)
 	if err == nil {
 		payload, err = attachClaimRules(r.Context(), tx, runID, typeName, payload, request.UseRuleSets)
 	}
@@ -791,6 +815,9 @@ func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "claim task failed")
 		return
 	}
+	// Cursor persistence is coalesced by maintenance. A successful claim never
+	// upgrades its shared run fence or waits for an exclusive run-row write.
+	s.rememberClaimCursor(runID, lastTargetKey, lastServiceTargetKey)
 	_, _ = s.db.Exec(r.Context(), `UPDATE workers SET status='running',current_task_id=$1
 		WHERE id=$2 AND session_id=$3 AND status NOT IN ('draining','offline') AND (status<>'running' OR current_task_id IS NULL)`, taskID, request.WorkerID, request.SessionID)
 	writeJSON(w, http.StatusOK, map[string]any{"task": task})
@@ -1041,6 +1068,7 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
+		notifyClaims()
 		writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
 		return
 	}
@@ -1084,6 +1112,7 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
+		notifyClaims()
 		writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
 		return
 	}
@@ -1193,6 +1222,7 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "store batch failed")
 		return
 	}
+	notifyClaims()
 	writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
 }
 
@@ -1254,6 +1284,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = tx.Commit(r.Context())
+		notifyClaims()
 		writeJSON(w, http.StatusOK, map[string]any{"completed": true, "completion_id": acceptedCompletionID})
 		return
 	}
@@ -1342,6 +1373,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "complete task failed")
 		return
 	}
+	notifyClaims()
 	writeJSON(w, http.StatusOK, map[string]any{"completed": true, "completion_id": completionID})
 }
 
@@ -1393,10 +1425,6 @@ func derivePortTasks(ctx context.Context, tx pgx.Tx, taskID, runID string, attem
 		return err
 	}
 	for _, ip := range ips {
-		tuning, err := loadAdaptiveBatch(ctx, tx, "service", serviceBatchMaximum, serviceBatchTargetSeconds, ip)
-		if err != nil {
-			return err
-		}
 		ports := make([]int, 0, len(portsByIP[ip]))
 		for port := range portsByIP[ip] {
 			ports = append(ports, port)
@@ -1434,7 +1462,7 @@ func derivePortTasks(ctx context.Context, tx pgx.Tx, taskID, runID string, attem
 		if err != nil {
 			return err
 		}
-		if err := insertPortServiceBatch(ctx, tx, runID, taskID, ip, serviceProfile, attempt, ports, config.HTTPEnabled, tuning.Size); err != nil {
+		if err := insertPortServiceBatch(ctx, tx, runID, taskID, ip, serviceProfile, attempt, ports, config.HTTPEnabled, serviceMicroBatchSize); err != nil {
 			return err
 		}
 	}
@@ -1773,6 +1801,7 @@ func (s *Server) releaseTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "release task failed")
 		return
 	}
+	notifyClaims()
 	writeJSON(w, http.StatusOK, map[string]bool{"released": true})
 }
 

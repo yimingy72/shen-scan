@@ -595,8 +595,15 @@ func TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable(t *testing.T
 		browserRes.PermitGrants = &invalid
 		resEv, _ = json.Marshal(map[string]any{"browser": browserRes})
 		item.Evidence = string(resEv)
-		if err = mergeBrowserObservation(ctx, tx3, childID, 1, childPayloadWithDeadline, &item); err == nil {
-			t.Fatal("accepted false grant attestation", invalid)
+		if err = mergeBrowserObservation(ctx, tx3, childID, 1, childPayloadWithDeadline, &item); err != nil {
+			t.Fatal("accounting drift discarded trusted DOM", invalid, err)
+		}
+		var evidence struct {
+			Accounting webevidence.BrowserAccounting `json:"browser_accounting"`
+		}
+		_ = json.Unmarshal([]byte(item.Evidence), &evidence)
+		if !evidence.Accounting.Mismatch || evidence.Accounting.ControlCharged != 48 || item.Browser.State != "complete" || item.Coverage != "partial" {
+			t.Fatal("lost independent accounting diagnosis or trusted DOM", evidence, item.Browser)
 		}
 	}
 }

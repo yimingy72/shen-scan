@@ -28,22 +28,19 @@ func TestServiceThroughputTargetBatchDispatch(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newThroughputFixture(t)
 			const target = "192.0.2.10"
-			wantMax := 4
+			wantMax := serviceMicroBatchSize
 			switch mode {
 			case "other_fast":
 				addServiceHistory(f, "192.0.2.20", []int{4, 4, 4, 8, 8, 8, 12, 12, 12, 16}, .5, "complete")
 			case "same_fast", "unaccepted":
 				addServiceHistory(f, target, []int{4, 4, 4, 8, 8, 8, 12, 12, 12}, .5, "complete")
-				wantMax = 16
 				if mode == "unaccepted" {
 					f.exec(`UPDATE tasks SET accepted_attempt_no=NULL WHERE state='completed'`)
-					wantMax = 4
 				}
 			case "same_slow":
 				addServiceHistory(f, target, []int{4, 4, 4, 4}, 26.539, "complete")
 			case "same_partial":
 				addServiceHistory(f, target, []int{16, 16, 16, 16}, 60, "partial")
-				wantMax = 1
 			}
 			f.exec(`UPDATE runs SET rules_snapshot='{"service_profile":"nmap-light-v1"}' WHERE id='fair'`)
 			payload, _ := json.Marshal(map[string]any{"targets": []string{target}, "ports": "1-65535", "http_enabled": false})
@@ -81,13 +78,13 @@ func TestServiceThroughputTargetBatchDispatch(t *testing.T) {
 	}
 }
 
-func TestServiceThroughputLegacyBatchSplit(t *testing.T) {
+func TestServiceThroughputLegacyBatchPreserved(t *testing.T) {
 	f := newThroughputFixture(t)
 	f.add("legacy", "service", "192.0.2.10", "", 16)
 	f.exec(`INSERT INTO port_service_work(run_id,target_key,port,profile,task_id)
  SELECT 'fair','192.0.2.10',(e->>'port')::int,'nmap-light-v1','legacy'
  FROM tasks t CROSS JOIN LATERAL jsonb_array_elements(t.payload->'endpoints') e WHERE t.id='legacy'`)
-	// Real accepted port receipts should survive redistribution byte-for-byte.
+	// Real accepted port receipts must survive claiming byte-for-byte.
 	f.exec(`INSERT INTO tasks(id,run_id,type,payload,derived_key,state,attempt_no,accepted_attempt_no) VALUES('source','fair','port','{}','source','completed',1,1);
  INSERT INTO task_batches(task_id,attempt_no,batch_seq,content_hash,items) VALUES('source',1,0,'digest','[]');
  INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,observation,target_key)
@@ -103,12 +100,12 @@ func TestServiceThroughputLegacyBatchSplit(t *testing.T) {
 	if err := f.s.db.QueryRow(context.Background(), `SELECT jsonb_agg(to_jsonb(p) ORDER BY port) FROM port_positive_receipts p`).Scan(&receiptsBefore); err != nil {
 		t.Fatal(err)
 	}
-	workers := make([]throughputWorker, 4)
-	claims := make([]*Task, 4)
+	workers := make([]throughputWorker, 1)
+	claims := make([]*Task, 1)
 	for i := range workers {
 		workers[i] = f.worker()
 	}
-	for round := 0; round < 4; round++ {
+	for round := 0; round < 1; round++ {
 		var wg sync.WaitGroup
 		for i := range workers {
 			if claims[i] != nil {
@@ -127,13 +124,13 @@ func TestServiceThroughputLegacyBatchSplit(t *testing.T) {
 	seen := map[string]bool{}
 	for _, task := range claims {
 		if task == nil {
-			t.Fatal("unclaimed split tail")
+			t.Fatal("unclaimed legacy batch")
 		}
 		var p struct {
 			Endpoints []map[string]any `json:"endpoints"`
 		}
 		_ = json.Unmarshal(task.Payload, &p)
-		if len(p.Endpoints) != 4 {
+		if len(p.Endpoints) != 16 {
 			t.Fatal("unsafe legacy claim", len(p.Endpoints))
 		}
 		for _, e := range p.Endpoints {
@@ -168,8 +165,8 @@ func TestServiceThroughputGrowthNeedsFullBatches(t *testing.T) {
 	for i := 0; i < 32; i++ {
 		samples = append(samples, batchCostSample{4, .5, false})
 	}
-	if got := tuneServiceBatch(samples, 16, 30); got.Size != 8 {
-		t.Fatal("four-port samples cannot establish larger waves", got)
+	if got := tuneServiceBatch(samples, 16, 30); got.Size != 16 {
+		t.Fatal("history changed the explicit microbatch cap", got)
 	}
 	for _, n := range []int{8, 12} {
 		for i := 0; i < 3; i++ {
@@ -177,7 +174,7 @@ func TestServiceThroughputGrowthNeedsFullBatches(t *testing.T) {
 		}
 	}
 	if got := tuneServiceBatch(samples, 16, 30); got.Size != 16 {
-		t.Fatal("same-target full fast waves should support bounded growth", got)
+		t.Fatal("history changed the explicit microbatch cap", got)
 	}
 }
 
@@ -257,7 +254,7 @@ func TestServiceThroughputAcceptRealNmap(t *testing.T) {
 			byPort[o.Port] = o
 		}
 	}
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 1; i++ {
 		task := f.claim(w, "", "service")
 		if task == nil {
 			t.Fatal("missing safe service task")
@@ -266,8 +263,8 @@ func TestServiceThroughputAcceptRealNmap(t *testing.T) {
 			Endpoints []taskEndpoint `json:"endpoints"`
 		}
 		_ = json.Unmarshal(task.Payload, &payload)
-		if len(payload.Endpoints) != 4 {
-			t.Fatal("not a cold four-port dispatch", string(task.Payload))
+		if len(payload.Endpoints) != 16 {
+			t.Fatal("legacy receipt selection changed", string(task.Payload))
 		}
 		items := []Observation{}
 		for _, ep := range payload.Endpoints {

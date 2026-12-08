@@ -6,6 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
+
+	"github.com/chainreactors/fingers/alias"
+	"gopkg.in/yaml.v3"
 
 	fingers "github.com/chainreactors/fingers"
 	"github.com/chainreactors/fingers/common"
@@ -20,15 +24,15 @@ import (
 
 type passiveOutputPlan struct {
 	b                     ir.Binding
-	native                *native.Finger
-	goby                  *goby.GobyFinger
+	native                *native.Finger // output metadata only; no matchers
+	gobyFeatures          []ir.GobyFeature
 	name, vendor, product string
 	iconOnly              bool
 }
 
 // One instance belongs to the helper's single immutable package. Historical
 // requests use matchEvidence; only an explicitly frozen new profile uses this.
-// The IPC loop serializes SDK projections; the index itself is read-only.
+// The index and output projections are read-only across local matches.
 type passiveRuntime struct {
 	index          *ir.PassiveIndex
 	plans          map[string]*passiveOutputPlan
@@ -36,10 +40,11 @@ type passiveRuntime struct {
 	retainedGoby   []*goby.GobyFinger
 	retainedEHole  []*ehole.Fingerprint
 	retainedHub    *fingerprinthub.FingerPrintHubEngine
-	calls          int
+	calls          atomic.Int64
+	projector      *fingers.Engine
 }
 
-func newPassiveRuntime(p fb.Package, engine *fingers.Engine) (*passiveRuntime, error) {
+func newPassiveRuntime(p fb.Package) (*passiveRuntime, error) {
 	if p.Legacy() {
 		return nil, fmt.Errorf("passive IR requires a current frozen package")
 	}
@@ -47,44 +52,111 @@ func newPassiveRuntime(p fb.Package, engine *fingers.Engine) (*passiveRuntime, e
 	if err != nil {
 		return nil, err
 	}
-	index, err := ir.CompilePassive(stage)
+	index, err := ir.CompilePassiveRuntime(stage)
 	if err != nil {
 		return nil, err
 	}
 	r := &passiveRuntime{index: index, plans: map[string]*passiveOutputPlan{}}
-	natives := map[string]*native.Finger{}
-	for _, f := range engine.Fingers().HTTPFingers {
-		natives[f.SourceHash] = f
+	var origins []*alias.Alias
+	var natives native.Fingers
+	if err := json.Unmarshal(p.Files["resources/fingers_http.json.gz"].Effective, &natives); err != nil {
+		return nil, err
 	}
-	gobys := map[string]*goby.GobyFinger{}
-	for _, f := range engine.Goby().Fingers {
-		gobys[f.SourceHash] = f
+	for _, f := range natives {
+		origins = append(origins, &alias.Alias{Name: f.Name, Attributes: f.Attributes, AliasMap: map[string][]string{"fingers": {f.Name}}})
 	}
-	items := map[string]ir.SourceItem{}
-	retained := map[string]map[string]bool{}
+	var frozen []*alias.Alias
+	if err := yaml.Unmarshal(p.Files["resources/aliases.yaml"].Effective, &frozen); err != nil {
+		return nil, err
+	}
+	aliases := &alias.Aliases{Aliases: map[string]*alias.Alias{}, Map: map[string]map[string]string{}}
+	if err := aliases.Compile(append(origins, frozen...)); err != nil {
+		return nil, err
+	}
+	r.projector = &fingers.Engine{Aliases: aliases}
 	var hubRaw []json.RawMessage
+	seen := map[string]bool{}
 	for i, item := range stage.Items {
-		items[item.ID] = item
-		if item.Status != ir.Retained || !stage.Units[i].LegacyExecutable {
+		key := item.Container.Source + item.CanonicalSHA256
+		if item.Status != ir.Retained || !stage.Units[i].LegacyExecutable || seen[key] {
 			continue
 		}
-		if retained[item.Container.Source] == nil {
-			retained[item.Container.Source] = map[string]bool{}
-		}
-		retained[item.Container.Source][item.CanonicalSHA256] = true
-		if item.Container.Source == fingers.FingerPrintEngine {
+		seen[key] = true
+		switch item.Container.Source {
+		case fingers.FingersEngine:
+			var f native.Finger
+			if err := json.Unmarshal(item.Raw, &f); err != nil {
+				return nil, err
+			}
+			passive := false
+			for _, rule := range f.Rules {
+				passive = passive || rule.ActiveSendDataStr(f.SendDataStr) == ""
+			}
+			// PassiveMatch skips every path-bound rule. Their full original
+			// active execution remains in the separately loaded active SDK.
+			if !passive {
+				continue
+			}
+			if err := f.Compile(false); err != nil {
+				return nil, err
+			}
+			f.SourceHash, f.EnableMatchDetail = item.CanonicalSHA256, true
+			r.retainedNative = append(r.retainedNative, &f)
+		case fingers.GobyEngine:
+			var f goby.GobyFinger
+			if err := json.Unmarshal(item.Raw, &f); err != nil {
+				return nil, err
+			}
+			if err := f.Compile(); err != nil {
+				return nil, err
+			}
+			f.SourceHash = item.CanonicalSHA256
+			r.retainedGoby = append(r.retainedGoby, &f)
+		case fingers.EHoleEngine:
+			data, _ := json.Marshal(struct {
+				Fingerprint []json.RawMessage `json:"fingerprint"`
+			}{[]json.RawMessage{item.Raw}})
+			engine, err := ehole.NewEHoleEngine(data)
+			if err != nil {
+				return nil, err
+			}
+			r.retainedEHole = append(r.retainedEHole, engine.Fingerprints...)
+		case fingers.FingerPrintEngine:
 			hubRaw = append(hubRaw, item.Raw)
 		}
 	}
 	for _, b := range stage.Bindings {
-		item := items[b.ItemID]
-		plan := &passiveOutputPlan{b: b, name: b.Name, native: natives[item.CanonicalSHA256], goby: gobys[item.CanonicalSHA256]}
+		plan := &passiveOutputPlan{b: b, name: b.Name}
+		plan.b.Output = nil
 		program := stage.Programs[b.ProgramID]
 		plan.iconOnly = len(program.Rules) == 1 && program.Rules[0].Atom != nil && program.Rules[0].Atom.View == "icons.each.mmh3"
-		if b.Engine == fingers.FingersEngine && plan.native == nil || b.Engine == fingers.GobyEngine && plan.goby == nil {
-			return nil, fmt.Errorf("missing frozen SDK output plan: %s", b.ID)
-		}
-		if b.Engine == fingers.FingerPrintEngine {
+		switch b.Engine {
+		case fingers.FingersEngine:
+			var meta native.Finger
+			if err := json.Unmarshal(b.Output, &meta); err != nil {
+				return nil, err
+			}
+			// ToResult needs only versions, vendor/product, focus and tags.
+			f := &native.Finger{Name: meta.Name, Attributes: meta.Attributes, Focus: meta.Focus, Tags: meta.Tags}
+			for _, rule := range meta.Rules {
+				version := rule.Version
+				if version == "" {
+					version = "_"
+				}
+				f.Rules = append(f.Rules, &native.Rule{Version: version})
+			}
+			plan.native = f
+		case fingers.GobyEngine:
+			var meta ir.GobyRule
+			if err := json.Unmarshal(b.Output, &meta); err != nil {
+				return nil, err
+			}
+			for i := range meta.Rules {
+				meta.Rules[i].Feature = strings.ToLower(meta.Rules[i].Feature)
+				meta.Rules[i].Label = ""
+			}
+			plan.gobyFeatures = meta.Rules
+		case fingers.FingerPrintEngine:
 			var meta struct {
 				ID   string `json:"id"`
 				Info struct {
@@ -104,30 +176,9 @@ func newPassiveRuntime(p fb.Package, engine *fingers.Engine) (*passiveRuntime, e
 		}
 		r.plans[b.ID] = plan
 	}
-	seen := map[string]bool{}
-	for _, f := range engine.Fingers().HTTPFingers {
-		if retained[fingers.FingersEngine][f.SourceHash] && !seen[f.SourceHash] {
-			r.retainedNative = append(r.retainedNative, f)
-			seen[f.SourceHash] = true
-		}
-	}
-	seen = map[string]bool{}
-	for _, f := range engine.Goby().Fingers {
-		if retained[fingers.GobyEngine][f.SourceHash] && !seen[f.SourceHash] {
-			r.retainedGoby = append(r.retainedGoby, f)
-			seen[f.SourceHash] = true
-		}
-	}
-	seen = map[string]bool{}
-	for _, f := range engine.EHole().Fingerprints {
-		if retained[fingers.EHoleEngine][f.SourceHash] && !seen[f.SourceHash] {
-			r.retainedEHole = append(r.retainedEHole, f)
-			seen[f.SourceHash] = true
-		}
-	}
 	if len(hubRaw) > 0 {
 		data, _ := json.Marshal(hubRaw)
-		r.retainedHub, err = fingerprinthub.NewFingerPrintHubEngine(data, []byte("[]"))
+		r.retainedHub, err = fingerprinthub.NewPassiveEngine(data)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +213,7 @@ func validatePassiveAssignment(input webevidence.MatchRequest, bundle string, le
 	return nil
 }
 
-func (p *passiveOutputPlan) frame(outcome ir.Outcome, raw string) (*common.Framework, string) {
+func (p *passiveOutputPlan) frame(outcome ir.Outcome, raw, candidate string) (*common.Framework, string) {
 	if outcome.State != ir.Matched {
 		return nil, ""
 	}
@@ -190,13 +241,13 @@ func (p *passiveOutputPlan) frame(outcome ir.Outcome, raw string) (*common.Frame
 	case fingers.GobyEngine:
 		frame = common.NewFramework(p.name, common.FrameFromGoby)
 		detail = nil
-		for i, feature := range p.goby.Rule {
-			if feature.IsEquel && strings.Contains(raw, feature.Feature) {
+		for i, feature := range p.gobyFeatures {
+			if feature.Equal && strings.Contains(raw, feature.Feature) {
 				detail = &common.MatchDetail{MatcherType: "word", MatcherIndex: i, MatcherValue: feature.Feature}
 				break
 			}
 		}
-		reason = p.goby.CandidateReason(raw)
+		reason = candidate
 	}
 	if frame != nil {
 		frame.MatchDetail = detail
@@ -204,9 +255,9 @@ func (p *passiveOutputPlan) frame(outcome ir.Outcome, raw string) (*common.Frame
 	return frame, reason
 }
 
-func (r *passiveRuntime) match(engine *fingers.Engine, input webevidence.MatchRequest) ([]webevidence.Match, *webevidence.PassiveExecution, error) {
-	r.calls++
-	trace := &webevidence.PassiveExecution{Profile: webevidence.PassiveIRProfile, StageID: r.index.StageID(), IndexBuilds: 1, Calls: r.calls, State: "complete"}
+func (r *passiveRuntime) match(input webevidence.MatchRequest) ([]webevidence.Match, *webevidence.PassiveExecution, error) {
+	calls := r.calls.Add(1)
+	trace := &webevidence.PassiveExecution{Profile: webevidence.PassiveIRProfile, StageID: r.index.StageID(), IndexBuilds: 1, Calls: int(calls), State: "complete"}
 	v, err := runtimePassiveViews(input)
 	if err != nil {
 		trace.State = "error"
@@ -241,12 +292,18 @@ func (r *passiveRuntime) match(engine *fingers.Engine, input webevidence.MatchRe
 				one.Icons = []ir.Icon{icon}
 				trace.IconEvaluations++
 				outcome := r.index.EvaluateProgram(plan.b.ProgramID, one)
-				if frame, reason := plan.frame(outcome, raw); frame != nil {
+				if frame, reason := plan.frame(outcome, raw, ""); frame != nil {
 					hits = append(hits, hit{plan.b.Engine, plan.b.ResultID, frame, reason, row})
 				}
 			}
-		} else if frame, reason := plan.frame(row.Outcome, raw); frame != nil {
-			hits = append(hits, hit{plan.b.Engine, plan.b.ResultID, frame, reason, row})
+		} else {
+			reason := ""
+			if plan.b.Engine == fingers.GobyEngine {
+				reason = r.index.GobyCandidate(plan.b.ProgramID, raw)
+			}
+			if frame, reason := plan.frame(row.Outcome, raw, reason); frame != nil {
+				hits = append(hits, hit{plan.b.Engine, plan.b.ResultID, frame, reason, row})
+			}
 		}
 	}
 	for _, f := range r.retainedNative {
@@ -298,7 +355,7 @@ func (r *passiveRuntime) match(engine *fingers.Engine, input webevidence.MatchRe
 				h.reason = reasons[strings.ToLower(h.frame.Name)]
 			}
 		}
-		frames := engine.MergeFrameworks(make(common.Frameworks), common.Frameworks{h.frame.Name: h.frame})
+		frames := r.projector.MergeFrameworks(make(common.Frameworks), common.Frameworks{h.frame.Name: h.frame})
 		for _, name := range ir.SortedKeys(frames) {
 			frame := frames[name]
 			detail, _ := json.Marshal(frame)

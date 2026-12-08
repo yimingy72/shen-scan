@@ -14,10 +14,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"runtime"
 	"runtime/debug"
 	"sort"
 	"strings"
+	"sync"
 
 	fingers "github.com/chainreactors/fingers"
 	"github.com/chainreactors/fingers/common"
@@ -73,7 +73,10 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--capabilities" {
-		if err := json.NewEncoder(output).Encode(fb.CurrentCapabilities()); err != nil {
+		if err := json.NewEncoder(output).Encode(struct {
+			fb.Capabilities
+			ConcurrentMatchItems int `json:"concurrent_match_items"`
+		}{fb.CurrentCapabilities(), 8}); err != nil {
 			bundleFatal(err)
 		}
 		return
@@ -116,10 +119,24 @@ func main() {
 	rootOnly := false
 	legacyEmbedded := len(os.Args) == 2 && os.Args[1] == "--legacy-embedded"
 	var snapshot *fb.Package
+	var snapshotFile *os.File
 	if len(os.Args) == 3 && (os.Args[1] == "--bundle-file" || os.Args[1] == "--check-bundle") {
 		read := readRuntimeBundle
 		if os.Args[1] == "--check-bundle" {
 			read = readBundle
+		} else {
+			// Keep the immutable inode, not the decoded package, alive. Another
+			// matcher lane can prune the Agent's one-file cache while this helper
+			// still needs to load its assigned active/legacy SDK on demand.
+			var err error
+			snapshotFile, err = os.Open(os.Args[2])
+			if err != nil {
+				bundleFatal(err)
+			}
+			defer snapshotFile.Close()
+			read = func(string) (fb.Package, []byte, error) {
+				return readRuntimeBundleReader(io.NewSectionReader(snapshotFile, 0, fb.MaxPackageBytes+1))
+			}
 		}
 		p, data, err := read(os.Args[2])
 		if err != nil {
@@ -147,51 +164,69 @@ func main() {
 		}
 		manifests = map[string]bool{manifest: true, indexed: true}
 	}
-	var engine *fingers.Engine
-	var passiveRaw fb.RawInput
-	if snapshot == nil && !legacyEmbedded {
-		passiveRaw = embeddedInput()
+	// The passive helper owns only its compiled IR. Legacy/active SDKs are
+	// constructed for an explicit request and released before the next item.
+	embedded := embeddedInput()
+	loadPackage := func() (fb.Package, error) {
+		if len(os.Args) == 3 {
+			var p fb.Package
+			var data []byte
+			var err error
+			if snapshotFile != nil {
+				p, data, err = readRuntimeBundleReader(io.NewSectionReader(snapshotFile, 0, fb.MaxPackageBytes+1))
+			} else {
+				p, data, err = readRuntimeBundle(os.Args[2])
+			}
+			if err == nil && fb.Digest(data) != bundle {
+				err = fmt.Errorf("frozen fingerprint bundle changed")
+			}
+			return p, err
+		}
+		return prepareBundle(embedded)
+	}
+	loadSDK := func(activeOnly bool) (*fingers.Engine, error) {
+		if legacyEmbedded {
+			engine, err := fingers.NewHTTPEngine(legacyEngines...)
+			if err == nil {
+				engine.EnableMatchDetail()
+				engine.EHole().LegacyTitleBody = true
+				engine.FingerPrintHub().EnableLegacyPassive()
+			}
+			return engine, err
+		}
+		p, err := loadPackage()
+		if err != nil {
+			return nil, err
+		}
+		installResources(p)
+		// Restore compressed embedded resources after compilation. External
+		// Effective byte arrays must not remain pinned by SDK package globals.
+		defer func() {
+			resources.FingersHTTPData = embedded.Files["resources/fingers_http.json.gz"]
+			resources.FingerprinthubWebData = embedded.Files["resources/fingerprinthub_web.json.gz"]
+			resources.EholeData = embedded.Files["resources/ehole.json.gz"]
+			resources.GobyData = embedded.Files["resources/goby.json.gz"]
+			resources.AliasesData = embedded.Files["resources/aliases.yaml"]
+		}()
+		if activeOnly {
+			engine, err := fingers.NewHTTPEngine(fingers.FingersEngine, fingers.FingerPrintEngine)
+			if err == nil {
+				engine.EnableMatchDetail()
+			}
+			return engine, err
+		}
+		return loadSnapshotEngine(p)
 	}
 	var err error
-	if snapshot != nil {
-		engine, err = loadSnapshotEngine(*snapshot)
-	} else {
-		names := engines
-		if legacyEmbedded {
-			names = legacyEngines
-		}
-		if !legacyEmbedded {
-			// Keep malformed Goby records in the raw catalog with rejection
-			// evidence; never execute a partially decoded nested rule.
-			decoded, e := fb.DecodeRaw("resources/goby.json.gz", resources.GobyData)
-			if e != nil {
-				bundleFatal(e)
-			}
-			resources.GobyData, _, err = filterJSON(decoded, false, checkGoby)
-			if err != nil {
-				bundleFatal(err)
-			}
-		}
-		engine, err = fingers.NewHTTPEngine(names...)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	engine.EnableMatchDetail()
-	compiledActive := activeUnits(engine)
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetGCPercent(50)
 		debug.SetMemoryLimit(256 << 20)
 	}
-	runtime.GC()
-	debug.FreeOSMemory()
-	if legacyEmbedded {
-		engine.EHole().LegacyTitleBody = true
-		engine.FingerPrintHub().EnableLegacyPassive()
-	}
 
 	if snapshot != nil && os.Args[1] == "--check-bundle" {
+		if _, err := loadSDK(false); err != nil {
+			bundleFatal(err)
+		}
 		capabilities := fb.CurrentCapabilities()
 		capabilities.Bundle = bundle
 		capabilities.Validation = snapshot.Validation
@@ -209,22 +244,27 @@ func main() {
 		return
 	}
 
+	snapshot = nil
+	debug.FreeOSMemory()
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), webevidence.MaxMessage)
 	encoder := json.NewEncoder(output)
 	var passiveIR *passiveRuntime
 	var passiveInitErr error
-	passiveInitAttempted := false
+	var passiveOnce sync.Once
+	var sdkMu, outputMu sync.Mutex
+	var workers sync.WaitGroup
+	slots := make(chan struct{}, 8)
 	if os.Getenv("SHEN_HELPER_READY") == "1" {
 		if err := encoder.Encode(map[string]any{"protocol": webevidence.Protocol, "initialized": true}); err != nil {
 			bundleFatal(err)
 		}
 	}
-	for scanner.Scan() {
-		err = nil
+	handle := func(raw []byte) {
+		var engine *fingers.Engine
 		var input webevidence.MatchRequest
 		result := webevidence.MatchResult{Protocol: webevidence.Protocol, Bundle: bundle, SocketsClosed: true}
-		if err := json.Unmarshal(scanner.Bytes(), &input); err != nil {
+		if err := json.Unmarshal(raw, &input); err != nil {
 			result.Error = err.Error()
 		} else {
 			result.ID = input.ID
@@ -245,30 +285,40 @@ func main() {
 					result.Error = "legacy embedded profile does not support active execution"
 				} else if input.WebScanOptions == nil || input.WebScanOptions.Passive {
 					if input.WebScanOptions != nil && input.WebScanOptions.PassiveMatcherProfile == webevidence.PassiveIRProfile {
-						if !passiveInitAttempted {
-							passiveInitAttempted = true
-							p := snapshot
-							if p == nil {
-								var prepared fb.Package
-								prepared, passiveInitErr = prepareBundle(passiveRaw)
-								p = &prepared
-							}
+						passiveOnce.Do(func() {
+							var p fb.Package
+							p, passiveInitErr = loadPackage()
 							if passiveInitErr == nil {
-								passiveIR, passiveInitErr = newPassiveRuntime(*p, engine)
+								passiveIR, passiveInitErr = newPassiveRuntime(p)
 							}
-						}
+							debug.FreeOSMemory()
+						})
 						if passiveInitErr != nil {
 							err = fmt.Errorf("compile frozen passive IR: %w", passiveInitErr)
 						} else {
-							result.Matches, result.Passive, err = passiveIR.match(engine, input)
+							result.Matches, result.Passive, err = passiveIR.match(input)
 						}
 					} else {
-						result.Matches, err = matchEvidence(engine, input, rootOnly || legacyEmbedded, rootOnly)
+						if input.Response.StatusCode > 0 && input.Response.Completeness == "full" {
+							sdkMu.Lock()
+							defer sdkMu.Unlock()
+							engine, err = loadSDK(false)
+						}
+						if err == nil {
+							result.Matches, err = matchEvidence(engine, input, rootOnly || legacyEmbedded, rootOnly)
+						}
 					}
 				}
 				if err == nil && result.Error == "" && input.Active != nil && (input.WebScanOptions == nil || input.WebScanOptions.Active) {
 					var activeMatches []webevidence.Match
-					activeMatches, result.Active, err = executeActivePlanWithProof(engine, input, compiledActive, &result.SocketsClosed, newActiveTransport)
+					if engine == nil {
+						sdkMu.Lock()
+						defer sdkMu.Unlock()
+						engine, err = loadSDK(true)
+					}
+					if err == nil {
+						activeMatches, result.Active, err = executeActivePlanWithProof(engine, input, nil, &result.SocketsClosed, newActiveTransport)
+					}
 					result.Matches = append(result.Matches, activeMatches...)
 				}
 				if err != nil {
@@ -276,11 +326,29 @@ func main() {
 				}
 			}
 		}
+		// No decoded package or complete SDK engine survives an IPC item.
+		if engine != nil {
+			engine = nil
+			debug.FreeOSMemory()
+		}
+		outputMu.Lock()
+		defer outputMu.Unlock()
 		if err := encoder.Encode(result); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 	}
+	for scanner.Scan() {
+		raw := append([]byte(nil), scanner.Bytes()...)
+		slots <- struct{}{}
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			defer func() { <-slots }()
+			handle(raw)
+		}()
+	}
+	workers.Wait()
 	if err := scanner.Err(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -294,6 +362,7 @@ func matchSnapshot(engine *fingers.Engine, input webevidence.MatchRequest, rootO
 	return matchEvidence(engine, input, rootOnly, rootOnly)
 }
 func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legacy, rootOnly bool) ([]webevidence.Match, error) {
+	skipOversizeIcons(&input)
 	if input.WebScanOptions != nil && !input.WebScanOptions.Passive {
 		return nil, nil
 	}
@@ -311,9 +380,6 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 	var icons [][]byte
 	var iconURLs []string
 	for _, icon := range input.Icons {
-		if len(icon.Body) > webevidence.MaxIcon {
-			return nil, fmt.Errorf("icon exceeds profile")
-		}
 		if icon.BodyStorage != "hash_only" && icon.Completeness == "full" && icon.StatusCode >= 200 && icon.StatusCode < 300 && (icon.BodySHA256 == "" || icon.BodySHA256 == webevidence.SHA256(icon.Body)) {
 			icons = append(icons, icon.Body)
 			iconURLs = append(iconURLs, icon.URL)
@@ -438,9 +504,6 @@ func matchEvidence(engine *fingers.Engine, input webevidence.MatchRequest, legac
 	for _, icon := range input.Icons {
 		if icon.BodyStorage == "hash_only" || (icon.BodySHA256 != "" && icon.BodySHA256 != webevidence.SHA256(icon.Body)) {
 			continue
-		}
-		if len(icon.Body) > webevidence.MaxIcon {
-			return nil, fmt.Errorf("icon exceeds profile")
 		}
 		if icon.Completeness == "full" && icon.StatusCode >= 200 && icon.StatusCode < 300 {
 

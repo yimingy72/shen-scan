@@ -34,6 +34,15 @@ func memoryFixtureBytes(available float64) []byte {
 // Values remain synthetic; process/RSS and IPC in these tests remain real.
 func startMemoryFixtureSampler(t *testing.T, a *Agent) {
 	t.Helper()
+	a.resources.readMeminfo = func() ([]byte, error) {
+		a.resources.mu.Lock()
+		defer a.resources.mu.Unlock()
+		if !a.resources.memoryKnown {
+			return nil, nil
+		}
+		return memoryFixtureBytes(a.resources.memoryAvailable), nil
+	}
+	a.resources.readMemoryPressure = func() ([]byte, error) { return []byte("full avg10=0.00\n"), nil }
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)

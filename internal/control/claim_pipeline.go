@@ -1,11 +1,114 @@
 package control
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
+
+// Notifications are process-local hints. The bounded retry also covers another
+// Control process and time-based expiry; it never holds a transaction asleep.
+var claimEvents struct {
+	sync.Mutex
+	changed chan struct{}
+}
+
+type claimCursorHint struct {
+	server               *Server
+	run, target, service string
+}
+
+var claimCursorHints sync.Map
+
+func (s *Server) rememberClaimCursor(run, target, service string) {
+	claimCursorHints.Store(run, &claimCursorHint{s, run, target, service})
+}
+
+func notifyClaims() {
+	claimEvents.Lock()
+	defer claimEvents.Unlock()
+	if claimEvents.changed != nil {
+		close(claimEvents.changed)
+		claimEvents.changed = nil
+	}
+}
+
+func (s *Server) claimTask(w http.ResponseWriter, r *http.Request) {
+	s.startMaintenance()
+	waitMS, _ := strconv.Atoi(r.URL.Query().Get("wait_ms"))
+	if waitMS <= 0 {
+		s.claimTaskOnce(w, r)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	if err != nil {
+		writeError(w, 400, "invalid claim body")
+		return
+	}
+	var options struct {
+		Transient bool `json:"transient_empty_claims"`
+	}
+	_ = json.Unmarshal(body, &options)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if !options.Transient {
+		s.claimTaskOnce(w, r)
+		return
+	}
+	claimEvents.Lock()
+	if claimEvents.changed == nil {
+		claimEvents.changed = make(chan struct{})
+	}
+	changed := claimEvents.changed
+	claimEvents.Unlock()
+	result := &claimResponse{header: make(http.Header)}
+	s.claimTaskOnce(result, r)
+	var out struct {
+		Task    json.RawMessage `json:"task"`
+		Blocked string          `json:"blocked_reason"`
+		Expired bool            `json:"expired"`
+	}
+	if result.status == 200 && json.Unmarshal(result.body.Bytes(), &out) == nil && string(out.Task) == "null" && out.Blocked == "" && !out.Expired {
+		timer := time.NewTimer(time.Duration(min(waitMS, 1000)) * time.Millisecond)
+		select {
+		case <-r.Context().Done():
+		case <-timer.C:
+		case <-changed:
+		}
+		timer.Stop()
+		if r.Context().Err() == nil {
+			result = &claimResponse{header: make(http.Header)}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			s.claimTaskOnce(result, r)
+		}
+	}
+	for name, values := range result.header {
+		w.Header()[name] = values
+	}
+	w.WriteHeader(result.status)
+	_, _ = w.Write(result.body.Bytes())
+}
+
+type claimResponse struct {
+	header http.Header
+	body   bytes.Buffer
+	status int
+}
+
+func (w *claimResponse) Header() http.Header    { return w.header }
+func (w *claimResponse) WriteHeader(status int) { w.status = status }
+func (w *claimResponse) Write(body []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.body.Write(body)
+}
 
 func workerPortCapacity(spec []byte, concurrentConnect bool) int {
 	var p struct {
@@ -46,10 +149,9 @@ func prepareClaimReceipt(ctx context.Context, tx pgx.Tx, worker, session, reques
 	return inserted.RowsAffected() == 1, err
 }
 
-// An opt-in empty poll has no receipt: only a granted assignment is an
-// idempotent claim. Legacy empty receipts and blocked-target cursor progress
-// retain their historical commit behavior. Quota reconciliation already ran
-// before this transaction; rolling back a pure miss cannot release an epoch.
+// An opt-in empty poll has no receipt: only a granted assignment is idempotent.
+// Cursor hints are separate from execution state; rolling back a miss cannot
+// release an epoch. Periodic maintenance owns reconciliation and pruning.
 func finishEmptyClaim(ctx context.Context, tx pgx.Tx, transient bool) error {
 	if transient {
 		return tx.Rollback(ctx)

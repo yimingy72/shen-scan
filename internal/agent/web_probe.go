@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	fb "scanplatform/internal/fingerprintbundle"
@@ -103,7 +104,7 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 		if err != nil {
 			return webFailure(ep, err)
 		}
-		release, err := a.acquireHTTPTarget(ctx, ip)
+		release, err := a.acquireHelperHTTPTarget(ctx, ip)
 		if err != nil {
 			return webFailure(ep, err)
 		}
@@ -122,13 +123,15 @@ func (a *Agent) runWebProbe(ctx context.Context, task Task, payload httpPayload,
 			entryBudget = &webEntryBudget{}
 			admissionLimit = &webAdmissionLimit{entry: entryBudget}
 		}
-		admissionURL, token, closeAdmission, err := startWebProbeAdmission(ctx, input.ID, ip, parsed, input.AlternateScheme, admissionLimit)
+		closeAdmission, err := startWebFetch(ctx, &input, parsed, admissionLimit)
 		if err != nil {
 			return webFailure(ep, err)
 		}
 		defer closeAdmission()
-		input.AdmissionURL, input.AdmissionToken = admissionURL, token
 		output, err := a.runWebHelper(ctx, binary, input)
+		if closeErr := closeAdmission(); closeErr != nil {
+			return webFailure(ep, closeErr)
+		}
 		if err != nil {
 			return webFailure(ep, err)
 		}
@@ -640,6 +643,24 @@ type fingerprintProcess struct {
 	cache          fingerprintBundleCache
 	optionsProfile string
 	optionsBinary  string
+	nucleiProfile  string
+	concurrent     bool
+	rpcMu          sync.Mutex
+	rpc            *fingerprintRPC
+}
+
+type fingerprintReply struct {
+	result webevidence.MatchResult
+	err    error
+}
+
+type fingerprintRPC struct {
+	binary, bundle, schema string
+	nucleiProfile          string
+	stdin                  io.WriteCloser
+	writeMu                sync.Mutex
+	pending                map[string]chan fingerprintReply
+	started                bool
 }
 
 func (p *fingerprintProcess) match(ctx context.Context, input webevidence.MatchRequest) (webevidence.MatchResult, error) {
@@ -647,32 +668,41 @@ func (p *fingerprintProcess) match(ctx context.Context, input webevidence.MatchR
 }
 
 func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.MatchRequest, schema string, resolve func(context.Context) (string, error)) (webevidence.MatchResult, error) {
-	select {
-	case p.slot <- struct{}{}:
-		defer func() { <-p.slot }()
-	case <-ctx.Done():
-		return webevidence.MatchResult{}, context.Cause(ctx)
-	}
-	if ctx.Err() != nil {
-		return webevidence.MatchResult{}, context.Cause(ctx)
-	}
-	binary := os.Getenv("FINGERPRINT_WORKER_BINARY")
-	if binary == "" {
-		binary = "fingerprint-worker"
-	}
 	if schema != "" && (!supportedFingerprintSchema(schema) || resolve == nil || !fingerprintDigestPattern.MatchString(input.ExpectedBundle)) {
 		return webevidence.MatchResult{}, fmt.Errorf("invalid external fingerprint matcher assignment")
 	}
 	if schema == "" && input.ExpectedBundle != "" && input.ExpectedBundle != fb.EmbeddedBundle && input.ExpectedBundle != fb.LegacyEmbeddedBundle {
 		return webevidence.MatchResult{}, fmt.Errorf("unrecognized embedded fingerprint bundle")
 	}
+	binary := os.Getenv("FINGERPRINT_WORKER_BINARY")
+	if binary == "" {
+		binary = "fingerprint-worker"
+	}
 	expected := input.ExpectedBundle
 	if expected == "" {
 		expected = fb.EmbeddedBundle
 	}
+	if result, handled, err := p.matchRPC(ctx, input, binary, expected, schema, false); handled {
+		return result, err
+	}
+	select {
+	case p.slot <- struct{}{}:
+	case <-ctx.Done():
+		return webevidence.MatchResult{}, context.Cause(ctx)
+	}
+	releaseSlot := true
+	defer func() {
+		if releaseSlot {
+			<-p.slot
+		}
+	}()
+	if ctx.Err() != nil {
+		return webevidence.MatchResult{}, context.Cause(ctx)
+	}
 	if p.cmd != nil && (p.binary != binary || p.bundle != expected || p.schema != schema) {
 		p.stop()
 		p.optionsProfile = ""
+		p.concurrent = false
 	}
 	if len(input.Templates) > 0 || input.WebScanOptions != nil && (p.optionsProfile != webevidence.WebScanOptionsProfile || p.optionsBinary != binary) {
 		rawCap, err := runHelperCapabilities(ctx, binary, "--capabilities")
@@ -685,6 +715,7 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		var cap struct {
 			OptionsProfile string `json:"web_scan_options_profile"`
 			NucleiProfile  string `json:"nuclei_fingerprint_profile"`
+			Concurrent     int    `json:"concurrent_match_items"`
 		}
 		if json.Unmarshal(rawCap, &cap) != nil || cap.OptionsProfile != webevidence.WebScanOptionsProfile {
 			return webevidence.MatchResult{}, fmt.Errorf("fingerprint helper cannot honor independent scan options")
@@ -694,6 +725,8 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		}
 		p.optionsProfile = cap.OptionsProfile
 		p.optionsBinary = binary
+		p.nucleiProfile = cap.NucleiProfile
+		p.concurrent = cap.Concurrent == 8
 	}
 	if p.cmd == nil {
 		var args []string
@@ -748,6 +781,19 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 		releaseProcess := p.resources.trackTool(toolFingerprint, p.cmd.Process.Pid)
 		p.markReady = p.resources.helperReadiness(p.cmd.Process.Pid)
 		go func(cmd *exec.Cmd, done chan error) { err := cmd.Wait(); releaseProcess(); done <- err }(p.cmd, p.done)
+	}
+	if p.concurrent {
+		p.rpcMu.Lock()
+		if p.rpc == nil {
+			p.rpc = &fingerprintRPC{binary: binary, bundle: expected, schema: schema, nucleiProfile: p.nucleiProfile, stdin: p.stdin, pending: map[string]chan fingerprintReply{}}
+		}
+		p.rpcMu.Unlock()
+		// The pending set now owns the busy token until the last response. Idle
+		// helper reclamation therefore keeps using the existing slot fence.
+		if result, handled, err := p.matchRPC(ctx, input, binary, expected, schema, true); handled {
+			releaseSlot = false
+			return result, err
+		}
 	}
 	type reply struct {
 		result webevidence.MatchResult
@@ -808,6 +854,12 @@ func (p *fingerprintProcess) matchBundle(ctx context.Context, input webevidence.
 	}
 }
 func (p *fingerprintProcess) stop() {
+	p.rpcMu.Lock()
+	defer p.rpcMu.Unlock()
+	p.stopLocked()
+}
+
+func (p *fingerprintProcess) stopLocked() {
 	if p.cmd == nil {
 		return
 	}
@@ -817,6 +869,151 @@ func (p *fingerprintProcess) stop() {
 	p.cmd = nil
 	p.scanner = nil
 	p.stdin = nil
+	if p.rpc != nil {
+		for id, reply := range p.rpc.pending {
+			reply <- fingerprintReply{err: errors.New("fingerprint helper stopped")}
+			delete(p.rpc.pending, id)
+		}
+		p.rpc = nil
+	}
+}
+
+// A single reader routes replies by ID. Pipe writes are short and serialized;
+// network execution never owns the IPC write lock or blocks local IR replies.
+func (p *fingerprintProcess) readMatchReplies(rpc *fingerprintRPC, scanner *bufio.Scanner, ready func()) {
+	for scanner.Scan() {
+		var result webevidence.MatchResult
+		var initialized struct {
+			Initialized bool `json:"initialized"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &initialized) == nil && initialized.Initialized {
+			ready()
+			continue
+		}
+		err := json.Unmarshal(scanner.Bytes(), &result)
+		p.rpcMu.Lock()
+		if p.rpc != rpc {
+			p.rpcMu.Unlock()
+			return
+		}
+		ch := rpc.pending[result.ID]
+		if err != nil || ch == nil || result.Protocol != webevidence.Protocol || result.Bundle != rpc.bundle {
+			p.rpcMu.Unlock()
+			p.failMatchRPC(rpc, errors.New("fingerprint helper reply identity mismatch"))
+			return
+		}
+		if result.Error != "" {
+			err = errors.New(result.Error)
+		}
+		delete(rpc.pending, result.ID)
+		if len(rpc.pending) == 0 {
+			<-p.slot
+		}
+		ready()
+		ch <- fingerprintReply{result, err}
+		p.rpcMu.Unlock()
+	}
+	err := scanner.Err()
+	if err == nil {
+		err = io.ErrUnexpectedEOF
+	}
+	p.failMatchRPC(rpc, err)
+}
+
+func (p *fingerprintProcess) failMatchRPC(rpc *fingerprintRPC, err error) {
+	p.rpcMu.Lock()
+	defer p.rpcMu.Unlock()
+	if p.rpc != rpc {
+		return
+	}
+	busy := len(rpc.pending) > 0
+	if !busy {
+		// Idle EOF must not race a caller that already owns the startup/reclaim
+		// token. That caller handles the dead pipe on its own bounded exchange.
+		select {
+		case p.slot <- struct{}{}:
+			defer func() { <-p.slot }()
+		default:
+			return
+		}
+	}
+	for id, ch := range rpc.pending {
+		ch <- fingerprintReply{err: err}
+		delete(rpc.pending, id)
+	}
+	p.stopLocked()
+	if busy {
+		<-p.slot
+	}
+}
+
+func (p *fingerprintProcess) matchRPC(ctx context.Context, input webevidence.MatchRequest, binary, bundle, schema string, ownsSlot bool) (webevidence.MatchResult, bool, error) {
+	if err := ctx.Err(); err != nil && !ownsSlot {
+		return webevidence.MatchResult{}, true, context.Cause(ctx)
+	}
+	p.rpcMu.Lock()
+	rpc := p.rpc
+	if rpc == nil || rpc.binary != binary || rpc.bundle != bundle || rpc.schema != schema {
+		p.rpcMu.Unlock()
+		return webevidence.MatchResult{}, false, nil
+	}
+	if len(input.Templates) > 0 && rpc.nucleiProfile != rulelib.NucleiExecutionProfileFingerprint {
+		p.rpcMu.Unlock()
+		if ownsSlot {
+			<-p.slot
+		}
+		return webevidence.MatchResult{}, true, fmt.Errorf("fingerprint helper cannot execute Nuclei identification templates")
+	}
+	if _, exists := rpc.pending[input.ID]; exists {
+		p.rpcMu.Unlock()
+		if ownsSlot {
+			<-p.slot
+		}
+		return webevidence.MatchResult{}, true, errors.New("duplicate fingerprint request ID")
+	}
+	if len(rpc.pending) >= 8 {
+		p.rpcMu.Unlock()
+		return webevidence.MatchResult{}, false, nil
+	}
+	if !ownsSlot && len(rpc.pending) == 0 {
+		select {
+		case p.slot <- struct{}{}:
+		default:
+			p.rpcMu.Unlock()
+			return webevidence.MatchResult{}, false, nil
+		}
+	}
+	ch := make(chan fingerprintReply, 1)
+	rpc.pending[input.ID] = ch
+	if !rpc.started {
+		rpc.started = true
+		go p.readMatchReplies(rpc, p.scanner, p.markReady)
+	}
+	p.rpcMu.Unlock()
+	written := make(chan error, 1)
+	go func() {
+		rpc.writeMu.Lock()
+		defer rpc.writeMu.Unlock()
+		written <- json.NewEncoder(rpc.stdin).Encode(input)
+	}()
+	select {
+	case err := <-written:
+		if err != nil {
+			p.failMatchRPC(rpc, err)
+			return webevidence.MatchResult{}, true, err
+		}
+	case <-ctx.Done():
+		p.failMatchRPC(rpc, context.Cause(ctx))
+		<-written
+		return webevidence.MatchResult{}, true, context.Cause(ctx)
+	}
+	select {
+	case reply := <-ch:
+		return reply.result, true, reply.err
+	case <-ctx.Done():
+		p.failMatchRPC(rpc, context.Cause(ctx))
+		return webevidence.MatchResult{}, true, context.Cause(ctx)
+	}
 }
 
 // Identity is checked once per Agent/client lifetime. Tools are changed during a

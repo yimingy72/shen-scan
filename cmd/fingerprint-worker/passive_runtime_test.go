@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,6 +58,25 @@ func TestPassiveRuntimeHelperIPC(t *testing.T) {
 	p, err := prepareBundle(fb.RawInput{SourceRevision: fb.EngineRevision, Files: raw})
 	if err != nil {
 		t.Fatal(err)
+	}
+	compact, err := newPassiveRuntime(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compact.projector.EnginesImpl) != 0 {
+		t.Fatal("passive runtime owns full SDK engines")
+	}
+	for _, plan := range compact.plans {
+		if len(plan.b.Output) != 0 {
+			t.Fatal("output plan retained full rule JSON")
+		}
+		if plan.native != nil {
+			for _, rule := range plan.native.Rules {
+				if rule.Regexps != nil || rule.Favicon != nil || rule.SendDataStr != "" {
+					t.Fatal("output metadata retained an SDK matcher")
+				}
+			}
+		}
 	}
 	packageBytes, err := fb.Encode(p)
 	if err != nil {
@@ -152,6 +172,11 @@ func TestPassiveRuntimeHelperIPC(t *testing.T) {
 			t.Fatalf("IPC case %d differs: old=%+v new=%+v stderr=%s", i, old, got, stderr.String())
 		}
 		if i == 0 {
+			// The other Agent lane may replace its disk cache. SDKs loaded on
+			// later calls must still read this helper's frozen bundle inode.
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
 			icons, candidates, retained := 0, 0, 0
 			for _, m := range got.Matches {
 				if strings.HasPrefix(m.Name, "icon-") {
@@ -200,6 +225,65 @@ func TestPassiveRuntimeHelperIPC(t *testing.T) {
 	input.ExpectedBundle = strings.Repeat("f", 64)
 	if out := exchange(input); out.Error == "" {
 		t.Fatal("helper hot switched its frozen package")
+	}
+	oversize := records[0].Input
+	oversize.ID = "oversize-icon"
+	oversize.Icons = []webevidence.Response{{URL: "http://fixture.invalid/huge.ico", StatusCode: 200, Completeness: "full", Body: bytes.Repeat([]byte("i"), webevidence.MaxIcon+1)}}
+	out := exchange(oversize)
+	if out.Error != "" || len(out.Matches) == 0 {
+		t.Fatalf("oversize icon discarded primary matches: %+v", out)
+	}
+	for _, match := range out.Matches {
+		if strings.HasPrefix(match.Name, "icon-") {
+			t.Fatal("oversize icon produced a hash match")
+		}
+	}
+	legacy := oversize
+	options := *oversize.WebScanOptions
+	options.PassiveMatcherProfile = ""
+	legacy.WebScanOptions = &options
+	legacy.ID = "legacy-oversize-icon"
+	if old := exchange(legacy); old.Error != "" || !reflect.DeepEqual(canonical(old.Matches), canonical(out.Matches)) {
+		t.Fatalf("legacy icon degradation differs: old=%+v compact=%+v", old, out)
+	}
+	// Hold an actual active target request while another local IR item passes
+	// through the same pipe. The SDK execution lane must not own that pipe.
+	entered, release := make(chan struct{}), make(chan struct{})
+	var signal, released sync.Once
+	defer released.Do(func() { close(release) })
+	slow, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		signal.Do(func() { close(entered) })
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		fmt.Fprint(w, "TOKEN")
+	})
+	slow.ID = "slow-active"
+	slow.ExpectedBundle = fb.Digest(packageBytes)
+	slow.Identity.ManifestHash = manifest
+	slow.WebScanOptions = &webevidence.WebScanOptions{Passive: true, Active: true, PassiveMatcherProfile: webevidence.PassiveIRProfile}
+	slow.Identity.SelectionProfileHash = passiveSelectionHash(slow.WebScanOptions)
+	if err := json.NewEncoder(stdin).Encode(slow); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("active fixture did not start")
+	}
+	fast := records[0].Input
+	fast.ID = "local-passive"
+	if got := exchange(fast); got.Error != "" || len(got.Matches) == 0 {
+		t.Fatalf("local item blocked by network: %+v", got)
+	}
+	released.Do(func() { close(release) })
+	if !scanner.Scan() {
+		t.Fatalf("active reply missing: %v", scanner.Err())
+	}
+	var finished webevidence.MatchResult
+	if json.Unmarshal(scanner.Bytes(), &finished) != nil || finished.ID != slow.ID || finished.Error != "" || !finished.SocketsClosed {
+		t.Fatalf("active sibling failed: %s", scanner.Bytes())
 	}
 	if dir := os.Getenv("HTTP_IR_RUNTIME_REPORT_DIR"); dir != "" {
 		b, _ := json.MarshalIndent(records, "", "  ")

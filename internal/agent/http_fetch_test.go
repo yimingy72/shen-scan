@@ -1,0 +1,334 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"scanplatform/internal/control"
+	"scanplatform/internal/httpcredit"
+	"scanplatform/internal/webevidence"
+)
+
+func fetchFixture(t *testing.T, raw string) (*Agent, context.Context, webevidence.ExecutionIdentity, *atomic.Int32) {
+	t.Helper()
+	calls := &atomic.Int32{}
+	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/api/tasks/fetch-task/http-ownership" {
+			t.Errorf("unexpected Control hot-path call: %s", r.URL.Path)
+		}
+		var req httpcredit.OwnershipRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		_ = json.NewEncoder(w).Encode(httpcredit.OwnershipResponse{Granted: !req.Release, Released: req.Release, ID: req.ID, FetchVersion: 1, FetchLanes: []int{0, 1}, FetchMaxRequests: 32})
+	}))
+	t.Cleanup(central.Close)
+	a, err := New(Config{ControlURL: central.URL, JoinToken: "fixture", InstanceID: "fetch-instance", Hostname: "fixture", SessionID: "fetch-session", AllowPrivateTargets: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.workerID, a.client.workerToken = "fetch-worker", "control-only-token"
+	payload, _ := json.Marshal(map[string]any{"http_fetch_profile": webevidence.FetchProfile, "endpoints": []Endpoint{{IP: "127.0.0.1", URL: raw}}, "max_requests": 32})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	ctx = a.withHTTPBudget(ctx, Task{ID: "fetch-task", AttemptNo: 1, Type: "http", Payload: payload, HTTPOwnershipVersion: 1})
+	identity := webevidence.ExecutionIdentity{TaskID: "fetch-task", AttemptNo: 1, EntryID: "entry", EntryURL: raw}
+	return a, ctx, identity, calls
+}
+
+func fetchCall(t *testing.T, endpoint webevidence.FetchEndpoint, req webevidence.FetchRequest) webevidence.FetchResponse {
+	t.Helper()
+	raw, _ := json.Marshal(req)
+	r, err := http.NewRequest(http.MethodPost, endpoint.URL, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Authorization", "Bearer "+endpoint.Token)
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out webevidence.FetchResponse
+	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestHTTPFetchPacesReplaysAndCloses(t *testing.T) {
+	var mu sync.Mutex
+	var starts []time.Time
+	var connections atomic.Int32
+	closed := make(chan struct{}, 4)
+	target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		starts = append(starts, time.Now())
+		mu.Unlock()
+		fmt.Fprint(w, r.URL.Path)
+	}))
+	target.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	target.Start()
+	defer target.Close()
+	a, ctx, identity, calls := fetchFixture(t, target.URL)
+	base, _ := url.Parse(target.URL)
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeFetch() })
+	req := webevidence.FetchRequest{ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1, ConnectIP: "127.0.0.1", Host: base.Host, SNI: base.Hostname(), Method: http.MethodGet, URL: target.URL + "/first"}
+	first := fetchCall(t, ep, req)
+	if !first.ActualSent || first.Response == nil || string(first.Response.Body) != "/first" {
+		t.Fatalf("first fetch: %+v", first)
+	}
+	replay := fetchCall(t, ep, req)
+	if replay.ActualSent || replay.Response == nil || replay.Response.BodySHA256 != first.Response.BodySHA256 {
+		t.Fatalf("replay: %+v", replay)
+	}
+	changed := req
+	changed.Headers = http.Header{"X-Changed": []string{"yes"}}
+	if got := fetchCall(t, ep, changed); got.StopReason != "fetch_sequence_changed" || got.ActualSent {
+		t.Fatalf("changed sequence: %+v", got)
+	}
+	req.LogicalSeq = 2
+	req.URL = target.URL + "/second"
+	request, _ := http.NewRequestWithContext(ctx, req.Method, req.URL, nil)
+	got, err := ep.Do(request, identity, req.LogicalSeq, req.ConnectIP, req.SNI)
+	if err != nil || !got.ActualSent || got.Response == nil {
+		t.Fatalf("helper fetch adapter: %+v %v", got, err)
+	}
+	response, err := got.HTTPResponse(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil || string(body) != "/second" {
+		t.Fatalf("helper HTTP response: %q %v", body, err)
+	}
+	if err = closeFetch(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Close did not close the reused target socket")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(starts) != 2 || starts[1].Sub(starts[0]) < time.Second/10 || connections.Load() != 1 {
+		t.Fatalf("starts=%v connections=%d", starts, connections.Load())
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("Control calls=%d, want ownership plus one checkpoint, no per-request credits", calls.Load())
+	}
+	a.httpOwners.mu.Lock()
+	owner := a.httpOwners.ips["127.0.0.1"]
+	users := owner.users
+	a.httpOwners.mu.Unlock()
+	if users != 0 {
+		t.Fatalf("closed scope retained %d owner users", users)
+	}
+}
+
+func TestHTTPFetchGuardAndCancellation(t *testing.T) {
+	started := make(chan struct{}, 1)
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			started <- struct{}{}
+			<-r.Context().Done()
+			return
+		}
+		fmt.Fprint(w, "ok")
+	}))
+	defer target.Close()
+	_, ctx, identity, _ := fetchFixture(t, target.URL)
+	base, _ := url.Parse(target.URL)
+	if _, _, err := startHTTPFetch(ctx, identity, "169.254.169.254", base, true, nil); err == nil {
+		t.Fatal("metadata peer admitted")
+	}
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeFetch() })
+	req := webevidence.FetchRequest{ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1, ConnectIP: "127.0.0.1", Host: base.Host, SNI: base.Hostname(), Method: http.MethodGet, URL: target.URL}
+	wrong := req
+	wrong.ExecutionIdentity.AttemptNo++
+	if got := fetchCall(t, ep, wrong); got.StopReason != "fetch_scope_mismatch" {
+		t.Fatalf("stale attempt: %+v", got)
+	}
+	if got := fetchCall(t, ep, req); !got.ActualSent || got.Response == nil || got.Response.TLS == nil {
+		t.Fatalf("TLS fetch: %+v", got)
+	}
+	downgrade := req
+	downgrade.LogicalSeq = 2
+	downgrade.URL = "http" + target.URL[len("https"):]
+	if got := fetchCall(t, ep, downgrade); got.ActualSent || got.StopReason != "fetch_outside_origin" {
+		t.Fatalf("HTTPS downgrade: %+v", got)
+	}
+	req.LogicalSeq = 3
+	req.URL = target.URL + "/slow"
+	raw, _ := json.Marshal(req)
+	r, _ := http.NewRequest(http.MethodPost, ep.URL, bytes.NewReader(raw))
+	r.Header.Set("Authorization", "Bearer "+ep.Token)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		response, err := http.DefaultClient.Do(r)
+		if err == nil {
+			io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+		}
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow request not started")
+	}
+	if err = closeFetch(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Close did not join canceled request")
+	}
+}
+
+func TestHTTPFetchPostgresStickyAndStoppedLanes(t *testing.T) {
+	f := newInflightFixture(t)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+	defer target.Close()
+	f.exec(`UPDATE workers SET spec=spec||'{"http_fetch_version":1}';UPDATE http_cluster_budget SET fetch_profile='agent-fetch-v1'`)
+	makeTask := func(a *Agent, id string) context.Context {
+		ctx := f.task(a, id, target.URL)
+		b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+		var payload map[string]any
+		_ = json.Unmarshal(b.task.Payload, &payload)
+		payload["http_fetch_profile"] = webevidence.FetchProfile
+		payload["max_requests"] = 8
+		b.task.Payload, _ = json.Marshal(payload)
+		b.localFetch = true
+		b.shared = nil
+		b.creditSupported = false
+		f.exec(`UPDATE tasks SET payload=$2 WHERE id=$1`, id, b.task.Payload)
+		return ctx
+	}
+	ctxA, ctxB := makeTask(f.a, "fetch-a"), makeTask(f.b, "fetch-b")
+	base, _ := url.Parse(target.URL)
+	idA := webevidence.ExecutionIdentity{TaskID: "fetch-a", AttemptNo: 1, EntryID: "entry-a"}
+	epA, closeA, err := startHTTPFetch(ctxA, idA, "127.0.0.1", base, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fetchCall(t, epA, webevidence.FetchRequest{ExecutionIdentity: idA, OwnerEpoch: epA.OwnerEpoch, LogicalSeq: 1, ConnectIP: "127.0.0.1", Host: base.Host, SNI: base.Hostname(), Method: "GET", URL: target.URL}); !got.ActualSent {
+		t.Fatalf("first Agent: %+v", got)
+	}
+	idB := webevidence.ExecutionIdentity{TaskID: "fetch-b", AttemptNo: 1, EntryID: "entry-b"}
+	if _, closeB, err := startHTTPFetch(ctxB, idB, "127.0.0.1", base, false, nil); err == nil {
+		closeB()
+		t.Fatal("second Agent acquired occupied actual IP")
+	}
+	if err = closeA(); err != nil {
+		t.Fatal(err)
+	}
+	var sent int
+	if err = f.db.QueryRow(f.ctx, `SELECT actual_sent FROM http_fetch_checkpoints WHERE task_id='fetch-a'`).Scan(&sent); err != nil || sent != 1 {
+		t.Fatal("checkpoint", sent, err)
+	}
+	var held int
+	if err = f.db.QueryRow(f.ctx, `SELECT count(*) FROM target_quotas WHERE epoch=$1 AND state='active'`, epA.OwnerEpoch).Scan(&held); err != nil || held != 1 {
+		t.Fatal("idle owner was recycled", held, err)
+	}
+	confirmation, err := control.New(f.ctx, f.db.Config().ConnString(), "fixture-admin", "fixture-join")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer confirmation.Close()
+	if err = confirmation.ConfirmWorkerStopped(f.ctx, "a", f.a.cfg.SessionID, "fixture Agent stopped; all fetch endpoints closed and joined"); err != nil {
+		t.Fatal(err)
+	}
+	f.b.releaseIdleHTTPOwners(f.ctx, true)
+	epB, closeB, err := startHTTPFetch(ctxB, idB, "127.0.0.1", base, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeB()
+	if epB.OwnerEpoch == epA.OwnerEpoch {
+		t.Fatal("ownership epoch reused after confirmed stop")
+	}
+	if err = f.db.QueryRow(f.ctx, `SELECT count(*) FROM http_credit_lanes WHERE owner_worker='a'`).Scan(&held); err != nil || held != 0 {
+		t.Fatal("stopped session retained lanes", held, err)
+	}
+}
+
+func TestHTTPFetchPostgresClaimFenceAndMicrobatch(t *testing.T) {
+	f := newInflightFixture(t)
+	var run struct {
+		ID string `json:"id"`
+	}
+	_, err := f.a.client.do(f.ctx, f.a.client.control, http.MethodPost, "/api/runs", "fixture-admin", map[string]any{"name": "microbatch fixture", "targets": []string{"127.0.0.2"}, "modes": []string{"port"}}, &run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fence, err := f.db.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.Rollback(f.ctx)
+	if _, err = fence.Exec(f.ctx, `SELECT id FROM runs WHERE id=$1 FOR SHARE`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(f.ctx, 2*time.Second)
+	defer cancel()
+	var claim struct {
+		Task *Task `json:"task"`
+	}
+	_, err = f.a.client.do(ctx, f.a.client.control, http.MethodPost, "/api/tasks/claim", f.a.client.workerToken, map[string]any{"worker_id": "a", "session_id": f.a.cfg.SessionID, "request_id": "claim-with-shared-run-fence", "types": []string{"port"}, "supports_confirmed_stop": true, "supports_port_ranges": true}, &claim)
+	if err != nil || claim.Task == nil {
+		t.Fatal("claim waited for exclusive run lock", err)
+	}
+	if err = fence.Rollback(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	items := make([]Observation, 33)
+	for i := range items {
+		items[i] = Observation{Kind: "port", IP: "127.0.0.2", Port: 1000 + i, Protocol: "tcp"}
+	}
+	if err = f.a.client.Batch(f.ctx, "a", f.a.cfg.SessionID, *claim.Task, 0, items); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.a.client.Complete(f.ctx, "a", f.a.cfg.SessionID, *claim.Task, 0); err != nil {
+		t.Fatal(err)
+	}
+	var sizes []int
+	if err = f.db.QueryRow(f.ctx, `SELECT array_agg(n ORDER BY n DESC) FROM (SELECT jsonb_array_length(payload->'endpoints') n FROM tasks WHERE run_id=$1 AND type='service') batches`, run.ID).Scan(&sizes); err != nil || fmt.Sprint(sizes) != "[32 1]" {
+		t.Fatal("microbatch sizes", sizes, err)
+	}
+	var logical int
+	if err = f.db.QueryRow(f.ctx, `SELECT count(*) FROM tasks t CROSS JOIN LATERAL jsonb_array_elements(t.payload->'endpoints') e JOIN port_positive_receipts r ON r.id=e->>'positive_port_receipt_id' WHERE t.run_id=$1 AND t.type='service' AND e->>'work_key'<>''`, run.ID).Scan(&logical); err != nil || logical != 33 {
+		t.Fatal("independent work/receipts", logical, err)
+	}
+}

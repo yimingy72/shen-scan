@@ -2,128 +2,223 @@ package agent
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 )
 
-// Each task keeps at most 16 endpoints queued for the slow lane. Across all
-// tasks one slow probe can run, leaving the fast lane its own connection slots.
-// An overflowing tail has an explicit incomplete result, never silent success.
-func runServiceLanes(ctx context.Context, endpoints []Endpoint, fastSlots, slowSlots chan struct{}, slowBudget time.Duration, fast func(context.Context, Endpoint) (Observation, bool), slow func(context.Context, Endpoint) Observation, emit func(Observation) error) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	jobs := make(chan Endpoint)
-	type pending struct {
-		ep  Endpoint
-		obs Observation
+func (a *Agent) serviceProbePool() *serviceProbePool {
+	return &a.serviceProbes
+}
+
+type serviceDeepKey struct{ run, ip string }
+
+type serviceProbePool struct {
+	mu          sync.Mutex
+	ips         map[string]int
+	deepSeen    map[serviceDeepKey]bool
+	running     int
+	deepRunning int
+	wake        chan struct{}
+}
+
+func (p *serviceProbePool) changed() <-chan struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.wake == nil {
+		p.wake = make(chan struct{})
 	}
-	tail := make(chan pending, 16)
-	results := make(chan Observation)
-	var all, fastWorkers sync.WaitGroup
-	put := func(obs Observation) bool {
-		select {
-		case results <- obs:
-			return true
-		case <-ctx.Done():
-			return false
+	return p.wake
+}
+
+// Reserve the IP and node slot together: waiting for a dense IP never occupies
+// a connection slot. Deep probes have no waiting queue and at most two processes.
+func (p *serviceProbePool) tryAcquire(slots chan struct{}, ip, run string, deep bool) func() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	key := serviceDeepKey{run, ip}
+	if p.running >= 64 || p.ips[ip] >= 4 || deep && (p.deepRunning >= 2 || p.deepSeen[key]) {
+		return nil
+	}
+	select {
+	case slots <- struct{}{}:
+	default:
+		return nil
+	}
+	if p.ips == nil {
+		p.ips = make(map[string]int)
+	}
+	p.ips[ip]++
+	p.running++
+	if deep {
+		if p.deepSeen == nil {
+			p.deepSeen = make(map[serviceDeepKey]bool)
+		}
+		// One short deep probe per run/IP, shared across microtasks. Silence is
+		// not eligibility; only unexplained response bytes can reach this gate.
+		p.deepSeen[key] = true
+		p.deepRunning++
+	}
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		<-slots
+		p.running--
+		p.ips[ip]--
+		if p.ips[ip] == 0 {
+			delete(p.ips, ip)
+		}
+		if deep {
+			p.deepRunning--
+		}
+		if p.wake != nil {
+			close(p.wake)
+		}
+		p.wake = make(chan struct{})
+	}
+}
+
+// Every endpoint gets one streamed terminal observation. Native results do not
+// wait for deep work; unknown endpoints never cause a batch error or retry.
+func runServiceLanes(ctx context.Context, endpoints []Endpoint, slots chan struct{}, pool *serviceProbePool, deepBudget time.Duration, fast func(context.Context, Endpoint) (Observation, bool), deep func(context.Context, Endpoint, Observation) Observation, emit func(Observation) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	var workers sync.WaitGroup
+	defer func() { cancel(); workers.Wait() }()
+	if slots == nil {
+		slots = make(chan struct{}, 64)
+	}
+	if pool == nil {
+		pool = &serviceProbePool{}
+	}
+	run := ""
+	if budget, ok := ctx.Value(httpBudgetKey{}).(*httpTaskBudget); ok {
+		run = budget.task.RunID
+		if run == "" {
+			run = budget.task.ID
 		}
 	}
-	if fastSlots == nil {
-		fastSlots = make(chan struct{}, 1)
+	type result struct {
+		ep    Endpoint
+		obs   Observation
+		known bool
 	}
-	if slowSlots == nil {
-		slowSlots = make(chan struct{}, 1)
-	}
-	for i := 0; i < min(2, cap(fastSlots)); i++ {
-		all.Add(1)
-		fastWorkers.Add(1)
+	results := make(chan result, 64)
+	// Other stages also release endpointSlots, without the Service pool's wake.
+	retry := time.NewTicker(25 * time.Millisecond)
+	defer retry.Stop()
+	pending := serviceProbeOrder(endpoints)
+	running := 0
+	launch := func(ep Endpoint, obs Observation, release func(), isDeep bool) {
+		running++
+		workers.Add(1)
 		go func() {
-			defer all.Done()
-			defer fastWorkers.Done()
-			for ep := range jobs {
-				select {
-				case fastSlots <- struct{}{}:
-				case <-ctx.Done():
-					return
-				}
-				obs, known := fast(ctx, ep)
-				<-fastSlots
-				if known {
-					if !put(obs) {
-						return
-					}
-					continue
-				}
-				select {
-				case tail <- pending{ep, obs}:
-				case <-ctx.Done():
-					return
-				default:
-					obs.Error = "slow lane queue budget exhausted"
-					obs.Outcome, obs.Coverage = "unknown", "incomplete"
-					if !put(obs) {
-						return
-					}
-				}
+			defer workers.Done()
+			known := true
+			if isDeep {
+				probeCtx, stop := context.WithTimeout(ctx, min(deepBudget, 4*time.Second))
+				obs = deep(probeCtx, ep, obs)
+				stop()
+			} else {
+				obs, known = fast(ctx, ep)
+			}
+			release()
+			select {
+			case results <- result{ep, obs, known}:
+			case <-ctx.Done():
 			}
 		}()
 	}
-	all.Add(1)
-	go func() {
-		defer all.Done()
-		deadlines := map[string]time.Time{}
-		for item := range tail {
-			ep, obs := item.ep, item.obs
-			deadline, exists := deadlines[ep.IP]
-			if !exists {
-				// Share the frozen task's fallback budget across this IP, rather
-				// than replacing its configured timeout with a hard-coded 3s.
-				deadline = time.Now().Add(slowBudget)
-				deadlines[ep.IP] = deadline
+	for len(pending) > 0 || running > 0 {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		wake := pool.changed()
+		next := pending[:0]
+		for _, ep := range pending {
+			var release func()
+			if running < 64 {
+				release = pool.tryAcquire(slots, ep.IP, run, false)
 			}
-			probeCtx, stop := context.WithDeadline(ctx, deadline)
-			select {
-			case slowSlots <- struct{}{}:
-				if probeCtx.Err() == nil {
-					next := slow(probeCtx, ep)
-					if next.Banner == "" {
-						next.Banner = obs.Banner
-					}
-					obs = next
-				} else {
-					obs.Outcome, obs.Coverage, obs.Error = "timeout", "incomplete", "target slow lane budget exhausted"
+			if release != nil {
+				launch(ep, Observation{}, release, false)
+			} else {
+				next = append(next, ep)
+			}
+		}
+		pending = next
+		select {
+		case item := <-results:
+			running--
+			if !item.known && deep != nil && len(item.obs.Banner) >= 4 {
+				if release := pool.tryAcquire(slots, item.ep.IP, run, true); release != nil {
+					launch(item.ep, item.obs, release, true)
+					continue
 				}
-				<-slowSlots
-			case <-probeCtx.Done():
-				obs.Outcome, obs.Coverage, obs.Error = "timeout", "incomplete", "target slow lane budget exhausted"
 			}
-			stop()
-			if !put(obs) {
-				return
+			if err := emit(item.obs); err != nil {
+				return err
 			}
-		}
-	}()
-	all.Add(1)
-	go func() {
-		defer all.Done()
-		defer close(jobs)
-		for _, ep := range endpoints {
-			select {
-			case jobs <- ep:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	go func() { fastWorkers.Wait(); close(tail) }()
-	done := make(chan struct{})
-	go func() { all.Wait(); close(results); close(done) }()
-	for obs := range results {
-		if err := emit(obs); err != nil {
-			cancel()
-			<-done
-			return err
+		case <-wake:
+		case <-retry.C:
+		case <-ctx.Done():
+			return context.Cause(ctx)
 		}
 	}
-	return context.Cause(ctx)
+	return nil
+}
+
+// Common services first within each IP, then round-robin across IPs. All
+// selected ports are retained, including high-density targets' unknown tails.
+func serviceProbeOrder(endpoints []Endpoint) []Endpoint {
+	groups := make(map[string][]Endpoint)
+	var hosts []string
+	for _, ep := range endpoints {
+		if groups[ep.IP] == nil {
+			hosts = append(hosts, ep.IP)
+		}
+		groups[ep.IP] = append(groups[ep.IP], ep)
+	}
+	priority := func(port int) int {
+		if serviceHTTPPort(port) {
+			return 0
+		}
+		switch port {
+		case 21, 22, 25, 110, 143, 3306:
+			return 1
+		}
+		if isTLSPort(port) {
+			return 1
+		}
+		for _, probe := range serviceProtocolProbes {
+			for _, hint := range probe.ports {
+				if hint == port {
+					return 1
+				}
+			}
+		}
+		return 2
+	}
+	for _, host := range hosts {
+		sort.SliceStable(groups[host], func(i, j int) bool {
+			return priority(groups[host][i].Port) < priority(groups[host][j].Port)
+		})
+	}
+	ordered := make([]Endpoint, 0, len(endpoints))
+	for len(ordered) < len(endpoints) {
+		for _, host := range hosts {
+			if group := groups[host]; len(group) > 0 {
+				ordered = append(ordered, group[0])
+				groups[host] = group[1:]
+			}
+		}
+	}
+	return ordered
+}
+
+func serviceHTTPPort(port int) bool {
+	switch port {
+	case 80, 443, 8000, 8080, 8081, 8443, 8888, 9000, 9443:
+		return true
+	}
+	return false
 }

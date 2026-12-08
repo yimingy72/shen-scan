@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"scanplatform/internal/httpcredit"
+	"scanplatform/internal/webevidence"
 )
 
 const httpOwnershipSchema = `
@@ -26,6 +28,18 @@ CREATE TABLE IF NOT EXISTS http_inflight_owners (
 CREATE INDEX IF NOT EXISTS http_inflight_ip_idx ON http_inflight_owners(actual_ip);
 CREATE INDEX IF NOT EXISTS http_inflight_actor_idx ON http_inflight_owners(worker_id,session_id,issuer_nonce);
 CREATE INDEX IF NOT EXISTS http_inflight_yield_idx ON http_inflight_owners(worker_id,session_id,issuer_nonce) WHERE want_yield;
+ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_worker text;
+ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_session text;
+ALTER TABLE http_credit_lanes ADD COLUMN IF NOT EXISTS owner_nonce text;
+CREATE INDEX IF NOT EXISTS http_fetch_lane_actor_idx ON http_credit_lanes(owner_worker,owner_session,owner_nonce);
+ALTER TABLE http_cluster_budget ADD COLUMN IF NOT EXISTS fetch_profile text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS http_fetch_checkpoints (
+ task_id text NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+ attempt_no integer NOT NULL, worker_id text NOT NULL, session_id text NOT NULL,
+ actual_ip inet NOT NULL, logical_attempts bigint NOT NULL, actual_sent bigint NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(task_id,attempt_no,worker_id,session_id,actual_ip)
+);
 CREATE TABLE IF NOT EXISTS http_inflight_waiters (
  actual_ip inet NOT NULL, task_id text NOT NULL, attempt_no integer NOT NULL,
  worker_id text NOT NULL, session_id text NOT NULL, issuer_nonce text NOT NULL,
@@ -55,6 +69,35 @@ func lockInflightIP(ctx context.Context, tx pgx.Tx, ip string) error {
 }
 
 var errHTTPOwnershipClosed = errors.New("HTTP ownership epoch is closed or changed")
+
+// A frozen profile is switched only after draining the old fleet. In particular,
+// lease expiry never substitutes for ConfirmWorkerStopped on unknown owners.
+func setHTTPFetchProfile(ctx context.Context, tx pgx.Tx, profile string) error {
+	if profile != "" && profile != webevidence.FetchProfile {
+		return errors.New("unsupported http_fetch_profile")
+	}
+	var current string
+	if err := tx.QueryRow(ctx, `SELECT fetch_profile FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&current); err != nil {
+		return err
+	}
+	if current == profile {
+		return nil
+	}
+	var busy bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE state IN('queued','leased'))
+ OR EXISTS(SELECT 1 FROM target_quotas WHERE state<>'released')
+ OR EXISTS(SELECT 1 FROM http_credit_leases WHERE valid_until+interval '110 milliseconds'>clock_timestamp())
+ OR EXISTS(SELECT 1 FROM http_permit_receipts WHERE valid_until+interval '110 milliseconds'>clock_timestamp())
+ OR EXISTS(SELECT 1 FROM http_credit_lanes WHERE owner_worker IS NOT NULL)`).Scan(&busy)
+	if err != nil {
+		return err
+	}
+	if busy {
+		return errors.New("HTTP profile change requires drained tasks and confirmed worker stop")
+	}
+	_, err = tx.Exec(ctx, `UPDATE http_cluster_budget SET fetch_profile=$1 WHERE singleton`, profile)
+	return err
+}
 
 const legacyHTTPOwnerPrefix = "legacy-"
 
@@ -105,6 +148,7 @@ func acquireHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req http
 			attempt = currentAttempt
 		} else {
 			blocked = true
+			out.OwnerWorkerID = worker
 		}
 	}
 	rows.Close()
@@ -117,6 +161,11 @@ func acquireHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req http
 	if own != "" && !blocked {
 		return httpcredit.OwnershipResponse{Granted: true, ID: own, TaskID: anchor, AttemptNo: attempt}, nil
 	}
+	// Fetch tasks stay on their actual-IP Agent. A late DNS binding may
+	// requeue once to that Agent; it must not force an active owner to migrate.
+	if blocked && req.FetchVersion == 1 {
+		return out, nil
+	}
 	// Register every non-owner arrival, including an unowned handoff gap with
 	// a preferred waiter. Otherwise later retries could jump earlier arrivals.
 	_, err = tx.Exec(ctx, `INSERT INTO http_inflight_waiters(actual_ip,task_id,attempt_no,worker_id,session_id,issuer_nonce,request_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, req.IP, taskID, req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce, req.ID)
@@ -125,17 +174,6 @@ func acquireHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req http
 	}
 	if blocked {
 		_, err = tx.Exec(ctx, `UPDATE http_inflight_owners o SET want_yield=true WHERE actual_ip=$1 AND NOT want_yield AND EXISTS(SELECT 1 FROM target_quotas q WHERE q.epoch=o.id AND q.state<>'released')`, req.IP)
-		return out, err
-	}
-	// A pending waiter has never had execution rights. A stale task can safely
-	// lose scheduling priority; an occupied ownership epoch never expires here.
-	_, err = tx.Exec(ctx, `DELETE FROM http_inflight_waiters p WHERE actual_ip=$1 AND NOT EXISTS(
- SELECT 1 FROM tasks t JOIN workers w ON w.id=t.worker_id JOIN runs r ON r.id=t.run_id
- WHERE t.id=p.task_id AND t.attempt_no=p.attempt_no AND t.worker_id=p.worker_id AND t.session_id=p.session_id AND w.session_id=p.session_id
- AND t.state='leased' AND t.lease_until>clock_timestamp() AND t.rate_until>clock_timestamp() AND r.status IN('pending','running') AND w.status IN('ready','running','draining')
- AND EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.worker_id=w.id AND q.session_id=t.session_id AND q.dimension=CASE WHEN t.type='service' THEN 'service_jobs' ELSE 'web_jobs' END AND q.state='active' AND q.valid_until>clock_timestamp())
- AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state IN('suspect','revoking')))`, req.IP)
-	if err != nil {
 		return out, err
 	}
 	var preferred bool
@@ -166,7 +204,7 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip, err := netip.ParseAddr(req.IP)
-	if err != nil || ip.Zone() != "" || req.AttemptNo < 1 || req.Nonce == "" || len(req.Nonce) > 64 || req.ID == "" || len(req.ID) > 64 || strings.HasPrefix(req.ID, legacyHTTPOwnerPrefix) || req.Port < 1 || req.Port > 65535 || req.Host == "" || len(req.Host) > 253 {
+	if err != nil || ip.Zone() != "" || req.FetchVersion < 0 || req.FetchVersion > 1 || req.AttemptNo < 1 || req.Nonce == "" || len(req.Nonce) > 64 || req.ID == "" || len(req.ID) > 64 || strings.HasPrefix(req.ID, legacyHTTPOwnerPrefix) || req.Port < 1 || req.Port > 65535 || req.Host == "" || len(req.Host) > 253 {
 		writeError(w, 400, "invalid HTTP ownership identity")
 		return
 	}
@@ -231,16 +269,96 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "ownership origin does not match task")
 		return
 	}
+	if req.FetchVersion == 1 {
+		var p struct {
+			Profile string `json:"http_fetch_profile"`
+		}
+		if json.Unmarshal(payload, &p) != nil || p.Profile != webevidence.FetchProfile {
+			writeError(w, 409, "local fetch is not frozen for this task")
+			return
+		}
+		bound, bindErr := tx.Exec(r.Context(), `INSERT INTO http_endpoint_bindings(task_id,host,port,attempt_no,worker_id,session_id,connect_ip) VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(task_id,host,port) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,connect_ip=EXCLUDED.connect_ip
+ WHERE http_endpoint_bindings.attempt_no<>EXCLUDED.attempt_no OR http_endpoint_bindings.worker_id<>EXCLUDED.worker_id OR http_endpoint_bindings.session_id<>EXCLUDED.session_id OR http_endpoint_bindings.connect_ip=EXCLUDED.connect_ip`, r.PathValue("id"), req.Host, req.Port, req.AttemptNo, req.WorkerID, req.SessionID, req.IP)
+		if bindErr != nil || bound.RowsAffected() != 1 {
+			writeError(w, 409, "HTTP endpoint connect IP changed")
+			return
+		}
+	}
+	if req.Checkpoint != nil {
+		c := req.Checkpoint
+		if c.ActualSent < 0 || c.LogicalAttempts < c.ActualSent {
+			writeError(w, 400, "invalid fetch checkpoint")
+			return
+		}
+		var exact bool
+		err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM http_inflight_owners o JOIN target_quotas q ON q.epoch=o.id
+ WHERE o.id=$1 AND o.actual_ip=$2 AND o.worker_id=$3 AND o.session_id=$4 AND o.issuer_nonce=$5 AND q.state='active')`, req.ID, req.IP, req.WorkerID, req.SessionID, req.Nonce).Scan(&exact)
+		if err != nil || !exact {
+			writeError(w, 409, "fetch ownership changed")
+			return
+		}
+		_, err = tx.Exec(r.Context(), `INSERT INTO http_fetch_checkpoints(task_id,attempt_no,worker_id,session_id,actual_ip,logical_attempts,actual_sent)
+ VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(task_id,attempt_no,worker_id,session_id,actual_ip) DO UPDATE SET
+ logical_attempts=GREATEST(http_fetch_checkpoints.logical_attempts,EXCLUDED.logical_attempts),
+ actual_sent=GREATEST(http_fetch_checkpoints.actual_sent,EXCLUDED.actual_sent),updated_at=now()`, r.PathValue("id"), req.AttemptNo, req.WorkerID, req.SessionID, req.IP, c.LogicalAttempts, c.ActualSent)
+		if err != nil || tx.Commit(r.Context()) != nil {
+			writeError(w, 503, "fetch checkpoint failed")
+			return
+		}
+		writeJSON(w, 200, httpcredit.OwnershipResponse{Granted: true, ID: req.ID, FetchVersion: 1})
+		return
+	}
 	out, err := acquireHTTPInflight(r.Context(), tx, r.PathValue("id"), req)
 	if errors.Is(err, errHTTPOwnershipClosed) {
 		writeError(w, 409, err.Error())
 		return
+	}
+	if err == nil && out.Granted && req.FetchVersion == 1 {
+		out.FetchLanes, err = acquireHTTPFetchLanes(r.Context(), tx, req)
+		if errors.Is(err, pgx.ErrNoRows) {
+			out.Granted, out.RetryMS, err = false, 100, nil
+		} else if err == nil {
+			out.FetchVersion = 1
+			out.FetchMaxRequests, err = reserveHTTPFetchBudget(r.Context(), tx, r.PathValue("id"), req.AttemptNo, payload)
+		}
 	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		writeError(w, 503, "acquire ownership failed")
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+// A session owns one of the existing 25 lanes until confirmed worker stop.
+// Legacy credit allocation skips it. No cross-machine clock or per-send RPC
+// is involved; an Agent serializes starts at the unchanged 110ms interval.
+func acquireHTTPFetchLanes(ctx context.Context, tx pgx.Tx, req httpcredit.OwnershipRequest) ([]int, error) {
+	var profile string
+	if err := tx.QueryRow(ctx, `SELECT fetch_profile FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&profile); err != nil {
+		return nil, err
+	}
+	if profile != webevidence.FetchProfile {
+		return nil, errors.New("cluster requires drained local-fetch cutover")
+	}
+	var lanes []int
+	err := tx.QueryRow(ctx, `SELECT array_agg(lane ORDER BY lane) FROM http_credit_lanes WHERE owner_worker=$1 AND owner_session=$2 AND owner_nonce=$3`, req.WorkerID, req.SessionID, req.Nonce).Scan(&lanes)
+	if err != nil || len(lanes) > 0 {
+		return lanes, err
+	}
+	var nodes int
+	if err = tx.QueryRow(ctx, `SELECT GREATEST(1,count(*)) FROM workers WHERE status IN('ready','running') AND NOT maintenance
+ AND last_heartbeat>now()-interval '45 seconds' AND spec->>'http_fetch_version'='1'`).Scan(&nodes); err != nil {
+		return nil, err
+	}
+	err = tx.QueryRow(ctx, `WITH free AS (SELECT lane FROM http_credit_lanes WHERE owner_worker IS NULL AND next_at<=clock_timestamp()
+ ORDER BY lane LIMIT $4 FOR UPDATE SKIP LOCKED), assigned AS (
+ UPDATE http_credit_lanes l SET owner_worker=$1,owner_session=$2,owner_nonce=$3 FROM free WHERE l.lane=free.lane RETURNING l.lane)
+ SELECT array_agg(lane ORDER BY lane) FROM assigned`, req.WorkerID, req.SessionID, req.Nonce, max(1, httpcredit.ClusterLanes/nodes)).Scan(&lanes)
+	if err == nil && len(lanes) == 0 {
+		err = pgx.ErrNoRows
+	}
+	return lanes, err
 }
 
 func (s *Server) httpOwnershipStatus(w http.ResponseWriter, r *http.Request) {

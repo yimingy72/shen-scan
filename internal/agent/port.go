@@ -322,7 +322,7 @@ func validateMasscanNetwork(cfg *Config) error {
 
 func scanMasscan(r io.Reader, emit func(Observation) error) error {
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 4096), 1<<20)
+	scanner.Buffer(make([]byte, 64<<10), 1<<20)
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {

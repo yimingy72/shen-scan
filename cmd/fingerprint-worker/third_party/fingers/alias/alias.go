@@ -159,6 +159,7 @@ func (a *Alias) FuzzyMatch(s string) bool {
 }
 
 func (a *Alias) ToWFN() *common.Attributes {
-	a.Part = "a"
-	return &a.Attributes
+	attrs := a.Attributes
+	attrs.Part = "a"
+	return &attrs
 }

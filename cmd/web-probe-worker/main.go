@@ -160,9 +160,7 @@ func probe(ctx context.Context, input webevidence.ProbeRequest) (webevidence.Pro
 		}
 		result.Requests++
 		sequence := result.Requests
-		response = collect(ctx, u, input.ConnectIP, timeout, limit, func(ctx context.Context, ip, host, port string, wait bool) (time.Time, error) {
-			return localHTTPPermit(ctx, input, u, wait, sequence)
-		})
+		response = collect(ctx, u, input, sequence, timeout, limit)
 		if enriched || !icon {
 			if icon {
 				result.Attempts = append(result.Attempts, metadata(response))
@@ -383,7 +381,8 @@ func metadata(response webevidence.Response) webevidence.Response {
 	return response
 }
 
-func collect(ctx context.Context, target *url.URL, ip string, timeout time.Duration, limit int, permits ...httpadmission.Permit) webevidence.Response {
+func collect(ctx context.Context, target *url.URL, input webevidence.ProbeRequest, sequence int, timeout time.Duration, limit int) webevidence.Response {
+	ip := input.ConnectIP
 	result := webevidence.Response{URL: target.String(), Host: target.Host, ConnectIP: ip, ObservedAt: time.Now().UTC(), Completeness: "missing"}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -417,15 +416,12 @@ func collect(ctx context.Context, target *url.URL, ip string, timeout time.Durat
 		},
 	}
 	defer transport.CloseIdleConnections()
-	permit := httpadmission.Permit(func(context.Context, string, string, string, bool) (time.Time, error) {
-		return time.Now().Add(500 * time.Millisecond), nil
+	permit := httpadmission.Permit(func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
+		return localHTTPPermit(ctx, input, target, wait, sequence)
 	})
-	if len(permits) > 0 {
-		permit = permits[0]
-	}
 	// RoundTrip never parses/follows Location. Even a malformed Location must
 	// preserve the received 3xx response for the explicit redirect trace.
-	gate := httpadmission.Transport{Base: transport, NetworkTimeout: timeout, Permit: permit}
+	gate := newFetchTransport(transport, timeout, permit, input, sequence)
 	response, err := gate.RoundTrip(request.Request)
 
 	if err != nil {
@@ -451,8 +447,15 @@ func collect(ctx context.Context, target *url.URL, ip string, timeout time.Durat
 	}
 	encoded, readErr := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
 	result.EncodedBytes = int64(len(encoded))
+	if fetched := webevidence.FetchEvidence(response); fetched != nil {
+		result.EncodedBytes, result.HeaderRaw = fetched.EncodedBytes, fetched.HeaderRaw
+	}
 	result.Completeness = "full"
 	if len(encoded) > limit {
+		if limit == webevidence.MaxIcon {
+			result.DecodedBytes = len(encoded)
+			return boundedIcon(result)
+		}
 		encoded = encoded[:limit]
 		result.Completeness = "partial"
 	}
@@ -460,8 +463,12 @@ func collect(ctx context.Context, target *url.URL, ip string, timeout time.Durat
 		result.Error = readErr.Error()
 		result.Completeness = "partial"
 	}
-	body, decodeErr := decodeBody(encoded, response.Header.Get("Content-Encoding"), limit)
+	body, decodeErr := decodeBody(encoded, responseEncoding(response), limit)
 	if len(body) > limit {
+		if limit == webevidence.MaxIcon {
+			result.DecodedBytes = len(body)
+			return boundedIcon(result)
+		}
 		body = body[:limit]
 		result.Completeness = "partial"
 	}
@@ -473,6 +480,15 @@ func collect(ctx context.Context, target *url.URL, ip string, timeout time.Durat
 	result.DecodedBytes = len(body)
 	result.BodySHA256 = webevidence.SHA256(body)
 	return result
+}
+
+func boundedIcon(icon webevidence.Response) webevidence.Response {
+	if len(icon.Body) > webevidence.MaxIcon || icon.DecodedBytes > webevidence.MaxIcon {
+		icon.DecodedBytes = max(icon.DecodedBytes, len(icon.Body))
+		icon.Body, icon.BodySHA256 = nil, ""
+		icon.Completeness, icon.BodyStorage, icon.Error = "partial", "skipped_oversize", "icon exceeds profile"
+	}
+	return icon
 }
 func decodeBody(encoded []byte, encoding string, limit int) ([]byte, error) {
 	var reader io.Reader = bytes.NewReader(encoded)

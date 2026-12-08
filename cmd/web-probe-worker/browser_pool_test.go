@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,6 +20,75 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 	"scanplatform/internal/webevidence"
 )
+
+func TestBrowserPageCancellationPreservesSibling(t *testing.T) {
+	if _, err := exec.LookPath("google-chrome"); err != nil {
+		t.Skip("owned-local cancellation fixture requires Chrome on PATH")
+	}
+	t.Setenv("WEB_BROWSER_CONTEXTS", "2")
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "chrome")
+	t.Setenv("WEB_BROWSER_RSS_MIB", "2048")
+	if browserContextLimit() < 2 {
+		t.Skip("two contexts require the existing memory admission budget")
+	}
+	localScreenshotRuntime(t, "chrome")
+	engine, pid := controlledBrowser.engine, controlledBrowser.launcher.PID()
+	spinning, slow := make(chan struct{}), make(chan struct{})
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/spin":
+			close(spinning)
+		case "/slow":
+			close(slow)
+			time.Sleep(400 * time.Millisecond)
+		default:
+			t.Errorf("unexpected network request: %s", r.URL.Path)
+		}
+		fmt.Fprint(w, "ready")
+	}))
+	defer target.Close()
+	allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"valid_for_ms":475}`) }))
+	defer allow.Close()
+	base := strings.Replace(target.URL, "127.0.0.1", "cancel.fixture", 1)
+	input := func(spin bool) browserRunInput {
+		script := `fetch('/slow').then(()=>{window.Ready='ready';document.body.style.background='#14962d'})`
+		if spin {
+			script = `fetch('/spin').then(()=>{while(true){}})`
+		}
+		body := []byte(`<!doctype html><link rel="icon" href="data:,"><body><div>Ready</div><script>` + script + `</script>`)
+		return browserRunInput{Request: webevidence.ProbeRequest{URL: base + "/", ConnectIP: "127.0.0.1", MaxRequests: 2, AdmissionURL: allow.URL, AdmissionToken: "local", EntryTimeoutMillis: 4000}, Seed: webevidence.Response{URL: base + "/", Completeness: "full", StatusCode: 200, Headers: http.Header{"Content-Type": {"text/html"}}, Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body)}, Eval: `()=>window.Ready || ''`, Screenshot: !spin}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first := make(chan error, 1)
+	go func() { _, err := runBrowser(ctx, input(true)); first <- err }()
+	select {
+	case <-spinning:
+	case <-time.After(3 * time.Second):
+		t.Fatal("loop fixture never started")
+	}
+	second := make(chan browserRunOutput, 1)
+	go func() {
+		out, err := runBrowser(context.Background(), input(false))
+		if err != nil {
+			out.Error = err.Error()
+		}
+		second <- out
+	}()
+	select {
+	case <-slow:
+	case <-time.After(3 * time.Second):
+		t.Fatal("sibling never entered controlled fetch")
+	}
+	cancel()
+	if err := <-first; err != context.Canceled {
+		t.Fatal("page cancellation lost its cause", err)
+	}
+	out := <-second
+	if out.Error != "" || out.Screenshot == nil || out.Screenshot.State != "complete" || string(out.Observation) != `"ready"` || controlledBrowser.engine != engine || controlledBrowser.launcher == nil || controlledBrowser.launcher.PID() != pid || controlledBrowser.retire {
+		t.Fatalf("canceled page damaged its sibling/generation: error=%s screenshot=%+v samples=%s", out.Error, out.Screenshot, out.Observation)
+	}
+}
 
 func TestBusyBrowserLeaseDoesNotApplyIdleRSSRetirement(t *testing.T) {
 	t.Setenv("WEB_BROWSER_CONTEXTS", "2")
@@ -194,22 +264,19 @@ func TestRenderPoolOwnedLocalIsolationAndTimeout(t *testing.T) {
 	}
 	pid := launcher.PID()
 	controlledBrowser.mu.Unlock()
-	ids := browserOwnedPIDs(t, pid)
 	err := <-done
 	if err == nil || time.Since(started) > 6*time.Second {
-		t.Fatal("infinite JS did not hit bounded process kill", err, time.Since(started))
+		t.Fatal("infinite JS did not hit bounded page cancellation", err, time.Since(started))
 	}
-	assertNoBrowserProfileProcesses(t, profile)
-	assertBrowserPIDsReaped(t, ids)
-	if _, err := os.Stat(profile); !os.IsNotExist(err) {
-		t.Fatal("timed-out browser profile remained")
+	if controlledBrowser.launcher == nil || controlledBrowser.launcher.PID() != pid {
+		t.Fatal("page timeout killed the reusable engine")
 	}
-	t.Logf("contexts_peak=%d jobs=8 canceled_loop=%s reaped_pids=%d", peak.Load(), time.Since(started), len(ids))
-	// Relaunch is still the existing finite test harness. Production restart
-	// cannot skip its root-owned UID/firewall preflight on this non-root host.
-	localScreenshotRuntime(t, "chrome")
+	if _, err := os.Stat(profile); err != nil {
+		t.Fatal("page cancellation removed the shared browser profile", err)
+	}
+	t.Logf("contexts_peak=%d jobs=8 canceled_loop=%s engine_retained=true", peak.Load(), time.Since(started))
 	if _, err := runBrowser(context.Background(), request(100, false)); err != nil {
-		t.Fatal("pool did not recover after process kill", err)
+		t.Fatal("pool did not retain a healthy engine after page cancellation", err)
 	}
 }
 

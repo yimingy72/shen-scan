@@ -324,7 +324,7 @@ func executeActivePlanWithProof(engine *fingers.Engine, input webevidence.MatchR
 		} else if r.frame != nil {
 			status = "matched"
 		}
-		if errors.Is(r.err, errActiveBudget) || errors.Is(r.err, errActiveEvidenceBudget) || errors.Is(r.err, context.DeadlineExceeded) || errors.Is(r.err, context.Canceled) || errors.Is(r.err, errTargetUnreachable) {
+		if errors.Is(r.err, errActiveBudget) || errors.Is(r.err, errActiveEvidenceBudget) || errors.Is(r.err, context.DeadlineExceeded) || errors.Is(r.err, context.Canceled) || errors.Is(r.err, errTargetUnreachable) || errors.Is(r.err, errTargetBlocked) {
 			status = "partial"
 		}
 		if status == "matched" || status == "not_matched" {
@@ -368,6 +368,8 @@ func executeActivePlanWithProof(engine *fingers.Engine, input webevidence.MatchR
 		switch {
 		case errors.Is(e, errTargetUnreachable):
 			out.StopReason = "target_unreachable"
+		case errors.Is(e, errTargetBlocked):
+			out.StopReason = "target_blocked"
 		case errors.Is(e, errActiveEvidenceBudget):
 			out.StopReason = "evidence_budget"
 		case errors.Is(e, errActiveBudget):

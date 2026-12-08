@@ -20,8 +20,8 @@ func TestSchedulerStatusServiceBatchMatchesDispatch(t *testing.T) {
 		wantReason string
 	}{
 		// A slow historical large batch cannot enlarge the new-target default.
-		{"slow batch stays conservative", serviceBatchMaximum, 45, 4, "degraded"},
-		{"normal batch keeps cold size", serviceBatchColdSize, 30, serviceBatchColdSize, "observed"},
+		{"slow batch stays conservative", serviceBatchMaximum, 45, serviceMicroBatchSize, "fixed_microbatch"},
+		{"normal batch keeps cold size", serviceBatchColdSize, 30, serviceBatchColdSize, "fixed_microbatch"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,7 +59,7 @@ func TestSchedulerStatusServiceBatchMatchesDispatch(t *testing.T) {
 			if status.ServiceBatch != dispatch {
 				t.Fatalf("status batch %+v disagrees with dispatch %+v", status.ServiceBatch, dispatch)
 			}
-			if dispatch.Size != tc.wantSize || dispatch.Reason != tc.wantReason || dispatch.Samples != 1 {
+			if dispatch.Size != tc.wantSize || dispatch.Reason != tc.wantReason || dispatch.Samples != 0 {
 				t.Fatalf("dispatch tuning = %+v", dispatch)
 			}
 		})

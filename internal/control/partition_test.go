@@ -21,7 +21,7 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	shards := shardPortSeeds(seeds, 5)
-	if len(shards) != 91 {
+	if len(shards) != 95 {
 		t.Fatalf("got %d shards", len(shards))
 	}
 	seen := map[string]bool{}

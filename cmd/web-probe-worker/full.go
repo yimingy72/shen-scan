@@ -179,13 +179,18 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	var evidenceErr error
 	if len(native.FaviconData) > 0 {
 		if icon, ok := capture.observedResponse(native.FaviconResponse); ok {
+			icon = boundedIcon(icon)
 			result.Icons = append(result.Icons, icon)
 		} else if native.FaviconPath == "data:" {
-			result.Icons = append(result.Icons, webevidence.Response{URL: result.Response.URL, Host: result.Response.Host, ConnectIP: result.Response.ConnectIP, ObservedAt: result.Response.ObservedAt, BodyStorage: "inline-favicon-data-url", Body: append([]byte(nil), native.FaviconData...), DecodedBytes: len(native.FaviconData), BodySHA256: webevidence.SHA256(native.FaviconData), Completeness: "full"})
+			result.Icons = append(result.Icons, boundedIcon(webevidence.Response{URL: result.Response.URL, Host: result.Response.Host, ConnectIP: result.Response.ConnectIP, ObservedAt: result.Response.ObservedAt, BodyStorage: "inline-favicon-data-url", Body: native.FaviconData, DecodedBytes: len(native.FaviconData), BodySHA256: webevidence.SHA256(native.FaviconData), Completeness: "full"}))
 		} else {
 			evidenceErr = errors.New("SDK favicon lacks observed transport evidence")
 		}
 	}
+	if len(native.FaviconData) > webevidence.MaxIcon {
+		native.FavIconMMH3, native.FavIconMD5 = "", ""
+	}
+	native.FaviconData = nil
 	result.Redirects, err = reconcileFullRedirects(ctx, target, input.AlternateScheme, result.Attempts)
 	if err != nil {
 		return result, err
@@ -452,13 +457,13 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 	capture.mu.Unlock()
 	request = request.Clone(capture.ctx)
 	request.Host = reqHost
-	request.Close = true
+	request.Close = capture.input.FetchEndpoint.URL == ""
 	request = request.WithContext(context.WithValue(request.Context(), fastdialer.IP, capture.input.ConnectIP))
 	raw, _ := httputil.DumpRequestOut(request, true)
 	attempt.RequestRaw = string(raw)
-	gate := httpadmission.Transport{Base: base, NetworkTimeout: capture.timeout, Permit: func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
+	gate := newFetchTransport(base, capture.timeout, func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
 		return localHTTPPermit(ctx, capture.input, request.URL, wait, sequence)
-	}}
+	}, capture.input, sequence)
 	response, err := gate.RoundTrip(request)
 	if err != nil {
 		attempt.Error = err.Error()
@@ -476,12 +481,15 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 		response.Body.Close()
 		attempt.Completeness = "full"
 		attempt.EncodedBytes = int64(len(encoded))
+		if fetched := webevidence.FetchEvidence(response); fetched != nil {
+			attempt.EncodedBytes, attempt.HeaderRaw = fetched.EncodedBytes, fetched.HeaderRaw
+		}
 		if len(encoded) > webevidence.MaxBody {
 			encoded = encoded[:webevidence.MaxBody]
 			attempt.Completeness = "partial"
 			attempt.Error = "encoded response exceeds limit"
 		}
-		body, decodeErr := decodeFullBody(encoded, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+		body, decodeErr := decodeFullBody(encoded, responseEncoding(response), webevidence.MaxBody)
 		if len(body) > webevidence.MaxBody {
 			body = body[:webevidence.MaxBody]
 			attempt.Completeness = "partial"

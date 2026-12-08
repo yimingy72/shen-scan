@@ -39,12 +39,13 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		WebScanOptions *webevidence.WebScanOptions `json:"web_scan_options"`
-		Name           string                      `json:"name"`
-		Targets        []string                    `json:"targets"`
-		Modes          []string                    `json:"modes"`
-		POCEnabled     bool                        `json:"poc_enabled"`
-		POCRuleIDs     []string                    `json:"poc_rule_ids"`
+		HTTPFetchProfile string                      `json:"http_fetch_profile"`
+		WebScanOptions   *webevidence.WebScanOptions `json:"web_scan_options"`
+		Name             string                      `json:"name"`
+		Targets          []string                    `json:"targets"`
+		Modes            []string                    `json:"modes"`
+		POCEnabled       bool                        `json:"poc_enabled"`
+		POCRuleIDs       []string                    `json:"poc_rule_ids"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -77,17 +78,13 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// Initial IP batching is independent of stale desired/heartbeat counts.
-	// Low-latency port ranges are planned later from actual startup tickets.
-	portSeeds := 0
-	for _, seed := range seeds {
-		if seed.typeName == "port" {
-			portSeeds++
-		}
-	}
 	initialWidth := 1
-	if portSeeds <= 16 {
-		initialWidth = max(1, portSeeds)
+	if err = s.db.QueryRow(r.Context(), `SELECT GREATEST(1,count(*)) FROM workers w
+ WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '45 seconds'
+ AND COALESCE(spec->'capabilities'->>'masscan','true')<>'false'
+ AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.worker_id=w.id AND q.state IN('suspect','revoking'))`).Scan(&initialWidth); err != nil {
+		writeError(w, 503, "load discovery capacity failed")
+		return
 	}
 	seeds, err = s.adaptivePortSeeds(r.Context(), seeds, initialWidth)
 	if err != nil {
@@ -102,6 +99,10 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if err = setHTTPFetchProfile(r.Context(), tx, request.HTTPFetchProfile); err != nil {
+		writeError(w, 409, err.Error())
+		return
+	}
 	snapshot, err := loadRuleSnapshot(r.Context(), tx, request.POCEnabled, request.POCRuleIDs)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -133,6 +134,12 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	snapshot.WebProfile = webevidence.Profile
 	snapshot.WebEnrichmentProfile = webevidence.EnrichmentProfile
 	snapshotJSON, _ := json.Marshal(snapshot)
+	if request.HTTPFetchProfile != "" {
+		var frozen map[string]any
+		_ = json.Unmarshal(snapshotJSON, &frozen)
+		frozen["http_fetch_profile"] = request.HTTPFetchProfile
+		snapshotJSON, _ = json.Marshal(frozen)
+	}
 	requiresHTTPXCFF := false
 	for _, rule := range snapshot.HTTP {
 		if rule.Engine == "httpx-cff" && rule.Enabled {
@@ -147,6 +154,9 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		taskRows := make([][]any, 0, len(seeds))
 		targetRows := make([][]any, 0, len(seeds))
 		for _, seed := range seeds {
+			if request.HTTPFetchProfile != "" {
+				seed.payload.(map[string]any)["http_fetch_profile"] = request.HTTPFetchProfile
+			}
 			if seed.typeName == "http" {
 				profile, ok := seed.payload.(map[string]any)
 				if !ok {
@@ -207,6 +217,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "load created run failed")
 		return
 	}
+	notifyClaims()
 	writeJSON(w, http.StatusCreated, run)
 }
 
@@ -244,7 +255,10 @@ func shardPortSeeds(seeds []taskSeed, workers int) []taskSeed {
 	wait := portWaitSeconds()
 	cap = min(cap, max(1, (180-wait-30)*rate/(2*65535)))
 	workers = max(workers, 1)
-	shards := max(min(workers, len(addresses)), (len(addresses)+cap-1)/cap)
+	// Whole waves have equal-sized slices, so a partially filled final wave
+	// cannot leave most nodes idle. Hard PPS/wait/timeout caps are unchanged.
+	width := min(workers, len(addresses))
+	shards := min(len(addresses), ((len(addresses)+cap*workers-1)/(cap*workers))*width)
 	for index := 0; index < shards; index++ {
 		start, end := index*len(addresses)/shards, (index+1)*len(addresses)/shards
 		targets := addresses[start:end]
@@ -650,6 +664,7 @@ func (s *Server) changeRunStatus(w http.ResponseWriter, r *http.Request, action 
 		writeError(w, http.StatusInternalServerError, "load run failed")
 		return
 	}
+	notifyClaims()
 	writeJSON(w, http.StatusOK, run)
 }
 
@@ -760,6 +775,7 @@ func (s *Server) getPool(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "load worker pool failed")
 		return
 	}
+	notifyClaims()
 	writeJSON(w, http.StatusOK, pool)
 }
 
@@ -820,6 +836,7 @@ func (s *Server) patchPool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.triggerReconcile(pool)
+	notifyClaims()
 	writeJSON(w, http.StatusOK, pool)
 }
 

@@ -144,20 +144,35 @@ func TestHelperFreshSampleFenceNotifications(t *testing.T) {
 				var readOnce sync.Once
 				finish := func() { readOnce.Do(func() { close(finishRead) }) }
 				defer finish()
-				a.resources.readMeminfo = func() ([]byte, error) { close(reading); <-finishRead; return memoryFixtureBytes(1100), nil }
+				freshReading, finishFresh := make(chan struct{}), make(chan struct{})
+				var freshOnce sync.Once
+				fresh := func() { freshOnce.Do(func() { close(finishFresh) }) }
+				defer fresh()
+				var reads atomic.Int32
+				a.resources.readMeminfo = func() ([]byte, error) {
+					if reads.Add(1) == 1 {
+						close(reading)
+						<-finishRead
+						return memoryFixtureBytes(1100), nil
+					}
+					close(freshReading)
+					<-finishFresh
+					return memoryFixtureBytes(available), nil
+				}
 				go func() { a.resources.sample(); close(sampled) }()
 				<-reading
 				release()
-				waitMemorySampleWaiter(t, ctx, a.resources)
+				select {
+				case <-freshReading:
+				case <-ctx.Done():
+					t.Fatal("post-reclaim demand read did not start")
+				}
 				if notification == "after" {
 					a.taskFinished <- struct{}{}
 				}
 				assertMemoryClaimBlocked(t, done)
 				finish()
 				<-sampled
-				// The old publication closed the first notification; require the
-				// waiter to re-arm, rather than only relying on a short timeout.
-				waitMemorySampleWaiter(t, ctx, a.resources)
 				assertMemoryClaimBlocked(t, done)
 				for n := 0; n < 100; n++ {
 					select {
@@ -172,41 +187,31 @@ func TestHelperFreshSampleFenceNotifications(t *testing.T) {
 				if len(memoryFixtureProcesses(a)) != 0 {
 					t.Fatal("process rebuilt before fresh sample")
 				}
-				path := filepath.Join(t.TempDir(), "meminfo")
-				if err := os.WriteFile(path, memoryFixtureBytes(available), 0600); err != nil {
-					t.Fatal(err)
-				}
-				a.resources.readMeminfo = func() ([]byte, error) { return os.ReadFile(path) }
-				a.resources.sample()
-				reply := <-done
-				if reply.err != nil || reply.task != nil {
-					t.Fatal("reclaim pass did not yield", reply)
-				}
-				// Isolate memory policy from the shared host's actual CPU load.
 				a.resources.mu.Lock()
 				a.resources.cpuKnown = false
 				a.resources.mu.Unlock()
+				fresh()
+				reply := <-done
+				if reply.err != nil {
+					t.Fatal(reply)
+				}
 				select {
 				case <-a.taskFinished:
 				default:
 					t.Fatal("claim consumed completion notification")
 				}
-				task, err := a.claimAvailable(ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
 				switch available {
 				case 700:
-					if task == nil || task.ID != "ordinary-1" || ordinary.Load() != 1 || browser.Load() != 0 {
-						t.Fatal("fresh 700", task)
+					if reply.task == nil || reply.task.ID != "ordinary-1" || ordinary.Load() != 1 || browser.Load() != 0 {
+						t.Fatal("fresh 700", reply.task)
 					}
 				case 170:
-					if task != nil || ordinary.Load() != 0 || browser.Load() != 0 {
-						t.Fatal("fresh 170", task)
+					if reply.task != nil || ordinary.Load() != 0 || browser.Load() != 0 {
+						t.Fatal("fresh 170", reply.task)
 					}
 				case 1100:
-					if task == nil || task.ID != "queued-browser" || ordinary.Load() != 0 || browser.Load() != 1 {
-						t.Fatal("fresh 1100 must prefer browser", task)
+					if reply.task == nil || reply.task.ID != "queued-browser" || ordinary.Load() != 0 || browser.Load() != 1 {
+						t.Fatal("fresh 1100 must prefer browser", reply.task)
 					}
 				}
 				for _, cmd := range commands {
@@ -230,37 +235,48 @@ func TestHelperFreshSampleFailureUnknownAndCancellation(t *testing.T) {
 			ordinary, browser := memoryClaimControl(t, a)
 			warmMemoryWeb(t, a, ctx, binary)
 			memoryFixtureSample(a, 400)
-			done := memoryClaimAsync(a, ctx)
-			waitMemorySampleWaiter(t, ctx, a.resources)
-			if kind == "cancel" {
-				start := time.Now()
-				cancel()
-				reply := <-done
-				if !errors.Is(reply.err, context.Canceled) || time.Since(start) > time.Second {
-					t.Fatal("wait cancellation", reply)
-				}
-				if ordinary.Load() != 0 || browser.Load() != 0 {
-					t.Fatal("canceled claim reached Control")
-				}
-				return
-			}
 			path := filepath.Join(t.TempDir(), "meminfo")
 			if kind == "malformed" {
 				if err := os.WriteFile(path, []byte("unparseable\n"), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			a.resources.readMeminfo = func() ([]byte, error) { return os.ReadFile(path) }
-			a.resources.sample() // Actual successful-malformed or failed file read.
-			if reply := <-done; reply.err != nil || reply.task != nil {
-				t.Fatal(reply)
+			reading, finishRead := make(chan struct{}), make(chan struct{})
+			a.resources.readMeminfo = func() ([]byte, error) {
+				close(reading)
+				select {
+				case <-finishRead:
+					return os.ReadFile(path)
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
 			}
+			done := memoryClaimAsync(a, ctx)
+			select {
+			case <-reading:
+			case <-ctx.Done():
+				t.Fatal("post-reclaim demand read did not start")
+			}
+			assertMemoryClaimBlocked(t, done)
+			if kind == "cancel" {
+				start := time.Now()
+				cancel()
+				reply := <-done
+				if !errors.Is(reply.err, context.Canceled) || time.Since(start) > time.Second {
+					t.Fatal("read cancellation", reply)
+				}
+				if ordinary.Load() != 0 || browser.Load() != 0 {
+					t.Fatal("canceled claim reached Control")
+				}
+				return
+			}
+			close(finishRead)
+			reply := <-done
 			if _, known := a.resources.metrics()["mem_available_mib"]; known {
 				t.Fatal("failed sample retained invented/stale memory")
 			}
-			task, err := a.claimAvailable(ctx)
-			if err != nil || task == nil || task.ID != "queued-browser" || browser.Load() != 1 || ordinary.Load() != 0 {
-				t.Fatal("unknown-memory policy stalled", task, err)
+			if reply.err != nil || reply.task == nil || reply.task.ID != "queued-browser" || browser.Load() != 1 || ordinary.Load() != 0 {
+				t.Fatal("unknown-memory policy stalled", reply)
 			}
 			t.Log("completed unknown sample released fence without inventing memory; existing unknown policy retained")
 		})

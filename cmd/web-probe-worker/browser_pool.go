@@ -156,25 +156,37 @@ func (l *browserLease) release(broken bool) {
 	}
 }
 
-// Context disposal can hang behind infinite JS. Terminate execution first,
-// close page then context with a fresh bounded cleanup context, and retire the
-// process after other leases drain. The watchdog below kills immediately on a
-// hard entry timeout, so hostile JS cannot hold a pool slot indefinitely.
+// Cleanup never inherits the expired page deadline. Terminate this page's JS,
+// then dispose only its Incognito context without waiting on beforeunload.
 func closeBrowserPage(page *rod.Page, isolated *rod.Browser) error {
+	if page != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		_ = (proto.RuntimeTerminateExecution{}).Call(page.Context(ctx))
+		cancel()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	var err error
-	if page != nil {
-		err = page.Context(ctx).Close()
-	}
-	return errors.Join(err, isolated.Context(ctx).Close())
+	return isolated.Context(ctx).Close()
 }
 
-func (l *browserLease) abort() {
+// A page error/timeout is not a process failure. Rebuild only if even a fresh
+// browser-level CDP heartbeat fails, and give siblings the generation's cause.
+func (l *browserLease) checkHealth() {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := (proto.BrowserGetVersion{}).Call(l.engine.Context(ctx)); err != nil {
+		l.abort(errors.New("shared browser engine unresponsive: " + err.Error()))
+	}
+}
+
+func (l *browserLease) abort(reason error) {
 	b := l.runtime
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.engine == l.engine {
+		if b.engineCancel != nil {
+			b.engineCancel(reason)
+		}
 		b.retire = true
 		b.close()
 		b.signalLocked()

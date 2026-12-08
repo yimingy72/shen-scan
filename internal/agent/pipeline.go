@@ -2,6 +2,8 @@ package agent
 
 import "sync"
 
+type claimWaitKey struct{}
+
 func onceRelease(release func()) func() {
 	var once sync.Once
 	return func() { once.Do(release) }

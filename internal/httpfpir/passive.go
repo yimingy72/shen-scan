@@ -72,6 +72,17 @@ type PassiveIndex struct {
 }
 
 func CompilePassive(s *Stage) (*PassiveIndex, error) {
+	return compilePassiveIndex(s, false)
+}
+
+// CompilePassiveRuntime retains provenance and executable programs, but leaves
+// source packets and output JSON in the frozen bundle. Runtime callers project
+// their small output metadata once, before releasing that bundle.
+func CompilePassiveRuntime(s *Stage) (*PassiveIndex, error) {
+	return compilePassiveIndex(s, true)
+}
+
+func compilePassiveIndex(s *Stage, compact bool) (*PassiveIndex, error) {
 	if s == nil {
 		return nil, fmt.Errorf("nil passive Stage")
 	}
@@ -103,12 +114,25 @@ func CompilePassive(s *Stage) (*PassiveIndex, error) {
 	if err != nil {
 		return nil, err
 	}
-	idx.stage = cloneValidatedStage(s)
+	idx.id = ID("passive-stage-v1", s)
+	if compact {
+		copy := *s
+		copy.Items = slices.Clone(s.Items)
+		copy.Bindings = slices.Clone(s.Bindings)
+		for i := range copy.Items {
+			copy.Items[i].Raw = nil
+		}
+		for i := range copy.Bindings {
+			copy.Bindings[i].Output = nil
+		}
+		idx.stage = cloneValidatedStage(&copy)
+	} else {
+		idx.stage = cloneValidatedStage(s)
+	}
 	idx.bindings = make(map[string]Binding, len(idx.stage.Bindings))
 	for _, binding := range idx.stage.Bindings {
 		idx.bindings[binding.ID] = binding
 	}
-	idx.id = ID("passive-stage-v1", idx.stage)
 	idx.ids = SortedKeys(idx.stage.Programs)
 	idx.stats.Programs, idx.stats.Bindings, idx.stats.Units = len(idx.ids), len(s.Bindings), len(s.Units)
 	buckets := map[viewKey]map[string][]int{}
@@ -170,6 +194,10 @@ func CompilePassive(s *Stage) (*PassiveIndex, error) {
 
 func (idx *PassiveIndex) StageID() string            { return idx.id }
 func (idx *PassiveIndex) Stats() PassiveCompileStats { return idx.stats }
+
+func (idx *PassiveIndex) GobyCandidate(id, raw string) string {
+	return GobyCandidate(idx.stage.Programs[id], raw)
+}
 
 func (idx *PassiveIndex) SourceItem(id string) (SourceItem, bool) {
 	for _, item := range idx.stage.Items {

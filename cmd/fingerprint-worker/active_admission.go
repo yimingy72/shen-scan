@@ -26,6 +26,13 @@ func (e *activeAdmissionError) Unwrap() error { return e.err }
 // on that socket. An expired/pending grant closes the unsent socket and retries
 // outside the pool, with the same immutable URL/sequence for the permit RPC.
 func (t *activeTransport) admittedRoundTrip(request *http.Request, seq int) (*http.Response, error) {
+	if t.input.Active.FetchEndpoint.URL != "" {
+		result, err := t.input.Active.FetchEndpoint.Do(request, t.input.Identity, int64(seq), t.input.Active.ConnectIP, t.tlsConfig.ServerName)
+		if err != nil {
+			return nil, err
+		}
+		return result.HTTPResponse(request)
+	}
 	for request.Context().Err() == nil {
 		if err := t.takeIP(request.Context()); err != nil {
 			return nil, err

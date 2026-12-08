@@ -31,6 +31,7 @@ func TestHTTPConnectionReservationsFollowExecutionPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := admissionFixture(t)
+	a.cfg.EndpointConcurrency = 16 // Exercise the original reservation boundary explicitly.
 	for _, test := range []struct {
 		name, helper, payload string
 		want                  int

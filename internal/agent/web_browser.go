@@ -85,16 +85,42 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		return err
 	}
 	result := webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser"}
+	accounting := &webevidence.BrowserAccounting{}
+	if p.BrowserDeadline.IsZero() {
+		return &TaskError{Reason: "browser assignment has no fixed deadline", Retryable: false}
+	}
+	ctx, cancelTask := context.WithDeadline(ctx, p.BrowserDeadline)
+	defer cancelTask()
 	ctx = a.withHTTPBudget(ctx, task)
 	defer settleHTTPBudget(ctx)
 	defer finishHTTPOwnershipBudget(ctx)
 	permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	closeFetch := func() error { return nil }
 	finish := func(reason string, stopReason ...string) error {
+		if err := closeFetch(); err != nil {
+			return err
+		}
 		settleHTTPBudget(ctx)
 		// The helper reports logical requests. Only this Agent owns central
 		// permit accounting; never accept a helper-supplied grant attestation.
 		grants := p.BrowserRequestsUsed + int(permits.grants.Load())
+		if permits.localFetch {
+			// Control reserved the remaining allowance up front. Actual sends
+			// belong in fetch checkpoints, never in the charged-budget field.
+			permits.fetchMu.Lock()
+			grants = p.BrowserRequestsUsed
+			if permits.fetchLimitKnown {
+				grants += permits.fetchRequestLimit
+			}
+			actual := 0
+			for _, count := range permits.fetchCounts {
+				actual += int(count.ActualSent)
+			}
+			permits.fetchMu.Unlock()
+			accounting.ActualSent = &actual
+		}
 		result.PermitGrants = &grants
+		accounting.LogicalAttempts, accounting.PermitGrants = result.Requests, &grants
 		if reason != "" {
 			a.log.Warn("browser collection incomplete", "task_id", task.ID, "error", reason)
 			result.Complete = false
@@ -115,7 +141,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		if result.WAF != nil && result.WAF.Blocked {
 			obs.Browser.StopReason = "waf-blocked"
 		}
-		raw, _ := json.Marshal(map[string]any{"browser": result})
+		raw, _ := json.Marshal(map[string]any{"browser": result, "browser_accounting": accounting})
 		obs.Evidence = string(raw)
 		return emit(obs)
 	}
@@ -154,7 +180,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if err != nil || ip != p.BrowserConnectIP {
 		return finish("browser pinned address is not authorized", "browser-assignment-error")
 	}
-	releaseIP, err := a.acquireHTTPTarget(ctx, ip)
+	releaseIP, err := a.acquireHelperHTTPTarget(ctx, ip)
 	if err != nil {
 		return context.Cause(ctx)
 	}
@@ -170,14 +196,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if p.WebScanOptions != nil && p.WebScanOptions.Screenshot {
 		pageTimeout = 20 * time.Second
 	}
-	pageCtx, cancel := context.WithTimeout(ctx, pageTimeout)
-	defer cancel()
 	budget := &webEntryBudget{maximum: remaining}
-	admission, token, closeAdmission, err := startWebProbeAdmission(pageCtx, id, ip, u, false, &webAdmissionLimit{entry: budget, maxRequests: remaining})
-	if err != nil {
-		return finish(err.Error())
-	}
-	defer closeAdmission()
 	inputOptions := p.WebScanOptions
 	if inputOptions != nil {
 		copyOptions := *inputOptions
@@ -185,19 +204,25 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		inputOptions = &copyOptions
 	}
 	result.JSDOMEnabled = &jsEnabled
-	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, AdmissionURL: admission, AdmissionToken: token, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
+	input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, MaxRequests: remaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed}
+	closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: remaining})
+	if err != nil {
+		return finish(err.Error())
+	}
+	closeFetch = closeAdmission
+	defer closeAdmission()
 	input.RenderScope = task.RunID
 	binary, ok := webProbeBinary()
 	if !ok {
 		return finish("web browser helper is not installed", "browser-unavailable")
 	}
-	helperCtx, stopHelper := context.WithTimeout(ctx, pageTimeout+2*time.Second)
-	defer stopHelper()
-	endOwner, err := a.helperHTTPExecution(helperCtx, ip)
+	// IP/helper/pool admission consumes the fixed task budget, not the page's
+	// render budget. The helper starts that one deadline after acquiring a slot.
+	endOwner, err := a.helperHTTPExecution(ctx, ip)
 	if err != nil {
 		return finish(err.Error())
 	}
-	output, err := a.browser.run(helperCtx, binary, input, a.resources)
+	output, err := a.browser.run(ctx, binary, input, a.resources)
 	endOwner()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -217,13 +242,23 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		}
 		return finish(err.Error(), stopReason)
 	}
-	if err = json.Unmarshal(output, &result); err != nil {
+	var collected webevidence.BrowserCollection
+	if err = json.Unmarshal(output, &collected); err != nil {
 		return finish("invalid browser helper JSON", "browser-protocol-error")
 	}
-	if result.ID != id || result.Protocol != webevidence.Protocol || result.Profile != webevidence.BrowserProfile || result.Identity != identity || result.Parent != p.BrowserParent || result.CFFSHA256 != p.BrowserCFFSHA256 || result.Requests < budget.count() || result.Requests > remaining {
-		result = webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser", Requests: budget.count()}
-		return finish("browser helper identity or request count mismatch", "browser-protocol-error")
+	result = collected.BrowserResult
+	identityErr := webevidence.ValidateBrowserIdentity(result, identity, p.BrowserParent, p.BrowserCFFSHA256)
+	if result.ID != id {
+		identityErr = errors.New("browser result id mismatch")
 	}
+	if identityErr != nil {
+		result = webevidence.BrowserResult{ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: identity, Parent: p.BrowserParent, CFFSHA256: p.BrowserCFFSHA256, Engine: "wappalyzer-browser", Requests: budget.count()}
+		return finish(identityErr.Error(), "browser-protocol-error")
+	}
+	if collected.Accounting != nil {
+		accounting.ActualSent = collected.Accounting.ActualSent
+	}
+	accounting.Mismatch = result.Requests != budget.count() || result.Requests < 0 || result.Requests > remaining
 	a.browser.referenceScreenshot(task, &result)
 	a.browser.noteScreenshot(task, result)
 	return finish("")
