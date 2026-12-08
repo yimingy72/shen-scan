@@ -315,9 +315,10 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 // anywhere before it (backward or forward) cancels in start_at-completed_at and
 // the Agent maps both ends from the completion stamp, not the older sample. A
 // step after this stamp is outside every server observation and remains the
-// client-side residual. A missing stamp is a protocol failure for an Agent that
-// negotiated it; the committed lease is burned rather than answered with an
-// unverifiable timestamp.
+// client-side residual. Both stamps are mandatory once the Agent negotiated
+// the capability: this Control answers 503 and burns the committed lease if
+// either sample fails, and an Agent that receives a grant with either stamp
+// missing burns it instead of mapping it.
 func (s *Server) completeHTTPGrant(ctx context.Context, tx pgx.Tx, req httpPermitRequest, out httpPermitResponse) (httpPermitResponse, int, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return out, 503, err

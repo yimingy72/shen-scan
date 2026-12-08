@@ -22,15 +22,21 @@ type httpClockSample struct {
 type localHTTPCredit struct {
 	lease                  httpcredit.Lease
 	sent, received, server time.Time
-	// completed is an optional PostgreSQL stamp from a Control that negotiated
-	// ClockArrivalVersion. It is sampled after the ledger commit and is the safe
-	// anchor for future slots.
+	// completed is the PostgreSQL post-commit stamp. It is set only for a grant
+	// from a Control that negotiated ClockArrivalVersion, where it is mandatory
+	// and anchors future slots. An unnegotiated stamp is ignored.
 	completed      time.Time
 	clock          *httpClockSample
 	next, consumed int
 }
 
 var errCreditExpired = errors.New("HTTP credit expired before use")
+
+// errCreditArrivalStampMissing reports a grant from a Control that negotiated
+// ClockArrivalVersion without one of the two stamps that version requires. It
+// is a protocol failure, not a clock condition: the committed lease is burned
+// (never mapped by the legacy or sample anchors) and the caller must stop.
+var errCreditArrivalStampMissing = errors.New("HTTP credit: negotiated arrival stamps missing")
 
 // A conservative drift allowance for the interval between a clock sample and
 // the slot it maps. Both ends of the mapped window are tightened.
@@ -198,15 +204,42 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	if !c.SessionPool {
 		b.grants.Add(int64(c.Count))
 	}
-	local = &localHTTPCredit{lease: *c, sent: sent, received: received, server: response.Server, completed: response.ServerCompleted}
+	local = &localHTTPCredit{lease: *c, sent: sent, received: received, server: response.Server}
 	if b.arrivalSupported {
-		// A Control that advertised the capability must stamp both ends. If it
-		// did not, fall back to the legacy grant-relative mapping rather than
-		// trusting an unverifiable sample anchor.
-		if !response.ServerArrival.IsZero() && !response.ServerCompleted.IsZero() && validHTTPCreditClockArrival(clock, response.ServerArrival, response.Server, c, sent, received) {
+		// This Agent negotiated ClockArrivalVersion, so every grant from this
+		// Control must carry both stamps. A missing or zero stamp is a protocol
+		// failure, not a clock condition: a sample or legacy grant-relative
+		// mapping cannot see a step hidden between the two server samples, so a
+		// grant without them is burned rather than consumed. The two stamps are
+		// reported separately because they close different gaps: arrival bounds
+		// a step in pre-lock work, completion bounds a step up to the ledger
+		// commit.
+		missing := ""
+		switch {
+		case response.ServerArrival.IsZero() && response.ServerCompleted.IsZero():
+			missing = "arrival and completion stamps"
+		case response.ServerArrival.IsZero():
+			missing = "arrival stamp"
+		case response.ServerCompleted.IsZero():
+			missing = "completion stamp"
+		}
+		if missing != "" {
+			// Do not cache the lease: a later creditPermit must renegotiate with
+			// Control instead of mapping this grant with the legacy anchor. No
+			// settlement is sent either, so an unverifiable lease stays charged.
+			return nil, 0, fmt.Errorf("%w: Control advertised http_arrival_version=%d but returned no %s", errCreditArrivalStampMissing, httpcredit.ClockArrivalVersion, missing)
+		}
+		local.completed = response.ServerCompleted
+		// Both stamps are present; the sample itself is still optional. An
+		// unavailable, too-slow or causally rejected sample keeps the
+		// conservative grant-relative mapping, which fails closed when it
+		// cannot be trusted.
+		if validHTTPCreditClockArrival(clock, response.ServerArrival, response.Server, c, sent, received) {
 			local.clock = clock
 		}
 	} else if validHTTPCreditClock(clock, response.Server, c, sent, received) {
+		// No capability was negotiated: stamps are not part of this protocol
+		// version, so even volunteered ones are ignored (see completed above).
 		local.clock = clock
 	}
 	b.credits[key] = local
@@ -219,7 +252,9 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 // sampleHTTPClock reads the authoritative PostgreSQL clock without taking a
 // task/run lock. The local send/receive monotonic times bracket the sample and
 // make the mapping interval explicit. Any unavailable or too-wide sample falls
-// back to the legacy grant-relative mapping rather than pretending zero RTT.
+// back to the legacy grant-relative mapping rather than pretending zero RTT;
+// an Agent that negotiated ClockArrivalVersion still requires both grant
+// stamps, so only the sample anchor degrades here.
 func (b *httpTaskBudget) sampleHTTPClock(ctx context.Context) *httpClockSample {
 	if !b.clockSupported {
 		return nil
@@ -268,8 +303,10 @@ func validHTTPCreditClock(clock *httpClockSample, server time.Time, lease *httpc
 // The arrival stamp closes the server pre-sampling gap: it is sampled before
 // any grant row lock, so the same causal floor applies to it even when the
 // post-lock server_time is delayed by an unbounded lock wait. A Control that
-// negotiated ClockArrivalVersion must also return a post-commit stamp; the
-// caller only reaches this check with both present.
+// negotiated ClockArrivalVersion must also return a post-commit stamp;
+// creditPermit rejects a grant with either stamp missing before reaching this
+// check, so a rejected sample here only decides between the sample and the
+// grant-relative mapping, never whether the stamps exist at all.
 func validHTTPCreditClockArrival(clock *httpClockSample, arrival, server time.Time, lease *httpcredit.Lease, sent, received time.Time) bool {
 	return !arrival.IsZero() && validHTTPCreditClockAt(clock, arrival, server, lease, sent, received)
 }

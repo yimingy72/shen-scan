@@ -24,7 +24,9 @@ const (
 	// completion stamp anchors both ends of the slot mapping after all server
 	// locks and commit delays. A step after that stamp remains outside every
 	// server observation and is the documented client-side residual. Legacy
-	// Control omits both fields and legacy Agents ignore them.
+	// Control omits both fields and legacy Agents ignore them; an Agent that
+	// negotiated this version must treat a grant with either stamp missing as a
+	// protocol failure and burn the committed lease instead of mapping it.
 	ClockArrivalVersion = 1
 	// ClockMaxLead is the largest future offset a client may request inside the
 	// existing one-second admission bound.
