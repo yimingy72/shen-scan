@@ -161,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/assets", s.admin(s.listAssets))
 	mux.HandleFunc("GET /api/runs/{id}/export", s.admin(s.exportRun))
 	mux.HandleFunc("GET /api/runs/{id}/results", s.admin(s.listTargetResults))
+	mux.HandleFunc("GET /api/runs/{id}/overview", s.admin(s.getRunOverview))
 	mux.HandleFunc("GET /api/runs/{id}/ports", s.admin(s.listPortResults))
 	mux.HandleFunc("GET /api/runs/{id}/http", s.admin(s.listHTTPResults))
 	mux.HandleFunc("GET /api/runs/{id}/findings", s.admin(s.listFindings))

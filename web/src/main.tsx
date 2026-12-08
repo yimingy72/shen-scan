@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import App from './App'
 import './styles.css'
+import './design.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -11,17 +12,17 @@ createRoot(document.getElementById('root')!).render(
       locale={zhCN}
       theme={{
         token: {
-          colorPrimary: '#3d5ce0',
-          colorInfo: '#3d5ce0',
-          colorSuccess: '#28724c',
-          colorWarning: '#96610d',
-          colorError: '#bd3340',
-          colorText: '#202936',
-          colorTextSecondary: '#687486',
-          colorBorder: '#e3e7ed',
-          colorBgLayout: '#f8f9fb',
-          borderRadius: 5,
-          controlHeight: 30,
+          colorPrimary: '#405de6',
+          colorInfo: '#405de6',
+          colorSuccess: '#167552',
+          colorWarning: '#a16207',
+          colorError: '#be3c4b',
+          colorText: '#202d43',
+          colorTextSecondary: '#64748b',
+          colorBorder: '#e2e8f0',
+          colorBgLayout: '#f5f7fb',
+          borderRadius: 7,
+          controlHeight: 32,
           fontSize: 13,
           fontFamily:
             '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',

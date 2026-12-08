@@ -97,7 +97,7 @@ function PacketSection({ title, text, truncated, extra }: { title: string; text:
   </>
 }
 
-function BrowserEvidence({ value, stage }: { value?: Envelope['browser']; stage?: BrowserStage }) {
+export function BrowserEvidence({ value, stage }: { value?: Envelope['browser']; stage?: BrowserStage }) {
   if ((!value && !stage) || value?.js_dom_enabled === false) return null
   const state = value?.js_dom?.state || stage?.js_dom?.state || stage?.state || (value?.complete ? 'complete' : 'partial')
   if (state === 'not_selected') return null
@@ -155,12 +155,16 @@ function ResponseDetails({ response, requestTruncated, headersTruncated }: { res
   </>
 }
 
+export function WAFEvidence({ waf }: { waf?: NonNullable<Envelope['browser']>['waf'] }) {
+  return <>{waf?.dom && <details className="verification-check"><summary>{waf.dom_source === 'static-inert-dom' ? 'WAF 拦截页静态 DOM 证据' : 'WAF 响应正文证据（未渲染）'}{waf.dom_truncated ? '（受大小限制截断）' : ''}</summary><div className="compact-note">{waf.dom_source === 'static-inert-dom' ? '静态取证模式：截图中的脚本与内嵌文档已置为惰性内容，不执行验证。' : '正文来自 HTTP 响应，未取得浏览器渲染 DOM。'}</div><div className="cell-secondary">{waf.signals?.join(' · ')} · {waf.dom_source} · SHA-256 {waf.dom_sha256}</div><pre className="evidence-block">{waf.dom}</pre></details>}{waf?.response_html && <details className="verification-check"><summary>原始 WAF 响应正文{waf.response_truncated ? '（受大小限制截断）' : ''}</summary><div className="cell-secondary">SHA-256 {waf.response_sha256}</div><pre className="evidence-block">{decodeResponseBody(waf.response_html).text}</pre></details>}</>
+}
+
 export function WebCollectionEvidence({ raw, finalURL, stage, options, screenshot, statusCode, error, progress }: { raw?: string; finalURL?: string; stage?: BrowserStage; options?: WebScanOptions; screenshot?: Asset['screenshot']; statusCode?: number; error?: string; progress?: Asset['http_progress'] }) {
   let value: Envelope
   try { const parsed = JSON.parse(raw || ''); value = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Envelope : { probe: { requests: 0 } } } catch { value = { probe: { requests: 0 } } }
   const reasons = webResultReasons({ browser: stage, screenshot, evidence: raw, status_code: statusCode, error, web_scan_options: options, http_progress: progress })
   const waf = value.browser?.waf
-  const notes = <>{reasons.map(reason => <div className="compact-note amber" key={reason}>{reason}</div>)}{waf?.dom && <details className="verification-check"><summary>{waf.dom_source === 'static-inert-dom' ? 'WAF 拦截页静态 DOM 证据' : 'WAF 响应正文证据（未渲染）'}{waf.dom_truncated ? '（受大小限制截断）' : ''}</summary><div className="compact-note">{waf.dom_source === 'static-inert-dom' ? '静态取证模式：截图中的脚本与内嵌文档已置为惰性内容，不执行验证。' : '正文来自 HTTP 响应，未取得浏览器渲染 DOM。'}</div><div className="cell-secondary">{waf.signals?.join(' · ')} · {waf.dom_source} · SHA-256 {waf.dom_sha256}</div><pre className="evidence-block">{waf.dom}</pre></details>}{waf?.response_html && <details className="verification-check"><summary>原始 WAF 响应正文{waf.response_truncated ? '（受大小限制截断）' : ''}</summary><div className="cell-secondary">SHA-256 {waf.response_sha256}</div><pre className="evidence-block">{decodeResponseBody(waf.response_html).text}</pre></details>}</>
+  const notes = <>{reasons.map(reason => <div className="compact-note amber" key={reason}>{reason}</div>)}<WAFEvidence waf={waf} /></>
   if (value?.probe?.execution_profile === 'web-full-v2') {
     const active = value.fingerprint?.active
     const selected = options || value.probe.web_scan_options

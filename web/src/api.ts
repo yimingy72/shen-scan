@@ -44,7 +44,7 @@ export type WebStage = { state: string; error?: string; stop_reason?: string }
 export interface Asset {
   web_scan_options?: WebScanOptions
   http_progress?: { complete: boolean; stop_reason?: string }
-  screenshot?: WebStage & { id?: string; url?: string; width?: number; height?: number; sha256?: string; bytes?: number }
+  screenshot?: WebStage & { id?: string; url?: string; width?: number; height?: number; sha256?: string; bytes?: number; dhash?: string; media_type?: string }
   browser?: { profile: string; state: string; stop_reason?: string; requests?: number; js_dom?: WebStage; screenshot?: WebStage }
   positive_port_receipt?: { id: string; source_task_id: string; source_attempt_no: number; batch_seq: number; batch_sha256: string; accepted_at: string; coverage_independent: boolean }
   purpose?: string
@@ -172,6 +172,12 @@ export interface CloudInstance {
   details: Record<string, string | number | boolean | undefined>
 }
 export interface PageData<T> { items: T[]; total: number }
+export interface RunOverview {
+  stages: { stage: string; total: number; completed: number; queued: number; running: number; failed: number; cancelled: number; partial: number }[]
+  failures: { category: string; count: number }[]
+  recent_failures: { id: string; target: string; stage: string; state: string; error: string; updated_at: string }[]
+}
+export type Snapshot<T> = { text: string; data: T }
 
 export interface Pool {
   desired_workers: number
@@ -246,7 +252,7 @@ export class ApiClient {
     return blob
   }
 
-  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  private async requestText(path: string, options: RequestInit = {}): Promise<string> {
     const { response, signal } = await this.fetch(path, {
       ...options,
       headers: {
@@ -258,20 +264,29 @@ export class ApiClient {
     }, 90000)
     const text = await response.text()
     signal.throwIfAborted()
-    let data: unknown
-    try {
-      data = text ? JSON.parse(text) : undefined
-    } catch {
-      data = undefined
-    }
     if (!response.ok) {
-      const message =
-        typeof data === 'object' && data && 'error' in data
-          ? String((data as { error: unknown }).error)
-          : `请求失败（HTTP ${response.status}）`
+      let data: unknown
+      try { data = text ? JSON.parse(text) : undefined } catch { data = undefined }
+      const message = typeof data === 'object' && data && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : `请求失败（HTTP ${response.status}）`
       throw new ApiError(message, response.status)
     }
-    return data as T
+    return text
+  }
+
+  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const text = await this.requestText(path, options)
+    this.signal.throwIfAborted()
+    options.signal?.throwIfAborted()
+    try { return (text ? JSON.parse(text) : undefined) as T } catch { return undefined as T }
+  }
+
+  async snapshot<T>(path: string, signal: AbortSignal, previous?: Snapshot<T>): Promise<Snapshot<T>> {
+    const text = await this.requestText(path, { signal })
+    this.signal.throwIfAborted()
+    signal.throwIfAborted()
+    return previous?.text === text ? previous : { text, data: JSON.parse(text) as T }
   }
 }
 
