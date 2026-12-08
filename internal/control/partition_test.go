@@ -3,6 +3,7 @@ package control
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"testing"
 )
 
@@ -11,55 +12,91 @@ func TestAdaptiveShardsPreserveTargets(t *testing.T) {
 	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "")
 	t.Setenv("SCAN_PORT_RATE_PPS", "")
 	t.Setenv("SCAN_PORT_SHARD_MAX", "")
-	var targets []string
-	for i := 0; i < 1000; i++ {
-		targets = append(targets, fmt.Sprintf("198.51.%d.%d", i/256, i%256))
-	}
-	targets = append(targets, targets[0])
-	seeds, err := buildTaskSeeds(targets, []string{"port", "http"}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	shards := shardPortSeeds(seeds, 5)
-	if len(shards) != 95 {
-		t.Fatalf("got %d shards", len(shards))
-	}
-	seen := map[string]bool{}
-	for _, seed := range shards {
-		raw, _ := json.Marshal(seed.payload)
-		keys := taskTargetKeys(raw)
-		if len(keys) < 10 || len(keys) > 11 {
-			t.Fatalf("unexpected shard size %d", len(keys))
+	for _, total := range []int{256, 1000} {
+		var seeds []taskSeed
+		for i := 0; i < total; i++ {
+			// Planning only; production target admission is tested separately.
+			ip := netip.MustParseAddr(fmt.Sprintf("198.51.%d.%d", i/256, i%256))
+			seeds = append(seeds, seedsForAddress(ip, true, true, fmt.Sprint(i))...)
 		}
-		for _, key := range keys {
-			if seen[key] {
-				t.Fatalf("duplicate target %s", key)
+		seeds = append(seeds, seeds[0])
+		for _, nodes := range []int{1, 5, 15, 30} {
+			shards := shardPortSeeds(seeds, nodes)
+			if len(shards) < nodes || len(shards)%nodes != 0 {
+				t.Fatalf("%d IPs/%d nodes: %d shards", total, nodes, len(shards))
 			}
-			seen[key] = true
-		}
-		var payload struct {
-			Ports                   string
-			RatePPS                 int `json:"rate_pps"`
-			WaitSeconds             int `json:"wait_seconds"`
-			TimeoutSeconds          int `json:"timeout_seconds"`
-			ExecutionTimeoutSeconds int `json:"execution_timeout_seconds"`
-		}
-		_ = json.Unmarshal(raw, &payload)
-		if payload.Ports != "1-65535" {
-			t.Fatal("full port range changed")
-		}
-		if payload.RatePPS != 10000 || payload.WaitSeconds != 5 || payload.TimeoutSeconds != 180 || payload.ExecutionTimeoutSeconds != 180 {
-			t.Fatalf("default port budget changed: %#v", payload)
-		}
-		if _, err = observationTarget("port", raw, keys[0], &Observation{Kind: "port", IP: keys[3], Port: 65535}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err = observationTarget("port", raw, keys[0], &Observation{Kind: "port", IP: "203.0.113.1", Port: 80}); err == nil {
-			t.Fatal("out-of-shard result accepted")
+			seen := map[string]bool{}
+			previous := netip.Addr{}
+			smallest, largest := total, 0
+			for _, seed := range shards {
+				raw, _ := json.Marshal(seed.payload)
+				var p struct {
+					Targets   []string
+					Ports     string
+					Rate      int  `json:"rate_pps"`
+					Wait      int  `json:"wait_seconds"`
+					Timeout   int  `json:"timeout_seconds"`
+					Execution int  `json:"execution_timeout_seconds"`
+					HTTP      bool `json:"http_enabled"`
+				}
+				if err := json.Unmarshal(raw, &p); err != nil {
+					t.Fatal(err)
+				}
+				smallest, largest = min(smallest, len(p.Targets)), max(largest, len(p.Targets))
+				if p.Ports != "1-65535" || p.Rate != 20000 || p.Wait != 5 || !p.HTTP || p.Timeout < portShardTimeout(len(p.Targets), p.Rate, p.Wait) || p.Execution < p.Timeout+30 {
+					t.Fatalf("lost coverage/budget: %+v", p)
+				}
+				for _, ip := range p.Targets {
+					addr := netip.MustParseAddr(ip)
+					if seen[ip] || previous.IsValid() && previous.Compare(addr) >= 0 {
+						t.Fatalf("overlapping/unordered IP %s", ip)
+					}
+					seen[ip], previous = true, addr
+				}
+				if _, err := observationTarget("port", raw, p.Targets[0], &Observation{Kind: "port", IP: "203.0.113.1", Port: 80}); err == nil {
+					t.Fatal("out-of-shard result accepted")
+				}
+			}
+			if len(seen) != total || largest-smallest > 1 {
+				t.Fatalf("missing/unbalanced partition: %d/%d %d..%d", len(seen), total, smallest, largest)
+			}
 		}
 	}
-	if len(seen) != 1000 {
-		t.Fatal("lost targets")
+}
+
+func TestPortShardsBoundLargeRanges(t *testing.T) {
+	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "20000")
+	for _, tc := range []struct{ targets, workers, shards int }{{256, 1, 4}, {256, 5, 5}, {65536, 30, 900}} {
+		t.Run(fmt.Sprintf("%d-IPs-%d-nodes", tc.targets, tc.workers), func(t *testing.T) {
+			targets := make([]string, tc.targets)
+			for i := range targets {
+				targets[i] = fmt.Sprintf("198.18.%d.%d", i/256, i%256)
+			}
+			seeds := []taskSeed{{typeName: "port", payload: map[string]any{"targets": targets, "rate_pps": 20000, "wait_seconds": 5, "http_enabled": true}}}
+			shards := shardPortSeeds(seeds, tc.workers)
+			if len(shards) != tc.shards {
+				t.Fatalf("got %d blocks, want %d", len(shards), tc.shards)
+			}
+			seen, smallest, largest := 0, tc.targets, 0
+			for _, shard := range shards {
+				p := shard.payload.(map[string]any)
+				ips := p["targets"].([]string)
+				smallest, largest = min(smallest, len(ips)), max(largest, len(ips))
+				work := (len(ips)*65535*2+19999)/20000 + 5
+				if work > 500 || p["timeout_seconds"].(int) < work+30 || p["execution_timeout_seconds"].(int) < p["timeout_seconds"].(int)+30 || p["ports"] != "1-65535" || p["http_enabled"] != true {
+					t.Fatalf("incomplete block budget: %+v", p)
+				}
+				for _, ip := range ips {
+					if seen >= len(targets) || ip != targets[seen] {
+						t.Fatalf("overlap or missing IP at %d: %s", seen, ip)
+					}
+					seen++
+				}
+			}
+			if seen != tc.targets || largest-smallest > 1 {
+				t.Fatalf("incomplete or uneven partition: %d targets, %d..%d IPs/block", seen, smallest, largest)
+			}
+		})
 	}
 }
 
@@ -69,12 +106,12 @@ func TestPortScanSettingsBoundShardToExecutionBudget(t *testing.T) {
 		name, rate, shard string
 		wantRate, wantMax int
 	}{
-		{name: "defaults", wantRate: 10000, wantMax: 11},
+		{name: "defaults", wantRate: 20000, wantMax: 12},
 		{name: "configured test candidate", rate: "20000", shard: "8", wantRate: 20000, wantMax: 8},
 		{name: "maximum", rate: "20000", shard: "16", wantRate: 20000, wantMax: 16},
 		{name: "rate limits safe shard", rate: "5000", shard: "16", wantRate: 5000, wantMax: 5},
 		{name: "minimum rate", rate: "1000", shard: "16", wantRate: 1000, wantMax: 1},
-		{name: "invalid values use defaults", rate: "999", shard: "17", wantRate: 10000, wantMax: 11},
+		{name: "invalid values use defaults", rate: "999", shard: "17", wantRate: 20000, wantMax: 12},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

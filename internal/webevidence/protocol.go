@@ -414,6 +414,7 @@ type RuleExecution struct {
 }
 
 type ActiveResult struct {
+	ReusedRequests   *int64          `json:"reused_requests,omitempty"`
 	Rules            []RuleExecution `json:"rules,omitempty"`
 	CompletedRuleIDs []string        `json:"completed_rule_ids,omitempty"`
 	RemainingRuleIDs []string        `json:"remaining_rule_ids,omitempty"`

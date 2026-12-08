@@ -19,7 +19,7 @@ type browserReply struct {
 }
 
 func browserConcurrency(availableMiB float64) int {
-	limit := max(1, min(4, int((availableMiB-512)/256)))
+	limit := webevidence.BrowserContexts(availableMiB)
 	if value, err := strconv.Atoi(os.Getenv("WEB_BROWSER_CONTEXTS")); err == nil {
 		limit = min(limit, max(1, min(4, value)))
 	}

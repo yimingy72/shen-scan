@@ -30,8 +30,9 @@ type pocPayload struct {
 	BatchProfile    string         `json:"nuclei_batch_profile,omitempty"`
 }
 
-func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) error) error {
+func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) error) (runErr error) {
 	ctx = a.withHTTPBudget(ctx, task)
+	defer finishHTTPFetchBudget(ctx, &runErr)
 	defer settleHTTPBudget(ctx)
 	defer finishHTTPOwnershipBudget(ctx)
 	var payload pocPayload

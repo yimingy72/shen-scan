@@ -32,6 +32,20 @@ type portPayload struct {
 	TestPorts      []int    `json:"test_ports,omitempty"`
 }
 
+// Shared by the task and masscan contexts. Frozen older blocks may legitimately
+// exceed ten minutes; a generic HTTP timeout must not truncate their coverage.
+func portExecutionTimeout(p portPayload) time.Duration {
+	timeout := maxTaskExecution
+	if len(p.Targets) > 0 && len(p.Targets) <= 65536 && p.RatePPS >= 1000 && p.RatePPS <= maxMasscanRatePPS && p.WaitSeconds >= 2 && p.WaitSeconds <= 30 {
+		seconds := (int64(len(p.Targets))*65535*2+int64(p.RatePPS)-1)/int64(p.RatePPS) + int64(p.WaitSeconds) + 30
+		timeout = max(timeout, time.Duration(seconds)*time.Second)
+	}
+	if p.TimeoutSeconds > 0 {
+		timeout = max(timeout, time.Duration(p.TimeoutSeconds)*time.Second)
+	}
+	return timeout
+}
+
 func (a *Agent) runPort(ctx context.Context, task Task, emit func(Observation) error) error {
 	var payload portPayload
 	if err := json.Unmarshal(task.Payload, &payload); err != nil {
@@ -91,7 +105,7 @@ func (a *Agent) runMasscan(ctx context.Context, payload portPayload, emit func(O
 	if wait <= 0 {
 		wait = 15
 	}
-	timeout := boundedTimeout(payload.TimeoutSeconds, 180*time.Second)
+	timeout := portExecutionTimeout(payload)
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	args := []string{"-p" + payload.Ports, "--rate", strconv.Itoa(rate), "--wait", strconv.Itoa(wait), "-oL", "-"}

@@ -24,6 +24,8 @@ import (
 
 const catalogCorrelation = 0x5348454e
 
+var ldapBindProbe = []byte{0x30, 0x0c, 2, 1, 1, 0x60, 7, 2, 1, 3, 4, 0, 0x80, 0}
+
 type serviceProtocolProbe struct {
 	service string
 	ports   []int // Scheduling only. The matcher never receives a port.
@@ -35,7 +37,7 @@ var serviceProtocolProbes = []serviceProtocolProbe{
 	{"memcached", []int{11211}, []byte("version\r\n")},
 	{"postgresql", []int{5432}, []byte{0, 0, 0, 8, 0, 0, 0, 0}},
 	{"ms-wbt-server", []int{3389}, []byte{3, 0, 0, 19, 14, 224, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0}},
-	{"ldap", []int{389}, []byte{0x30, 0x0c, 2, 1, 1, 0x60, 7, 2, 1, 3, 4, 0, 0x80, 0}},
+	{"ldap", []int{389}, ldapBindProbe},
 	{"socks5", []int{1080}, []byte{5, 1, 0}},
 	// Reserved command 0, zero destination: a refusal identifies SOCKS4
 	// without asking the proxy to connect or bind any destination.
@@ -610,7 +612,7 @@ func (a *Agent) fastCatalogTLS(ctx context.Context, ep Endpoint, conn *tls.Conn,
 		return obs, true
 	}
 	_ = conn.SetDeadline(contextDeadline(ctx, 20*time.Millisecond))
-	if _, err := conn.Write(serviceProtocolProbes[4].request); err != nil {
+	if _, err := conn.Write(ldapBindProbe); err != nil {
 		return obs, false
 	}
 	b := readCatalogReply(conn, "ldap")

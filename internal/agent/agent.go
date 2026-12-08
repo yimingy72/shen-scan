@@ -652,11 +652,16 @@ func (a *Agent) runTask(ctx context.Context, cancel context.CancelCauseFunc, tas
 
 func taskExecutionTimeout(payload json.RawMessage) (time.Duration, error) {
 	var limits struct {
+		portPayload
 		ExecutionTimeoutSeconds int    `json:"execution_timeout_seconds"`
 		WebExecutionProfile     string `json:"web_execution_profile"`
 	}
 	if err := json.Unmarshal(payload, &limits); err != nil {
 		return 0, &TaskError{Reason: "invalid task payload: " + err.Error(), Retryable: false}
+	}
+	if len(limits.Targets) > 0 {
+		// Leave result draining outside the exact same inner port deadline.
+		return portExecutionTimeout(limits.portPayload) + 30*time.Second, nil
 	}
 	maximum := maxTaskExecution
 	if limits.WebExecutionProfile == "web-full-v2" {

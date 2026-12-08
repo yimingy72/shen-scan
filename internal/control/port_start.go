@@ -112,7 +112,8 @@ func (s *Server) preparePortStart(ctx context.Context, workerID, sessionID, requ
  WHERE r.status IN('pending','running') AND t.type='port' AND t.state='queued' AND t.attempt_no=0
  AND jsonb_array_length(t.payload->'targets')=1 AND t.payload->>'ports'='1-65535'
  AND COALESCE(t.payload->>'range_planned','false')<>'true'
- ORDER BY r.last_claim_at,r.created_at,t.created_at,t.id FOR UPDATE OF r,t LIMIT 1`).Scan(&taskID, &runID, &target, &payload)
+ AND (t.payload->>'rate_pps')::int=$1 AND (t.payload->>'wait_seconds')::int=$2
+ ORDER BY r.last_claim_at,r.created_at,t.created_at,t.id FOR UPDATE OF r,t LIMIT 1`, rate, portWaitSeconds()).Scan(&taskID, &runID, &target, &payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

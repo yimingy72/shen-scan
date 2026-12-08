@@ -50,6 +50,7 @@ type activeTransport struct {
 
 	mu                                                sync.Mutex
 	used, cacheBytes, evidenceBytes, reservedEvidence int
+	reused                                            int64
 
 	responses []webevidence.Response
 	cache     map[string]cachedActiveResponse
@@ -293,6 +294,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 		t.mu.Lock()
 		cached, ok := t.cache[key]
 		if ok {
+			t.reused++
 			t.mu.Unlock()
 			return cached.replay(request), nil
 		}
@@ -308,6 +310,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				if !t.cacheableHeaders(existing.response.response.Header) {
 					return t.roundTrip(request, u)
 				}
+				t.mu.Lock()
+				t.reused++
+				t.mu.Unlock()
 				return existing.response.replay(request), nil
 			}
 		}

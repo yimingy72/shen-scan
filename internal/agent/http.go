@@ -49,15 +49,17 @@ type httpPayload struct {
 }
 
 type targetSlots struct {
-	semaphore chan struct{}
-	users     int
+	changed       chan struct{}
+	users, active int
+	exclusive     bool
 }
 
-func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) error) error {
+func (a *Agent) runHTTP(ctx context.Context, task Task, emit func(Observation) error) (runErr error) {
 	if browserTask(task.Payload) {
 		return a.runBrowserTask(ctx, task, emit)
 	}
 	ctx = a.withHTTPBudget(ctx, task)
+	defer finishHTTPFetchBudget(ctx, &runErr)
 	defer settleHTTPBudget(ctx)
 	defer finishHTTPOwnershipBudget(ctx)
 	originalEmit := emit
@@ -189,27 +191,46 @@ func matchHTTPRules(rules []rulelib.Rule, obs Observation) []Technology {
 }
 
 func (a *Agent) acquireHTTPTarget(ctx context.Context, key string) (func(), error) {
+	return a.acquireHTTPTargetLimit(ctx, key, func() int { return 1 })
+}
+
+func (a *Agent) acquireHTTPTargetLimit(ctx context.Context, key string, capacity func() int) (func(), error) {
 	a.httpTargetMu.Lock()
 	limit := a.httpTargetSlots[key]
 	if limit == nil {
-		limit = &targetSlots{semaphore: make(chan struct{}, 1)}
+		limit = &targetSlots{changed: make(chan struct{})}
 		a.httpTargetSlots[key] = limit
 	}
 	limit.users++
-	a.httpTargetMu.Unlock()
-	select {
-	case limit.semaphore <- struct{}{}:
-		return func() {
-			<-limit.semaphore
-			a.httpTargetMu.Lock()
-			limit.users--
-			if limit.users == 0 {
-				delete(a.httpTargetSlots, key)
-			}
+	for {
+		maximum := capacity()
+		if ctx.Err() == nil && !limit.exclusive && limit.active < maximum {
+			limit.active++
+			limit.exclusive = maximum == 1
 			a.httpTargetMu.Unlock()
-		}, nil
-	case <-ctx.Done():
+			return onceRelease(func() {
+				a.httpTargetMu.Lock()
+				limit.active--
+				limit.exclusive = false
+				limit.users--
+				close(limit.changed)
+				limit.changed = make(chan struct{})
+				if limit.users == 0 {
+					delete(a.httpTargetSlots, key)
+				}
+				a.httpTargetMu.Unlock()
+			}), nil
+		}
+		changed := limit.changed
+		a.httpTargetMu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+		}
 		a.httpTargetMu.Lock()
+		if ctx.Err() == nil {
+			continue
+		}
 		limit.users--
 		if limit.users == 0 {
 			delete(a.httpTargetSlots, key)

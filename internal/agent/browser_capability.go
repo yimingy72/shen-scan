@@ -46,7 +46,7 @@ func (a *Agent) browserAvailability() webevidence.BrowserCapability {
 			if err := cmd.Run(); err != nil {
 				status.UnavailableReason = "browser helper capability check failed"
 			} else if !out.overflow && json.Unmarshal(out.Bytes(), &cap) == nil {
-				a.browserMaxTasks = max(1, min(3, cap.ConcurrentItems))
+				a.browserMaxTasks = max(1, min(4, cap.ConcurrentItems))
 				for i, item := range []*webevidence.RendererCapability{cap.JSDOM, cap.Screenshot} {
 					target := status.JSDOM
 					if i == 1 {

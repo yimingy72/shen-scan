@@ -16,8 +16,10 @@ import (
 
 const httpCreditSchema = `
 CREATE TABLE IF NOT EXISTS http_credit_lanes (
- lane integer PRIMARY KEY CHECK(lane BETWEEN 0 AND 24), next_at timestamptz NOT NULL DEFAULT 'epoch'
+ lane integer PRIMARY KEY, next_at timestamptz NOT NULL DEFAULT 'epoch'
 );
+ALTER TABLE http_credit_lanes DROP CONSTRAINT IF EXISTS http_credit_lanes_lane_check;
+ALTER TABLE http_credit_lanes ADD CONSTRAINT http_credit_lanes_lane_check CHECK(lane>=0);
 INSERT INTO http_credit_lanes(lane) SELECT generate_series(0,24) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS http_credit_leases (
  id text PRIMARY KEY,
@@ -230,7 +232,7 @@ func (s *Server) admitHTTPCredit(ctx context.Context, taskID string, req httpPer
 	// its exclusive lock and waits for every in-flight lane reservation. Distinct
 	// credit callers can reserve independent lanes without a global write lock.
 	var lane int
-	err = tx.QueryRow(ctx, `SELECT lane,next_at FROM http_credit_lanes WHERE owner_worker IS NULL ORDER BY next_at,lane LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&lane, &laneNext)
+	err = tx.QueryRow(ctx, `SELECT lane,next_at FROM http_credit_lanes WHERE owner_worker IS NULL AND lane<25 ORDER BY next_at,lane LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&lane, &laneNext)
 	if errors.Is(err, pgx.ErrNoRows) {
 		out.RetryAfterMS = 10
 		return out, 200, tx.Commit(ctx)

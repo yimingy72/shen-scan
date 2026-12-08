@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"scanplatform/internal/httpadmission"
@@ -31,7 +32,11 @@ type httpOwner struct {
 	retained                    bool
 	pinned, draining, releasing bool
 	last                        time.Time
-	fetchNext                   time.Time
+	fetchLast                   time.Time
+	fetchBackoff                time.Time
+	fetchMu                     sync.Mutex
+	fetchHealthy, fetchDegraded atomic.Bool
+	fetchSafeUsers              atomic.Int64
 }
 
 // One owner epoch per actual IP, independently of cached rate credit. Pending
@@ -72,7 +77,12 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 					old.users++
 					old.pinned = old.pinned || pin
 					a.httpOwners.mu.Unlock()
-					return a.httpOwnerUse(old), nil
+					end := a.httpOwnerUse(old)
+					if err := a.ensureHTTPFetchBudget(ctx, b, old, key); err != nil {
+						end()
+						return nil, err
+					}
+					return end, nil
 				}
 			default:
 			}
@@ -123,7 +133,7 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 				}
 				a.httpOwners.mu.Lock()
 				o.id = response.ID
-				o.fetchNext = time.Now().Add(httpcredit.Interval)
+				o.fetchLast = time.Now()
 				if response.TaskID != "" {
 					o.taskID = response.TaskID
 					o.req.AttemptNo = response.AttemptNo

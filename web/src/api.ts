@@ -1,6 +1,8 @@
 export type WebScanOptions = { passive: boolean; active: boolean; js_dom: boolean; screenshot: boolean }
+export type ScanSpeed = { scan_speed_profile: 'safe' | 'fast-nomiss' | 'custom'; port_rate_pps: number; port_wait_seconds: number; http_rate_profile: 'safe' | 'fast-nomiss' }
 
 export interface Run {
+  scan_speed?: ScanSpeed
   web_scan_options?: WebScanOptions
   id: string
   name: string
@@ -173,7 +175,8 @@ export interface CloudInstance {
 }
 export interface PageData<T> { items: T[]; total: number }
 export interface RunOverview {
-  stages: { stage: string; total: number; completed: number; queued: number; running: number; failed: number; cancelled: number; partial: number }[]
+  http_fetch?: { actual_wire_requests: number | null; reused_requests: number | null; checkpointed_executions: number; last_checkpoint_at?: string | null; scope: string }
+  stages: { stage: string; total: number; completed: number; queued: number; running: number; failed: number; cancelled: number; partial: number; wall_seconds: number | null; queue_seconds: number | null; timing_tasks: number }[]
   failures: { category: string; count: number }[]
   recent_failures: { id: string; target: string; stage: string; state: string; error: string; updated_at: string }[]
 }

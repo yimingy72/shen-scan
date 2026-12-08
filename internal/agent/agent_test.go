@@ -435,6 +435,27 @@ func TestTaskExecutionTimeout(t *testing.T) {
 	}
 }
 
+func TestPortExecutionTimeoutHonorsLargePayloads(t *testing.T) {
+	for _, tc := range []struct{ targets, seconds int }{{256, 1713}, {2185, 16000}} {
+		p := portPayload{Targets: make([]string, tc.targets), Ports: "1-65535", RatePPS: 20000, WaitSeconds: 5, TimeoutSeconds: tc.seconds}
+		for i := range p.Targets {
+			p.Targets[i] = fmt.Sprintf("198.18.%d.%d", i/256, i%256)
+		}
+		raw, err := json.Marshal(struct {
+			portPayload
+			ExecutionTimeoutSeconds int `json:"execution_timeout_seconds"`
+		}{p, tc.seconds + 30})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inner := portExecutionTimeout(p)
+		outer, err := taskExecutionTimeout(raw)
+		if err != nil || inner <= 600*time.Second || inner < time.Duration(tc.seconds)*time.Second || outer < inner+30*time.Second {
+			t.Fatalf("%d IPs: inner=%v outer=%v err=%v, payload=%ds", tc.targets, inner, outer, err, tc.seconds)
+		}
+	}
+}
+
 func TestTargetPolicy(t *testing.T) {
 	privateBlocked := newTargetPolicy("http://127.0.0.1:8080", false)
 	if _, err := privateBlocked.resolve(context.Background(), "127.0.0.1"); err == nil {

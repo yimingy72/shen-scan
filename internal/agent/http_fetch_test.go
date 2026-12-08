@@ -152,6 +152,128 @@ func TestHTTPFetchPacesReplaysAndCloses(t *testing.T) {
 	}
 }
 
+func TestHTTPFetchFastNoMissBackoff(t *testing.T) {
+	for _, fault := range []string{"429", "503", "reset", "timeout"} {
+		t.Run(fault, func(t *testing.T) {
+			var hits, failures, active, peak atomic.Int32
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				if r.URL.Path == "/parallel" {
+					n := active.Add(1)
+					defer active.Add(-1)
+					for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+					}
+					time.Sleep(150 * time.Millisecond)
+				}
+				if r.URL.Path == "/fault" && failures.Add(1) == 1 {
+					switch fault {
+					case "429":
+						w.Header().Set("Retry-After", "1")
+						w.WriteHeader(429)
+						return
+					case "503":
+						w.WriteHeader(503)
+						return
+					case "reset":
+						conn, _, err := w.(http.Hijacker).Hijack()
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						_ = conn.(*net.TCPConn).SetLinger(0)
+						conn.Close()
+						return
+					case "timeout":
+						<-r.Context().Done()
+						return
+					}
+				}
+				fmt.Fprint(w, "retained evidence")
+			}))
+			defer target.Close()
+			a, ctx, identity, calls := fetchFixture(t, target.URL)
+			b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+			b.fetchRateProfile = webevidence.HTTPRateFast
+			base, _ := url.Parse(target.URL)
+			ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeFetch()
+			request := webevidence.FetchRequest{ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1, ConnectIP: "127.0.0.1", Host: base.Host, SNI: base.Hostname(), Method: "GET", URL: target.URL + "/warm"}
+			if result := fetchCall(t, ep, request); result.Response == nil {
+				t.Fatal(result)
+			}
+			owner := a.httpOwners.ips["127.0.0.1"]
+			if owner.fetchConcurrency(webevidence.HTTPRateFast) != 2 || owner.fetchInterval(webevidence.HTTPRateFast) != 40*time.Millisecond {
+				t.Fatal("healthy IP did not accelerate")
+			}
+			otherIdentity := identity
+			otherIdentity.EntryID = "parallel"
+			other, closeOther, err := startHTTPFetch(ctx, otherIdentity, "127.0.0.1", base, false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeOther()
+			request.LogicalSeq = 2
+			request.URL = target.URL + "/parallel"
+			second := request
+			second.ExecutionIdentity = otherIdentity
+			second.OwnerEpoch = other.OwnerEpoch
+			second.LogicalSeq = 1
+			var parallel sync.WaitGroup
+			for _, call := range []struct {
+				ep      webevidence.FetchEndpoint
+				request webevidence.FetchRequest
+			}{{ep, request}, {other, second}} {
+				parallel.Add(1)
+				go func() {
+					defer parallel.Done()
+					if result := fetchCall(t, call.ep, call.request); result.Response == nil {
+						t.Error(result)
+					}
+				}()
+			}
+			parallel.Wait()
+			if peak.Load() != 2 {
+				t.Fatalf("healthy actual-IP concurrency=%d", peak.Load())
+			}
+			if err = closeOther(); err != nil {
+				t.Fatal(err)
+			}
+			// Only the injected fault has a short network deadline; queue/backoff
+			// remains outside that deadline, so the original request is retried.
+			a.httpFetches.mu.Lock()
+			for scope := range a.httpFetches.scopes {
+				scope.limit = &webAdmissionLimit{networkTimeout: 40 * time.Millisecond}
+			}
+			a.httpFetches.mu.Unlock()
+			request.LogicalSeq = 3
+			request.URL = target.URL + "/fault"
+			start := time.Now()
+			result := fetchCall(t, ep, request)
+			if result.Response == nil || result.Response.StatusCode != 200 || string(result.Response.Body) != "retained evidence" || failures.Load() != 2 || time.Since(start) < time.Second {
+				t.Fatalf("request lost/no backoff: %+v attempts=%d elapsed=%v", result, failures.Load(), time.Since(start))
+			}
+			if !owner.fetchDegraded.Load() || owner.fetchConcurrency(webevidence.HTTPRateFast) != 1 || owner.fetchInterval(webevidence.HTTPRateFast) != 100*time.Millisecond {
+				t.Fatal("IP did not stay at safe 10 RPS/1 concurrency")
+			}
+			if replay := fetchCall(t, ep, request); replay.ActualSent || replay.Response == nil {
+				t.Fatal("recovery replay changed evidence", replay)
+			}
+			if err = closeFetch(); err != nil {
+				t.Fatal(err)
+			}
+			b.fetchMu.Lock()
+			counts := b.fetchCounts["127.0.0.1"]
+			b.fetchMu.Unlock()
+			if counts.ActualSent != 5 || counts.LogicalAttempts != 5 || counts.ReusedRequests == nil || *counts.ReusedRequests != 1 || hits.Load() != 5 || calls.Load() != 3 {
+				t.Fatalf("wire/checkpoint accounting %+v hits=%d control=%d", counts, hits.Load(), calls.Load())
+			}
+		})
+	}
+}
+
 func TestHTTPFetchGuardAndCancellation(t *testing.T) {
 	started := make(chan struct{}, 1)
 	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

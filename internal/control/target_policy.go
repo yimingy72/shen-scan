@@ -60,32 +60,39 @@ var commonWebPortSet = func() map[int]bool {
 // It never widens protocol evidence; it only decides what a bounded queue keeps.
 func isCommonWebPort(port int) bool { return commonWebPortSet[port] }
 
-// targetOpenFlood reads the sticky run-scoped flood decision for one target.
+// Only historical policies may trim HTTP follow-up on an open-flood target.
+// New speed profiles freeze full coverage without relabeling old results.
 func targetOpenFlood(ctx context.Context, tx pgx.Tx, runID, target string) (bool, error) {
 	var flood bool
-	err := tx.QueryRow(ctx, `SELECT open_flood FROM run_target_policies WHERE run_id=$1 AND target_key=$2`, runID, target).Scan(&flood)
+	err := tx.QueryRow(ctx, `SELECT p.open_flood AND NOT COALESCE((r.rules_snapshot->>'full_port_fingerprint_coverage')::boolean,false)
+ FROM run_target_policies p JOIN runs r ON r.id=p.run_id WHERE p.run_id=$1 AND p.target_key=$2`, runID, target).Scan(&flood)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	return flood, err
 }
 
-// Port evidence is never capped. Dense targets get a bounded, explicit
-// fingerprint policy so one wildcard SYN responder cannot fill every queue.
+// Port evidence is never capped. Historical snapshots retain their bounded
+// flood policy; explicit speed profiles keep every downstream service probe.
 func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, ports []int, discovering ...bool) ([]int, error) {
 	// All intake paths share one unique positive-port set and downstream budget.
 	// Already scheduled endpoints were removed by the stable service-work binding.
 	var priorPorts, alreadySelected, limit int
-	err := tx.QueryRow(ctx, `SELECT count(DISTINCT port) FROM (
+	var fullCoverage bool
+	err := tx.QueryRow(ctx, `SELECT count(DISTINCT port),COALESCE((SELECT (rules_snapshot->>'full_port_fingerprint_coverage')::boolean FROM runs WHERE id=$1),false) FROM (
         SELECT port FROM port_positive_receipts WHERE run_id=$1 AND target_key=$2
         UNION SELECT (a.observation->>'port')::int FROM assets a JOIN tasks t ON t.id=a.task_id
         WHERE a.run_id=$1 AND a.target_key=$2 AND a.observation->>'kind'='port' AND t.state='completed'
         AND a.attempt_no=COALESCE(t.accepted_attempt_no,t.attempt_no) AND COALESCE(a.observation->>'error','')=''
-        UNION SELECT unnest($3::int[])) positive`, runID, target, ports).Scan(&priorPorts)
+        UNION SELECT unnest($3::int[])) positive`, runID, target, ports).Scan(&priorPorts, &fullCoverage)
 	if err != nil {
 		return nil, err
 	}
 	flood := priorPorts > openFloodThreshold
+	floodLimit, normalLimit := openFloodFingerprintLimit(), defaultFingerprintLimit
+	if fullCoverage {
+		floodLimit, normalLimit = 65535, 65535
+	}
 	err = tx.QueryRow(ctx, `INSERT INTO run_target_policies(run_id,target_key,open_flood,open_port_count,fingerprint_limit)
         VALUES($1,$2,$3,$4,CASE WHEN $3 THEN $5::int ELSE $6::int END) ON CONFLICT(run_id,target_key) DO UPDATE SET
         open_flood=run_target_policies.open_flood OR EXCLUDED.open_flood,
@@ -94,11 +101,11 @@ func fingerprintPorts(ctx context.Context, tx pgx.Tx, runID, target string, port
             THEN LEAST(run_target_policies.fingerprint_limit,EXCLUDED.fingerprint_limit)
             ELSE GREATEST(run_target_policies.fingerprint_limit,EXCLUDED.fingerprint_limit) END,
         updated_at=now()
-        RETURNING fingerprint_limit,fingerprint_count`, runID, target, flood, priorPorts, openFloodFingerprintLimit(), defaultFingerprintLimit).Scan(&limit, &alreadySelected)
+        RETURNING fingerprint_limit,fingerprint_count`, runID, target, flood, priorPorts, floodLimit, normalLimit).Scan(&limit, &alreadySelected)
 	if err != nil {
 		return nil, err
 	}
-	if len(discovering) > 0 && discovering[0] {
+	if !fullCoverage && len(discovering) > 0 && discovering[0] {
 		// A stream below the flood threshold is not proof of a sparse host.
 		// Reserve the early budget for a fixed priority set, so arbitrary ports
 		// cannot consume it before late Web ports or other discovery slices arrive.

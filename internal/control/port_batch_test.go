@@ -110,8 +110,8 @@ func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	optimized, err := s.adaptivePortSeeds(ctx, seeds, 1)
-	if err != nil || len(optimized) != 8 {
-		t.Fatalf("future three-IP batches=%d err=%v", len(optimized), err)
+	if err != nil || len(optimized) != 1 {
+		t.Fatalf("single-wave partition=%d err=%v", len(optimized), err)
 	}
 	// The original scopes remain untouched, including timeout and exact range.
 	raw, _ := json.Marshal(seeds[0].payload)
@@ -133,8 +133,8 @@ func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
 		t.Fatal(got)
 	}
 	cold, err := s.adaptivePortSeeds(ctx, seeds, 1)
-	if err != nil || len(cold) != 6 {
-		t.Fatalf("future cold batches=%d err=%v", len(cold), err)
+	if err != nil || len(cold) != 1 {
+		t.Fatalf("single-wave cold partition=%d err=%v", len(cold), err)
 	}
 	if _, err = s.db.Exec(ctx, `UPDATE workers SET spec=jsonb_build_object('port_cost_profile',$1::text) WHERE id=$2`, profileA, worker.ID); err != nil {
 		t.Fatal(err)

@@ -15,7 +15,7 @@ import (
 func webProbeCapabilities(ctx context.Context) map[string]any {
 	capabilities := map[string]any{"web_scan_options_profile": webevidence.WebScanOptionsProfile, "protocol": webevidence.Protocol, "profile": webevidence.Profile, "engine": "httpx-sdk-v1.12.0/bounded-transport+wappalyzergo-v0.2.96", "request_admission": "loopback-v2", "stream_protocol": "jsonl-item-v1", "enrichment_profile": webevidence.EnrichmentProfile, "full_profile": webevidence.FullProfile, "browser_profile": webevidence.BrowserProfile, "browser_engine": browserEngine, "browser_stream_protocol": "jsonl-item-v1", "full_engine": fullEngine, "full_capabilities": "runner,title,headers,tls,redirects,hashes,wappalyzer,favicon", "full_capability_gaps": "wappalyzer-browser-js-dom (when selected CFF requires it)"}
 	capabilities["concurrent_probe_items"] = 16
-	capabilities["concurrent_browser_items"] = 3
+	capabilities["concurrent_browser_items"] = 4
 	if selectedScreenshotEngine() == obscuraScreenshotEngine {
 		capabilities["concurrent_browser_items"] = 1
 	}

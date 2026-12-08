@@ -132,7 +132,7 @@ func workerBrowserCapacity(spec []byte) int {
 	if json.Unmarshal(spec, &p) != nil {
 		return 1
 	}
-	return max(1, min(3, p.Capacity.Browser))
+	return max(1, min(4, p.Capacity.Browser))
 }
 
 // The caller holds the worker claim advisory lock. Negotiated empty polls must

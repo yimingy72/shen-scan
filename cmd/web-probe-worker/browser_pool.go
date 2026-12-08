@@ -11,6 +11,7 @@ import (
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/shirou/gopsutil/v4/mem"
+	"scanplatform/internal/webevidence"
 )
 
 func browserIntOption(name string, fallback, lower, upper int) int {
@@ -24,7 +25,7 @@ func browserIntOption(name string, fallback, lower, upper int) int {
 func browserContextLimit() int {
 	n := 1
 	if memory, err := mem.VirtualMemory(); err == nil {
-		n = int((max(uint64(512<<20), memory.Available) - (512 << 20)) / (256 << 20))
+		n = webevidence.BrowserContexts(float64(memory.Available) / (1 << 20))
 	}
 	limit := max(1, min(4, n))
 	return min(limit, browserIntOption("WEB_BROWSER_CONTEXTS", limit, 1, 4))

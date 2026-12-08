@@ -4,6 +4,8 @@ import { ApiClient, type Run, type RunOverview, type Worker, formatTime } from '
 import { LoadError, NoData, Refresh, Status, number, shortTime, useLoad } from './ui'
 import { errorNames, stageNames } from './resultHelpers'
 
+const seconds = (value?: number | null) => value == null ? '—' : `${value.toFixed(1)} 秒`
+
 export function RunMetrics({ run }: { run: Run }) {
   return <div className="metric-grid">
     {[
@@ -33,8 +35,9 @@ export const RunMonitor = memo(function RunMonitor({ api, run, logsOnly = false 
           <div className="stage-count"><b>{stage ? number(completed) : overview ? '0' : '—'}</b><span> / {number(total)}</span></div>
           <Progress percent={total ? Math.round(completed / total * 100) : 0} showInfo={false} size="small" strokeColor={stage?.failed ? 'var(--warning)' : 'var(--accent)'} />
           <div className="stage-caption">{!selected && !total ? '未开启' : !total ? ['completed', 'failed', 'cancelled', 'partial'].includes(run.status) ? '未生成任务' : '等待上游结果' : <><span>运行 {number(stage?.running)} · 排队 {number(stage?.queued)}</span>{!!stage?.failed && <span className="red">失败 {number(stage.failed)}</span>}{!!stage?.cancelled && <span>取消 {number(stage.cancelled)}</span>}{!!stage?.partial && <span className="amber">部分覆盖 {number(stage.partial)}</span>}</>}</div>
-        </article>
-      })}</div>
+        <div className="stage-caption">阶段耗时 {seconds(stage?.wall_seconds)} · 累计排队 {seconds(stage?.queue_seconds)}</div></article>
+      })}</div><div className="compact-note">阶段耗时为首次开工至最近结束的跨度，可相互重叠；排队为首次领取前的任务累计等待（含当前排队）。</div>
+      <div className="monitor-panel"><div className="section-heading"><h3>HTTP 请求观测</h3><span className="muted">按已上报检查点统计，包含失败尝试；运行中会延迟更新</span></div><div className="stage-caption"><span>实际发送 {overview?.http_fetch?.actual_wire_requests == null ? '—' : number(overview.http_fetch.actual_wire_requests)}</span><span>已上报复用 {overview?.http_fetch?.reused_requests == null ? '—' : number(overview.http_fetch.reused_requests)}</span><span>检查点 {number(overview?.http_fetch?.checkpointed_executions)}</span></div><small className="muted">复用计数包含 fetch 重放和主动指纹缓存命中；未观测的数据以 — 表示。</small></div>
       <div className="monitor-columns"><section className="monitor-panel"><div className="section-heading"><h3>失败分类</h3><span className="muted">按失败步骤聚合</span></div>{overview ? overview.failures.length ? <div className="failure-categories">{overview.failures.map(f => <div key={f.category}><span className="status-dot amber">{errorNames[f.category] || f.category}</span><b>{number(f.count)}</b></div>)}</div> : <div className="quiet-state">尚无失败步骤</div> : <div className="quiet-state">正在读取执行状态…</div>}</section>
         <section className="monitor-panel"><div className="section-heading"><h3>活跃节点 <span className="count-badge">{activeNodes.length}</span></h3><a className="text-link" href="#workers">管理节点池 →</a></div><LoadError error={workers.error} retry={() => void workers.reload()} />{activeNodes.length ? <div className="active-nodes">{activeNodes.slice(0, 6).map(w => <div key={w.id}><span className="mono ellipsis">{w.hostname || w.id}</span><Status value={w.status} /><Tooltip title={formatTime(w.last_heartbeat)}><span className="muted">心跳 {shortTime(w.last_heartbeat)}</span></Tooltip>{w.maintenance && <span className="amber">维护中</span>}</div>)}</div> : <div className="quiet-state">当前没有节点执行此任务</div>}{activeNodes.length > 6 && <a href="#workers" className="text-link">查看全部 {activeNodes.length} 台节点</a>}</section></div>
     </>}
