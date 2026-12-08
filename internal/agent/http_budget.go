@@ -46,6 +46,8 @@ type httpTaskBudget struct {
 	sessionPool         bool
 	bindings            map[httpPermitKey]string
 	creditSupported     bool
+	clockSupported      bool
+	arrivalSupported    bool
 	ownerMu             sync.Mutex
 	ownerScopes         map[string]func()
 	credits             map[httpPermitKey]*localHTTPCredit
@@ -55,7 +57,7 @@ type httpTaskBudget struct {
 }
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
-	budget := &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1), creditSupported: task.HTTPCreditVersion == 1}
+	budget := &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1), creditSupported: task.HTTPCreditVersion == 1, clockSupported: task.HTTPClockVersion == httpcredit.ClockVersion, arrivalSupported: task.HTTPArrivalVersion == httpcredit.ClockArrivalVersion}
 	if task.HTTPPassivePool && task.Type == "http" && !task.requestSentAt.IsZero() && !task.ServerTime.IsZero() {
 		budget.reservation = httpcredit.PassiveReservation(task.Payload)
 	}

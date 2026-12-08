@@ -93,6 +93,7 @@ type Agent struct {
 	httpOwners            httpOwnerPool
 	httpHelpers           sync.RWMutex
 	creditNonce           string
+	httpCreditLeadNS      atomic.Int64
 	serviceFastSlots      chan struct{}
 	serviceSlowSlots      chan struct{}
 	httpxSlots            chan struct{}

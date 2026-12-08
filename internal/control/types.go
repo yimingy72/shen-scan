@@ -41,6 +41,8 @@ type Task struct {
 	HTTPServicePool      bool            `json:"http_service_rate_pool,omitempty"`
 	HTTPPassivePool      bool            `json:"http_passive_rate_pool,omitempty"`
 	HTTPCreditVersion    int             `json:"http_credit_version,omitempty"`
+	HTTPClockVersion     int             `json:"http_clock_version,omitempty"`
+	HTTPArrivalVersion   int             `json:"http_arrival_version,omitempty"`
 	ID                   string          `json:"id"`
 	RunID                string          `json:"run_id"`
 	Type                 string          `json:"type"`

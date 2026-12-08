@@ -69,6 +69,12 @@ type httpPermitRequest struct {
 	ConnectIP        string              `json:"connect_ip"`
 	Host             string              `json:"host"`
 	Port             int                 `json:"port"`
+	// LeadMS is negotiated out of band in the query string so a Control that
+	// strictly rejects unknown JSON fields never sees a new body key.
+	LeadMS int64 `json:"-"`
+	// ArrivalVersion similarly selects the optional arrival/completion stamps
+	// only for Agents whose claim advertised the capability.
+	ArrivalVersion int `json:"-"`
 }
 
 type httpPermitResponse struct {
@@ -79,11 +85,15 @@ type httpPermitResponse struct {
 	IntervalMS    int64             `json:"interval_ms,omitempty"`
 	Granted       bool              `json:"granted"`
 	ServerTime    time.Time         `json:"server_time"`
-	ValidUntil    time.Time         `json:"valid_until,omitempty"`
-	RetryAfterMS  int64             `json:"retry_after_ms,omitempty"`
-	RateRPS       int               `json:"rate_rps"`
-	ClusterRPS    int               `json:"cluster_rps"`
-	Burst         int               `json:"burst"`
+	// ServerArrival is sampled before any grant row lock; ServerCompleted is
+	// sampled after the ledger commit. Either is omitted for legacy Agents.
+	ServerArrival   time.Time `json:"server_arrival,omitempty"`
+	ServerCompleted time.Time `json:"server_completed,omitempty"`
+	ValidUntil      time.Time `json:"valid_until,omitempty"`
+	RetryAfterMS    int64     `json:"retry_after_ms,omitempty"`
+	RateRPS         int       `json:"rate_rps"`
+	ClusterRPS      int       `json:"cluster_rps"`
+	Burst           int       `json:"burst"`
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -102,6 +112,29 @@ func (s *Server) httpPermit(w http.ResponseWriter, r *http.Request) {
 	if req.Count < 0 || req.Count > 10 {
 		writeError(w, 400, "count must be between 0 and 10")
 		return
+	}
+	query := r.URL.Query()
+	if query.Has("clock_version") || query.Has("lead_ms") {
+		if query.Get("clock_version") != strconv.Itoa(httpcredit.ClockVersion) {
+			writeError(w, 400, "unsupported HTTP clock version")
+			return
+		}
+		lead, leadErr := int64(0), error(nil)
+		if query.Has("lead_ms") {
+			lead, leadErr = strconv.ParseInt(query.Get("lead_ms"), 10, 64)
+		}
+		if leadErr != nil || lead < 0 || lead > httpcredit.ClockMaxLead.Milliseconds() {
+			writeError(w, 400, "lead_ms must be within the existing one-second bound")
+			return
+		}
+		req.LeadMS = lead
+	}
+	if query.Has("arrival_version") {
+		if query.Get("clock_version") != strconv.Itoa(httpcredit.ClockVersion) || query.Get("arrival_version") != strconv.Itoa(httpcredit.ClockArrivalVersion) {
+			writeError(w, 400, "unsupported HTTP arrival version")
+			return
+		}
+		req.ArrivalVersion = httpcredit.ClockArrivalVersion
 	}
 	seq, err := strconv.ParseInt(req.RequestID, 10, 64)
 	ip, ipErr := netip.ParseAddr(req.ConnectIP)

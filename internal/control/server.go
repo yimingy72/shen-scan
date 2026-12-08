@@ -32,12 +32,13 @@ const (
 )
 
 type Server struct {
-	db         *pgxpool.Pool
-	adminHash  [32]byte
-	joinHash   [32]byte
-	allowLocal bool
-	ctx        context.Context
-	cancel     context.CancelFunc
+	db          *pgxpool.Pool
+	clockDomain string
+	adminHash   [32]byte
+	joinHash    [32]byte
+	allowLocal  bool
+	ctx         context.Context
+	cancel      context.CancelFunc
 
 	providerMu   sync.RWMutex
 	provider     string
@@ -93,8 +94,17 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		return nil, fmt.Errorf("initialize fingerprint bundles: %w", err)
 	}
 	serverCtx, cancel := context.WithCancel(ctx)
+	var clockDomain string
+	if err = db.QueryRow(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&clockDomain); err != nil || clockDomain == "" {
+		// Times remain in one live PostgreSQL clock domain even when the
+		// catalog function is unavailable. A per-process fallback still makes
+		// domain changes visible rather than silently reusing an old sample.
+		clockDomain = "process-" + newID()
+		slog.Warn("PostgreSQL clock domain unavailable", "error", err)
+	}
 	return &Server{
 		db:            db,
+		clockDomain:   clockDomain,
 		adminHash:     sha256.Sum256([]byte(adminToken)),
 		joinHash:      sha256.Sum256([]byte(joinToken)),
 		allowLocal:    strings.EqualFold(os.Getenv("SCAN_ALLOW_PRIVATE_TARGETS"), "true"),
@@ -172,6 +182,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tasks/{id}/rules", s.worker(s.getTaskRules))
 	mux.HandleFunc("POST /api/tasks/{id}/renew", s.worker(s.renewTask))
 	mux.HandleFunc("POST /api/tasks/{id}/http-permit", s.worker(s.httpPermit))
+	mux.HandleFunc("POST /api/http-clock", s.worker(s.httpClock))
 	mux.HandleFunc("POST /api/tasks/{id}/http-ownership", s.worker(s.httpOwnership))
 	mux.HandleFunc("POST /api/http-ownership/status", s.worker(s.httpOwnershipStatus))
 	mux.HandleFunc("POST /api/tasks/{id}/batches", s.worker(s.submitBatch))
