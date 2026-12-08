@@ -129,8 +129,8 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 		t.Fatal("successful HTTP endpoints include failed probes")
 	}
 	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/results?filter=errors", "admin-results", nil, 200, &result)
-	if result.Total != 0 {
-		t.Fatal("expected HTTP non-response was classified as a task failure")
+	if result.Total != 1 || result.Items[0].Target != "example.com" {
+		t.Fatalf("expected filter=errors to match error_count>0 target example.com, got %+v", result)
 	}
 	var evidence Asset
 	callAPI(t, s.Handler(), "GET", "/api/observations/"+httpObservation, "admin-results", nil, 200, &evidence)

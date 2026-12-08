@@ -3,12 +3,14 @@ import { Button, Input, Segmented, Space, Table, Tag, Tooltip } from 'antd'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import { ApiClient, type Run, formatTime } from './api'
 import { NoData, Refresh, Status, number, shortTime } from './ui'
+import { useDebouncedValue } from './useLoad'
 import { TaskTools } from './TaskTools'
 
 export function RunsPage({ api, runs, loading, reload, openCreate, copyRun, deletedRun, openRun }: { api: ApiClient; runs: Run[]; loading: boolean; reload: () => void; openCreate: () => void; copyRun: (id: string) => void; deletedRun: (id: string) => void; openRun: (id: string) => void }) {
   const [query, setQuery] = useState('')
+  const debouncedQuery = useDebouncedValue(query.trim().toLowerCase(), 200)
   const [filter, setFilter] = useState('all')
-  const visible = useMemo(() => runs.filter(run => `${run.name} ${run.id} ${run.targets.join(' ')}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'all' || (filter === 'active' ? ['pending', 'running', 'paused'].includes(run.status) : ['completed', 'cancelled', 'partial', 'failed'].includes(run.status)))), [runs, query, filter])
+  const visible = useMemo(() => runs.filter(run => (!debouncedQuery || `${run.name} ${run.id} ${run.targets.join(' ')}`.toLowerCase().includes(debouncedQuery)) && (filter === 'all' || (filter === 'active' ? ['pending', 'running', 'paused'].includes(run.status) : ['completed', 'cancelled', 'partial', 'failed'].includes(run.status)))), [runs, debouncedQuery, filter])
   const totals = useMemo(() => runs.reduce((a, r) => ({ active: a.active + Number(['pending', 'running', 'paused'].includes(r.status)), targets: a.targets + r.target_count, http: a.http + r.http_count, failed: a.failed + r.task_failed }), { active: 0, targets: 0, http: 0, failed: 0 }), [runs])
   const overview = <><div className="page-intro"><div><span className="eyebrow">ASSET DISCOVERY</span><h2>扫描工作台</h2><p>从目标发现到页面证据，持续掌握资产变化。</p></div><span className="muted">最近 {number(runs.length)} 个任务</span></div><div className="metric-grid">{[{ label: '未结束任务', value: totals.active, note: '运行、排队与暂停' }, { label: '扫描目标', value: totals.targets, note: '当前任务列表合计' }, { label: 'HTTP 端点', value: totals.http, note: '已收到响应的端点' }, { label: '失败步骤', value: totals.failed, note: '进入任务查看原始原因' }].map(m => <div className="metric-card" key={m.label}><span>{m.label}</span><b>{loading && !runs.length ? '—' : number(m.value)}</b><small>{m.note}</small></div>)}</div></>
   const columns = [

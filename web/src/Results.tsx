@@ -43,9 +43,18 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
   const [info, setInfo] = useState(false)
   const [resetKey, setResetKey] = useState(0)
   const clearQuery = useCallback(() => setDraft(''), [])
-  const single = useLoad<Run>(api, runId && !runs.some(r => r.id === runId) ? `/runs/${encodeURIComponent(runId)}` : null)
-  const run = runs.find(r => r.id === runId) || single.data
-  const polling = !run || ['pending', 'running', 'paused'].includes(run.status)
+  const listedRun = runs.find(r => r.id === runId)
+  const single = useLoad<Run>(api, runId && !listedRun ? `/runs/${encodeURIComponent(runId)}` : null)
+  const [liveRun, setLiveRun] = useState<Run>()
+  useEffect(() => { setLiveRun(undefined) }, [api, runId])
+  const run = (liveRun?.id === runId ? liveRun : undefined) || listedRun || single.data
+  const polling = !!run && ['pending', 'running', 'paused'].includes(run.status)
+  const live = useLoad<Run>(api, active && runId && polling ? `/runs/${encodeURIComponent(runId)}` : null, polling ? 6000 : 0)
+  useEffect(() => {
+    if (!live.data || live.data.id !== runId) return
+    setLiveRun(live.data)
+    if (!['pending', 'running', 'paused'].includes(live.data.status)) reloadRuns()
+  }, [live.data, runId, reloadRuns])
   const result = useResultLoad<TargetPage>(api, runId && view === 'targets' ? queryPath(runId, 'results', { q: query, filter, limit: size, offset: (page - 1) * size }) : null, polling)
   const rows = useMemo(() => result.data?.items || [], [result.data])
   const selected = rows.find(r => r.target === target)
@@ -66,7 +75,7 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
     ...(run?.poc_enabled ? [['poc', `PoC 检查 · ${number(run.finding_count)}`]] : []), ['logs', '失败记录'],
   ]
   return <>
-    <div className="page-bar results-bar"><h1>任务工作区</h1><Select className="run-picker" showSearch optionFilterProp="label" aria-label="选择扫描任务" placeholder="选择扫描任务" value={runId || undefined} onChange={selectRun} options={[...runs, ...(run && !runs.some(r => r.id === run.id) ? [run] : [])].map(r => ({ label: r.name, value: r.id }))} />{run && <Status value={run.status} />}<span className="bar-spacer" />{run && <><RunActions api={api} run={run} changed={() => { reloadRuns(); void result.reload() }} /><TaskTools key={run.id} api={api} run={run} copy={copyRun} deleted={deletedRun} /><Button type="text" onClick={() => setInfo(true)}>任务信息</Button></>}<Refresh onClick={() => { void result.reload(); reloadRuns() }} loading={result.loading} /></div>
+    <div className="page-bar results-bar"><h1>任务工作区</h1><Select className="run-picker" showSearch optionFilterProp="label" aria-label="选择扫描任务" placeholder="选择扫描任务" value={runId || undefined} onChange={selectRun} options={[...runs, ...(run && !runs.some(r => r.id === run.id) ? [run] : [])].map(r => ({ label: r.name, value: r.id }))} />{run && <Status value={run.status} />}<span className="bar-spacer" />{run && <><RunActions api={api} run={run} changed={() => { reloadRuns(); void live.reload(); void result.reload() }} /><TaskTools key={run.id} api={api} run={run} copy={copyRun} deleted={deletedRun} /><Button type="text" onClick={() => setInfo(true)}>任务信息</Button></>}<Refresh onClick={() => { void result.reload(); void live.reload(); reloadRuns() }} loading={result.loading} /></div>
     {run && <RunMetrics run={run} />}
     <LoadError error={result.error || single.error} retry={() => void result.reload()} />
     {runId ? <>

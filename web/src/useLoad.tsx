@@ -61,7 +61,7 @@ export function PageActivity({ active, children }: { active: boolean; children: 
 
 type LoadState<T> = { path: string | null; data?: T; error: string; loading: boolean }
 
-export function useLoad<T>(api: ApiClient, path: string | null, interval = 0) {
+export function useLoad<T>(api: ApiClient, path: string | null, interval = 0, freshMs = LOAD_CACHE_FRESH_MS) {
   const active = useContext(PageActiveContext)
   const cached = readCache<T>(api, path)
   const [state, setState] = useState<LoadState<T>>(() => ({ path, data: cached?.data, error: '', loading: !!path && !cached }))
@@ -112,30 +112,30 @@ export function useLoad<T>(api: ApiClient, path: string | null, interval = 0) {
     setState(previous => previous.path === path
       ? { ...previous, data: previous.data ?? cachedValue?.data, error: '', loading: previous.data === undefined && !cachedValue }
       : { path, data: cachedValue?.data, error: '', loading: !!path && !cachedValue })
-    if (active && !document.hidden && path && (!cachedValue || Date.now() - cachedValue.at > LOAD_CACHE_FRESH_MS)) void fetchData({ background: true })
+    if (active && !document.hidden && path && (!cachedValue || Date.now() - cachedValue.at > freshMs)) void fetchData({ background: true })
     return () => { ++sequence.current; activeRequest.current?.abort(); activeRequest.current = null }
-  }, [api, path, fetchData])
+  }, [api, path, fetchData, freshMs])
 
   useEffect(() => {
     if (!active) { ++sequence.current; activeRequest.current?.abort(); activeRequest.current = null }
     if (active && !wasActive.current && path && !document.hidden) {
       const cachedValue = readCache<T>(api, path)
-      if (!cachedValue || Date.now() - cachedValue.at > LOAD_CACHE_FRESH_MS) void fetchData({ background: true })
+      if (!cachedValue || Date.now() - cachedValue.at > freshMs) void fetchData({ background: true })
     }
     wasActive.current = active
-  }, [active, api, path, fetchData])
+  }, [active, api, path, fetchData, freshMs])
 
   useEffect(() => {
     const onVisibility = () => {
       if (document.hidden) { ++sequence.current; activeRequest.current?.abort(); activeRequest.current = null }
       else if (active && path) {
         const entry = readCache<T>(api, path)
-        if (!entry || Date.now() - entry.at > LOAD_CACHE_FRESH_MS) void fetchData({ background: true })
+        if (!entry || Date.now() - entry.at > freshMs) void fetchData({ background: true })
       }
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [active, api, path, fetchData])
+  }, [active, api, path, fetchData, freshMs])
 
   useEffect(() => {
     if (!path || !interval || !active) return
@@ -161,29 +161,26 @@ export function useLoad<T>(api: ApiClient, path: string | null, interval = 0) {
   }
 }
 
-export function useDebouncedValue<T>(value: T, delay = 300) {
+export function useDebouncedValue<T>(value: T, delay = 200) {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => { const timer = window.setTimeout(() => setDebounced(value), delay); return () => clearTimeout(timer) }, [value, delay])
   return value === '' ? value : debounced
 }
 
-export function useResultLoad<T>(api: ApiClient, path: string | null, polling: boolean, interval = polling ? 10000 : 0) {
-  const result = useLoad<T>(api, path, interval)
+export function useResultLoad<T>(api: ApiClient, path: string | null, polling: boolean) {
+  // Never poll heavy paginated list endpoints on a timer; terminal results stay
+  // fresh in cache across tab switches and refresh once when a live run ends.
+  const result = useLoad<T>(api, path, 0, polling ? LOAD_CACHE_FRESH_MS : 5 * 60_000)
   const previous = useRef<{ path: string | null; polling: boolean } | undefined>(undefined)
-  const hasData = result.data !== undefined
   useEffect(() => {
     let cancelled = false
-    // StrictMode may clean up and replay this setup. Commit the marker with
-    // the reload so a cancelled setup cannot suppress the surviving read.
     queueMicrotask(() => {
       if (cancelled) return
       const before = previous.current
       previous.current = { path, polling }
-      // Fence an in-flight live response or a fresh pre-terminal cache through
-      // useLoad's existing sequence/abort path, without terminal polling.
-      if (path && !polling && ((before?.path === path && before.polling) || (before?.path !== path && hasData))) void result.reload()
+      if (path && !polling && before?.path === path && before.polling) void result.reload()
     })
     return () => { cancelled = true }
-  }, [path, polling, hasData, result.reload])
+  }, [path, polling, result.reload])
   return result
 }

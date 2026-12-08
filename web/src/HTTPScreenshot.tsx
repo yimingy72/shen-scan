@@ -6,7 +6,8 @@ import { usePageActive } from './ui'
 import { screenshotQuality } from './resultHelpers'
 import { hasStoredScreenshot, webStopReason } from './webCollectionReasons'
 
-// Keep visible thumbnails from saturating the connection when switching pages.
+// Keep visible thumbnails from saturating the HTTP/1.1 connection pool (max 6/origin)
+// and cache thumbnail Blobs per ApiClient across tab switches and pagination.
 let imageRequests = 0
 const imageQueue: (() => void)[] = []
 function imageSlot(signal: AbortSignal): Promise<() => void> {
@@ -18,9 +19,40 @@ function imageSlot(signal: AbortSignal): Promise<() => void> {
       resolve(() => { imageRequests--; imageQueue.shift()?.() })
     }
     if (signal.aborted) { reject(signal.reason); return }
-    if (imageRequests < 4) start()
+    if (imageRequests < 3) start()
     else { imageQueue.push(start); signal.addEventListener('abort', cancel, { once: true }) }
   })
+}
+
+const THUMB_CACHE_LIMIT = 150
+const thumbCaches = new WeakMap<ApiClient, Map<string, Blob>>()
+function getThumbCache(api: ApiClient) {
+  let cache = thumbCaches.get(api)
+  if (!cache) {
+    cache = new Map<string, Blob>()
+    thumbCaches.set(api, cache)
+    api.signal.addEventListener('abort', () => cache?.clear(), { once: true })
+  }
+  return cache
+}
+function readThumbCache(api: ApiClient, key: string) {
+  const cache = getThumbCache(api)
+  const hit = cache.get(key)
+  if (hit) {
+    cache.delete(key)
+    cache.set(key, hit)
+  }
+  return hit
+}
+function writeThumbCache(api: ApiClient, key: string, blob: Blob) {
+  const cache = getThumbCache(api)
+  cache.delete(key)
+  cache.set(key, blob)
+  while (cache.size > THUMB_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
 }
 
 function ProtectedImage({ api, id, digest, thumbnail, alt }: { api: ApiClient; id: string; digest: string; thumbnail: boolean; alt: string }) {
@@ -44,14 +76,20 @@ function ProtectedImage({ api, id, digest, thumbnail, alt }: { api: ApiClient; i
     const timer = window.setTimeout(() => { setError('截图加载超时'); abort.abort() }, 20000)
     let objectURL = ''
     setImage(''); setError('')
-    void (async () => {
-      const release = await imageSlot(abort.signal)
-      try { return await api.blob(`/observations/${encodeURIComponent(id)}/screenshot${thumbnail ? '?thumbnail=true' : ''}`, abort.signal) }
-      finally { release() }
-    })().then(blob => {
+    const cacheKey = `${id}:${digest}`
+    const cached = thumbnail && retry === 0 ? readThumbCache(api, cacheKey) : undefined
+    const loadBlob = cached
+      ? Promise.resolve(cached)
+      : (async () => {
+          const release = await imageSlot(abort.signal)
+          try { return await api.blob(`/observations/${encodeURIComponent(id)}/screenshot${thumbnail ? '?thumbnail=true' : ''}`, abort.signal) }
+          finally { release() }
+        })()
+    void loadBlob.then(blob => {
       if (abort.signal.aborted) return
       const mediaType = blob.type.split(';', 1)[0].trim().toLowerCase()
       if (mediaType !== 'image/png' && mediaType !== 'image/webp') throw new Error('截图格式异常')
+      if (thumbnail && !cached) writeThumbCache(api, cacheKey, blob)
       objectURL = URL.createObjectURL(blob)
       setImage(objectURL)
     }).catch(reason => {
