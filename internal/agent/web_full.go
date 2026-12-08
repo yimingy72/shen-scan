@@ -47,7 +47,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	if err != nil {
 		return emit(failure(err))
 	}
-	release, err := a.acquireHTTPTarget(ctx, ip)
+	release, err := a.acquireHelperHTTPTarget(ctx, ip)
 	if err != nil {
 		return err
 	}
@@ -103,15 +103,16 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	}
 	defer a.warmHTTPFingerprint(ctx, task, payload, id+"/initialize")()
 	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
-	admission, token, closeAdmission, err := startWebProbeAdmission(segmentCtx, id, ip, parsed, input.AlternateScheme, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
+	closeAdmission, err := startWebFetch(segmentCtx, &input, parsed, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
 	if err != nil {
 		return emit(failure(err))
 	}
-	input.AdmissionURL, input.AdmissionToken = admission, token
 	probeStarted := time.Now()
 	output, probeErr := a.runWebHelper(segmentCtx, binary, input)
 	a.log.Info("full HTTP probe finished", "task_id", task.ID, "seconds", time.Since(probeStarted).Seconds(), "error", probeErr)
-	closeAdmission()
+	if closeErr := closeAdmission(); closeErr != nil {
+		return emit(failure(closeErr))
+	}
 	// Matching uses its own helper pool. The physical Web helper has finished;
 	// retain the actual-IP guard for active traffic without starving other IPs.
 	releaseNetwork()
@@ -180,6 +181,10 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		match.Active = &webevidence.ActiveResult{Complete: progress.Complete, StopReason: "active-disabled"}
 		return emit(fullWebObservation(obs, probe, match, payload, progress))
 	}
+	// Attempt-local only: no response can cross task/attempt reassignment. Keep
+	// original request packets, not URL-only entries, so engines can select an
+	// exact Host/SNI/header variant on the next segment.
+	responses := retainedFullResponses(nil, append([]webevidence.Response{probe.Response}, probe.Attempts...))
 	for {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -204,23 +209,16 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		if segmentDeadline.After(progress.Deadline) {
 			segmentDeadline = progress.Deadline
 		}
-		admission, token, closeAdmission, err = startWebProbeAdmission(segmentCtx, matchID, ip, activeEntry, false, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed)})
+		activeInput := webevidence.ProbeRequest{ID: matchID, Identity: identity, URL: activeEntry.String(), ConnectIP: ip, Host: activeEntry.Host, SNI: activeEntry.Hostname()}
+		closeAdmission, err = startWebFetch(segmentCtx, &activeInput, activeEntry, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed)})
 		if err != nil {
 			return err
-		}
-		responses := []webevidence.Response{probe.Response}
-		seenResponses := map[string]bool{probe.Response.URL: true}
-		for _, response := range probe.Attempts {
-			if !seenResponses[response.URL] {
-				responses = append(responses, response)
-				seenResponses[response.URL] = true
-			}
 		}
 		products := append([]string(nil), probe.Technologies...)
 		for _, m := range progress.Matches {
 			products = append(products, m.Name)
 		}
-		request := webevidence.MatchRequest{Templates: httpFingerprintTemplates(payload.Rules), WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons, Active: &webevidence.ActiveRequest{EntryURL: activeEntry.String(), ConnectIP: ip, Host: activeEntry.Host, SNI: activeEntry.Hostname(), Responses: responses, CompletedRuleIDs: progress.CompletedRuleIDs, RemainingRuleIDs: progress.RemainingRuleIDs, CandidateProducts: products, RequestsUsed: budget.count(), MaxRequests: progress.MaxRequests, SegmentMaxRequests: min(1024, remaining), Deadline: progress.Deadline, SegmentDeadline: segmentDeadline, AdmissionURL: admission, AdmissionToken: token, TimeoutMillis: input.TimeoutMillis}}
+		request := webevidence.MatchRequest{Templates: httpFingerprintTemplates(payload.Rules), WebScanOptions: payload.WebScanOptions, Protocol: webevidence.Protocol, ID: matchID, ExecutionProfile: webevidence.FullProfile, Identity: identity, ExpectedBundle: payload.FingerprintBundle, Response: probe.Response, Icons: probe.Icons, Active: &webevidence.ActiveRequest{FetchEndpoint: activeInput.FetchEndpoint, EntryURL: activeEntry.String(), ConnectIP: ip, Host: activeEntry.Host, SNI: activeEntry.Hostname(), Responses: responses, CompletedRuleIDs: progress.CompletedRuleIDs, RemainingRuleIDs: progress.RemainingRuleIDs, CandidateProducts: products, RequestsUsed: budget.count(), MaxRequests: progress.MaxRequests, SegmentMaxRequests: min(1024, remaining), Deadline: progress.Deadline, SegmentDeadline: segmentDeadline, AdmissionURL: activeInput.AdmissionURL, AdmissionToken: activeInput.AdmissionToken, TimeoutMillis: input.TimeoutMillis}}
 		resolve := func(ctx context.Context) (string, error) {
 			return a.fingerprints.cache.get(ctx, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 		}
@@ -228,7 +226,9 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		matchStarted := time.Now()
 		match, err = a.matchProfiledHTTPBundle(segmentCtx, request, payload.FingerprintBundleSchema, resolve)
 		a.log.Info("active matcher finished", "task_id", task.ID, "seconds", time.Since(matchStarted).Seconds(), "error", err)
-		closeAdmission()
+		if closeErr := closeAdmission(); closeErr != nil {
+			return emit(failure(closeErr))
+		}
 		progress.SegmentRequestsUsed += budget.count() - progress.RequestsUsed
 		progress.RequestsUsed = budget.count()
 		if match.Active != nil {
@@ -236,6 +236,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 				progress.StopReason = "invalid_active_response"
 				return emit(failure(err))
 			}
+			responses = retainedFullResponses(responses, match.Active.Responses)
 		}
 		progress.Matches = mergeFullMatches(progress.Matches, match.Matches)
 		if err != nil {
@@ -259,15 +260,17 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		progress.Complete = match.Active.Complete
 		progress.StopReason = match.Active.StopReason
 		checkpoint := fullWebObservation(obs, probe, match, payload, progress)
-		if progress.Complete || progress.Segment >= progress.MaxSegments || progress.ReservedRequests >= progress.MaxRequests {
+		if progress.Complete || progress.StopReason == "target_unreachable" || progress.StopReason == "target_blocked" || progress.Segment >= progress.MaxSegments || progress.ReservedRequests >= progress.MaxRequests {
 			return emit(checkpoint)
 		}
 		if len(progress.CompletedRuleIDs) == completed && match.Active.Requests == 0 {
 			progress.StopReason = "no_progress"
 			break
 		}
-		if err = emit(checkpoint); err != nil {
-			return err
+		if !localHTTPFetch(ctx) {
+			if err = emit(checkpoint); err != nil {
+				return err
+			}
 		}
 		progress.Segment++
 		progress.SegmentRequestLimit = max(0, min(1024, progress.MaxRequests-progress.ReservedRequests))
@@ -275,8 +278,49 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		progress.ReservedSegment = progress.Segment
 		progress.SegmentRequestsUsed = 0
 		budget.maximum = budget.count() + progress.SegmentRequestLimit
+		if localHTTPFetch(ctx) {
+			// Commit the next existing segment reservation before fetching its
+			// allowance. The close checkpoint above already fenced its sockets.
+			if err = emit(fullWebObservation(obs, probe, match, payload, progress)); err != nil {
+				return err
+			}
+			permits := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+			permits.fetchMu.Lock()
+			permits.fetchLimitKnown = false
+			permits.fetchMu.Unlock()
+		}
 	}
 	return emit(fullWebObservation(obs, probe, match, payload, progress))
+}
+
+func retainedFullResponses(old, next []webevidence.Response) []webevidence.Response {
+	var retained []webevidence.Response
+	seen := map[string]bool{}
+	bytes := 0
+	// Newest observations win, but never replace another request variant.
+	all := append(append([]webevidence.Response(nil), old...), next...)
+	for i := len(all) - 1; i >= 0; i-- {
+		r := all[i]
+		if r.Completeness != "full" || r.StatusCode == 0 || r.BodyStorage == "hash_only" || r.RequestRaw == "" {
+			continue
+		}
+		sni := ""
+		if r.TLS != nil {
+			sni = r.TLS.ServerName
+		}
+		key := r.ConnectIP + "\x00" + r.Host + "\x00" + sni + "\x00" + r.URL + "\x00" + r.RequestRaw
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		encoded, err := json.Marshal(r)
+		if err != nil || bytes+len(encoded) > webevidence.MaxMessage/3 {
+			continue
+		}
+		bytes += len(encoded)
+		retained = append(retained, r)
+	}
+	return retained
 }
 
 func validateFullActiveResponses(entry *url.URL, fixedIP string, responses []webevidence.Response) error {
@@ -526,7 +570,14 @@ func (a *Agent) warmHTTPFingerprint(ctx context.Context, task Task, payload http
 			resolve := func(c context.Context) (string, error) {
 				return a.fingerprints.cache.get(c, a.client, a.workerID, a.cfg.SessionID, task, payload.FingerprintBundle)
 			}
-			_, _ = process.matchBundle(warmCtx, webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: id, ExpectedBundle: payload.FingerprintBundle}, payload.FingerprintBundleSchema, resolve)
+			request := webevidence.MatchRequest{Protocol: webevidence.Protocol, ID: id, ExpectedBundle: payload.FingerprintBundle}
+			if payload.WebScanOptions != nil && payload.WebScanOptions.PassiveMatcherProfile != "" && payload.HTTPProgress != nil {
+				request.WebScanOptions = payload.WebScanOptions
+				request.ExecutionProfile = webevidence.FullProfile
+				request.Identity.ManifestHash = payload.HTTPProgress.ManifestHash
+				request.Identity.SelectionProfileHash = payload.HTTPProgress.SelectionProfileHash
+			}
+			_, _ = process.matchBundle(warmCtx, request, payload.FingerprintBundleSchema, resolve)
 		}()
 		end = func() { cancel(); <-done }
 	})

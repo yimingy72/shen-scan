@@ -317,8 +317,12 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 		return out, 503, err
 	}
 	var clusterNext time.Time
-	if err = tx.QueryRow(ctx, `SELECT next_at FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&clusterNext); err != nil {
+	var fetchProfile string
+	if err = tx.QueryRow(ctx, `SELECT next_at,fetch_profile FROM http_cluster_budget WHERE singleton FOR UPDATE`).Scan(&clusterNext, &fetchProfile); err != nil {
 		return out, 503, err
+	}
+	if fetchProfile != "" {
+		return out, 409, errors.New("cluster requires Agent local fetch")
 	}
 	// Legacy admissions wait out credit lanes; existing single-grant semantics
 	// cannot share their short validity windows with a leased lane.
@@ -382,11 +386,6 @@ func (s *Server) admitHTTP(ctx context.Context, taskID string, req httpPermitReq
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO http_permit_receipts(task_id,attempt_no,worker_id,session_id,request_seq,connect_ip,host,port,granted_at,valid_until,grant_count,credit_lease) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false)
  ON CONFLICT(task_id) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,request_seq=EXCLUDED.request_seq,connect_ip=EXCLUDED.connect_ip,host=EXCLUDED.host,port=EXCLUDED.port,granted_at=EXCLUDED.granted_at,valid_until=EXCLUDED.valid_until,grant_count=EXCLUDED.grant_count,credit_lease=false`, taskID, req.AttemptNo, req.WorkerID, req.SessionID, seq, req.ConnectIP, req.Host, req.Port, out.ServerTime, out.ValidUntil, grantCount)
-	if err != nil {
-		return out, 503, err
-	}
-	// Bounded opportunistic pruning, at most 32 cold IPs per successful admission.
-	_, err = tx.Exec(ctx, `DELETE FROM http_ip_budgets WHERE connect_ip IN(SELECT connect_ip FROM http_ip_budgets WHERE next_at<clock_timestamp()-interval '1 hour' ORDER BY next_at LIMIT 32 FOR UPDATE SKIP LOCKED)`)
 	if err != nil {
 		return out, 503, err
 	}

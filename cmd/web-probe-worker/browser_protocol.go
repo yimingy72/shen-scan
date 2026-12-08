@@ -28,32 +28,82 @@ func serveBrowser(input io.Reader, output io.Writer) error {
 	var workers sync.WaitGroup
 	var writeMu sync.Mutex
 	var writeErr error
+	var pendingMu sync.Mutex
+	pending := map[string]context.CancelFunc{}
+	defer func() {
+		pendingMu.Lock()
+		for _, stop := range pending {
+			stop()
+		}
+		pendingMu.Unlock()
+		workers.Wait()
+	}()
 	slots := make(chan struct{}, browserContextLimit())
 	for scanner.Scan() {
-		var request webevidence.BrowserRequest
+		var request struct {
+			webevidence.BrowserRPCRequest
+			CancelID string `json:"cancel_id"`
+		}
 		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
-			workers.Wait()
 			return err
 		}
-		slots <- struct{}{}
+		if request.CancelID != "" {
+			pendingMu.Lock()
+			if stop := pending[request.CancelID]; stop != nil {
+				stop()
+			}
+			pendingMu.Unlock()
+			continue
+		}
+		deadline := request.Deadline
+		if deadline.IsZero() {
+			deadline = time.Now().Add(35 * time.Second)
+		}
+		ctx, stop := context.WithDeadline(context.Background(), deadline)
+		pendingMu.Lock()
+		if pending[request.ID] != nil {
+			pendingMu.Unlock()
+			stop()
+			return errors.New("duplicate browser request ID")
+		}
+		pending[request.ID] = stop
+		pendingMu.Unlock()
 		workers.Add(1)
-		go func(request webevidence.BrowserRequest) {
+		go func(ctx context.Context, stop context.CancelFunc, request webevidence.BrowserRequest) {
 			defer workers.Done()
-			defer func() { <-slots }()
-			result, err := probeBrowser(context.Background(), request)
+			defer func() {
+				stop()
+				pendingMu.Lock()
+				delete(pending, request.ID)
+				pendingMu.Unlock()
+			}()
+			// Keep reading cancellation even while all renderer slots are full.
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+			}
+			actual := 0
+			accounting := &webevidence.BrowserAccounting{ActualSent: &actual}
+			result, err := probeBrowserAccounted(ctx, request, accounting)
 			if err != nil {
 				result.Error = err.Error()
 				result.Complete = false
 				if result.StopReason == "" {
 					result.StopReason = "browser-error"
 				}
+				if errors.Is(err, context.DeadlineExceeded) {
+					result.StopReason = "browser-timeout"
+				} else if errors.Is(err, context.Canceled) {
+					result.StopReason = "browser-canceled"
+				}
 			}
 			writeMu.Lock()
 			defer writeMu.Unlock()
 			if writeErr == nil {
-				writeErr = encoder.Encode(result)
+				writeErr = encoder.Encode(webevidence.BrowserCollection{BrowserResult: result, Accounting: accounting})
 			}
-		}(request)
+		}(ctx, stop, request.BrowserRequest)
 	}
 	workers.Wait()
 	return errors.Join(scanner.Err(), writeErr)
@@ -68,15 +118,21 @@ func browserIdleDelay() time.Duration {
 }
 
 func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result webevidence.BrowserResult, err error) {
+	return probeBrowserAccounted(ctx, input, nil)
+}
+
+func probeBrowserAccounted(ctx context.Context, input webevidence.BrowserRequest, accounting *webevidence.BrowserAccounting) (result webevidence.BrowserResult, err error) {
 	jsEnabled := input.WebScanOptions == nil || input.WebScanOptions.JSDOM
 	shotEnabled := input.WebScanOptions != nil && input.WebScanOptions.Screenshot
-	deadline := 10 * time.Second
-	if shotEnabled {
-		deadline = 20 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(ctx, deadline)
-	defer cancel()
 	result = webevidence.BrowserResult{ID: input.ID, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, Identity: input.Identity, Parent: input.Parent, CFFSHA256: webevidence.SHA256(input.CFF), Engine: browserEngine}
+	if err := ctx.Err(); err != nil {
+		return result, context.Cause(ctx)
+	}
+	defer func() {
+		if accounting != nil {
+			accounting.LogicalAttempts = result.Requests
+		}
+	}()
 	jsRequested := jsEnabled
 	result.JSDOMEnabled = &jsRequested
 	result.JSDOM = &webevidence.WebStage{State: "disabled"}
@@ -136,7 +192,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		if jsEnabled {
 			staticPlan = staticBrowserPlan(matcher.Plan())
 			result.PlanSHA256 = executionPlan.planSHA256
-			result.SampleWindow = "DOMContentLoaded and settled load/in-flight window (up to 2.5s); later asynchronous mutations outside sampled coverage"
+			result.SampleWindow = "DOMContentLoaded, same-origin resources and paint within the page deadline; one bounded blank SPA retry"
 			if !executionPlan.hasRules {
 				jsEnabled = false
 				result.JSDOM = &webevidence.WebStage{State: "not_applicable"}
@@ -170,10 +226,17 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		}
 	}
 	observed, runErr := runBrowser(ctx, runtimeInput)
+	if accounting != nil {
+		accounting.ActualSent = &observed.ActualSent
+	}
 	// A failed startup cannot refresh a different renderer's cached readiness.
 	// Classify this for screenshot-only jobs too, which return before JS matching.
 	defer func() {
-		if errors.Is(runErr, errBrowserRuntimeUnavailable) {
+		if errors.Is(runErr, context.DeadlineExceeded) {
+			result.StopReason = "browser-timeout"
+		} else if errors.Is(runErr, context.Canceled) {
+			result.StopReason = "browser-canceled"
+		} else if errors.Is(runErr, errBrowserRuntimeUnavailable) {
 			result.StopReason = "browser-unavailable"
 		} else if _, configErr := screenshotBackend(shotEnabled); runErr != nil && configErr != nil {
 			result.StopReason = "browser-configuration-error"
@@ -252,7 +315,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 	// A technology discovered at either time is kept; a later disappearance does not
 	// erase positive evidence. Coverage requires valid observations at both times.
 	samples := make([]browserfp.Result, 0, len(observed.Samples))
-	complete := !observed.Partial && runErr == nil && observed.JSDOMError == "" && len(observed.Samples) == 2
+	complete := !observed.JSDOMPartial && runErr == nil && observed.JSDOMError == "" && len(observed.Samples) == 2
 	for _, raw := range observed.Samples {
 		var values browserfp.Observations
 		if decodeErr := json.Unmarshal(raw, &values); decodeErr != nil {
@@ -394,7 +457,7 @@ func probeBrowser(ctx context.Context, input webevidence.BrowserRequest) (result
 		if strings.Contains(runErr.Error(), "unavailable") || strings.Contains(runErr.Error(), "sandbox") {
 			result.StopReason = "browser-unavailable"
 		}
-	case observed.Partial:
+	case observed.JSDOMPartial:
 		result.StopReason = "browser-network-partial"
 	case !complete:
 		result.StopReason = "browser-rules-partial"

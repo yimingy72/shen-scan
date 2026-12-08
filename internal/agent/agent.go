@@ -91,11 +91,11 @@ type Agent struct {
 	endpointSlots         chan struct{}
 	httpCredits           *httpSessionCredits
 	httpOwners            httpOwnerPool
+	httpFetches           httpFetchPool
 	httpHelpers           sync.RWMutex
 	creditNonce           string
 	httpCreditLeadNS      atomic.Int64
-	serviceFastSlots      chan struct{}
-	serviceSlowSlots      chan struct{}
+	serviceProbes         serviceProbePool
 	httpxSlots            chan struct{}
 	browser               browserProcess
 	browserCapabilityOnce sync.Once
@@ -156,7 +156,7 @@ func New(cfg Config) (*Agent, error) {
 		return nil, fmt.Errorf("service task concurrency must not exceed 6")
 	}
 	if cfg.EndpointConcurrency <= 0 {
-		cfg.EndpointConcurrency = 16
+		cfg.EndpointConcurrency = 64
 	}
 	if cfg.MasscanRateLimitPPS <= 0 {
 		cfg.MasscanRateLimitPPS = maxMasscanRatePPS
@@ -228,7 +228,7 @@ func New(cfg Config) (*Agent, error) {
 	return &Agent{
 		cfg: cfg, client: client, policy: newTargetPolicy(cfg.ControlURL, cfg.AllowPrivateTargets),
 		log: cfg.Logger, portExecutor: cfg.PortExecutor,
-		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(), serviceFastSlots: make(chan struct{}, max(1, 2*cfg.MaxServiceTasks-1)), serviceSlowSlots: make(chan struct{}, 1),
+		creditNonce: creditNonce, httpCredits: newHTTPSessionCredits(),
 		probeRPC: browserProcess{probe: true}, probeSlots: make(chan struct{}, min(16, cfg.EndpointConcurrency)), webProbes: webProbes, endpointSlots: make(chan struct{}, cfg.EndpointConcurrency), httpxSlots: make(chan struct{}, cfg.HTTPXMaxProcesses), httpTargetSlots: make(map[string]*targetSlots),
 		resources: resources, activeFingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, fingerprints: fingerprintProcess{slot: make(chan struct{}, 1), resources: resources}, ruleSets: newRuleSetCache(8), active: make(map[string]activeTask), taskFinished: make(chan struct{}, 1), heartbeatEvery: 10 * time.Second,
 	}, nil
@@ -330,6 +330,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	spec["port_cost_profile"] = a.portCostProfile()
 	spec["port_executor"] = a.portExecutor
 	spec["http_ownership_version"] = 1
+	spec["http_fetch_version"] = 1
 	spec["stage_capacity"] = map[string]int{"port": a.portTaskLimit(), "service": a.cfg.MaxServiceTasks, "http": a.httpTaskLimit(), "browser": a.browserTaskLimit(), "poc": 1}
 	specJSON, _ := json.Marshal(spec)
 	req := RegisterRequest{InstanceID: a.cfg.InstanceID, Hostname: a.cfg.Hostname, AgentVersion: a.cfg.AgentVersion, SessionID: a.cfg.SessionID, AZ: a.cfg.AZ, Spec: specJSON}
@@ -386,10 +387,9 @@ func (a *Agent) claim(ctx context.Context, types []string) (*Task, error) {
 
 func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 	if a.reclaimIdleHelpers() {
-		// taskFinished can wake Run immediately. Only a read started after all
-		// reclaimed processes exited may unblock the next claim, even if an
-		// older in-flight sample is published while we wait.
-		return nil, a.resources.waitForMemorySample(ctx, time.Now())
+		if err := a.resources.refreshMemory(ctx); err != nil {
+			return nil, err
+		}
 	}
 	// Begin one native discovery task before HTTP capability discovery. Further
 	// claims retain the bounded HTTP startup wave and the ordinary fair lanes.
@@ -454,7 +454,10 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 		}
 		options = [][]string{combined}
 	}
-	for _, types := range options {
+	for i, types := range options {
+		if i == len(options)-1 {
+			ctx = context.WithValue(ctx, claimWaitKey{}, true)
+		}
 		task, err := a.claim(ctx, types)
 		if err != nil || task != nil {
 			return task, err
@@ -487,7 +490,16 @@ func (a *Agent) claimOptions() (options [][]string) {
 	}
 	heavyReady := a.canAdmitWork()
 	ports, fingerprints := a.activeTypeCounts()
-	if ports+fingerprints >= a.cfg.MaxTasks {
+	regularLimit, connectionLimit := a.cfg.MaxTasks, a.cfg.EndpointConcurrency
+	if a.cfg.MaxTasks > 1 && a.browserAvailability().Ready {
+		// One task and its connection budget belong to rendering even while
+		// service/http have a large backlog. Memory and PSI guards still apply.
+		regularLimit -= max(1, a.activeBrowserCount())
+		if a.activeBrowserCount() == 0 {
+			connectionLimit -= 3
+		}
+	}
+	if ports+fingerprints >= regularLimit {
 		return nil
 	}
 	if a.cfg.MaxTasks == 1 {
@@ -505,13 +517,13 @@ func (a *Agent) claimOptions() (options [][]string) {
 	if fingerprints < a.fingerprintTaskLimit() {
 		used, nextHTTP := a.connectionEstimate()
 		var types []string
-		if a.activeStageCount("service") < a.cfg.MaxServiceTasks && used+2 <= a.cfg.EndpointConcurrency {
+		if a.activeStageCount("service") < a.cfg.MaxServiceTasks && used+2 <= connectionLimit {
 			types = append(types, "service")
 		}
-		if heavyReady && a.activeStageCount("http") < a.httpTaskLimit() && used+nextHTTP <= a.cfg.EndpointConcurrency {
+		if heavyReady && a.activeStageCount("http") < a.httpTaskLimit() && used+nextHTTP <= connectionLimit {
 			types = append(types, "http")
 		}
-		if heavyReady && a.activePoCCount() == 0 && used+4 <= a.cfg.EndpointConcurrency {
+		if heavyReady && a.activePoCCount() == 0 && used+4 <= connectionLimit {
 			types = append(types, "poc")
 		}
 		if a.servicePreferred(time.Now()) && len(types) > 0 && types[0] == "service" {

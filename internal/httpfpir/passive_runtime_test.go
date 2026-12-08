@@ -1,10 +1,48 @@
 package httpfpir
 
 import (
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestPassiveCompactRuntimeParity(t *testing.T) {
+	stage, evidence := passiveKernelFixture()
+	full, err := CompilePassive(stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compact, err := CompilePassiveRuntime(stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if compact.StageID() != full.StageID() {
+		t.Fatal("compact compilation changed frozen identity")
+	}
+	for _, item := range compact.stage.Items {
+		if item.Raw != nil {
+			t.Fatal("runtime retained source JSON")
+		}
+	}
+	for _, b := range compact.stage.Bindings {
+		if b.Output != nil {
+			t.Fatal("runtime retained full output JSON")
+		}
+	}
+	left, right := full.Match(evidence), compact.Match(evidence)
+	for i := range left.Results {
+		if left.Results[i].Binding != nil {
+			left.Results[i].Binding.Output = nil
+		}
+	}
+	if !reflect.DeepEqual(left, right) {
+		t.Fatal("compact matcher changed outcomes or source identities")
+	}
+	if len(stage.Items[0].Raw) == 0 || len(stage.Bindings[0].Output) == 0 {
+		t.Fatal("compilation mutated the audit Stage")
+	}
+}
 
 func TestPassiveSparseBoundedHits(t *testing.T) {
 	s, e := passiveKernelFixture()

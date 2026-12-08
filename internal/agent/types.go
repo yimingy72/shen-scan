@@ -18,6 +18,7 @@ type RegisterRequest struct {
 }
 
 type RegisterResponse struct {
+	ClaimWaitVersion int    `json:"claim_wait_version,omitempty"`
 	PipelineVersion  int    `json:"pipeline_version,omitempty"`
 	WorkerID         string `json:"worker_id"`
 	WorkerToken      string `json:"worker_token"`

@@ -309,6 +309,9 @@ func (a *Agent) fetchHTTPOnce(ctx context.Context, ep Endpoint, timeout time.Dur
 	remoteMu.Lock()
 	obs.IP = remoteIP
 	remoteMu.Unlock()
+	if localHTTPFetch(ctx) && resp != nil {
+		obs.IP = resp.Request.RemoteAddr
+	}
 	if err != nil {
 		reqRaw := rawHTTPRequest(req)
 		obs.RequestRaw, obs.Truncated = truncateBytes(reqRaw, maxRawRequest)

@@ -39,6 +39,16 @@ type FingerPrintHubEngine struct {
 
 // NewFingerPrintHubEngine creates a new engine instance.
 func NewFingerPrintHubEngine(webData, serviceData []byte) (*FingerPrintHubEngine, error) {
+	return newFingerPrintHubEngine(webData, serviceData, true)
+}
+
+// NewPassiveEngine keeps only compatibility response matchers, without the
+// second set of compiled network templates used by active SDK execution.
+func NewPassiveEngine(webData []byte) (*FingerPrintHubEngine, error) {
+	return newFingerPrintHubEngine(webData, []byte("[]"), false)
+}
+
+func newFingerPrintHubEngine(webData, serviceData []byte, active bool) (*FingerPrintHubEngine, error) {
 	engine := &FingerPrintHubEngine{
 		CaseInsensitive: false,
 	}
@@ -65,7 +75,7 @@ func NewFingerPrintHubEngine(webData, serviceData []byte) (*FingerPrintHubEngine
 	}
 
 	// Load active templates if the active build is linked
-	if activeLoader != nil {
+	if active && activeLoader != nil {
 		if err := activeLoader(engine, webRaw, serviceRaw); err != nil {
 			return nil, err
 		}

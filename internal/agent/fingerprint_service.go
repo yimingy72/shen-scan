@@ -57,14 +57,12 @@ func identifyService(port int, banner string) (service, product, version string)
 		return identifySMTP(first)
 	case hasReplyCode(first, "220") && (strings.Contains(lower, "ftp") || strings.Contains(lower, "filezilla")):
 		return identifyFTP(first)
-	case strings.HasPrefix(first, "+OK"):
+	case strings.HasPrefix(first, "+OK ") && (strings.Contains(lower, "pop3") || strings.Contains(lower, "dovecot")):
 		return "pop3", strings.TrimSpace(first), ""
-	case strings.HasPrefix(first, "* OK"):
+	case strings.HasPrefix(first, "* OK ") && (strings.Contains(lower, "imap") || strings.Contains(lower, "[capability ")):
 		return "imap", strings.TrimSpace(first), ""
 	case first == "+PONG" || strings.HasPrefix(first, "-NOAUTH ") || (strings.HasPrefix(first, "-NOPERM ") && strings.Contains(lower, "ping")):
 		return "redis", "Redis", ""
-	case strings.HasPrefix(first, "-ERR") && (port == 110 || port == 995):
-		return "pop3", strings.TrimSpace(first), ""
 	case memcachedVersionPattern.MatchString(first):
 		return "memcached", "Memcached", memcachedVersionPattern.FindStringSubmatch(first)[1]
 	}

@@ -1,11 +1,94 @@
 package control
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
+
+var maintenanceServers sync.Map
+
+func (s *Server) startMaintenance() {
+	if s.ctx == nil {
+		return
+	}
+	if _, started := maintenanceServers.LoadOrStore(s, true); started {
+		return
+	}
+	go func() {
+		defer maintenanceServers.Delete(s)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+			err := s.maintainExecutionRows(ctx)
+			cancel()
+			if err != nil && s.ctx.Err() == nil {
+				slog.Warn("execution maintenance failed", "error", err)
+			}
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
+func (s *Server) maintainExecutionRows(ctx context.Context) error {
+	var cursorErr error
+	claimCursorHints.Range(func(key, value any) bool {
+		hint := value.(*claimCursorHint)
+		if hint.server != s {
+			return true
+		}
+		_, cursorErr = s.db.Exec(ctx, `UPDATE runs SET status=CASE WHEN status='pending' AND EXISTS(
+ SELECT 1 FROM tasks WHERE run_id=runs.id AND state='leased') THEN 'running' ELSE status END,
+ last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3 WHERE id=$1`, hint.run, hint.target, hint.service)
+		if cursorErr != nil {
+			return false
+		}
+		claimCursorHints.CompareAndDelete(key, value)
+		return true
+	})
+	if cursorErr != nil {
+		return cursorErr
+	}
+	if err := s.reconcileExpiredWork(ctx); err != nil {
+		return err
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = expireQuotas(ctx, tx); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM http_credit_leases WHERE id IN(
+ SELECT id FROM http_credit_leases WHERE valid_until<clock_timestamp()-interval '1 hour' LIMIT 256 FOR UPDATE SKIP LOCKED);
+ DELETE FROM http_ip_budgets WHERE connect_ip IN(
+ SELECT connect_ip FROM http_ip_budgets WHERE next_at<clock_timestamp()-interval '1 hour' LIMIT 256 FOR UPDATE SKIP LOCKED);
+ DELETE FROM http_inflight_waiters p WHERE NOT EXISTS(
+ SELECT 1 FROM tasks t JOIN workers w ON w.id=t.worker_id JOIN runs r ON r.id=t.run_id
+ WHERE t.id=p.task_id AND t.attempt_no=p.attempt_no AND t.worker_id=p.worker_id AND t.session_id=p.session_id
+ AND w.session_id=p.session_id AND t.state='leased' AND t.lease_until>now() AND t.rate_until>now()
+ AND r.status IN('pending','running') AND w.status IN('ready','running','draining')
+ AND EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no
+ AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state='active' AND q.valid_until>now()
+ AND q.dimension=CASE WHEN t.type='service' THEN 'service_jobs' ELSE 'web_jobs' END)
+ AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.task_id=t.id AND q.attempt_no=t.attempt_no
+ AND q.worker_id=w.id AND q.session_id=t.session_id AND q.state IN('suspect','revoking')));`)
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
 
 // Maintenance only fences new claims; current executors and cloud capacity keep running.
 func (s *Server) setWorkerMaintenance(w http.ResponseWriter, r *http.Request) {

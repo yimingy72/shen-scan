@@ -23,6 +23,8 @@ func (s *resourceSampler) waitForMemorySample(ctx context.Context, _ time.Time) 
 
 func (s *resourceSampler) memorySampleAfter(time.Time) bool { return true }
 
+func (s *resourceSampler) refreshMemory(ctx context.Context) error { return context.Cause(ctx) }
+
 func (s *resourceSampler) memoryUnderPressure() bool { return false }
 
 // Counts follow direct child Start/Wait lifetimes. No unavailable RSS is invented.

@@ -12,15 +12,74 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/go-rod/rod"
 	"scanplatform/internal/renderimage"
 	"scanplatform/internal/webevidence"
 )
+
+func TestBrowserResourceReadinessAndBlankSPARetry(t *testing.T) {
+	if _, err := exec.LookPath("google-chrome"); err != nil {
+		t.Skip("owned-local paint fixture requires Chrome on PATH")
+	}
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "chrome")
+	t.Setenv("WEB_BROWSER_CONTEXTS", "1")
+	t.Setenv("WEB_BROWSER_RSS_MIB", "2048")
+	localScreenshotRuntime(t, "chrome")
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path != "/slow.js" || r.Method != "GET" || r.UserAgent() != "shen-scan/3" {
+			t.Errorf("unexpected/uncontrolled request: %s %s", r.Method, r.URL.Path)
+		}
+		time.Sleep(2800 * time.Millisecond)
+		w.Header().Set("Content-Type", "text/javascript")
+		fmt.Fprint(w, `window.Ready='ready';document.getElementById('root').innerText='Ready';document.body.style.background='#14962d'`)
+	}))
+	defer target.Close()
+	allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"valid_for_ms":475}`) }))
+	defer allow.Close()
+	base := strings.Replace(target.URL, "127.0.0.1", "paint.fixture", 1)
+	for _, tc := range []struct {
+		name, script       string
+		captures, requests int
+	}{
+		{"slow-resource", `<script async src="/slow.js"></script>`, 1, 1},
+		{"delayed-spa", `<script>setTimeout(()=>{window.Ready='ready';document.getElementById('root').innerText='Ready';document.body.style.background='#14962d'},550)</script>`, 2, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			captures := 0
+			observeScreenshot = func(_ *rod.Page, _ time.Duration) { captures++ }
+			defer func() { observeScreenshot = nil }()
+			body := []byte(`<!doctype html><link rel="icon" href="data:,"><body><div id="root"></div>` + tc.script)
+			seed := &webevidence.Response{URL: base + "/", Completeness: "full", StatusCode: 200, Headers: http.Header{"Content-Type": {"text/html"}}, Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body)}
+			cff := []byte(`{"apps":{"ReadyFixture":{"js":{"Ready":"^ready$"}}}}`)
+			input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{ID: tc.name, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, URL: seed.URL, ConnectIP: "127.0.0.1", MaxRequests: 2, AdmissionURL: allow.URL, AdmissionToken: "local", EntryTimeoutMillis: 6000, CFF: cff, CFFSHA256: webevidence.SHA256(cff), WebScanOptions: &webevidence.WebScanOptions{JSDOM: true, Screenshot: true}}, Seed: seed}
+			var accounting webevidence.BrowserAccounting
+			before := hits.Load()
+			result, err := probeBrowserAccounted(context.Background(), input, &accounting)
+			if err != nil || result.Screenshot == nil {
+				t.Fatal("capture did not return pixels", err)
+			}
+			actual := -1
+			if accounting.ActualSent != nil {
+				actual = *accounting.ActualSent
+			}
+			if result.Screenshot.State != "complete" || result.JSDOM.State != "complete" || len(result.Matches) != 1 || captures != tc.captures || int(hits.Load()-before) != tc.requests || actual != tc.requests {
+				t.Fatalf("readiness/capture/accounting failed: shot=%+v js=%+v matches=%d captures=%d hits=%d actual_sent=%d", result.Screenshot.WebStage, result.JSDOM, len(result.Matches), captures, hits.Load()-before, actual)
+			}
+			if tc.captures == 2 && result.Screenshot.StopReason != "blank-spa-recaptured" {
+				t.Fatal("blank retry lost its diagnostic", result.Screenshot.StopReason)
+			}
+		})
+	}
+}
 
 func TestBrowserScreenshotModes(t *testing.T) {
 	requireBrowserIntegration(t)
@@ -194,11 +253,8 @@ func TestBrowserScreenshotModes(t *testing.T) {
 				}
 			}
 			if !test.shot {
-				if result.Screenshot != nil || images.Load() != beforeImages || fonts.Load() != beforeFonts {
-					t.Fatal("JS-only captured screenshot/downloaded image/font")
-				}
-				if result.Complete || result.JSDOM.State != "partial" || result.BlockedCount == 0 {
-					t.Fatal("omitted image/font resources were reported as complete JS/DOM coverage")
+				if result.Screenshot != nil || images.Load()-beforeImages != 1 || fonts.Load()-beforeFonts != 1 || !result.Complete || result.JSDOM.State != "complete" {
+					t.Fatal("JS-only did not load default same-origin image/font callbacks")
 				}
 				return
 			}

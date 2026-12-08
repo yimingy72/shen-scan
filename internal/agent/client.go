@@ -41,6 +41,7 @@ func invalidReport(err error) bool {
 }
 
 type Client struct {
+	claimWaitVersion        int
 	pipelineVersion         int
 	concurrentConnect       bool
 	serviceCapabilityOnce   sync.Once
@@ -97,6 +98,7 @@ func (c *Client) Register(ctx context.Context, in RegisterRequest) (RegisterResp
 		}
 		c.workerToken = out.WorkerToken
 		c.pipelineVersion = out.PipelineVersion
+		c.claimWaitVersion = out.ClaimWaitVersion
 	}
 	return out, err
 }
@@ -184,7 +186,11 @@ func (c *Client) claimPhase(ctx context.Context, workerID, sessionID, requestID 
 	if c.webEnrichmentProfile != "" {
 		claim["web_enrichment_profile"] = c.webEnrichmentProfile
 	}
-	sentAt, err := c.do(ctx, c.control, http.MethodPost, "/api/tasks/claim", c.workerToken, claim, &out)
+	path := "/api/tasks/claim"
+	if wait, _ := ctx.Value(claimWaitKey{}).(bool); wait && c.claimWaitVersion >= 1 && c.pipelineVersion >= 1 {
+		path += "?wait_ms=1000"
+	}
+	sentAt, err := c.do(ctx, c.control, http.MethodPost, path, c.workerToken, claim, &out)
 	if out.Task != nil {
 		out.Task.requestSentAt = sentAt
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,6 +23,113 @@ import (
 	fb "scanplatform/internal/fingerprintbundle"
 	"scanplatform/internal/webevidence"
 )
+
+func TestActiveExactReplayAndNetworkCircuit(t *testing.T) {
+	var hits atomic.Int32
+	input, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, r.URL.RequestURI()+r.Header.Get("X-Variant"))
+	})
+	input.WebScanOptions = &webevidence.WebScanOptions{PassiveMatcherProfile: webevidence.PassiveIRProfile}
+	target, _ := url.Parse(input.Active.EntryURL)
+	create := func() *activeTransport {
+		t.Helper()
+		transport, err := newActiveTransport(context.Background(), input, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { transport.close() })
+		return transport
+	}
+	fetch := func(transport *activeTransport, path, variant string) error {
+		r, _ := http.NewRequest(http.MethodGet, input.Active.EntryURL+path, nil)
+		r.Header.Set("X-Variant", variant)
+		response, err := (&activeUnitTransport{activeTransport: transport, cacheEnabled: true}).RoundTrip(r)
+		if err == nil {
+			io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+		}
+		return err
+	}
+	first := create()
+	for _, request := range [][2]string{{"/one?q=1", "a"}, {"/one?q=1", "a"}, {"/one?q=1", "b"}, {"/one?q=2", "a"}} {
+		if err := fetch(first, request[0], request[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used, retained := first.snapshot()
+	if used != 3 || hits.Load() != 3 || !first.close() {
+		t.Fatalf("wire/cache accounting: used=%d hits=%d", used, hits.Load())
+	}
+	input.Active.Responses = retained
+	second := create()
+	if err := fetch(second, "/one?q=1", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if used, _ := second.snapshot(); used != 0 || hits.Load() != 3 {
+		t.Fatal("exact cross-segment request sent again")
+	}
+	if err := fetch(second, "/one?q=1", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != 4 || !second.close() {
+		t.Fatal("different header identity reused a response")
+	}
+
+	// A previously responsive origin can go offline. Repeat failures at one
+	// URL count once; local admission errors break the consecutive failure run.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.Active.EntryURL = "http://" + listener.Addr().String()
+	input.Active.Host = listener.Addr().String()
+	listener.Close()
+	target, _ = url.Parse(input.Active.EntryURL)
+	input.Response = webevidence.Response{URL: input.Active.EntryURL, StatusCode: 200}
+	input.Active.Responses = nil
+	dead := create()
+	for _, path := range []string{"/repeat", "/repeat", "/second"} {
+		if err := fetch(dead, path, "a"); err == nil {
+			t.Fatal("offline target responded")
+		}
+	}
+	if dead.stopError() != nil || dead.consecutiveNetErrors != 2 {
+		t.Fatal("same URL counted twice")
+	}
+	if err := fetch(dead, "/third", "a"); err == nil || !errors.Is(dead.stopError(), errTargetUnreachable) {
+		t.Fatal("three distinct network failures did not trip circuit")
+	}
+	if networkActiveError(&activeAdmissionError{io.EOF}) || networkActiveError(context.Canceled) {
+		t.Fatal("local failure classified as target failure")
+	}
+	dead.close()
+
+	for _, test := range []struct {
+		status  int
+		headers http.Header
+		blocked bool
+	}{
+		{403, http.Header{}, false},
+		{429, http.Header{"Retry-After": {"later"}}, false},
+		{429, http.Header{"Retry-After": {"15"}}, true},
+		{429, http.Header{"Retry-After": {time.Now().Add(time.Minute).UTC().Format(http.TimeFormat)}}, true},
+		{200, http.Header{"Cf-Mitigated": {"challenge"}}, true},
+	} {
+		if explicitActiveBlock(test.status, test.headers) != test.blocked {
+			t.Fatalf("WAF classification: %+v", test)
+		}
+	}
+	engine := fixtureEngine(t, `[]`, `[{"id":"one","http":[{"method":"GET","path":["{{BaseURL}}/one"],"matchers":[{"type":"word","words":["never"]}]}]},{"id":"two","http":[{"method":"GET","path":["{{BaseURL}}/two"],"matchers":[{"type":"word","words":["never"]}]}]}]`, `{"fingerprint":[]}`)
+	blocked, _ := activeFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cf-Mitigated", "challenge")
+		w.WriteHeader(403)
+	})
+	_, progress, err := executeActive(engine, blocked)
+	if err != nil || progress.Complete || progress.StopReason != "target_blocked" || progress.Requests != 1 {
+		t.Fatalf("WAF circuit lost explicit partial state: %+v %v", progress, err)
+	}
+}
 
 func TestActiveRealSimpleRootsOnDynamicTarget(t *testing.T) {
 	raw, err := os.ReadFile("third_party/fingers/resources/fingerprinthub_web.json.gz")

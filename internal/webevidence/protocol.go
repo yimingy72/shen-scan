@@ -99,6 +99,7 @@ type ScreenshotMetadata struct {
 }
 
 type ProbeRequest struct {
+	FetchEndpoint
 	WebScanOptions     *WebScanOptions   `json:"web_scan_options,omitempty"`
 	Profile            string            `json:"profile,omitempty"`
 	HTTPHost           string            `json:"http_host,omitempty"`
@@ -386,6 +387,7 @@ type ExecutionIdentity struct {
 // Interrupted stateful templates restart from their first request; completed
 // templates never rerun. All network requests use the Agent admission callback.
 type ActiveRequest struct {
+	FetchEndpoint
 	EntryURL           string     `json:"entry_url"`
 	ConnectIP          string     `json:"connect_ip"`
 	Host               string     `json:"host,omitempty"`

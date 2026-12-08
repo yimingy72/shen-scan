@@ -34,75 +34,20 @@ func TestAdaptiveBatchCosts(t *testing.T) {
 }
 
 func TestAdaptiveServiceBatchBounds(t *testing.T) {
-	cold := tuneServiceBatch(nil, serviceBatchMaximum, serviceBatchTargetSeconds)
-	if cold.Size != serviceBatchColdSize || cold.Reason != "cold" {
-		t.Fatalf("cold service batch = %+v", cold)
-	}
-	if capped := tuneServiceBatch(nil, 32, serviceBatchTargetSeconds); capped.Size != serviceBatchColdSize {
-		t.Fatalf("service batch ignored the hard cap: %+v", capped)
-	}
-	// A batch that consumes 45 of the 60 Nmap seconds is already unsafe.
-	degraded := tuneServiceBatch([]batchCostSample{{serviceBatchMaximum, 45, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
-	if degraded.Reason != "degraded" || degraded.Size >= serviceBatchMaximum {
-		t.Fatalf("slow service batch was not tightened: %+v", degraded)
-	}
-	failed := tuneServiceBatch([]batchCostSample{{serviceBatchMaximum, 1, true}}, serviceBatchMaximum, serviceBatchTargetSeconds)
-	if failed.Reason != "degraded" || failed.Size >= serviceBatchMaximum {
-		t.Fatalf("failed service batch was not tightened: %+v", failed)
-	}
-	samples := make([]batchCostSample, 8)
-	for i := range samples {
-		samples[i] = batchCostSample{serviceBatchColdSize, 1.2, false}
-	}
-	grown := tuneServiceBatch(samples, serviceBatchMaximum, serviceBatchTargetSeconds)
-	if grown.Reason != "observed" || grown.Size < serviceBatchColdSize || grown.Size > serviceBatchMaximum {
-		t.Fatalf("healthy service history left bounds: %+v", grown)
-	}
-	// No caller may widen the service target: the old 45s value would put the
-	// unhealthy threshold at 67.5s, past the 60s Nmap host timeout.
-	for _, target := range []float64{45, 90, 0, -1, math.NaN(), math.Inf(1)} {
-		tuning := tuneServiceBatch([]batchCostSample{{serviceBatchMaximum, 45, false}}, serviceBatchMaximum, target)
-		if tuning.Reason != "degraded" || tuning.Size != degraded.Size {
-			t.Fatalf("target %v escaped the service clamp: %+v", target, tuning)
-		}
-	}
-	// Cold starts with one four-port wave. Sparse healthy samples cannot enlarge it.
-	one := tuneServiceBatch([]batchCostSample{{serviceBatchColdSize, 30, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
-	if one.Reason != "observed" || one.Size != serviceBatchColdSize {
-		t.Fatalf("first healthy sample jumped off the cold size: %+v", one)
-	}
-	two := tuneServiceBatch([]batchCostSample{{serviceBatchColdSize, 30, false}, {serviceBatchColdSize, 30, false}}, serviceBatchMaximum, serviceBatchTargetSeconds)
-	if two.Reason != "observed" || two.Size != serviceBatchColdSize {
-		t.Fatalf("sparse healthy history changed the cold size: %+v", two)
-	}
-}
-
-func TestAdaptiveServiceParallelWaves(t *testing.T) {
-	// Production medians, redacted: successful small batches spend approximately
-	// one receive/probe wave, while five silent ports need two. Per-port division
-	// incorrectly learns three ports per batch and wastes the fourth existing slot.
-	for _, tc := range []struct {
-		name    string
-		samples []batchCostSample
-		want    int
-	}{
-		{"small_silent", []batchCostSample{{2, 27.519, false}, {3, 26.865, false}, {4, 27.155, false}}, 4},
-		{"two_waves", []batchCostSample{{5, 53.364, false}, {4, 26.975, false}, {5, 53.031, false}}, 4},
-		{"mixed_fast_slow", []batchCostSample{{4, 27, false}, {3, 27, false}, {4, 27, false}}, 4},
+	for _, samples := range [][]batchCostSample{
+		nil,
+		{{32, 45, false}},
+		{{32, 1, true}},
+		{{4, 60, true}, {4, .5, false}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := tuneServiceBatch(tc.samples, serviceBatchMaximum, serviceBatchTargetSeconds)
-			if got.Size != tc.want {
-				t.Fatalf("one measured wave should fill existing slots: %+v", got)
+		for _, maximum := range []int{1, 16, 32, 64} {
+			for _, target := range []float64{30, 45, 90, 0, -1, math.NaN(), math.Inf(1)} {
+				got := tuneServiceBatch(samples, maximum, target)
+				if got.Size != min(32, maximum) || got.Reason != "fixed_microbatch" || got.TargetSeconds != serviceBatchTargetSeconds {
+					t.Fatalf("history changed fixed microbatch: %+v", got)
+				}
 			}
-		})
-	}
-	bad := make([]batchCostSample, 8)
-	for i := range bad {
-		bad[i] = batchCostSample{4, 60, true}
-	}
-	if got := tuneServiceBatch(bad, serviceBatchMaximum, serviceBatchTargetSeconds); got.Size != 1 || got.Reason != "degraded" {
-		t.Fatal("timeout history cannot enlarge work", got)
+		}
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ import (
 var errActiveBudget = errors.New("active HTTP request budget exhausted")
 var errActiveEvidenceBudget = errors.New("active HTTP segment evidence budget exhausted")
 var errTargetUnreachable = errors.New("active HTTP target unreachable")
+var errTargetBlocked = errors.New("active HTTP target returned an explicit WAF challenge or rate-limit block")
 
 type activeTransport struct {
 	ctx              context.Context
@@ -53,9 +55,9 @@ type activeTransport struct {
 	cache     map[string]cachedActiveResponse
 	inFlight  map[string]*activeFlight
 
-	consecutiveNetErrors    int
-	anyHTTPResponseReceived bool
-	stopErr                 error
+	consecutiveNetErrors int
+	failedProbePaths     map[string]bool
+	stopErr              error
 }
 
 // Each execution owns its cache policy, error and accounting. No mutable unit
@@ -80,8 +82,12 @@ type activeFlight struct {
 
 func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, target *url.URL) (*activeTransport, error) {
 	a := input.Active
-	endpoint, err := url.Parse(a.AdmissionURL)
-	if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() != "127.0.0.1" || endpoint.User != nil || a.AdmissionToken == "" {
+	admission, token := a.AdmissionURL, a.AdmissionToken
+	if a.FetchEndpoint.URL != "" {
+		admission, token = a.FetchEndpoint.URL, a.FetchEndpoint.Token
+	}
+	endpoint, err := url.Parse(admission)
+	if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() != "127.0.0.1" || endpoint.User != nil || token == "" {
 		return nil, fmt.Errorf("active HTTP requires tokenized loopback admission")
 	}
 	timeout := time.Duration(a.TimeoutMillis) * time.Millisecond
@@ -96,12 +102,35 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 	t := &activeTransport{ctx: ctx, cancel: cancel, input: input, target: target, endpoint: endpoint, timeout: timeout, cache: make(map[string]cachedActiveResponse), retained: make(map[string]webevidence.Response), inFlight: make(map[string]*activeFlight), requestSlot: make(chan struct{}, 1), tlsConfig: &tls.Config{InsecureSkipVerify: true, ServerName: sni, NextProtos: []string{"h2", "http/1.1"}}, dial: (&net.Dialer{Timeout: timeout}).DialContext}
 	t.newConnectionPool()
 	t.permitClient = &http.Client{Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 6, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for _, e := range a.Responses {
+	// A blocked response remains useful passive evidence, but must not cause
+	// another segment to restart active probing against the same block.
+	seedResponses := append([]webevidence.Response{input.Response}, a.Responses...)
+	for _, e := range seedResponses {
+		u, parseErr := url.Parse(e.URL)
+		if parseErr == nil && sameActiveOrigin(u, target) && e.StatusCode >= 100 && e.StatusCode <= 599 &&
+			(e.ConnectIP == "" || e.ConnectIP == a.ConnectIP) && (e.Host == "" || e.Host == activeHost(input, target)) {
+			if explicitActiveBlock(e.StatusCode, e.Headers) {
+				t.stopErr = errTargetBlocked
+			}
+		}
+	}
+	// The main passive response may be the only retained response on the first
+	// segment. Seed it too, but only with a complete original request identity.
+	// For repeated identities, the newest observation wins within the same
+	// admitted entry. Neither a product name nor a passive hit can skip rules.
+	sort.SliceStable(seedResponses, func(i, j int) bool { return seedResponses[i].ObservedAt.Before(seedResponses[j].ObservedAt) })
+	for _, e := range seedResponses {
 		if !completeActiveGET(e) || !t.cacheableHeaders(e.Headers) {
 			continue
 		}
 		u, err := url.Parse(e.URL)
 		if err != nil || !sameActiveOrigin(u, target) || (e.ConnectIP != "" && e.ConnectIP != a.ConnectIP) || (e.Host != "" && e.Host != activeHost(input, target)) {
+			continue
+		}
+		// New frozen profiles require an observed peer and TLS identity. Empty
+		// fields remain accepted only on the unchanged historical replay path.
+		if input.WebScanOptions != nil && input.WebScanOptions.PassiveMatcherProfile == webevidence.PassiveIRProfile &&
+			(e.ConnectIP != a.ConnectIP || e.Host != activeHost(input, target) || u.Scheme == "https" && (e.TLS == nil || e.TLS.Source != "same_http_connection" || e.TLS.ServerName != sni)) {
 			continue
 		}
 		r, _ := http.NewRequest(http.MethodGet, e.URL, nil)
@@ -113,7 +142,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 		response.Body.Close()
 		original, _ := http.ReadRequest(bufio.NewReader(strings.NewReader(e.RequestRaw)))
 		original.Body.Close()
-		if original.Host != activeHost(input, target) {
+		if original.Host != activeHost(input, target) || original.URL.RequestURI() != u.RequestURI() {
 			continue
 		}
 		original.URL = u
@@ -122,12 +151,13 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 		if _, present := original.Header["User-Agent"]; !present {
 			original.Header["User-Agent"] = []string{""}
 		}
-		if t.cacheBytes+len(cached.body) <= webevidence.MaxMessage {
-			if key := t.cacheKey(original, true); key != "" {
+		if key := t.cacheKey(original, true); key != "" {
+			previous := t.cache[key]
+			if t.cacheBytes-len(previous.body)+len(cached.body) <= webevidence.MaxMessage {
 				t.cache[key] = cached
 				t.retained[key] = e
+				t.cacheBytes += len(cached.body) - len(previous.body)
 			}
-			t.cacheBytes += len(cached.body)
 		}
 	}
 	return t, nil
@@ -246,9 +276,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	stop := context.AfterFunc(t.ctx, cancel)
 	defer func() { stop(); cancel() }()
 	request = request.WithContext(ctx)
-	if request.Header == nil {
-		request.Header = make(http.Header)
-	}
+	request.Header = canonicalActiveHeaders(request.Header)
 	if t.input.Active.Host != "" {
 		request.Host = t.input.Active.Host
 	}
@@ -364,11 +392,21 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 		}
 		t.responses = append(t.responses, evidence)
 		t.evidenceBytes += len(encoded)
-		if networkActiveError(err) && !t.anyHTTPResponseReceived {
-			t.consecutiveNetErrors++
-			if t.consecutiveNetErrors >= 3 {
+		if networkActiveError(err) && ctx.Err() == nil {
+			if t.failedProbePaths == nil {
+				t.failedProbePaths = make(map[string]bool)
+			}
+			probe := normalizedResponseURL(request.URL.String())
+			if !t.failedProbePaths[probe] {
+				t.failedProbePaths[probe] = true
+				t.consecutiveNetErrors++
+			}
+			if t.consecutiveNetErrors >= 3 && t.stopErr == nil {
 				t.stopErr = errTargetUnreachable
 			}
+		} else {
+			t.consecutiveNetErrors = 0
+			t.failedProbePaths = nil
 		}
 		if err == nil && key != "" && t.cacheableHeaders(retained.response.Header) && t.cacheBytes+len(retained.body) <= webevidence.MaxMessage {
 			// Cache only evidence retained in this segment. Historical snapshots
@@ -381,9 +419,13 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	if err != nil {
 		return nil, err
 	}
+	fetched := webevidence.FetchEvidence(response)
 	t.mu.Lock()
-	t.anyHTTPResponseReceived = true
 	t.consecutiveNetErrors = 0
+	t.failedProbePaths = nil
+	if explicitActiveBlock(response.StatusCode, response.Header) {
+		t.stopErr = errTargetBlocked
+	}
 	t.mu.Unlock()
 	body, e := io.ReadAll(io.LimitReader(response.Body, webevidence.MaxBody+1))
 	closeErr := response.Body.Close()
@@ -396,7 +438,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	if len(body) > webevidence.MaxBody {
 		return nil, fmt.Errorf("active response evidence exceeds profile")
 	}
-	decoded, e := neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+	decoded, e := neutronhttp.DecodeBoundedResponseBody(body, activeResponseEncoding(response), webevidence.MaxBody)
 	if e != nil {
 		return nil, e
 	}
@@ -405,23 +447,67 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	evidence.StatusCode = response.StatusCode
 	evidence.Proto = response.Proto
 	evidence.Headers = response.Header.Clone()
+	if response.TLS != nil {
+		evidence.TLS = &webevidence.TLS{Source: "same_http_connection", ServerName: response.TLS.ServerName, Version: response.TLS.Version}
+	}
 	evidence.HeaderRaw = string(header)
 	evidence.Body = decoded
 	evidence.BodySHA256 = webevidence.SHA256(decoded)
 	evidence.DecodedBytes = len(decoded)
 	evidence.EncodedBytes = int64(len(body))
+	if fetched != nil {
+		evidence.EncodedBytes, evidence.HeaderRaw = fetched.EncodedBytes, fetched.HeaderRaw
+	}
 	evidence.Completeness = "full"
 	retained = storeActiveResponse(response, body)
+	if explicitActiveBlock(response.StatusCode, response.Header) {
+		// Keep the collected response, but leave the blocked rule incomplete.
+		// A challenge is not a negative fingerprint observation.
+		return nil, errTargetBlocked
+	}
 	return response, nil
 }
 
 func networkActiveError(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
 	var admission *activeAdmissionError
 	if errors.As(err, &admission) {
 		return false
 	}
+	var fetch webevidence.FetchError
+	if errors.As(err, &fetch) {
+		switch fetch {
+		case "fetch_network_error", "fetch_tls_error", "fetch_write_error", "fetch_response_error":
+			return true
+		default:
+			return false
+		}
+	}
 	var ne net.Error
-	return errors.As(err, &ne) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	var record tls.RecordHeaderError
+	var alert tls.AlertError
+	return errors.As(err, &ne) || errors.As(err, &record) || errors.As(err, &alert) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		err != nil && strings.Contains(err.Error(), "remote error: tls:")
+}
+
+// Status alone, a CDN Server header, and generic page words are insufficient:
+// normal protected applications can still expose useful product paths. Stop
+// only on an explicit challenge signal or a server-declared retry interval.
+func explicitActiveBlock(status int, h http.Header) bool {
+	if strings.EqualFold(strings.TrimSpace(h.Get("Cf-Mitigated")), "challenge") {
+		return true
+	}
+	if status == http.StatusTooManyRequests {
+		if _, err := http.ParseTime(h.Get("Retry-After")); err == nil {
+			return true
+		}
+		if seconds, err := strconv.ParseUint(strings.TrimSpace(h.Get("Retry-After")), 10, 32); err == nil && seconds > 0 {
+			return true
+		}
+	}
+	return false
 }
 func storeActiveResponse(r *http.Response, body []byte) cachedActiveResponse {
 	copy := *r
@@ -453,15 +539,14 @@ func varyStar(h http.Header) bool {
 	return false
 }
 func (t *activeTransport) cacheKey(r *http.Request, enabled bool) string {
-	if t.input.WebScanOptions != nil && t.input.WebScanOptions.FingerprintMode != "" && !webevidence.ReadOnlyGET(r) {
+	headers := canonicalActiveHeaders(r.Header)
+	canonical := *r
+	canonical.Header = headers
+	if t.input.WebScanOptions != nil && t.input.WebScanOptions.FingerprintMode != "" && !webevidence.ReadOnlyGET(&canonical) {
 		return ""
 	}
-	if !enabled || (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+	if !enabled || (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) || headers.Get("Cookie") != "" || headers.Get("Authorization") != "" {
 		return ""
-	}
-	headers := r.Header.Clone()
-	if headers == nil {
-		headers = make(http.Header)
 	}
 	if values, present := headers["User-Agent"]; !present {
 		headers.Set("User-Agent", "Go-http-client/1.1")
@@ -478,12 +563,28 @@ func (t *activeTransport) cacheKey(r *http.Request, enabled bool) string {
 	return webevidence.SHA256(data)
 }
 
+// Header field names are case-insensitive. Preserve value order and every
+// value byte; matcher semantics must not be inferred from near-duplicates.
+func canonicalActiveHeaders(input http.Header) http.Header {
+	keys := make([]string, 0, len(input))
+	for key := range input {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	output := make(http.Header, len(input))
+	for _, key := range keys {
+		name := http.CanonicalHeaderKey(key)
+		output[name] = append(output[name], input[key]...)
+	}
+	return output
+}
+
 func decodedActiveResponse(response *http.Response) ([]byte, error) {
 	body, err := io.ReadAll(io.LimitReader(response.Body, webevidence.MaxBody+1))
 	if err != nil {
 		return nil, err
 	}
-	body, err = neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+	body, err = neutronhttp.DecodeBoundedResponseBody(body, activeResponseEncoding(response), webevidence.MaxBody)
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +606,7 @@ func rawSimpleRootResponse(response *http.Response) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err = neutronhttp.DecodeBoundedResponseBody(body, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+	body, err = neutronhttp.DecodeBoundedResponseBody(body, activeResponseEncoding(response), webevidence.MaxBody)
 	if err != nil {
 		return nil, err
 	}
@@ -514,6 +615,13 @@ func rawSimpleRootResponse(response *http.Response) ([]byte, error) {
 		return nil, err
 	}
 	return append(header, body...), nil
+}
+
+func activeResponseEncoding(response *http.Response) string {
+	if response.Uncompressed {
+		return ""
+	}
+	return response.Header.Get("Content-Encoding")
 }
 
 func (t *activeTransport) retainedResponseEvent(request *http.Request) []byte {

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -52,6 +54,57 @@ const screenshotHeight = 720
 // Optional read-only test observation. Production leaves this nil; the owned
 // benchmark test binary records capture latency and the page's rendered text.
 var observeScreenshot func(*rod.Page, time.Duration)
+
+func browserCaptureReadyScreenshot(ctx context.Context, page *rod.Page, backend string, inFlight *atomic.Int32) (*webevidence.BrowserScreenshot, bool) {
+	shot := browserCaptureScreenshot(page, backend)
+	if !browserScreenshotNearWhite(shot) {
+		return shot, false
+	}
+	// A legitimate empty/white page is valid. Retry only when its live DOM also
+	// looks like an uninitialized application, using the original page budget.
+	shell, err := page.Context(ctx).Eval(`() => !!(document.body && document.body.innerText.trim().length < 40 &&
+ document.scripts.length && document.querySelector('#root,#app,#__next,[data-reactroot],app-root'))`)
+	if err != nil || !shell.Value.Bool() {
+		return shot, false
+	}
+	retried := false
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) > 1500*time.Millisecond {
+		waitBrowserSettle(ctx, page, inFlight, 650*time.Millisecond)
+		retry := browserCaptureScreenshot(page, backend)
+		retried = true
+		if len(retry.PNG) > 0 {
+			shot = retry
+		}
+	}
+	if browserScreenshotNearWhite(shot) {
+		shot.State, shot.StopReason = "partial", "blank-spa-shell"
+		shot.Error = "near-white screenshot with an uninitialized application shell after bounded paint wait"
+	} else if retried && shot.State == "complete" {
+		shot.StopReason = "blank-spa-recaptured"
+	}
+	return shot, retried
+}
+
+func browserScreenshotNearWhite(shot *webevidence.BrowserScreenshot) bool {
+	if shot == nil || shot.State != "complete" || len(shot.PNG) == 0 {
+		return false
+	}
+	img, err := renderimage.DecodeScreenshot(shot)
+	if err != nil {
+		return false
+	}
+	white, total := 0, 0
+	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y += 4 {
+		for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x += 4 {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if r>>8 >= 245 && g>>8 >= 245 && b>>8 >= 245 {
+				white++
+			}
+			total++
+		}
+	}
+	return total > 0 && white*1000 >= total*995
+}
 
 func browserCaptureScreenshot(page *rod.Page, backend string) *webevidence.BrowserScreenshot {
 	if observeScreenshot != nil {

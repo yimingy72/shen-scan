@@ -94,6 +94,10 @@ func (s *Server) ConfirmWorkerStopped(ctx context.Context, instanceID, sessionID
 		_, err = tx.Exec(ctx, `UPDATE tasks t SET lease_until=LEAST(COALESCE(lease_until,now()),now()),rate_until=now()
  FROM workers w WHERE w.id=t.worker_id AND w.instance_id=$1 AND t.session_id=$2 AND t.state='leased'`, instanceID, sessionID)
 	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE http_credit_lanes l SET owner_worker=NULL,owner_session=NULL,owner_nonce=NULL,next_at=clock_timestamp()+interval '110 milliseconds'
+ FROM workers w WHERE w.id=l.owner_worker AND w.instance_id=$1 AND l.owner_session=$2`, instanceID, sessionID)
+	}
 	if err != nil {
 		return err
 	}
@@ -162,6 +166,35 @@ func acquireTaskQuota(ctx context.Context, tx pgx.Tx, taskID string, attempt int
 		}
 		if held+need.amount > need.limit {
 			return false, nil
+		}
+		if typeName == "http" && need.dimension == "web_jobs" && need.limit > 1 {
+			var p struct {
+				Phase   string `json:"phase"`
+				Options *struct {
+					JSDOM      bool `json:"js_dom"`
+					Screenshot bool `json:"screenshot"`
+				} `json:"web_scan_options"`
+			}
+			if json.Unmarshal(payload, &p) == nil && p.Phase != "browser" && p.Options != nil && (p.Options.JSDOM || p.Options.Screenshot) && held+need.amount > need.limit-1 {
+				return false, nil
+			}
+		}
+	}
+	if typeName != "port" {
+		var p struct {
+			Fetch string `json:"http_fetch_profile"`
+		}
+		if json.Unmarshal(payload, &p) == nil && p.Fetch != "" {
+			for _, need := range needs {
+				var elsewhere bool
+				err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM target_quotas q WHERE q.state<>'released'
+ AND q.dimension IN('service_jobs','web_jobs','http_inflight') AND (q.worker_id<>$2 OR q.session_id<>$3)
+ AND (q.scope=$1 OR q.scope IN(SELECT host(b.connect_ip) FROM http_endpoint_bindings b JOIN tasks t ON t.id=b.task_id
+ WHERE t.target_key=$1 AND t.run_id=(SELECT run_id FROM tasks WHERE id=$4))))`, need.scope, workerID, sessionID, taskID).Scan(&elsewhere)
+				if err != nil || elsewhere {
+					return false, err
+				}
+			}
 		}
 	}
 	for _, need := range needs {

@@ -30,12 +30,11 @@ const (
 	portBatchWaitSeconds   = 5
 	portBatchTargetSeconds = 135
 	portBatchHardSeconds   = 180
-	// Every service batch shares one 60-second Nmap host timeout. Cold batches
-	// stay small and any optimistic batch is capped, so a single dense target
-	// cannot truncate dozens of endpoints at the deadline.
-	serviceBatchColdSize      = 4
-	serviceBatchMaximum       = 16
+	// Fixed same-IP microbatches retain independent endpoint receipts.
+	serviceBatchColdSize      = 32
+	serviceBatchMaximum       = 32
 	serviceBatchTargetSeconds = 30
+	serviceMicroBatchSize     = serviceBatchMaximum
 )
 
 // Port batches pay one known receive tail per process, not once per IP.
@@ -101,73 +100,10 @@ func tunePortBatch(samples []batchCostSample, maximum int) BatchTuning {
 	return t
 }
 
-// nmap-light-v1 uses four service slots (nmapArgs). Successful silent 3/4-port
-// batches both take one probe wave; five take two, verified by the loopback
-// Nmap fixture. Charging that wait per port systematically underfills batches.
-// This is an advisory cost estimate, never a connection/rate guarantee. Failed
-// and over-budget single-wave samples still tighten down to one endpoint.
-func tuneServiceBatch(samples []batchCostSample, maximum int, target float64) BatchTuning {
-	maximum = max(1, min(serviceBatchMaximum, maximum))
-	if !finitePositive(target) || target > serviceBatchTargetSeconds {
-		target = serviceBatchTargetSeconds
-	}
-	const slots = 4
-	t := BatchTuning{Size: min(serviceBatchColdSize, maximum), Reason: "cold", TargetSeconds: target}
-	degraded := false
-	growthSamples := 0
-	for _, sample := range samples {
-		if sample.items < 1 || !finitePositive(sample.seconds) {
-			continue
-		}
-		t.Samples++
-		candidate := t.Size
-		if sample.unhealthy {
-			degraded = true
-			growthSamples = 0
-			// Preserve the existing gradual downshift. A short failed tiny
-			// batch cannot establish a per-wave throughput estimate.
-			candidate = t.Size * 3 / 4
-		} else {
-			cost := sample.seconds / float64((sample.items+slots-1)/slots) / slots
-			if t.HealthySamples == 0 {
-				t.VariableSecondsPerItem = cost
-				t.SecondsPerItem = sample.seconds / float64(sample.items)
-			} else {
-				t.VariableSecondsPerItem = .75*t.VariableSecondsPerItem + .25*cost
-				t.SecondsPerItem = .75*t.SecondsPerItem + .25*sample.seconds/float64(sample.items)
-			}
-			t.HealthySamples++
-			// Three complete executions at the current size must support each
-			// additional wave. Tiny fast batches cannot justify untested 12/16s.
-			if sample.items >= t.Size && sample.seconds <= target {
-				growthSamples++
-			}
-			candidate = int(math.Floor(target/(slots*t.VariableSecondsPerItem))) * slots
-			if candidate < slots {
-				// A single wave cannot meet the target; retain conservative
-				// endpoint reduction rather than assuming concurrency is free.
-				candidate = int(math.Floor(target / (sample.seconds / float64(sample.items))))
-			}
-			if sample.seconds >= target*1.5 {
-				degraded = true
-			}
-			if growthSamples < 3 || degraded {
-				candidate = min(candidate, t.Size)
-			}
-			candidate = min(candidate, t.Size+slots)
-		}
-		if candidate > t.Size {
-			growthSamples = 0
-		}
-		t.Size = max(1, min(maximum, candidate))
-	}
-	if t.Samples > 0 {
-		t.Reason = "observed"
-		if degraded {
-			t.Reason = "degraded"
-		}
-	}
-	return t
+// Service dispatch uses fixed microbatches. Historical costs remain diagnostic;
+// retries and slow endpoints no longer shrink future work into one-port tasks.
+func tuneServiceBatch(_ []batchCostSample, maximum int, target float64) BatchTuning {
+	return BatchTuning{Size: max(1, min(serviceMicroBatchSize, maximum)), Reason: "fixed_microbatch", TargetSeconds: serviceBatchTargetSeconds}
 }
 
 func validPortCostProfile(profile string) bool {
@@ -259,6 +195,9 @@ func finitePositive(value float64) bool {
 // Bounded recent first-attempt samples avoid counting recovery/queue time as clean execution.
 // Failed attempts only tighten; incomplete results never become successful calibration.
 func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int, target float64, serviceTarget ...string) (BatchTuning, error) {
+	if stage == "service" {
+		return tuneServiceBatch(nil, maximum, target), nil
+	}
 	query := `SELECT payload,extract(epoch FROM COALESCE(completed_at,updated_at)-first_started_at)::float8,
  state<>'completed' OR coverage<>'complete' OR error<>'' FROM tasks
  WHERE type=$1 AND first_started_at>now()-interval '24 hours' AND attempt_no=1
@@ -282,21 +221,12 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 		rate, _ := portScanSettings()
 		profile = fmt.Sprint(min(rate, portTargetQuota()))
 		query += ` AND payload->>'ports'='1-65535' AND payload->>'rate_pps'=$2 AND payload->>'wait_seconds'=$4 AND payload->>'port_cost_profile'=$3`
-	case "service":
-		profile = "nmap-light-v1"
-		query += ` AND payload->>'service_profile'=$2`
 	default:
 		return BatchTuning{}, fmt.Errorf("unsupported adaptive stage %q", stage)
 	}
 	args = append(args, profile)
 	if stage == "port" {
 		args = append(args, costProfile, fmt.Sprint(portWaitSeconds()))
-	}
-	if stage == "service" && len(serviceTarget) > 0 {
-		// Dispatch calibration is target-local. Global observations remain useful
-		// for queue estimates, but cannot establish a new target's safe batch.
-		args = append(args, serviceTarget[0])
-		query += ` AND target_key=$3 AND (state<>'completed' OR accepted_attempt_no=1)`
 	}
 	query += ` ORDER BY COALESCE(completed_at,updated_at) DESC,id DESC LIMIT 32`
 	rows, err := tx.Query(ctx, query, args...)
@@ -336,50 +266,11 @@ func loadAdaptiveBatch(ctx context.Context, tx pgx.Tx, stage string, maximum int
 		t.CostProfile = costProfile
 		return t, nil
 	}
-	t := tuneServiceBatch(samples, maximum, target)
-	if len(serviceTarget) == 0 && t.Size > serviceBatchColdSize {
-		// A pool-wide cost estimate is useful to the scheduler status/pressure
-		// view, but must not advertise an optimistic default for a new target.
-		t.Size, t.Reason = serviceBatchColdSize, "target_local_required"
-	}
-	return t, nil
+	return BatchTuning{}, fmt.Errorf("unsupported adaptive stage %q", stage)
 }
 
 func (s *Server) adaptivePortSeeds(ctx context.Context, seeds []taskSeed, width int) ([]taskSeed, error) {
-	_, maximum := portScanSettings()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-	tuning, err := loadAdaptiveBatch(ctx, tx, "port", maximum, portBatchTargetSeconds)
-	if err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	// shardPortSeeds already deduplicates addresses and enforces hard execution bounds.
-	addresses := map[string]bool{}
-	for _, seed := range seeds {
-		if seed.typeName != "port" {
-			continue
-		}
-		raw, err := json.Marshal(seed.payload)
-		if err != nil {
-			return nil, err
-		}
-		var p struct {
-			Targets []string `json:"targets"`
-		}
-		if err = json.Unmarshal(raw, &p); err != nil {
-			return nil, err
-		}
-		for _, ip := range p.Targets {
-			addresses[ip] = true
-		}
-	}
-	return shardPortSeeds(seeds, max(width, (len(addresses)+tuning.Size-1)/tuning.Size)), nil
+	return shardPortSeeds(seeds, width), nil
 }
 
 type portCostModel struct {

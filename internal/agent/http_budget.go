@@ -19,6 +19,7 @@ import (
 
 	"scanplatform/internal/httpadmission"
 	"scanplatform/internal/httpcredit"
+	"scanplatform/internal/webevidence"
 )
 
 type httpBudgetKey struct{}
@@ -34,11 +35,16 @@ type httpPermitKey struct {
 }
 type httpPermitSlot struct{ notBefore, validUntil time.Time }
 type httpTaskBudget struct {
-	agent  *Agent
-	task   Task
-	lock   chan struct{}
-	seq    int64
-	grants atomic.Int64
+	localFetch        bool
+	fetchMu           sync.Mutex
+	fetchCounts       map[string]httpcredit.FetchCheckpoint
+	fetchLimitKnown   bool
+	fetchRequestLimit int
+	agent             *Agent
+	task              Task
+	lock              chan struct{}
+	seq               int64
+	grants            atomic.Int64
 	// Single grants retain the old wire format until Control advertises batching.
 	shared              *httpSessionCredits
 	reservation         *httpcredit.SegmentReservation
@@ -58,6 +64,13 @@ type httpTaskBudget struct {
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
 	budget := &httpTaskBudget{agent: a, task: task, lock: make(chan struct{}, 1), creditSupported: task.HTTPCreditVersion == 1, clockSupported: task.HTTPClockVersion == httpcredit.ClockVersion, arrivalSupported: task.HTTPArrivalVersion == httpcredit.ClockArrivalVersion}
+	var profile struct {
+		Fetch string `json:"http_fetch_profile"`
+	}
+	budget.localFetch = json.Unmarshal(task.Payload, &profile) == nil && profile.Fetch == webevidence.FetchProfile
+	if budget.localFetch {
+		return context.WithValue(ctx, httpBudgetKey{}, budget)
+	}
 	if task.HTTPPassivePool && task.Type == "http" && !task.requestSentAt.IsZero() && !task.ServerTime.IsZero() {
 		budget.reservation = httpcredit.PassiveReservation(task.Payload)
 	}
@@ -82,6 +95,9 @@ func admitHTTPPermitMode(ctx context.Context, ip, host, port string, wait bool) 
 	budget, ok := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
 	if !ok {
 		return time.Now().Add(500 * time.Millisecond), nil
+	}
+	if budget.localFetch {
+		return time.Time{}, errors.New("local-fetch task must send through /fetch")
 	}
 	// Queueing and renewing burned credit stay within the entry's existing
 	// admission bound. This does not extend any individual lease or slot.
@@ -299,6 +315,9 @@ type budgetHTTPTransport struct {
 }
 
 func (b budgetHTTPTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if localHTTPFetch(request.Context()) {
+		return b.localRoundTrip(request)
+	}
 	return (httpadmission.Transport{Base: b.transport, NetworkTimeout: b.timeout, Permit: admitHTTPPermitMode, Begin: beginHTTPRequest}).RoundTrip(request)
 }
 
@@ -319,10 +338,11 @@ func (b *webEntryBudget) consumeAtLeast(n int) {
 func (b *webEntryBudget) count() int { b.mu.Lock(); defer b.mu.Unlock(); return b.used }
 
 type webAdmissionLimit struct {
-	entry       *webEntryBudget
-	exactURL    bool
-	maxRequests int
-	permitPort  string // Original assignment port when execution follows a verified upgrade.
+	entry          *webEntryBudget
+	exactURL       bool
+	maxRequests    int
+	permitPort     string // Original assignment port when execution follows a verified upgrade.
+	networkTimeout time.Duration
 }
 
 func startWebAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool) (string, string, func(), error) {

@@ -340,7 +340,12 @@ func readRuntimeBundle(path string) (fb.Package, []byte, error) {
 		return empty, nil, err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, fb.MaxPackageBytes+1))
+	return readRuntimeBundleReader(f)
+}
+
+func readRuntimeBundleReader(input io.Reader) (fb.Package, []byte, error) {
+	var empty fb.Package
+	data, err := io.ReadAll(io.LimitReader(input, fb.MaxPackageBytes+1))
 	if err != nil {
 		return empty, nil, err
 	}

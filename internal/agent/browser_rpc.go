@@ -63,9 +63,10 @@ func (p *browserProcess) readReplies(scanner *bufio.Scanner, generation uint64) 
 		}
 		ch := p.pending[id]
 		if ch == nil {
-			p.stopLocked()
 			p.mu.Unlock()
-			return
+			// A canceled page may finish after its caller has left. Its ID cannot
+			// acquire another page's channel or justify killing that page.
+			continue
 		}
 		delete(p.pending, id)
 		ch <- browserReply{raw: raw}
@@ -92,7 +93,51 @@ func (p *browserProcess) failGeneration(generation uint64, err error) {
 }
 
 func (p *browserProcess) runMultiplexed(ctx context.Context, binary string, input webevidence.BrowserRequest, resources *resourceSampler) ([]byte, error) {
-	return p.runRPC(ctx, binary, input, input.ID, resources)
+	deadline, _ := ctx.Deadline()
+	return p.runRPC(ctx, binary, webevidence.BrowserRPCRequest{BrowserRequest: input, Deadline: deadline}, input.ID, resources)
+}
+
+// Finish an in-progress pipe write before sending cancellation on that same
+// serialized pipe. A blocked IPC write, rather than an individual page timeout,
+// is evidence that the helper itself is unresponsive.
+func (p *browserProcess) cancelPage(generation uint64, id string, stdin io.WriteCloser, writeDone <-chan error) {
+	p.mu.Lock()
+	if p.generation != generation {
+		p.mu.Unlock()
+		return
+	}
+	delete(p.pending, id)
+	p.mu.Unlock()
+	go func() {
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		if writeDone != nil {
+			select {
+			case err := <-writeDone:
+				if err != nil {
+					p.failGeneration(generation, err)
+					return
+				}
+			case <-timer.C:
+				p.failGeneration(generation, errors.New("browser helper IPC unresponsive during request write"))
+				return
+			}
+		}
+		done := make(chan error, 1)
+		go func() {
+			p.writeMu.Lock()
+			defer p.writeMu.Unlock()
+			done <- json.NewEncoder(stdin).Encode(webevidence.BrowserCancel{CancelID: id})
+		}()
+		select {
+		case err := <-done:
+			if err != nil {
+				p.failGeneration(generation, err)
+			}
+		case <-timer.C:
+			p.failGeneration(generation, errors.New("browser helper IPC unresponsive during page cancellation"))
+		}
+	}()
 }
 
 func (p *browserProcess) runRPC(ctx context.Context, binary string, input any, id string, resources *resourceSampler) ([]byte, error) {
@@ -123,8 +168,7 @@ func (p *browserProcess) runRPC(ctx context.Context, binary string, input any, i
 	ch := make(chan browserReply, 1)
 	p.pending[id] = ch
 	generation := p.generation
-	// Serialize only writes, never response waits. Pipe writes are interruptible
-	// by the same timeout that kills and waits on the entire helper process group.
+	// Serialize only writes, never page response waits.
 	writeDone := make(chan error, 1)
 	stdin := p.stdin
 	p.mu.Unlock()
@@ -136,8 +180,11 @@ func (p *browserProcess) runRPC(ctx context.Context, binary string, input any, i
 			return nil, err
 		}
 	case <-ctx.Done():
-		p.failGeneration(generation, context.Cause(ctx))
-		<-writeDone
+		if p.probe {
+			p.failGeneration(generation, context.Cause(ctx))
+		} else {
+			p.cancelPage(generation, id, stdin, writeDone)
+		}
 		return nil, context.Cause(ctx)
 	}
 	select {
@@ -151,7 +198,11 @@ func (p *browserProcess) runRPC(ctx context.Context, binary string, input any, i
 		}
 		return r.raw, r.err
 	case <-ctx.Done():
-		p.failGeneration(generation, context.Cause(ctx))
+		if p.probe {
+			p.failGeneration(generation, context.Cause(ctx))
+		} else {
+			p.cancelPage(generation, id, stdin, nil)
+		}
 		return nil, context.Cause(ctx)
 	}
 }

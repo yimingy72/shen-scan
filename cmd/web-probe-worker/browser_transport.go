@@ -9,10 +9,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"scanplatform/internal/httpadmission"
@@ -28,6 +30,19 @@ type browserCapture struct {
 	timeout     time.Duration
 	httpsLocked bool
 	attempts    []webevidence.Response
+	actualSent  atomic.Int32
+}
+
+// Admission is loopback IPC, not a target HTTP send. Preserve its cancellation
+// and scope values without inheriting the target request's wire trace.
+type browserPermitContext struct{ context.Context }
+
+func (c browserPermitContext) Value(key any) any {
+	value := c.Context.Value(key)
+	if _, trace := value.(*httptrace.ClientTrace); trace {
+		return nil
+	}
+	return value
 }
 
 func (c *browserCapture) authorize(u *url.URL) string {
@@ -146,13 +161,40 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 		c.attempts = append(c.attempts, attempt)
 		c.mu.Unlock()
 		request = request.Clone(c.ctx)
-		request.Host, request.Close = host, true
+		request.Host, request.Close = host, c.input.FetchEndpoint.URL == ""
 		raw, _ := httputil.DumpRequestOut(request, true)
 		attempt.RequestRaw = string(raw)
 		gate := httpadmission.Transport{Base: base, NetworkTimeout: c.timeout, Permit: func(ctx context.Context, _, _, _ string, wait bool) (time.Time, error) {
-			return localHTTPPermit(ctx, c.input, request.URL, wait, sequence)
+			return localHTTPPermit(browserPermitContext{ctx}, c.input, request.URL, wait, sequence)
 		}}
-		response, err := gate.RoundTrip(request)
+		var response *http.Response
+		var err error
+		if c.input.FetchEndpoint.URL != "" {
+			sni := c.input.SNI
+			if sni == "" {
+				sni = c.input.TLSSNI
+			}
+			if sni == "" {
+				sni = c.target.Hostname()
+			}
+			var fetched webevidence.FetchResponse
+			fetched, err = c.input.FetchEndpoint.Do(request, c.input.Identity, int64(sequence), c.input.ConnectIP, sni)
+			if fetched.ActualSent {
+				c.actualSent.Add(1)
+			}
+			if err == nil {
+				response, err = fetched.HTTPResponse(request)
+			}
+		} else {
+			request = request.WithContext(httptrace.WithClientTrace(request.Context(), &httptrace.ClientTrace{
+				WroteRequest: func(info httptrace.WroteRequestInfo) {
+					if info.Err == nil {
+						c.actualSent.Add(1)
+					}
+				},
+			}))
+			response, err = gate.RoundTrip(request)
+		}
 		if err != nil {
 			attempt.Error = err.Error()
 		} else {
@@ -168,11 +210,14 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 			encoded, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
 			response.Body.Close()
 			attempt.Completeness, attempt.EncodedBytes = "full", int64(len(encoded))
+			if fetched := webevidence.FetchEvidence(response); fetched != nil {
+				attempt.EncodedBytes, attempt.HeaderRaw = fetched.EncodedBytes, fetched.HeaderRaw
+			}
 			if len(encoded) > webevidence.MaxBody {
 				encoded = encoded[:webevidence.MaxBody]
 				attempt.Completeness, attempt.Error = "partial", "encoded response exceeds limit"
 			}
-			body, decodeErr := decodeFullBody(encoded, response.Header.Get("Content-Encoding"), webevidence.MaxBody)
+			body, decodeErr := decodeFullBody(encoded, responseEncoding(response), webevidence.MaxBody)
 			if len(body) > webevidence.MaxBody {
 				body = body[:webevidence.MaxBody]
 				attempt.Completeness, attempt.Error = "partial", "decoded response exceeds limit"

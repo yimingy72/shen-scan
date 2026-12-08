@@ -18,17 +18,20 @@ import (
 	"time"
 )
 
-const fastServiceTimeout = 350 * time.Millisecond
+const fastServiceTimeout = 1500 * time.Millisecond
 
 // A protocol decision requires bytes from a parser, never a port-table guess.
 // Unknown banners survive in the fallback observation and remain Web candidates.
 func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool) {
-	entryCtx := ctx
 	obs := nmapObservation(ep)
 	obs.Engine = "go-fastpath-v1"
-	obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "incomplete", webCandidate(true)
+	obs.Service, obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "unknown", "incomplete", webCandidate(true)
 	ctx, cancel := context.WithTimeout(ctx, fastServiceTimeout)
 	defer cancel()
+	if strings.ContainsAny(serviceHost(ep), "\r\n\x00") {
+		obs.Error = "invalid service host"
+		return obs, true
+	}
 	ip, err := netip.ParseAddr(ep.IP)
 	if err != nil || !ip.Is4() || ep.Port < 1 || ep.Port > 65535 {
 		obs.Error = "service endpoint requires a pinned IPv4 address and valid TCP port"
@@ -52,7 +55,9 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		return obs, true
 	}
 	if isTLSPort(ep.Port) {
-		return a.fastTLS(ctx, ep, obs)
+		if value, known := a.fastTLS(ctx, ep, obs); known {
+			return value, true
+		}
 	}
 	conn, err := a.safeDialer(ep.IP)(ctx, "tcp", net.JoinHostPort(ep.IP, port))
 	if err != nil {
@@ -62,7 +67,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	_ = conn.SetReadDeadline(contextDeadline(ctx, 35*time.Millisecond))
+	_ = conn.SetReadDeadline(contextDeadline(ctx, 75*time.Millisecond))
 	banner := readServiceFrame(conn)
 	obs.Banner = string(banner)
 	if confirmFastBanner(&obs, banner) {
@@ -72,72 +77,71 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		confirmFastService(&obs, "postgresql", "PostgreSQL", "")
 		return obs, true
 	}
+	if confirmCatalogPassive(&obs, banner) {
+		return obs, true
+	}
 	// A closed, incomplete binary greeting is evidence, never an HTTP target
 	// guess. Do not spend HTTP credit or send TLS on a truncated server frame.
 	if bytes.IndexByte(banner, 0) >= 0 {
 		obs.Error = "incomplete binary protocol greeting"
 		return obs, false
 	}
-	var probe []byte
-	respHint := len(banner) > 0 && bytes.Contains(banner, []byte("\r\n")) && strings.ContainsRune("+-:$*", rune(banner[0]))
-	switch {
-	case ep.Port == 5432:
+	if ep.Port == 5432 {
 		return a.fastPostgres(ctx, conn, ep, obs)
-	case ep.Port == 3389:
-		probe = []byte{3, 0, 0, 19, 14, 224, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0}
-	case ep.Port == 6379 || respHint:
-		probe = []byte("*1\r\n$4\r\nPING\r\n")
-	case ep.Port == 11211:
-		probe = []byte("version\r\n")
-	default:
-		// Queue without a target socket. The common transport owns the actual
-		// IP through physical Close and starts its network timer after admission.
-		// Keeping the 350ms protocol timer around Control RPCs loses coverage
-		// under ordinary queueing, then exhausts the shared slow-lane budget.
-		conn.Close()
-		return a.fastHTTPService(entryCtx, ep, obs)
 	}
-	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
-	if _, err = conn.Write(probe); err != nil {
-		obs.Error = err.Error()
+	// No socket is held while another protocol or HTTP admission is attempted.
+	conn.Close()
+	// Hints change ordering only: a common Web port still gets the native
+	// catalog when neither HTTP nor TLS produces a valid protocol response.
+	if serviceHTTPPort(ep.Port) {
+		value, known := a.fastHTTPService(ctx, ep, obs)
+		if known {
+			return value, true
+		}
+		obs = value
+	}
+	if value, known := a.fastCatalogProbe(ctx, ep, obs, banner); known {
+		return value, true
+	} else {
+		obs = value
+	}
+	if serviceHTTPPort(ep.Port) {
 		return obs, false
 	}
-	banner = readServiceFrame(conn)
-	if confirmFastBanner(&obs, banner) {
-		if obs.Service == "http" && (obs.StatusCode == 400 || obs.StatusCode == 426) {
-			conn.Close()
-			if secured, known := a.fastTLS(ctx, ep, obs); known {
-				return secured, true
-			}
-		}
-		return obs, true
-	}
-	if ep.Port == 5432 && postgresErrorFrame(banner) {
-		confirmFastService(&obs, "postgresql", "PostgreSQL", "")
-		return obs, true
-	}
-	if ep.Port == 3389 && rdpConfirmFrame(banner) {
-		confirmFastService(&obs, "ms-wbt-server", "RDP", "")
-		return obs, true
-	}
-	if len(banner) > 0 {
-		obs.Banner = string(banner)
-	}
-	// A nonstandard TLS service gets one bounded ClientHello, with SNI/ALPN.
-	if ep.Port != 5432 && ep.Port != 3389 && ep.Port != 6379 && ep.Port != 11211 && !respHint && ctx.Err() == nil {
-		conn.Close()
-		return a.fastTLS(ctx, ep, obs)
-	}
-	return obs, false
+	return a.fastHTTPService(ctx, ep, obs)
 }
 
 func (a *Agent) fastHTTPService(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
+	value, known := a.fastHTTPProbe(ctx, ep, obs, false)
+	if known && value.StatusCode != 400 && value.StatusCode != 426 {
+		return value, true
+	}
+	if secured, tlsKnown := a.fastHTTPServiceTLS(ctx, ep, obs); tlsKnown {
+		return secured, true
+	}
+	return value, known
+}
+
+func (a *Agent) fastHTTPProbe(ctx context.Context, ep Endpoint, obs Observation, secured bool) (Observation, bool) {
+	timeout := 350 * time.Millisecond
+	// Four same-IP probes share 110ms paced sends. Queue within the existing
+	// 1.5s endpoint deadline; /fetch starts the 250ms network timer after pacing.
+	if localHTTPFetch(ctx) {
+		timeout = fastServiceTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	ctx = context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
-	transport := &http.Transport{DialContext: a.safeDialer(ep.IP, serviceHost(ep)), DisableKeepAlives: true, MaxResponseHeaderBytes: 4096}
+	transport := &http.Transport{DialContext: a.safeDialer(ep.IP, serviceHost(ep)), DisableKeepAlives: true, MaxResponseHeaderBytes: 4096,
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, ServerName: serviceHost(ep)}} // scanner accepts self-signed certificates
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: budgetHTTPTransport{transport: transport, timeout: 120 * time.Millisecond},
+	client := &http.Client{Transport: budgetHTTPTransport{transport: transport, timeout: 250 * time.Millisecond},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	raw := "http://" + net.JoinHostPort(serviceHost(ep), strconv.Itoa(ep.Port)) + "/"
+	scheme := "http"
+	if secured {
+		scheme = "https"
+	}
+	raw := scheme + "://" + net.JoinHostPort(serviceHost(ep), strconv.Itoa(ep.Port)) + "/"
 	request, err := http.NewRequestWithContext(ctx, http.MethodHead, raw, nil)
 	if err != nil {
 		obs.Error = err.Error()
@@ -147,24 +151,25 @@ func (a *Agent) fastHTTPService(ctx context.Context, ep Endpoint, obs Observatio
 	response, err := client.Do(request)
 	if err != nil {
 		obs.Error = err.Error()
-		return a.fastHTTPServiceTLS(ctx, ep, obs)
+		return obs, false
 	}
 	banner, err := httputil.DumpResponse(response, false)
 	response.Body.Close()
 	if err != nil || !confirmFastBanner(&obs, banner) {
 		obs.Error = "incomplete HTTP service response"
-		return a.fastHTTPServiceTLS(ctx, ep, obs)
+		return obs, false
 	}
-	if obs.StatusCode == 400 || obs.StatusCode == 426 {
-		if secured, known := a.fastHTTPServiceTLS(ctx, ep, obs); known {
-			return secured, true
+	if secured {
+		obs.ServiceTunnel = "ssl"
+		if obs.Service == "http" {
+			obs.Service = "https"
 		}
 	}
 	return obs, true
 }
 
 func (a *Agent) fastHTTPServiceTLS(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
-	probeCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+	probeCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
 	return a.fastTLS(probeCtx, ep, obs)
 }
@@ -258,30 +263,14 @@ func (a *Agent) fastTLS(ctx context.Context, ep Endpoint, obs Observation) (Obse
 	confirmFastService(&obs, "tls", "TLS", tlsVersion(state.Version))
 	obs.ServiceTunnel = "ssl"
 	obs.Evidence = fmt.Sprintf("TLS %s ALPN=%q SNI=%q", obs.Version, state.NegotiatedProtocol, serviceHost(ep))
-	if state.NegotiatedProtocol == "h2" || state.NegotiatedProtocol == "http/1.1" {
-		obs.Service = "https"
-		return obs, true
+	if value, known := a.fastCatalogTLS(ctx, ep, tlsConn, obs); known {
+		return value, true
 	}
 	// TLS alone is evidence of TLS, not proof of a non-Web protocol. The Web
 	// candidate remains true, including when the HTTP follow-up is rate limited.
-	release, lockErr := beginHTTPRequest(ctx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
-	if lockErr != nil {
-		return obs, true
-	}
-	defer func() { conn.Close(); release() }()
-	permitCtx := context.WithValue(ctx, nativeHTTPOwnerKey{}, true)
-	permitCtx = context.WithValue(permitCtx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
-	deadline, permitErr := admitHTTPPermit(permitCtx, ep.IP, serviceHost(ep), strconv.Itoa(ep.Port))
-	if permitErr == nil && time.Now().Before(deadline) {
-		_ = tlsConn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
-		_, err = io.WriteString(tlsConn, "HEAD / HTTP/1.0\r\nHost: "+serviceHost(ep)+"\r\nUser-Agent: "+a.cfg.ServiceProbeUserAgent+"\r\n\r\n")
-		if err == nil {
-			banner := readServiceFrame(tlsConn)
-			if confirmFastBanner(&obs, banner) {
-				obs.Service = "https"
-				obs.ServiceTunnel = "ssl"
-			}
-		}
+	conn.Close()
+	if value, known := a.fastHTTPProbe(ctx, ep, obs, true); known {
+		return value, true
 	}
 	return obs, true
 }
@@ -296,6 +285,9 @@ func confirmFastService(obs *Observation, service, product, version string) {
 func confirmFastBanner(obs *Observation, banner []byte) bool {
 	if len(banner) == 0 {
 		return false
+	}
+	if confirmCatalogHTTP(obs, banner) {
+		return true
 	}
 	text := string(banner)
 	service, product, version := identifyService(obs.Port, text)
@@ -437,55 +429,41 @@ func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit
 		}
 		seen[key] = true
 	}
-	slowBudget := boundedTimeout(payload.TimeoutSeconds, 60*time.Second)
-	slow := func(ctx context.Context, ep Endpoint) Observation {
-		obs := nmapObservation(ep)
-		obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "incomplete", webCandidate(true)
+	pool := a.serviceProbePool()
+	deepBudget := min(boundedTimeout(payload.TimeoutSeconds, 4*time.Second), 4*time.Second)
+	deep := func(ctx context.Context, ep Endpoint, obs Observation) Observation {
 		path, err := exec.LookPath(a.cfg.NmapBinary)
 		if err != nil {
-			obs.Error = "nmap unavailable for unknown protocol"
+			obs.Error = "nmap unavailable for deep protocol identification"
 			return obs
 		}
 		if err = a.policy.validateEndpoint(ctx, ep.IP, strconv.Itoa(ep.Port)); err != nil {
 			obs.Error = err.Error()
 			return obs
 		}
-		err = a.runNmapBatch(ctx, path, []Endpoint{ep}, slowBudget, func(value Observation) error { obs = value; return nil })
+		previous := obs
+		err = a.runNmapBatch(ctx, path, []Endpoint{ep}, deepBudget, func(value Observation) error {
+			obs = value
+			if obs.Banner == "" {
+				obs.Banner = previous.Banner
+			}
+			return nil
+		})
 		if err != nil {
-			obs.Error = err.Error()
-			obs.Outcome = "timeout"
-			obs.Coverage = "incomplete"
+			obs.Service, obs.Outcome, obs.Coverage, obs.Error = "unknown", "unknown", "incomplete", err.Error()
+			obs.WebCandidate = webCandidate(true)
+		} else if obs.Coverage == "incomplete" && obs.ServiceConfidence != confirmedServiceConfidence {
+			obs.Service, obs.Outcome, obs.WebCandidate = "unknown", "unknown", webCandidate(true)
 		}
 		return obs
 	}
 	fast := func(ctx context.Context, ep Endpoint) (Observation, bool) {
-		select {
-		case a.endpointSlots <- struct{}{}:
-		case <-ctx.Done():
-			return nmapObservation(ep), false
-		}
-		defer func() { <-a.endpointSlots }()
-		obs, known := a.fastService(ctx, ep)
-		if !known {
-			a.log.Info("native service fallback", "ip", ep.IP, "port", ep.Port, "error", obs.Error)
-		}
-		return obs, known
+		ctx, cancel := context.WithTimeout(ctx, min(boundedTimeout(payload.TimeoutSeconds, fastServiceTimeout), fastServiceTimeout))
+		defer cancel()
+		return a.fastService(ctx, ep)
 	}
-	boundedSlow := func(ctx context.Context, ep Endpoint) Observation {
-		if cap(a.endpointSlots) < 2 {
-			obs := nmapObservation(ep)
-			obs.Outcome, obs.Coverage, obs.Error, obs.WebCandidate = "unknown", "incomplete", "slow lane requires a spare connection slot", webCandidate(true)
-			return obs
-		}
-		select {
-		case a.endpointSlots <- struct{}{}:
-		case <-ctx.Done():
-			obs := nmapObservation(ep)
-			obs.Outcome, obs.Coverage, obs.Error = "timeout", "incomplete", context.Cause(ctx).Error()
-			return obs
-		}
-		defer func() { <-a.endpointSlots }()
-		return slow(ctx, ep)
+	if payload.Executor == "builtin" {
+		deep = nil
 	}
-	return runServiceLanes(ctx, payload.Endpoints, a.serviceFastSlots, a.serviceSlowSlots, slowBudget, fast, boundedSlow, emit)
+	return runServiceLanes(ctx, payload.Endpoints, a.endpointSlots, pool, deepBudget, fast, deep, emit)
 }

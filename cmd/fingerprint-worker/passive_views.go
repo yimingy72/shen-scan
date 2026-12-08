@@ -27,6 +27,7 @@ type passiveViews struct {
 // The existing helper envelope contains decoded response bytes. Reuse the SDK
 // UTF8/lower and Hub header builders; no response is fetched or synthesized.
 func runtimePassiveViews(input webevidence.MatchRequest) (passiveViews, error) {
+	skipOversizeIcons(&input)
 	r := input.Response
 	v := passiveViews{evidence: ir.Evidence{Version: ir.ViewVersion, Reference: input.ID, Kind: "collected", EntryURL: matchEntryURL(input), FinalURL: r.URL}}
 	if r.BodyStorage == "hash_only" || r.BodySHA256 != "" && r.BodySHA256 != webevidence.SHA256(r.Body) {
@@ -40,9 +41,6 @@ func runtimePassiveViews(input webevidence.MatchRequest) (passiveViews, error) {
 	}
 	var iconURLs []string
 	for _, icon := range input.Icons {
-		if len(icon.Body) > webevidence.MaxIcon {
-			return v, fmt.Errorf("icon exceeds profile")
-		}
 		if icon.BodyStorage != "hash_only" && icon.Completeness == "full" && icon.StatusCode >= 200 && icon.StatusCode < 300 && (icon.BodySHA256 == "" || icon.BodySHA256 == webevidence.SHA256(icon.Body)) {
 			v.icons = append(v.icons, icon.Body)
 			iconURLs = append(iconURLs, icon.URL)
@@ -80,6 +78,19 @@ func runtimePassiveViews(input webevidence.MatchRequest) (passiveViews, error) {
 		"hub.body": r.Body, "hub.all_headers": []byte(hubHeader), "hub.all": []byte(string(r.Body) + hubHeader), "hub.raw": v.hubRaw, "hub.response": v.hubRaw, "hub.status": []byte(fmt.Sprint(r.StatusCode)),
 	}
 	return v, nil
+}
+
+// Oversize icons are absent evidence, never a truncated body with a valid hash.
+// The primary response remains eligible for HTML/header and active rules.
+func skipOversizeIcons(input *webevidence.MatchRequest) {
+	for i := range input.Icons {
+		icon := &input.Icons[i]
+		if len(icon.Body) > webevidence.MaxIcon {
+			icon.DecodedBytes = len(icon.Body)
+			icon.Body, icon.BodySHA256 = nil, ""
+			icon.Completeness, icon.BodyStorage, icon.Error = "partial", "skipped_oversize", "icon exceeds profile"
+		}
+	}
 }
 
 func passiveTitle(body string) string {

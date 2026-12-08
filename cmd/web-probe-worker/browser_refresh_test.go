@@ -113,7 +113,7 @@ func TestBrowserHTTPRefreshOwnedLocal(t *testing.T) {
 				actualIcons := iconHits.Load() - beforeIcons
 				// Empty Refresh documents can request their default favicon before
 				// navigation. Account for it rather than hide an actual request.
-				if actualIcons < 0 || actualIcons > 1 || (!screenshot && actualIcons != 0) {
+				if actualIcons < 0 || actualIcons > 1 {
 					t.Fatal("unexpected favicon HTTP activity", actualIcons)
 				}
 				readyAttempts, iconAttempts := 0, 0
@@ -153,18 +153,15 @@ func TestBrowserHTTPRefreshOwnedLocal(t *testing.T) {
 				}
 				for _, blocked := range out.Blocked {
 					// Navigation can cancel the old document's favicon after the
-					// guarded Go fetch. Its lost CDP id must also stay Partial.
-					allowed := !screenshot && blocked.Reason == "resource_type_blocked: Other"
-					allowed = allowed || (screenshot && strings.HasPrefix(blocked.Reason, "resource_fulfill_failed: ") && strings.Contains(blocked.Reason, "Invalid InterceptionId."))
+					// guarded Go fetch. Keep that network diagnostic independent
+					// from the destination's valid DOM and pixels.
+					allowed := blocked.Reason == "resource_http_status_404"
+					allowed = allowed || (strings.HasPrefix(blocked.Reason, "resource_fulfill_failed: ") && strings.Contains(blocked.Reason, "Invalid InterceptionId."))
 					if blocked.URL != base+"/favicon.ico" || !allowed {
 						t.Fatal("Refresh blocked more than its old document's favicon", blocked)
 					}
 				}
-				wantState := "complete"
-				if out.BlockedCount > 0 {
-					wantState = "partial"
-				}
-				if out.BlockedCount != len(out.Blocked) || out.Complete != (out.BlockedCount == 0) || out.JSDOM.State != wantState || (wantState == "partial" && (out.JSDOM.Error == "" || out.StopReason != "browser-network-partial")) {
+				if out.BlockedCount != len(out.Blocked) || !out.Complete || out.JSDOM.State != "complete" || out.JSDOM.Error != "" {
 					t.Fatal("Refresh lost honest resource coverage", out.JSDOM, out.Blocked)
 				}
 				if !screenshot {
@@ -176,7 +173,7 @@ func TestBrowserHTTPRefreshOwnedLocal(t *testing.T) {
 				if out.Screenshot == nil {
 					t.Fatal("Refresh destination screenshot is missing")
 				}
-				if out.Screenshot.State != wantState || (wantState == "partial" && out.Screenshot.Error == "") {
+				if out.Screenshot.State != "complete" || out.Screenshot.Error != "" {
 					t.Fatal("Refresh screenshot lost honest resource coverage", out.Screenshot.WebStage, out.Blocked)
 				}
 				image, err := renderimage.DecodeScreenshot(out.Screenshot)

@@ -24,9 +24,11 @@ func TestBrowserMultiplexedRepliesCancellationAndRestart(t *testing.T) {
 import sys,json,threading,time
 lock=threading.Lock()
 def reply(p):
-    time.sleep(20 if p['id']=='hang' else .02*(10-int(p['id'].split('-')[-1])))
+    time.sleep(.3 if p['id']=='hang' else .02*(10-int(p['id'].split('-')[-1])))
     with lock: print(json.dumps({'id':p['id'],'identity':p.get('identity')}),flush=True)
-for line in sys.stdin: threading.Thread(target=reply,args=(json.loads(line),),daemon=True).start()
+for line in sys.stdin:
+    p=json.loads(line)
+    if 'cancel_id' not in p: threading.Thread(target=reply,args=(p,),daemon=True).start()
 `
 	if err := os.WriteFile(path, []byte(program), 0700); err != nil {
 		t.Fatal(err)
@@ -60,13 +62,34 @@ for line in sys.stdin: threading.Thread(target=reply,args=(json.loads(line),),da
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
+	pid := p.cmd.Process.Pid
+	generation := p.generation
+	sibling := make(chan error, 1)
+	go func() {
+		raw, err := p.run(context.Background(), path, webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{ID: "sibling-0"}}, a.resources)
+		if err == nil && !json.Valid(raw) {
+			err = fmt.Errorf("invalid sibling reply: %s", raw)
+		}
+		sibling <- err
+	}()
 	_, err = p.run(ctx, path, webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{ID: "hang"}}, a.resources)
 	if err == nil {
-		t.Fatal("hung helper did not terminate")
+		t.Fatal("hung page did not cancel")
 	}
+	if err := <-sibling; err != nil {
+		t.Fatal("page cancellation killed its sibling", err)
+	}
+	// Let the canceled request's late reply arrive before the next job. It must
+	// be discarded by ID, never stop a healthy helper or acquire another caller.
+	time.Sleep(150 * time.Millisecond)
 	raw, err := p.run(context.Background(), path, webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{ID: "restart-9"}}, a.resources)
 	if err != nil || !json.Valid(raw) {
 		t.Fatal("could not restart helper", err, string(raw))
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cmd == nil || p.cmd.Process.Pid != pid || p.generation != generation {
+		t.Fatal("single-page cancellation replaced the helper generation")
 	}
 }
 

@@ -332,17 +332,17 @@ func (a *Agent) collectWebSupplements(ctx context.Context, binary string, input 
 			supp.CFFSHA256 = webevidence.SHA256(nil)
 			supp.EntryTimeoutMillis = entryMillis(ctx)
 			u, _ := parseWebURL(group.url)
-			var admission, token string
-			var closeAdmission func()
+			var closeAdmission func() error
 			err := idErr
 			if err == nil {
-				admission, token, closeAdmission, err = startWebAdmissionLimited(ctx, supp.ID, supp.ConnectIP, u, false, &webAdmissionLimit{entry: budget, exactURL: true, maxRequests: 1})
+				closeAdmission, err = startWebFetch(ctx, &supp, u, &webAdmissionLimit{entry: budget, exactURL: true, maxRequests: 1})
 			}
 			if err == nil {
-				supp.AdmissionURL, supp.AdmissionToken = admission, token
 				var raw []byte
 				raw, err = a.runWebHelper(ctx, binary, supp)
-				closeAdmission()
+				if closeErr := closeAdmission(); closeErr != nil {
+					err = closeErr
+				}
 				if err == nil {
 					var result webevidence.ProbeResult
 					if err = json.Unmarshal(raw, &result); err == nil {

@@ -17,6 +17,7 @@ const toolRSSSupported = true
 const memoryPressurePauseAvg10 = 2.0
 
 type resourceSampler struct {
+	memoryRefreshMu                                  sync.Mutex
 	mu                                               sync.Mutex
 	tools                                            toolTracker
 	readMeminfo                                      func() ([]byte, error) // nil reads /proc/meminfo; tests may gate the read.
@@ -31,6 +32,39 @@ type resourceSampler struct {
 	memoryTotal, memoryAvailable, minMemoryAvailable float64
 	agentRSS, peakAgentRSS                           float64
 	cpuKnown, memoryKnown, agentKnown                bool
+}
+
+// Reclamation has already reaped the children. Read memory and PSI immediately
+// without waiting for the periodic CPU/tool sampler or publishing a CPU spike
+// from two samples only milliseconds apart. Serialize demand reads, and retain
+// the timestamp fence against an older periodic read completing afterwards.
+func (s *resourceSampler) refreshMemory(ctx context.Context) error {
+	s.memoryRefreshMu.Lock()
+	defer s.memoryRefreshMu.Unlock()
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	read := s.readMeminfo
+	if read == nil {
+		read = func() ([]byte, error) { return os.ReadFile("/proc/meminfo") }
+	}
+	readPressure := s.readMemoryPressure
+	if readPressure == nil {
+		readPressure = func() ([]byte, error) { return os.ReadFile("/proc/pressure/memory") }
+	}
+	started := time.Now()
+	mem, err := read()
+	pressure, pressureErr := readPressure()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !started.Before(s.memoryReadStarted) {
+		s.memoryPressureKnown = false
+		if pressureErr == nil {
+			s.memoryFullAvg10, s.memoryPressureKnown = parseMemoryFullAvg10(string(pressure))
+		}
+	}
+	s.updateMemorySampleLocked(started, mem, err)
+	return context.Cause(ctx)
 }
 
 func newResourceSampler() *resourceSampler { return &resourceSampler{} }

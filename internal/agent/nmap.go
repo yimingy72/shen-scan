@@ -38,7 +38,8 @@ var nonWebServices = map[string]bool{
 	"oracle-tns": true, "pop3": true, "pop3s": true, "postgresql": true, "rdp": true,
 	"redis": true, "rpcbind": true, "rsync": true, "smtp": true, "smtps": true,
 	"snmp": true, "ssh": true, "submission": true, "telnet": true, "vnc": true,
-	"zookeeper": true, "domain": true,
+	"zookeeper": true, "domain": true, "mqtt": true, "mqtts": true, "rtsp": true,
+	"socks4": true, "socks5": true, "socks": true, "mariadb": true, "smb": true,
 }
 
 // classifyNmapService separates protocol evidence from table guesses. A

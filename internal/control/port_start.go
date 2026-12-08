@@ -99,9 +99,6 @@ func (s *Server) preparePortStart(ctx context.Context, workerID, sessionID, requ
 	} else if !trustworthy {
 		return nil
 	}
-	if err = expireQuotas(ctx, tx); err != nil {
-		return err
-	}
 	var occupied bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM target_quotas WHERE worker_id=$1 AND state<>'released')`, workerID).Scan(&occupied); err != nil {
 		return err

@@ -133,9 +133,9 @@ func dispatchSettledPortServices(ctx context.Context, tx pgx.Tx, runID string) e
 // Logical endpoint work never changes. A batch that has never been claimed can
 // accept additional independently proven endpoints until its current size cap.
 func insertPortServiceBatch(ctx context.Context, tx pgx.Tx, runID, parentID, target, profile string, attempt int, ports []int, httpEnabled bool, maximum int) error {
-	// Only same-target feedback may raise this cap above the cold probe wave.
-	// The deadline remains a bound, never a guarantee of complete coverage.
-	maximum = max(1, min(serviceBatchMaximum, maximum))
+	// Fixed microbatches preserve independent logical work and receipts. No
+	// observed cost model or claim-time payload splitting is needed.
+	maximum = serviceMicroBatchSize
 	endpoints := make([]map[string]any, 0, len(ports))
 	for _, port := range ports {
 		endpoint := map[string]any{"ip": target, "port": port, "work_key": fmt.Sprintf("service:%s:%d:%s", target, port, profile)}

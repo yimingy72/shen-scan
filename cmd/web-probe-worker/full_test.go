@@ -23,6 +23,33 @@ func fullInput(serverURL string) webevidence.ProbeRequest {
 	return webevidence.ProbeRequest{ID: "full-synthetic", Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, URL: serverURL, ConnectIP: "127.0.0.1", CFF: []byte(`{"apps":{"FullFixture":{"html":["full-marker"]}}}`), TimeoutMillis: 1000, EntryTimeoutMillis: 5000}
 }
 
+func TestFullRunnerOversizeFaviconPreservesPrimary(t *testing.T) {
+	icon := append([]byte{0, 0, 1, 0, 1, 0}, bytes.Repeat([]byte("i"), webevidence.MaxIcon)...)
+	target, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			w.Header().Set("Content-Type", "image/x-icon")
+			w.Write(icon)
+			return
+		}
+		fmt.Fprint(w, `<html>full-marker<link rel="icon" href="/favicon.ico"></html>`)
+	})
+	result, err := probeFull(context.Background(), fullInput(target.URL))
+	if err != nil || result.Response.Completeness != "full" || len(result.Technologies) == 0 || len(result.Icons) != 1 {
+		t.Fatalf("primary evidence discarded: %+v %v", result, err)
+	}
+	got := result.Icons[0]
+	if got.Completeness != "partial" || got.BodyStorage != "skipped_oversize" || len(got.Body) != 0 || got.BodySHA256 != "" {
+		t.Fatalf("oversize icon was hashed or kept: %+v", got)
+	}
+	var metadata struct {
+		Hash string `json:"favicon"`
+		MD5  string `json:"favicon_md5"`
+	}
+	if json.Unmarshal(result.SDKResult, &metadata) != nil || metadata.Hash != "" || metadata.MD5 != "" {
+		t.Fatal("SDK published an oversize icon hash")
+	}
+}
+
 func TestFullRunnerNetworkFailureEvidence(t *testing.T) {
 	for _, slow := range []bool{false, true} {
 		t.Run(fmt.Sprint("slow=", slow), func(t *testing.T) {

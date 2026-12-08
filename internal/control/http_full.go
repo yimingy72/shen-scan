@@ -22,6 +22,42 @@ type fullHTTPPayload struct {
 	Progress       *webevidence.EntryProgress  `json:"http_progress,omitempty"`
 }
 
+// Reserve once per task attempt, not per request. Full HTTP already freezes a
+// segment reservation at claim; a lost attempt burns that segment. Browser's
+// remaining allowance is reserved up front for the same crash semantics, while
+// http_fetch_checkpoints records its separate actual-send high water mark.
+func reserveHTTPFetchBudget(ctx context.Context, tx pgx.Tx, taskID string, attempt int, payload []byte) (int, error) {
+	var p struct {
+		Attempt     int                        `json:"http_fetch_attempt"`
+		Limit       int                        `json:"http_fetch_request_limit"`
+		Maximum     int                        `json:"max_requests"`
+		Phase       string                     `json:"phase"`
+		BrowserUsed int                        `json:"browser_requests_used"`
+		Progress    *webevidence.EntryProgress `json:"http_progress"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return 0, err
+	}
+	if p.Attempt == attempt {
+		return p.Limit, nil
+	}
+	limit := 64
+	if p.Maximum > 0 {
+		limit = min(16384, p.Maximum)
+	}
+	fields := map[string]any{"http_fetch_attempt": attempt}
+	if p.Phase == "browser" {
+		limit = max(0, browserMaxRequests-p.BrowserUsed)
+		fields["browser_requests_used"] = browserMaxRequests
+	} else if p.Progress != nil {
+		limit = max(0, min(p.Progress.MaxRequests-p.Progress.RequestsUsed, p.Progress.SegmentRequestLimit-p.Progress.SegmentRequestsUsed))
+	}
+	fields["http_fetch_request_limit"] = limit
+	raw, _ := json.Marshal(fields)
+	_, err := tx.Exec(ctx, `UPDATE tasks SET payload=payload||$2::jsonb WHERE id=$1`, taskID, raw)
+	return limit, err
+}
+
 func initializeHTTPProgress(ctx context.Context, tx pgx.Tx, taskID string, payload []byte) ([]byte, error) {
 	var p fullHTTPPayload
 	if json.Unmarshal(payload, &p) != nil || p.Profile != webevidence.FullProfile {
@@ -109,7 +145,22 @@ func acceptHTTPProgress(ctx context.Context, tx pgx.Tx, taskID string, attempt i
 	next.ReservedRequests = p.Progress.ReservedRequests
 	next.ReservedSegment = p.Progress.ReservedSegment
 	next.SegmentRequestLimit = p.Progress.SegmentRequestLimit
-	if reservation := httpcredit.PassiveReservation(payload); reservation != nil {
+	var fetch struct {
+		Profile string `json:"http_fetch_profile"`
+		Limit   int    `json:"http_fetch_request_limit"`
+	}
+	_ = json.Unmarshal(payload, &fetch)
+	if fetch.Profile == webevidence.FetchProfile {
+		if next.Segment > p.Progress.ReservedSegment {
+			reserveHTTPFullSegment(next, next.Segment)
+			fetch.Limit += next.ReservedRequests - p.Progress.ReservedRequests
+			if _, err := tx.Exec(ctx, `UPDATE tasks SET payload=jsonb_set(payload,'{http_fetch_request_limit}',to_jsonb($2::int)) WHERE id=$1`, taskID, fetch.Limit); err != nil {
+				return err
+			}
+		} else if next.SegmentRequestsUsed < 0 || next.SegmentRequestsUsed > p.Progress.SegmentRequestLimit {
+			return errors.New("fetch checkpoint exceeded its pre-reserved segment")
+		}
+	} else if reservation := httpcredit.PassiveReservation(payload); reservation != nil {
 		if next.Segment != p.Progress.Segment || next.SegmentRequestsUsed < 0 || next.SegmentRequestsUsed > p.Progress.SegmentRequestLimit || next.RequestsUsed > reservation.RequestsUsed+reservation.Remaining {
 			return errors.New("passive checkpoint exceeded its pre-reserved segment")
 		}
