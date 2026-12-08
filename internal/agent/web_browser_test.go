@@ -233,3 +233,124 @@ func TestBrowserMaxRequestsBudgetIncreased(t *testing.T) {
 		t.Fatalf("browserMaxRequests = %d, want 96", browserMaxRequests)
 	}
 }
+
+func TestBrowserTaskRetriesOnceOnTransientLaunchOrUnresponsive(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("requires python3")
+	}
+	for _, tc := range []struct {
+		name         string
+		firstFailure string
+		succeedNext  bool
+	}{
+		{"launch_isolated_renderer_recovers", "browser runtime unavailable: launch isolated renderer: context deadline exceeded", true},
+		{"shared_engine_unresponsive_recovers", "shared browser engine unresponsive: context deadline exceeded", true},
+		{"bounded_to_single_retry", "browser runtime unavailable: launch isolated renderer: context deadline exceeded", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stateFile := filepath.Join(t.TempDir(), "launches.txt")
+			binPath := filepath.Join(t.TempDir(), "browser-retry-fixture")
+			program := `#!` + python + `
+import json, os, sys, urllib.request
+if "--capabilities" in sys.argv:
+    print("{}", flush=True)
+    sys.exit(0)
+state_file = ` + fmt.Sprintf("%q", stateFile) + `
+count = 0
+if os.path.exists(state_file):
+    with open(state_file) as f:
+        lines = [l for l in f.read().splitlines() if l]
+        count = len(lines)
+with open(state_file, "a") as f:
+    f.write(str(os.getpid()) + "\n")
+attempt = count + 1
+succeed_next = ` + map[bool]string{true: "True", false: "False"}[tc.succeedNext] + `
+fail_msg = ` + fmt.Sprintf("%q", tc.firstFailure) + `
+for line in sys.stdin:
+    p = json.loads(line)
+    res = {k: p[k] for k in ["id", "protocol", "profile", "identity", "parent", "cff_sha256"]}
+    if attempt == 1 or not succeed_next:
+        if "unresponsive" in fail_msg:
+            body = json.dumps({"id": p["id"], "url": p["url"], "request_seq": 1}).encode()
+            req = urllib.request.Request(p["admission_url"], body, {"Authorization": "Bearer " + p["admission_token"], "Content-Type": "application/json"})
+            with urllib.request.urlopen(req) as r:
+                r.read()
+        res.update(requests=1 if "unresponsive" in fail_msg else 0, complete=False, error=fail_msg, stop_reason="browser-timeout")
+    else:
+        body = json.dumps({"id": p["id"], "url": p["url"], "request_seq": 1}).encode()
+        req = urllib.request.Request(p["admission_url"], body, {"Authorization": "Bearer " + p["admission_token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            r.read()
+        res.update(requests=1, complete=True, stop_reason="sample-window-complete", total_rules=1, evaluated_rules=1, plan_sha256="a"*64, final_url=p["url"], js_dom={"state": "complete"})
+    print(json.dumps(res), flush=True)
+`
+			if err := os.WriteFile(binPath, []byte(program), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("WEB_PROBE_BINARY", binPath)
+			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				now := time.Now()
+				_ = json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(100 * time.Millisecond)})
+			}))
+			defer control.Close()
+			a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "retry", Hostname: "local", SessionID: "session", AllowPrivateTargets: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.browser.stop()
+			// Verify 2C/2GiB small-node HTTP concurrency throttling while a browser task is active.
+			memoryFixtureSample(a, 700)
+			a.active["b-active"] = activeTask{typeName: "http", browser: true}
+			if limit := a.httpTaskLimit(); limit != 1 {
+				t.Fatalf("expected small-node httpTaskLimit=1 while browser active, got %d", limit)
+			}
+			delete(a.active, "b-active")
+
+			p := httpPayload{
+				BrowserAssignment: webevidence.BrowserAssignment{
+					Phase:             "browser",
+					WebBrowserProfile: webevidence.BrowserProfile,
+					WebScanOptions:    &webevidence.WebScanOptions{JSDOM: true, Screenshot: true},
+					BrowserCFFSHA256:  webevidence.SHA256(nil),
+					BrowserURL:        "http://127.0.0.2:18080/",
+					BrowserConnectIP:  "127.0.0.2",
+					BrowserHost:       "127.0.0.2:18080",
+					BrowserSNI:        "127.0.0.2",
+					BrowserDeadline:   time.Now().Add(45 * time.Second),
+				},
+				Endpoints: []Endpoint{{IP: "127.0.0.2", URL: "http://127.0.0.2:18080/", Port: 18080}},
+			}
+			payload, _ := json.Marshal(p)
+			var obs Observation
+			if err := a.runBrowserTask(context.Background(), Task{ID: "retry-browser", AttemptNo: 1, Payload: payload}, func(o Observation) error {
+				obs = o
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var env struct {
+				Browser    webevidence.BrowserResult     `json:"browser"`
+				Accounting webevidence.BrowserAccounting `json:"browser_accounting"`
+			}
+			if err := json.Unmarshal([]byte(obs.Evidence), &env); err != nil {
+				t.Fatal(err)
+			}
+			rawLaunches, err := os.ReadFile(stateFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pids := strings.Split(strings.TrimSpace(string(rawLaunches)), "\n")
+			if len(pids) != 2 || pids[0] == pids[1] {
+				t.Fatalf("expected 2 distinct helper processes (one clean rebuild+retry), got %v", pids)
+			}
+			if tc.succeedNext {
+				if !env.Browser.Complete || env.Browser.Error != "" || env.Accounting.Mismatch {
+					t.Fatalf("expected clean retry recovery without accounting mismatch, got browser=%+v accounting=%+v", env.Browser, env.Accounting)
+				}
+			} else if env.Browser.Complete || !isTransientBrowserFailure(env.Browser.Error) {
+				t.Fatalf("expected bounded failure after 1 retry, got %+v", env.Browser)
+			}
+		})
+	}
+}

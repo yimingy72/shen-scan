@@ -50,5 +50,9 @@ func (a *Agent) portTaskLimit() int {
 // Queueing a task does not add a helper process. The helper pool and network
 // semaphores still bound physical execution; reserve room for service and PoC.
 func (a *Agent) httpTaskLimit() int {
-	return max(a.cfg.HTTPXMaxProcesses, a.fingerprintTaskLimit()-a.cfg.MaxServiceTasks-1)
+	limit := max(a.cfg.HTTPXMaxProcesses, a.fingerprintTaskLimit()-a.cfg.MaxServiceTasks-1)
+	if a.isSmallBrowserNode() && (a.activeBrowserCount() > 0 || a.browserColdStarting()) {
+		return 1
+	}
+	return limit
 }

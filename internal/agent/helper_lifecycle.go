@@ -1,5 +1,10 @@
 package agent
 
+import (
+	"context"
+	"runtime"
+)
+
 const (
 	helperMinAvailableMiB = 512
 	idleBrowserReclaimMiB = 768
@@ -16,6 +21,68 @@ func (a *Agent) activeBrowserCount() int {
 		}
 	}
 	return count
+}
+
+func (a *Agent) isSmallBrowserNode() bool {
+	if runtime.NumCPU() <= 2 {
+		return true
+	}
+	if a.resources != nil {
+		if total, ok := a.resources.metrics()["mem_total_mib"].(float64); ok && total > 0 && total <= 2560 {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Agent) browserColdStarting() bool {
+	a.mu.Lock()
+	ch := a.browserColdStartCh
+	a.mu.Unlock()
+	return ch != nil
+}
+
+func (a *Agent) beginBrowserColdStart(cold bool) func() {
+	if !cold || !a.isSmallBrowserNode() {
+		return func() {}
+	}
+	ch := make(chan struct{})
+	a.mu.Lock()
+	for a.browserColdStartCh != nil {
+		existing := a.browserColdStartCh
+		a.mu.Unlock()
+		<-existing
+		a.mu.Lock()
+	}
+	a.browserColdStartCh = ch
+	a.mu.Unlock()
+	return onceRelease(func() {
+		a.mu.Lock()
+		if a.browserColdStartCh == ch {
+			a.browserColdStartCh = nil
+		}
+		a.mu.Unlock()
+		close(ch)
+	})
+}
+
+func (a *Agent) waitBrowserColdStart(ctx context.Context) error {
+	if !a.isSmallBrowserNode() {
+		return nil
+	}
+	for {
+		a.mu.Lock()
+		ch := a.browserColdStartCh
+		a.mu.Unlock()
+		if ch == nil {
+			return nil
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
 }
 
 // Task reservations exist before the execution goroutine starts any process.

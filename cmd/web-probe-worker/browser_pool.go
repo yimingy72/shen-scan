@@ -157,6 +157,8 @@ func (l *browserLease) release(broken bool) {
 	}
 }
 
+const browserHealthCheckTimeout = 3 * time.Second
+
 // Cleanup never inherits the expired page deadline. Terminate this page's JS,
 // then dispose only its Incognito context without waiting on beforeunload.
 func closeBrowserPage(page *rod.Page, isolated *rod.Browser) error {
@@ -165,7 +167,7 @@ func closeBrowserPage(page *rod.Page, isolated *rod.Browser) error {
 		_ = (proto.RuntimeTerminateExecution{}).Call(page.Context(ctx))
 		cancel()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	return isolated.Context(ctx).Close()
 }
@@ -173,7 +175,7 @@ func closeBrowserPage(page *rod.Page, isolated *rod.Browser) error {
 // A page error/timeout is not a process failure. Rebuild only if even a fresh
 // browser-level CDP heartbeat fails, and give siblings the generation's cause.
 func (l *browserLease) checkHealth() {
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), browserHealthCheckTimeout)
 	defer cancel()
 	if _, err := (proto.BrowserGetVersion{}).Call(l.engine.Context(ctx)); err != nil {
 		l.abort(errors.New("shared browser engine unresponsive: " + err.Error()))

@@ -79,6 +79,7 @@ type browserRuntime struct {
 
 const (
 	browserCDPPort                = 19222
+	browserLaunchTimeout          = 25 * time.Second
 	browserMaxRequests            = 96
 	browserMaxConcurrentResources = 8
 	browserMaxDocumentHops        = 5
@@ -186,7 +187,7 @@ func (b *browserRuntime) startBackend(ctx context.Context, backend string) error
 		b.launcher = browserShellMemoryFlags(b.launcher)
 	}
 	// Launcher lifetime is independent from entries; startup itself remains bounded.
-	launchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	launchCtx, cancel := context.WithTimeout(ctx, browserLaunchTimeout)
 	defer cancel()
 	// Rod's Context bounds startup discovery; keep PID ownership synchronous
 	// rather than racing Launch's PID write with a timeout goroutine's Kill.
