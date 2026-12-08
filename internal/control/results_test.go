@@ -1,7 +1,9 @@
 package control
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -42,5 +44,55 @@ func TestResultQueriesListPerformanceAndDetailFidelity(t *testing.T) {
 	}
 	if decoded.RequestRaw != orig.RequestRaw || decoded.ResponseRaw != orig.ResponseRaw || decoded.BodyExcerpt != orig.BodyExcerpt || decoded.Evidence != orig.Evidence {
 		t.Fatal("observation detail round-trip lost packet or evidence fields")
+	}
+}
+
+func TestReadOnlyResultFacetsPostgres(t *testing.T) {
+	s, handler := newPolicyTestServer(t, "result_facets")
+	ctx := context.Background()
+	var run Run
+	callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "facets", "targets": []string{"facets.example.com"}, "modes": []string{"http"}}, 201, &run)
+	var task string
+	if err := s.db.QueryRow(ctx, `UPDATE tasks SET state='completed',attempt_no=2,accepted_attempt_no=2 WHERE run_id=$1 RETURNING id`, run.ID).Scan(&task); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		attempt := 2
+		if i == 2 {
+			attempt = 1
+		} // A stale attempt must not enter any filtered count.
+		raw, _ := json.Marshal(map[string]any{"kind": "http", "target": "facets.example.com", "url": fmt.Sprintf("https://facets.example.com/%d", i), "status_code": 403, "port": 443, "error": "request timeout", "technologies": []map[string]string{{"name": "Cloudflare"}}, "screenshot": map[string]any{"state": "partial", "id": "fixture-shot", "sha256": "fixture", "bytes": 100}, "response_raw": "heavy packet"})
+		if _, err := s.db.Exec(ctx, `INSERT INTO assets(id,run_id,task_id,attempt_no,batch_seq,item_index,target_key,observation) VALUES($1,$2,$3,$4,0,$5,'facets.example.com',$6)`, newID(), run.ID, task, attempt, i, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var page struct {
+		Total int
+		Items []map[string]any
+	}
+	path := "/api/runs/" + run.ID + "/http?code=4xx&screenshot=partial&waf=yes&error_kind=timeout&limit=1&offset=1"
+	callAPI(t, handler, "GET", path, "admin-policy", nil, 200, &page)
+	if page.Total != 2 || len(page.Items) != 1 || page.Items[0]["response_raw"] != nil {
+		t.Fatalf("faceted page: %+v", page)
+	}
+	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/http?code=200", "admin-policy", nil, 200, &page)
+	if page.Total != 0 {
+		t.Fatal("status facet included a nonmatching response")
+	}
+	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/results?q=443", "admin-policy", nil, 200, &page)
+	if page.Total != 1 {
+		t.Fatal("target search did not find a port")
+	}
+	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/ports?target=facets.example.com&q=ssh", "admin-policy", nil, 200, &page)
+	var overview struct {
+		Stages []struct {
+			Stage            string
+			Total, Completed int
+		}
+		RecentFailures []any `json:"recent_failures"`
+	}
+	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/overview", "admin-policy", nil, 200, &overview)
+	if len(overview.Stages) != 1 || overview.Stages[0].Stage != "http" || overview.Stages[0].Completed != 1 {
+		t.Fatalf("overview: %+v", overview)
 	}
 }

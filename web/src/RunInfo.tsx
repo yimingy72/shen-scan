@@ -1,0 +1,24 @@
+import { Alert, Descriptions, Drawer, Typography } from 'antd'
+import { ApiClient, type Run, formatTime } from './api'
+import { LoadError, useLoad } from './ui'
+
+export function RunInfo({ api, run, close }: { api: ApiClient; run: Run; close: () => void }) {
+  const data = useLoad<Run>(api, `/runs/${encodeURIComponent(run.id)}`)
+  const options = data.data?.web_scan_options || run.web_scan_options
+  return <Drawer title="任务信息" size={560} open onClose={close}>
+    <h2 className="drawer-run-name">{run.name}</h2>
+    <Descriptions size="small" column={1} items={[
+      { key: 'id', label: '任务 ID', children: <Typography.Text copyable className="mono">{run.id}</Typography.Text> },
+      { key: 'modes', label: '扫描模式', children: run.modes.map(m => m === 'port' ? 'TCP 全端口 + 服务识别' : 'HTTP + 指纹').join(' · ') },
+      { key: 'options', label: 'HTTP 方式', children: options ? Object.entries(options).filter(([, on]) => on).map(([key]) => ({ passive: '被动指纹', active: '主动指纹', js_dom: 'JS / DOM', screenshot: '首页截图' })[key as keyof typeof options]).join(' · ') || '仅基础采集' : '历史任务策略' },
+      { key: 'steps', label: '执行步骤', children: `${run.task_done} 完成 / ${run.task_total} 总计 · ${run.task_failed} 失败` },
+      { key: 'poc', label: 'PoC', children: run.poc_enabled ? '已显式开启' : '未开启' },
+      { key: 'created', label: '创建时间', children: formatTime(run.created_at) },
+      { key: 'updated', label: '更新时间', children: formatTime(run.updated_at) },
+    ]} />
+    {run.error && <Alert type="error" title={run.error} />}
+    <h3 className="section-caption">原始输入（{run.input_count ?? run.targets.length} 条）</h3>
+    <LoadError error={data.error} retry={() => void data.reload()} />
+    <pre className="target-input-list">{data.data?.targets.join('\n') || (data.loading ? '加载中…' : '')}</pre>
+  </Drawer>
+}
