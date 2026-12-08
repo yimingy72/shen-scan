@@ -167,10 +167,21 @@ func (b *httpTaskBudget) creditPermit(ctx context.Context, key httpPermitKey, wa
 	request := b.creditRequest(key, seq, httpcredit.Request{Count: count, SessionPool: b.sessionPool, IssuerNonce: b.agent.creditNonce})
 	clock := b.sampleHTTPClock(ctx)
 	permitPath := "/api/tasks/" + url.PathEscape(b.task.ID) + "/http-permit"
-	if clock != nil {
+	// The clock sample chooses the slot anchor; it is not the arrival-stamp
+	// negotiation. Whenever this task negotiated the clock/arrival protocol,
+	// the grant request must ask for it even when no sample was usable:
+	// Control attaches the arrival/completion stamps only to a request that
+	// asks, while the Agent requires them on every capability-bearing grant.
+	// Tying the query to a successful sample turned a slow sample into a
+	// terminal "stamps missing" rejection. The departure lead still comes
+	// from this permit RPC's measured latency, so it is only sent when a
+	// sample exists; without one the grant keeps the legacy timing.
+	if b.clockSupported || b.arrivalSupported {
 		query := url.Values{}
 		query.Set("clock_version", strconv.Itoa(httpcredit.ClockVersion))
-		query.Set("lead_ms", strconv.FormatInt(b.creditLead().Milliseconds(), 10))
+		if clock != nil {
+			query.Set("lead_ms", strconv.FormatInt(b.creditLead().Milliseconds(), 10))
+		}
 		if b.arrivalSupported {
 			query.Set("arrival_version", strconv.Itoa(httpcredit.ClockArrivalVersion))
 		}

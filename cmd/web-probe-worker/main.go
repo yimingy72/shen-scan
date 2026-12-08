@@ -635,6 +635,11 @@ func localHTTPPermit(ctx context.Context, input webevidence.ProbeRequest, target
 		return time.Time{}, httpadmission.ErrPending
 	}
 	if response.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, 256))
+		reason := strings.TrimSpace(string(detail))
+		if reason != "" {
+			return time.Time{}, fmt.Errorf("local admission returned %s: %s", response.Status, reason)
+		}
 		return time.Time{}, fmt.Errorf("local admission returned %s", response.Status)
 	}
 	var permission struct {

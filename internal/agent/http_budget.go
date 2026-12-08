@@ -266,6 +266,33 @@ func waitHTTPPermit(ctx context.Context, delay time.Duration) error {
 	}
 }
 
+// localAdmissionFailureStatus classifies a local admission failure that
+// survived admitHTTPPermitMode. Queue and window-edge conditions are renewed
+// inside that loop, so a remaining error is terminal for this helper request.
+// The helper-visible body is a bounded category, never raw Control/DB text.
+func localAdmissionFailureStatus(err error) (int, string) {
+	switch {
+	case errors.Is(err, httpadmission.ErrPending):
+		return http.StatusTooManyRequests, "pending"
+	case errors.Is(err, errCreditExpired):
+		// With wait=true this is renewed inside the loop; keep the category for
+		// the non-waiting transport path and for diagnostics.
+		return http.StatusServiceUnavailable, "admission window expired"
+	case errors.Is(err, context.DeadlineExceeded):
+		return http.StatusServiceUnavailable, "admission budget exhausted"
+	case errors.Is(err, context.Canceled):
+		return http.StatusServiceUnavailable, "admission canceled"
+	case errors.Is(err, errCreditArrivalStampMissing):
+		return http.StatusServiceUnavailable, "admission protocol error"
+	default:
+		var apiErr *controlAPIError
+		if errors.As(err, &apiErr) {
+			return http.StatusServiceUnavailable, "admission rejected by control"
+		}
+		return http.StatusServiceUnavailable, "admission failed"
+	}
+}
+
 type budgetHTTPTransport struct {
 	transport *http.Transport
 	timeout   time.Duration
@@ -394,11 +421,8 @@ func startWebAdmissionLimited(ctx context.Context, inputID, fixedIP string, base
 		}
 		deadline, err := admitHTTPPermitMode(permitCtx, fixedIP, target.Hostname(), urlPort(target), wait)
 		if err != nil {
-			if errors.Is(err, httpadmission.ErrPending) {
-				http.Error(w, "pending", http.StatusTooManyRequests)
-				return
-			}
-			http.Error(w, "admission failed", 503)
+			status, reason := localAdmissionFailureStatus(err)
+			http.Error(w, reason, status)
 			return
 		}
 		now := time.Now()
