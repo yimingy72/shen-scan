@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -24,11 +25,12 @@ import (
 )
 
 const (
-	maxJSONBody       = 8 << 20
-	maxBatchItems     = 2000
-	leaseDuration     = 120 * time.Second
-	rateDuration      = 60 * time.Second
-	heartbeatInterval = 10
+	defaultDBMaxConns int32 = 16
+	maxJSONBody             = 8 << 20
+	maxBatchItems           = 2000
+	leaseDuration           = 120 * time.Second
+	rateDuration            = 60 * time.Second
+	heartbeatInterval       = 10
 )
 
 type Server struct {
@@ -62,11 +64,9 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	// Ensure sufficient connections for concurrent heartbeats, task claims,
-	// ownership leases, and dashboard queries on low-core hosts.
-	if poolCfg.MaxConns < 32 {
-		poolCfg.MaxConns = 32
-	}
+	// Cap connections to protect low-memory (e.g. 3.5 GiB / 0 Swap) hosts from
+	// burst backend OOM while keeping enough headroom for heartbeats and claims.
+	applyDBPoolConfig(poolCfg, databaseURL)
 	db, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -126,6 +126,31 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 func (s *Server) Close() {
 	s.cancel()
 	s.db.Close()
+}
+
+func applyDBPoolConfig(poolCfg *pgxpool.Config, databaseURL string) {
+	if raw := strings.TrimSpace(os.Getenv("SCAN_DB_MAX_CONNS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			poolCfg.MaxConns = int32(n)
+		} else {
+			slog.Warn("ignoring invalid SCAN_DB_MAX_CONNS", "value", raw)
+		}
+	} else if !hasDatabaseURLParam(databaseURL, "pool_max_conns") {
+		poolCfg.MaxConns = defaultDBMaxConns
+	}
+	if poolCfg.MaxConns < 1 {
+		poolCfg.MaxConns = defaultDBMaxConns
+	}
+	if poolCfg.MinConns > poolCfg.MaxConns {
+		poolCfg.MinConns = poolCfg.MaxConns
+	}
+}
+
+func hasDatabaseURLParam(databaseURL, key string) bool {
+	if u, err := url.Parse(databaseURL); err == nil && u.Scheme != "" {
+		return u.Query().Has(key)
+	}
+	return strings.Contains(databaseURL, key+"=")
 }
 
 func (s *Server) Handler() http.Handler {

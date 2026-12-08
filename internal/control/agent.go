@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
@@ -1019,12 +1020,21 @@ func (s *Server) decodeTaskIdentity(w http.ResponseWriter, r *http.Request) (tas
 	return identity, true
 }
 
+const maxBatchDeadlockRetries = 3
+
+func isDeadlockError(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40P01"
+}
+
+type submitBatchRequest struct {
+	taskIdentity
+	BatchSeq int           `json:"batch_seq"`
+	Items    []Observation `json:"items"`
+}
+
 func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		taskIdentity
-		BatchSeq int           `json:"batch_seq"`
-		Items    []Observation `json:"items"`
-	}
+	var request submitBatchRequest
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -1054,160 +1064,196 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid observation JSON")
 		return
 	}
-	tx, err := s.db.Begin(r.Context())
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+	taskID := r.PathValue("id")
+	for retry := 0; ; retry++ {
+		attemptItems := append([]Observation(nil), request.Items...)
+		status, errMsg, dbErr := s.trySubmitBatch(r.Context(), taskID, request.taskIdentity, request.BatchSeq, attemptItems, hash[:], batchIndex)
+		if dbErr == nil && status == http.StatusOK {
+			notifyClaims()
+			writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
+			return
+		}
+		if isDeadlockError(dbErr) && retry < maxBatchDeadlockRetries {
+			backoff := time.Duration(10*(1<<retry)) * time.Millisecond
+			slog.Warn("retrying task batch after PostgreSQL deadlock", "task_id", taskID, "attempt_no", request.AttemptNo, "batch_seq", request.BatchSeq, "retry", retry+1, "backoff_ms", backoff.Milliseconds(), "error", dbErr)
+			timer := time.NewTimer(backoff)
+			select {
+			case <-r.Context().Done():
+				timer.Stop()
+				writeError(w, http.StatusServiceUnavailable, "request cancelled")
+				return
+			case <-timer.C:
+			}
+			continue
+		}
+		if status != 0 {
+			writeError(w, status, errMsg)
+			return
+		}
+		slog.Error("store task batch failed", "task_id", taskID, "attempt_no", request.AttemptNo, "batch_seq", request.BatchSeq, "error", dbErr)
+		if errMsg == "" {
+			errMsg = "store batch failed"
+		}
+		writeError(w, http.StatusInternalServerError, errMsg)
 		return
 	}
-	defer tx.Rollback(r.Context())
+}
+
+func (s *Server) trySubmitBatch(ctx context.Context, taskID string, identity taskIdentity, batchSeq int, items []Observation, hash, batchIndex []byte) (int, string, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return http.StatusServiceUnavailable, "database unavailable", err
+	}
+	defer tx.Rollback(ctx)
 	var priorHash []byte
-	err = tx.QueryRow(r.Context(), `SELECT b.content_hash FROM task_batches b WHERE b.task_id=$1 AND b.attempt_no=$2 AND b.batch_seq=$3
+	err = tx.QueryRow(ctx, `SELECT b.content_hash FROM task_batches b WHERE b.task_id=$1 AND b.attempt_no=$2 AND b.batch_seq=$3
 		AND EXISTS (SELECT 1 FROM claim_requests c WHERE c.task_id=b.task_id AND c.attempt_no=b.attempt_no
-			AND c.worker_id=$4 AND c.session_id=$5)`, r.PathValue("id"), request.AttemptNo, request.BatchSeq,
-		request.WorkerID, request.SessionID).Scan(&priorHash)
+			AND c.worker_id=$4 AND c.session_id=$5)`, taskID, identity.AttemptNo, batchSeq,
+		identity.WorkerID, identity.SessionID).Scan(&priorHash)
 	if err == nil {
-		if !bytes.Equal(priorHash, hash[:]) {
-			writeError(w, http.StatusConflict, "batch_seq was already committed with different content")
-			return
+		if !bytes.Equal(priorHash, hash) {
+			return http.StatusConflict, "batch_seq was already committed with different content", nil
 		}
-		if err := tx.Commit(r.Context()); err != nil {
-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
-			return
+		if err := tx.Commit(ctx); err != nil {
+			if isDeadlockError(err) {
+				return 0, "", err
+			}
+			return http.StatusServiceUnavailable, "database unavailable", err
 		}
-		notifyClaims()
-		writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
-		return
+		return http.StatusOK, "", nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusInternalServerError, "store batch failed")
-		return
+		return 0, "", err
 	}
-	// Lock runs FOR UPDATE only for port batches (which derive new tasks on the
-	// run). Service/HTTP/PoC batches lock only the task row to avoid run lock convoys.
+	// Lock runs FOR NO KEY UPDATE only for port batches (which derive new tasks on
+	// the run) so child FK checks (FOR KEY SHARE) never block behind it.
 	var lockedRunID, lockedType string
-	if err = tx.QueryRow(r.Context(), `SELECT run_id,type FROM tasks WHERE id=$1`, r.PathValue("id")).Scan(&lockedRunID, &lockedType); err != nil {
-		writeError(w, http.StatusConflict, "task execution is stale")
-		return
+	if err = tx.QueryRow(ctx, `SELECT run_id,type FROM tasks WHERE id=$1`, taskID).Scan(&lockedRunID, &lockedType); err != nil {
+		if isDeadlockError(err) {
+			return 0, "", err
+		}
+		return http.StatusConflict, "task execution is stale", nil
 	}
 	if lockedType == "port" {
-		if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, lockedRunID).Scan(&lockedRunID); err != nil {
-			writeError(w, http.StatusInternalServerError, "lock source run failed")
-			return
+		if err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE id=$1 FOR NO KEY UPDATE`, lockedRunID).Scan(&lockedRunID); err != nil {
+			return 0, "lock source run failed", err
 		}
 	}
 	var runID, typeName, state, sourceTarget string
 	var payload json.RawMessage
 	var leaseUntil *time.Time
-	err = tx.QueryRow(r.Context(), `SELECT run_id,type,state,payload,target_key,lease_until FROM tasks
-		WHERE id=$1 AND worker_id=$2 AND session_id=$3 AND attempt_no=$4 FOR UPDATE`,
-		r.PathValue("id"), request.WorkerID, request.SessionID, request.AttemptNo).Scan(
+	err = tx.QueryRow(ctx, `SELECT run_id,type,state,payload,target_key,lease_until FROM tasks
+		WHERE id=$1 AND worker_id=$2 AND session_id=$3 AND attempt_no=$4 FOR NO KEY UPDATE`,
+		taskID, identity.WorkerID, identity.SessionID, identity.AttemptNo).Scan(
 		&runID, &typeName, &state, &payload, &sourceTarget, &leaseUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusConflict, "task execution is stale")
-		return
+		return http.StatusConflict, "task execution is stale", nil
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "store batch failed")
-		return
+		return 0, "", err
 	}
-	err = tx.QueryRow(r.Context(), `SELECT content_hash FROM task_batches WHERE task_id=$1 AND attempt_no=$2 AND batch_seq=$3`,
-		r.PathValue("id"), request.AttemptNo, request.BatchSeq).Scan(&priorHash)
+	err = tx.QueryRow(ctx, `SELECT content_hash FROM task_batches WHERE task_id=$1 AND attempt_no=$2 AND batch_seq=$3`,
+		taskID, identity.AttemptNo, batchSeq).Scan(&priorHash)
 	if err == nil {
-		if !bytes.Equal(priorHash, hash[:]) {
-			writeError(w, http.StatusConflict, "batch_seq was already committed with different content")
-			return
+		if !bytes.Equal(priorHash, hash) {
+			return http.StatusConflict, "batch_seq was already committed with different content", nil
 		}
-		if err := tx.Commit(r.Context()); err != nil {
-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
-			return
+		if err := tx.Commit(ctx); err != nil {
+			if isDeadlockError(err) {
+				return 0, "", err
+			}
+			return http.StatusServiceUnavailable, "database unavailable", err
 		}
-		notifyClaims()
-		writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
-		return
+		return http.StatusOK, "", nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusInternalServerError, "store batch failed")
-		return
+		return 0, "", err
 	}
 	if state != "leased" || leaseUntil == nil || !leaseUntil.After(utcNow()) {
-		writeError(w, http.StatusConflict, "task execution is stale")
-		return
+		return http.StatusConflict, "task execution is stale", nil
 	}
-	if typeName == "http" && !fullHTTPRunLive(r.Context(), tx, runID, payload) {
-		writeError(w, 409, "full HTTP run is stopped or paused")
-		return
+	if typeName == "http" && !fullHTTPRunLive(ctx, tx, runID, payload) {
+		return 409, "full HTTP run is stopped or paused", nil
 	}
-	assetRows := make([][]any, len(request.Items))
+	assetRows := make([][]any, len(items))
 	seenPOCRules := map[string]bool{}
-	for index := range request.Items {
-		item := &request.Items[index]
+	for index := range items {
+		item := &items[index]
 		if browserTaskPayload(payload) {
-			if len(request.Items) != 1 || request.BatchSeq != 0 {
-				writeError(w, 422, "browser requires one endpoint outcome")
-				return
+			if len(items) != 1 || batchSeq != 0 {
+				return 422, "browser requires one endpoint outcome", nil
 			}
-			if err := mergeBrowserObservation(r.Context(), tx, r.PathValue("id"), request.AttemptNo, payload, item); err != nil {
-				writeError(w, 422, err.Error())
-				return
+			if err := mergeBrowserObservation(ctx, tx, taskID, identity.AttemptNo, payload, item); err != nil {
+				if isDeadlockError(err) {
+					return 0, "", err
+				}
+				return 422, err.Error(), nil
 			}
 		}
 		if typeName == "poc" {
 			if seenPOCRules[item.RuleID] {
-				writeError(w, 422, "duplicate PoC template outcome in one batch")
-				return
+				return 422, "duplicate PoC template outcome in one batch", nil
 			}
 			seenPOCRules[item.RuleID] = true
 		}
 		targetKey, err := observationTarget(typeName, payload, sourceTarget, item)
 		if err != nil {
-			writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("items[%d]: %v", index, err))
-			return
+			return http.StatusUnprocessableEntity, fmt.Sprintf("items[%d]: %v", index, err), nil
 		}
 		if typeName == "poc" {
 			var alreadyAccepted bool
-			if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM poc_template_receipts WHERE task_id=$1 AND rule_id=$2)`, r.PathValue("id"), item.RuleID).Scan(&alreadyAccepted); err != nil {
-				writeError(w, 500, "check accepted template failed")
-				return
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM poc_template_receipts WHERE task_id=$1 AND rule_id=$2)`, taskID, item.RuleID).Scan(&alreadyAccepted); err != nil {
+				if isDeadlockError(err) {
+					return 0, "", err
+				}
+				return 500, "check accepted template failed", err
 			}
 			if alreadyAccepted {
-				writeError(w, 422, "PoC template already has an immutable completion receipt")
-				return
+				return 422, "PoC template already has an immutable completion receipt", nil
 			}
 		}
 		if typeName == "http" {
-			if err := validateFullHTTPIdentity(*item, r.PathValue("id"), request.AttemptNo, payload); err != nil && !browserTaskPayload(payload) {
-				writeError(w, 422, err.Error())
-				return
+			if err := validateFullHTTPIdentity(*item, taskID, identity.AttemptNo, payload); err != nil && !browserTaskPayload(payload) {
+				return 422, err.Error(), nil
 			}
-			if err := preserveFullHTTPPositive(r.Context(), tx, r.PathValue("id"), payload, item); err != nil {
-				writeError(w, 500, "preserve full HTTP response failed")
-				return
+			if err := preserveFullHTTPPositive(ctx, tx, taskID, payload, item); err != nil {
+				if isDeadlockError(err) {
+					return 0, "", err
+				}
+				return 500, "preserve full HTTP response failed", err
 			}
 		}
 		raw, _ := json.Marshal(item)
 		stored, original, err := observationStorageJSON(raw)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid observation JSON")
-			return
+			return http.StatusBadRequest, "invalid observation JSON", nil
 		}
-		assetRows[index] = []any{newID(), runID, r.PathValue("id"), request.AttemptNo, request.BatchSeq, index, targetKey, stored, original}
+		assetRows[index] = []any{newID(), runID, taskID, identity.AttemptNo, batchSeq, index, targetKey, stored, original}
 	}
 	if browserTaskPayload(payload) {
-		sanitized, _ := json.Marshal(request.Items)
+		sanitized, _ := json.Marshal(items)
 		batchIndex, _, err = observationStorageJSON(sanitized)
 		if err != nil {
-			writeError(w, 422, "invalid browser index")
-			return
+			return 422, "invalid browser index", nil
 		}
 	}
-	_, err = tx.Exec(r.Context(), `INSERT INTO task_batches(task_id,attempt_no,batch_seq,content_hash,items) VALUES ($1,$2,$3,$4,$5)`,
-		r.PathValue("id"), request.AttemptNo, request.BatchSeq, hash[:], batchIndex)
+	// Sort CopyFrom rows deterministically by (target_key, item_index) while
+	// keeping original item_index values intact for ordered replay.
+	sort.Slice(assetRows, func(i, j int) bool {
+		ti, tj := assetRows[i][6].(string), assetRows[j][6].(string)
+		if ti != tj {
+			return ti < tj
+		}
+		return assetRows[i][5].(int) < assetRows[j][5].(int)
+	})
+	_, err = tx.Exec(ctx, `INSERT INTO task_batches(task_id,attempt_no,batch_seq,content_hash,items) VALUES ($1,$2,$3,$4,$5)`,
+		taskID, identity.AttemptNo, batchSeq, hash, batchIndex)
 	if err == nil && typeName == "http" {
-		err = acceptHTTPProgress(r.Context(), tx, r.PathValue("id"), request.AttemptNo, payload, request.Items)
+		err = acceptHTTPProgress(ctx, tx, taskID, identity.AttemptNo, payload, items)
 	}
 	if err == nil {
 		var copied int64
-		copied, err = tx.CopyFrom(r.Context(), pgx.Identifier{"assets"},
+		copied, err = tx.CopyFrom(ctx, pgx.Identifier{"assets"},
 			[]string{"id", "run_id", "task_id", "attempt_no", "batch_seq", "item_index", "target_key", "observation", "observation_raw"},
 			pgx.CopyFromRows(assetRows))
 		if err == nil && copied != int64(len(assetRows)) {
@@ -1215,24 +1261,21 @@ func (s *Server) submitBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil && typeName == "poc" {
-		err = acceptPOCTemplates(r.Context(), tx, r.PathValue("id"), request.AttemptNo, request.BatchSeq, payload)
+		err = acceptPOCTemplates(ctx, tx, taskID, identity.AttemptNo, batchSeq, payload)
 	}
 	if err == nil && typeName == "port" {
-		err = acceptPortPositives(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, request.BatchSeq)
+		err = acceptPortPositives(ctx, tx, taskID, runID, identity.AttemptNo, batchSeq)
 		if err == nil {
-			err = derivePortTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, payload, request.BatchSeq)
+			err = derivePortTasks(ctx, tx, taskID, runID, identity.AttemptNo, payload, batchSeq)
 		}
 	}
 	if err == nil {
-		err = tx.Commit(r.Context())
+		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		slog.Error("store task batch failed", "task_id", r.PathValue("id"), "attempt_no", request.AttemptNo, "batch_seq", request.BatchSeq, "error", err)
-		writeError(w, http.StatusInternalServerError, "store batch failed")
-		return
+		return 0, "", err
 	}
-	notifyClaims()
-	writeJSON(w, http.StatusOK, map[string]bool{"accepted": true})
+	return http.StatusOK, "", nil
 }
 
 func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
@@ -1267,7 +1310,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "complete task failed")
 		return
 	}
-	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, runID).Scan(&runID); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR NO KEY UPDATE`, runID).Scan(&runID); err != nil {
 		writeError(w, http.StatusInternalServerError, "complete task failed")
 		return
 	}
@@ -1277,7 +1320,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 	var acceptedCompletionID *string
 	var leaseUntil *time.Time
 	err = tx.QueryRow(r.Context(), `SELECT type,state,attempt_no,payload,target_key,lease_until,last_batch_seq,completion_id FROM tasks
-		WHERE id=$1 AND run_id=$2 AND worker_id=$3 AND session_id=$4 FOR UPDATE`,
+		WHERE id=$1 AND run_id=$2 AND worker_id=$3 AND session_id=$4 FOR NO KEY UPDATE`,
 		r.PathValue("id"), runID, request.WorkerID, request.SessionID).Scan(&typeName, &state, &attempt, &payload, &sourceTarget, &leaseUntil, &committedLastSeq, &acceptedCompletionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "task not found")
@@ -1781,7 +1824,7 @@ func (s *Server) releaseTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "release task failed")
 		return
 	}
-	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, runID).Scan(&runID); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT id FROM runs WHERE id=$1 FOR NO KEY UPDATE`, runID).Scan(&runID); err != nil {
 		writeError(w, http.StatusInternalServerError, "release task failed")
 		return
 	}

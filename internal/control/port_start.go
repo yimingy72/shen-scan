@@ -113,7 +113,7 @@ func (s *Server) preparePortStart(ctx context.Context, workerID, sessionID, requ
  AND jsonb_array_length(t.payload->'targets')=1 AND t.payload->>'ports'='1-65535'
  AND COALESCE(t.payload->>'range_planned','false')<>'true'
  AND (t.payload->>'rate_pps')::int=$1 AND (t.payload->>'wait_seconds')::int=$2
- ORDER BY r.last_claim_at,r.created_at,t.created_at,t.id FOR UPDATE OF r,t LIMIT 1`, rate, portWaitSeconds()).Scan(&taskID, &runID, &target, &payload)
+ ORDER BY r.last_claim_at,r.created_at,t.created_at,t.id FOR NO KEY UPDATE OF r,t LIMIT 1`, rate, portWaitSeconds()).Scan(&taskID, &runID, &target, &payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -168,7 +168,7 @@ func (s *Server) sealPortStart(ctx context.Context, rootID, runID string, rate, 
 	}
 	defer tx.Rollback(ctx)
 	var runState string
-	if err = tx.QueryRow(ctx, `SELECT status FROM runs WHERE id=$1 FOR UPDATE`, runID).Scan(&runState); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT status FROM runs WHERE id=$1 FOR NO KEY UPDATE`, runID).Scan(&runState); err != nil {
 		return err
 	}
 	if runState != "pending" && runState != "running" {
@@ -177,7 +177,7 @@ func (s *Server) sealPortStart(ctx context.Context, rootID, runID string, rate, 
 	var payload []byte
 	var state string
 	var attempt int
-	if err = tx.QueryRow(ctx, `SELECT payload,state,attempt_no FROM tasks WHERE id=$1 FOR UPDATE`, rootID).Scan(&payload, &state, &attempt); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT payload,state,attempt_no FROM tasks WHERE id=$1 FOR NO KEY UPDATE`, rootID).Scan(&payload, &state, &attempt); err != nil {
 		return err
 	}
 	var p map[string]any

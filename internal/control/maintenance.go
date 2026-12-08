@@ -50,7 +50,7 @@ func (s *Server) maintainExecutionRows(ctx context.Context) error {
 		_, cursorErr = s.db.Exec(ctx, `UPDATE runs SET status=CASE WHEN status='pending' AND EXISTS(
  SELECT 1 FROM tasks WHERE run_id=runs.id AND state='leased') THEN 'running' ELSE status END,
  last_claim_at=now(),last_claim_target_key=$2,last_service_claim_target_key=$3
- WHERE id IN (SELECT id FROM runs WHERE id=$1 AND (status='pending' OR last_claim_target_key IS DISTINCT FROM $2 OR last_service_claim_target_key IS DISTINCT FROM $3 OR last_claim_at < now()-interval '5 seconds') FOR UPDATE SKIP LOCKED)`, hint.run, hint.target, hint.service)
+ WHERE id IN (SELECT id FROM runs WHERE id=$1 AND (status='pending' OR last_claim_target_key IS DISTINCT FROM $2 OR last_service_claim_target_key IS DISTINCT FROM $3 OR last_claim_at < now()-interval '5 seconds') FOR NO KEY UPDATE SKIP LOCKED)`, hint.run, hint.target, hint.service)
 		if cursorErr != nil {
 			return false
 		}
