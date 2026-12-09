@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	matchBudget         = 500 * time.Millisecond
+	matchBudget         = 1500 * time.Millisecond
 	compatibilityBudget = 10 * time.Millisecond
 	maxValueBytes       = 1 << 20
 )

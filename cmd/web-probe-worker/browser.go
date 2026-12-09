@@ -245,7 +245,10 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	if configErr != nil {
 		return output, configErr
 	}
-	seedOK := input.Seed.URL == target.String() && input.Seed.Completeness == "full" && input.Seed.StatusCode >= 200 && input.Seed.StatusCode < 600 && len(input.Seed.Body) <= webevidence.MaxBody && input.Seed.DecodedBytes == len(input.Seed.Body) && input.Seed.BodySHA256 == webevidence.SHA256(input.Seed.Body)
+	seedOK := validBrowserSeed(input.Seed, target)
+	if input.Request.MaxRequests < 0 || (input.Request.MaxRequests == 0 && !seedOK) {
+		return output, errors.New("browser request budget exhausted")
+	}
 	if seedOK {
 		output.WAF = webevidence.DetectWAF(input.Seed)
 		if reason := webevidence.RenderSkipReason(input.Seed); reason != "" {
@@ -292,14 +295,15 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		cancelCause(context.Cause(lease.engine.GetContext()))
 	})
 	defer stopEngineWatch()
+	finishedWork := false
 	defer func() {
-		if ctx.Err() != nil {
+		if !finishedWork && ctx.Err() != nil {
 			err = context.Cause(ctx)
 		}
 		if err != nil {
 			output.Partial = true
 			output.Error = err.Error()
-			if output.Screenshot != nil && output.Screenshot.State == "complete" {
+			if output.Screenshot != nil && output.Screenshot.State == "complete" && len(output.Screenshot.PNG) == 0 {
 				output.Screenshot.State = "partial"
 				output.Screenshot.Error = err.Error()
 				output.Screenshot.StopReason = "screenshot-incomplete"
@@ -359,7 +363,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		return output, err
 	}
 	budget := input.Request.MaxRequests
-	if budget <= 0 || budget > browserMaxRequests {
+	if budget > browserMaxRequests {
 		budget = browserMaxRequests
 	}
 	input.Request.MaxRequests = budget
@@ -377,6 +381,9 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Unlock()
 	}()
 	if !seedOK {
+		if budget <= 0 {
+			return output, errors.New("browser request budget exhausted")
+		}
 		request, requestErr := http.NewRequestWithContext(requestCtx, http.MethodGet, target.String(), nil)
 		if requestErr != nil {
 			return output, requestErr
@@ -474,8 +481,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	navigationURL = canonical.Value.Str()
 	navigationRequestURL := strings.SplitN(navigationURL, "#", 2)[0]
 
-	contentType := strings.ToLower(input.Seed.Headers.Get("Content-Type"))
-	if !input.Screenshot && !strings.Contains(contentType, "text/html") && !strings.Contains(contentType, "application/xhtml+xml") {
+	if !input.Screenshot && !webevidence.BrowserApplicable(input.Seed) {
 		return output, errors.New("browser seed is not HTML")
 	}
 	var stateMu sync.Mutex
@@ -484,6 +490,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	seeded, closed := false, false
 	var mainFrameID proto.PageFrameID
 	networkResources := map[proto.NetworkRequestID]*proto.FetchRequestPaused{}
+	failedRequests := map[proto.NetworkRequestID]bool{}
 	documentHops := 0
 	active := make(chan struct{}, browserMaxConcurrentResources)
 	nonce := make([]byte, 8)
@@ -517,6 +524,9 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	resourceFailure := func(e *proto.FetchRequestPaused, reason string) {
 		block(e.Request.URL, e.Request.Method, reason, string(e.ResourceType))
 		u, _ := url.Parse(e.Request.URL)
+		if isFaviconResource(u, e.ResourceType) {
+			return
+		}
 		stateMu.Lock()
 		defer stateMu.Unlock()
 		mainDocument := e.ResourceType == proto.NetworkResourceTypeDocument && (mainFrameID == "" || e.FrameID == mainFrameID)
@@ -524,13 +534,26 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			output.JSDOMPartial = true
 			// Script/XHR failures affect JS coverage. Pixel quality is judged
 			// independently; a small failed script need not spoil a painted page.
-			if e.ResourceType != proto.NetworkResourceTypeScript && e.ResourceType != proto.NetworkResourceTypeXHR && e.ResourceType != proto.NetworkResourceTypeFetch {
+			if mainDocument || e.ResourceType == proto.NetworkResourceTypeStylesheet {
 				output.CriticalResourceFailed = true
 			}
 		}
 	}
 	fail := func(e *proto.FetchRequestPaused, reason string) {
+		if e.NetworkID != "" {
+			stateMu.Lock()
+			failedRequests[e.NetworkID] = true
+			stateMu.Unlock()
+		}
 		resourceFailure(e, reason)
+		_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
+	}
+	failSilent := func(e *proto.FetchRequestPaused) {
+		if e.NetworkID != "" {
+			stateMu.Lock()
+			failedRequests[e.NetworkID] = true
+			stateMu.Unlock()
+		}
 		_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
 	}
 	// Enable Fetch before EachEvent so Rod never restores it to disabled. A
@@ -591,7 +614,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			}
 			isDocument := e.ResourceType == proto.NetworkResourceTypeDocument
 			stateMu.Lock()
-			seed := !seeded && isDocument && (e.Request.URL == navigationRequestURL || e.Request.URL == navigationURL) && e.Request.Method == http.MethodGet
+			seed := !seeded && isDocument && (sameBrowserRequestURL(e.Request.URL, navigationRequestURL) || sameBrowserRequestURL(e.Request.URL, navigationURL)) && e.Request.Method == http.MethodGet
 			if seed {
 				seeded = true
 				mainFrameID = e.FrameID
@@ -637,9 +660,20 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				switch e.ResourceType {
 				case proto.NetworkResourceTypeScript, proto.NetworkResourceTypeXHR, proto.NetworkResourceTypeFetch:
 				case proto.NetworkResourceTypeStylesheet:
-				case proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont, proto.NetworkResourceTypeOther:
+				case proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont, proto.NetworkResourceTypeOther,
+					proto.NetworkResourceTypeManifest, proto.NetworkResourceTypeMedia, proto.NetworkResourceTypeTextTrack,
+					proto.NetworkResourceTypePrefetch:
+				case proto.NetworkResourceTypeEventSource, proto.NetworkResourceTypePing, proto.NetworkResourceTypeCSPViolationReport:
+					// Streaming SSE cannot be buffered with io.ReadAll; beacons/reports are non-render telemetry.
+					failSilent(e)
+					return
 				default:
 					fail(e, "resource_type_blocked: "+string(e.ResourceType))
+					return
+				}
+				if budget == 0 {
+					// Seed-only render when cumulative HTTP request budget was exhausted.
+					failSilent(e)
 					return
 				}
 			}
@@ -666,11 +700,15 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			request.Header.Set("User-Agent", "shen-scan/3")
 			response, fetchErr := bounded.RoundTrip(request)
 			if fetchErr != nil {
+				if !isDocument && strings.Contains(fetchErr.Error(), "explicit HTTP request budget exhausted") {
+					failSilent(e)
+					return
+				}
 				fail(e, "controlled_fetch_failed: "+fetchErr.Error())
 				return
 			}
 			defer response.Body.Close()
-			if response.StatusCode >= 400 {
+			if response.StatusCode >= 400 && (isDocument || response.StatusCode >= 500) {
 				resourceFailure(e, fmt.Sprintf("resource_http_status_%d", response.StatusCode))
 			}
 			// The pinned Obscura engine does not follow fulfilled subresource or
@@ -729,8 +767,12 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		// Fetch resolver or graph cancellation), not just Go transport errors.
 		stateMu.Lock()
 		request := networkResources[e.RequestID]
+		alreadyFailed := failedRequests[e.RequestID]
 		stateMu.Unlock()
-		if request != nil && !e.Canceled {
+		if request != nil && !e.Canceled && !alreadyFailed {
+			if strings.Contains(e.ErrorText, "ERR_ABORTED") && request.ResourceType != proto.NetworkResourceTypeDocument {
+				return
+			}
 			resourceFailure(request, "renderer_resource_failed: "+e.ErrorText)
 		}
 	}, func(e *proto.RuntimeExceptionThrown) {
@@ -801,13 +843,21 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		closed = true
 		stateMu.Unlock()
 		// Fetch remains enabled even when the event context ends. Drain only
-		// already admitted requests; context disposal cancels any later pauses.
-		finished, drained := drainBrowserRequests(ctx, &requests, 500*time.Millisecond)
+		// already admitted requests; cancel target fetches before touching ctx.
+		finished, drained := drainBrowserRequests(ctx, &requests, 150*time.Millisecond)
+		cancelRequests()
+		if !drained {
+			select {
+			case <-finished:
+				drained = true
+			case <-ctx.Done():
+			case <-time.After(350 * time.Millisecond):
+			}
+		}
 		if !drained {
 			block("browser://request-drain", "", "controlled request drain deadline exceeded")
 			cancel() // unblock pending CDP calls as well as target HTTP sockets
 		}
-		cancelRequests()
 		<-finished
 		endEvents()
 		<-eventsDone
@@ -888,14 +938,24 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				if sampleErr == nil && len(raw) <= 2<<20 {
 					output.Observation = json.RawMessage(raw)
 					output.Samples[1] = json.RawMessage(raw)
-				} else if sampleErr != nil {
-					output.JSDOMError = sampleErr.Error()
 				}
 			}
 			if !resourcesReady && output.Screenshot.State == "complete" {
-				output.Screenshot.State = "partial"
-				output.Screenshot.StopReason = "resource-readiness-deadline"
-				output.Screenshot.Error = "page readiness exceeded the bounded render window"
+				// Only mark resource-readiness-deadline if the document itself hadn't
+				// finished loading or the captured screenshot has no rendered text and is blank.
+				docStatus, docErr := page.Context(ctx).Eval(`() => ({
+ complete: document.readyState === "complete",
+ hasText: !!(document.body && document.body.innerText.trim().length > 0)
+})`)
+				docComplete := docErr == nil && docStatus.Value.Get("complete").Bool()
+				hasText := docErr == nil && docStatus.Value.Get("hasText").Bool()
+				if !docComplete || (!hasText && browserScreenshotNearWhite(output.Screenshot)) {
+					output.Screenshot.State = "partial"
+					output.Screenshot.StopReason = "resource-readiness-deadline"
+					output.Screenshot.Error = "page readiness exceeded the bounded render window"
+				} else {
+					resourcesReady = true
+				}
 			}
 			// Confirm the document on both sides of capture. A navigation during
 			// the image command cannot lend its URL to another page's pixels.
@@ -925,6 +985,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	if output.JSDOMError != "" && !input.Screenshot {
 		return output, errors.New(output.JSDOMError)
 	}
+	finishedWork = true
 	return output, nil
 }
 
@@ -1013,13 +1074,70 @@ func verifyBrowserOrigin(ctx context.Context, page *rod.Page, expectedOrigin []s
 	return "", lastErr
 }
 
-// These dependencies can affect initialization/layout. Favicon/beacon/third-party
+func validBrowserSeed(seed webevidence.Response, target *url.URL) bool {
+	if target == nil {
+		return false
+	}
+	return sameBrowserRequestURL(seed.URL, target.String()) &&
+		seed.Completeness == "full" &&
+		seed.StatusCode >= 200 && seed.StatusCode < 600 &&
+		len(seed.Body) <= webevidence.MaxBody &&
+		seed.DecodedBytes == len(seed.Body) &&
+		seed.BodySHA256 == webevidence.SHA256(seed.Body)
+}
+
+func sameBrowserRequestURL(aRaw, bRaw string) bool {
+	if aRaw == bRaw {
+		return true
+	}
+	a, errA := url.Parse(aRaw)
+	b, errB := url.Parse(bRaw)
+	if errA != nil || errB != nil {
+		return false
+	}
+	norm := func(u *url.URL) (string, string, string, string, string) {
+		scheme := strings.ToLower(u.Scheme)
+		host := strings.ToLower(u.Hostname())
+		if ip := net.ParseIP(host); ip != nil {
+			host = ip.String()
+		}
+		port := u.Port()
+		if port == "" {
+			if scheme == "https" {
+				port = "443"
+			} else if scheme == "http" {
+				port = "80"
+			}
+		}
+		p := u.EscapedPath()
+		if p == "" {
+			p = "/"
+		}
+		return scheme, host, port, p, u.RawQuery
+	}
+	sa, ha, pa, pathA, qa := norm(a)
+	sb, hb, pb, pathB, qb := norm(b)
+	return sa != "" && sa == sb && ha == hb && pa == pb && pathA == pathB && qa == qb
+}
+
+func isFaviconResource(u *url.URL, kind proto.NetworkResourceType) bool {
+	if kind == proto.NetworkResourceTypeOther {
+		return true
+	}
+	if u == nil {
+		return false
+	}
+	lower := strings.ToLower(u.Path)
+	return strings.HasSuffix(lower, "/favicon.ico") || strings.HasSuffix(lower, "/favicon.png") || strings.Contains(lower, "/favicon")
+}
+
+// These dependencies can affect initialization/layout. Favicon/beacon/image/font/third-party
 // diagnostics remain visible but do not by themselves invalidate DOM or pixels.
 func browserCriticalResource(kind proto.NetworkResourceType) bool {
 	switch kind {
 	case proto.NetworkResourceTypeDocument, proto.NetworkResourceTypeStylesheet,
 		proto.NetworkResourceTypeScript, proto.NetworkResourceTypeXHR,
-		proto.NetworkResourceTypeFetch, proto.NetworkResourceTypeImage, proto.NetworkResourceTypeFont:
+		proto.NetworkResourceTypeFetch:
 		return true
 	}
 	return false
@@ -1030,16 +1148,20 @@ func waitBrowserSettle(ctx context.Context, page *rod.Page, inFlight *atomic.Int
 	if !ok || time.Until(deadline) <= time.Second {
 		return false
 	}
-	// Spend the remaining render budget on dependencies, keeping one second
-	// for sampling/capture. Slow resources no longer hit an arbitrary 2.5s cap.
-	settleCtx, cancel := context.WithDeadline(ctx, deadline.Add(-time.Second))
+	reserve := time.Second
+	if time.Until(deadline) > 3*time.Second {
+		reserve = 2 * time.Second
+	}
+	// Spend the remaining render budget on dependencies, keeping a bounded
+	// buffer for sampling/capture so pages do not time out mid-screenshot.
+	settleCtx, cancel := context.WithDeadline(ctx, deadline.Add(-reserve))
 	defer cancel()
 	started := time.Now()
 	var quietSince time.Time
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 	for settleCtx.Err() == nil {
-		ready, err := page.Context(settleCtx).Eval(`() => document.readyState !== "loading" &&
+		ready, err := page.Context(settleCtx).Eval(`() => document.readyState === "complete" &&
  (!document.fonts || document.fonts.status === "loaded") &&
  Array.from(document.images).every(image => image.complete)`)
 		if err != nil && !isTransientNavError(err) {

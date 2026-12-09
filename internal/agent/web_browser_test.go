@@ -354,3 +354,152 @@ for line in sys.stdin:
 		})
 	}
 }
+
+func TestBrowserZeroBudgetSeedAndSiblingIsolation(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("requires python3")
+	}
+	binPath := filepath.Join(t.TempDir(), "browser-seed-sibling-fixture")
+	program := `#!` + python + `
+import json, sys, threading, time
+if "--capabilities" in sys.argv:
+    print("{}", flush=True)
+    sys.exit(0)
+lock = threading.Lock()
+def handle(line):
+    p = json.loads(line)
+    if p.get("cancel_id"):
+        return
+    res = {k: p[k] for k in ["id", "protocol", "profile", "identity", "parent", "cff_sha256"]}
+    if p["url"].endswith("/slow-sibling"):
+        time.sleep(0.35)
+        res.update(requests=0, complete=True, stop_reason="sample-window-complete", final_url=p["url"], js_dom={"state": "complete"})
+    elif p["url"].endswith("/fail-transient"):
+        time.sleep(0.05)
+        res.update(requests=0, complete=False, error="shared browser engine unresponsive: timeout", stop_reason="browser-timeout")
+    else:
+        assert p.get("max_requests", 0) == 0, p.get("max_requests")
+        assert p["entry_timeout_ms"] <= 6000, p["entry_timeout_ms"]
+        res.update(requests=0, complete=True, stop_reason="sample-window-complete", final_url=p["url"], js_dom={"state": "not_applicable"}, screenshot={"state": "complete"})
+    with lock:
+        print(json.dumps(res), flush=True)
+for line in sys.stdin:
+    threading.Thread(target=handle, args=(line,), daemon=True).start()
+`
+	if err := os.WriteFile(binPath, []byte(program), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WEB_PROBE_BINARY", binPath)
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		now := time.Now()
+		_ = json.NewEncoder(w).Encode(map[string]any{"granted": true, "server_time": now, "valid_until": now.Add(time.Second)})
+	}))
+	defer control.Close()
+	a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "seed-iso", Hostname: "local", SessionID: "session", AllowPrivateTargets: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.browser.stop()
+
+	body := []byte(`<html><body>seed</body></html>`)
+	seed := &webevidence.Response{
+		URL: "http://127.0.0.2:18080/seed", StatusCode: 200, Completeness: "full",
+		Headers: http.Header{"Content-Type": {"text/html"}}, Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body),
+	}
+	// 1. Cumulative budget exhausted (96/96) still renders when BrowserSeed is present, and bounds EntryTimeoutMillis.
+	pSeed := httpPayload{
+		BrowserAssignment: webevidence.BrowserAssignment{
+			Phase: "browser", WebBrowserProfile: webevidence.BrowserProfile,
+			WebScanOptions:      &webevidence.WebScanOptions{Screenshot: true},
+			BrowserCFFSHA256:    webevidence.SHA256(nil),
+			BrowserURL:          "http://127.0.0.2:18080/seed",
+			BrowserConnectIP:    "127.0.0.2",
+			BrowserHost:         "127.0.0.2:18080",
+			BrowserSNI:          "127.0.0.2",
+			BrowserDeadline:     time.Now().Add(8 * time.Second),
+			BrowserRequestsUsed: browserMaxRequests,
+			BrowserSeed:         seed,
+		},
+		Endpoints: []Endpoint{{IP: "127.0.0.2", URL: "http://127.0.0.2:18080/seed", Port: 18080}},
+	}
+	rawSeed, _ := json.Marshal(pSeed)
+	var obsSeed Observation
+	if err := a.runBrowserTask(context.Background(), Task{ID: "zero-budget-seed", AttemptNo: 1, Payload: rawSeed}, func(o Observation) error { obsSeed = o; return nil }); err != nil {
+		t.Fatalf("zero-budget seed task failed: %v", err)
+	}
+	var envSeed struct {
+		Browser webevidence.BrowserResult `json:"browser"`
+	}
+	_ = json.Unmarshal([]byte(obsSeed.Evidence), &envSeed)
+	if !envSeed.Browser.Complete || envSeed.Browser.Screenshot == nil || envSeed.Browser.Screenshot.State != "complete" {
+		t.Fatalf("expected zero-budget seed render to succeed, got %+v", envSeed.Browser)
+	}
+
+	// 2. Cumulative budget exhausted without valid BrowserSeed fails closed with cumulative-budget (never reaches helper).
+	badSeed := *seed
+	badSeed.BodySHA256 = strings.Repeat("0", 64)
+	for _, tc := range []struct {
+		name string
+		seed *webevidence.Response
+	}{
+		{"nil-seed", nil},
+		{"invalid-hash-seed", &badSeed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pNoSeed := pSeed
+			pNoSeed.BrowserSeed = tc.seed
+			rawNoSeed, _ := json.Marshal(pNoSeed)
+			var obsNoSeed Observation
+			if err := a.runBrowserTask(context.Background(), Task{ID: "zero-budget-" + tc.name, AttemptNo: 1, Payload: rawNoSeed}, func(o Observation) error { obsNoSeed = o; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			var envNoSeed struct {
+				Browser webevidence.BrowserResult `json:"browser"`
+			}
+			_ = json.Unmarshal([]byte(obsNoSeed.Evidence), &envNoSeed)
+			if envNoSeed.Browser.StopReason != "cumulative-budget" || envNoSeed.Browser.Requests != 0 {
+				t.Fatalf("expected cumulative-budget without valid seed, got %+v", envNoSeed.Browser)
+			}
+		})
+	}
+
+	// 3. Transient failure on one task does not stop the shared helper while a sibling task is in flight.
+	makeSiblingPayload := func(path string) []byte {
+		p := httpPayload{
+			BrowserAssignment: webevidence.BrowserAssignment{
+				Phase: "browser", WebBrowserProfile: webevidence.BrowserProfile,
+				WebScanOptions:   &webevidence.WebScanOptions{Screenshot: true},
+				BrowserCFFSHA256: webevidence.SHA256(nil),
+				BrowserURL:       "http://127.0.0.2:18080" + path,
+				BrowserConnectIP: "127.0.0.2",
+				BrowserHost:      "127.0.0.2:18080",
+				BrowserSNI:       "127.0.0.2",
+				BrowserDeadline:  time.Now().Add(20 * time.Second),
+			},
+			Endpoints: []Endpoint{{IP: "127.0.0.2", URL: "http://127.0.0.2:18080" + path, Port: 18080}},
+		}
+		b, _ := json.Marshal(p)
+		return b
+	}
+	slowDone := make(chan error, 1)
+	var slowObs Observation
+	go func() {
+		slowDone <- a.runBrowserTask(context.Background(), Task{ID: "slow-sibling", AttemptNo: 1, Payload: makeSiblingPayload("/slow-sibling")}, func(o Observation) error {
+			slowObs = o
+			return nil
+		})
+	}()
+	time.Sleep(30 * time.Millisecond)
+	_ = a.runBrowserTask(context.Background(), Task{ID: "fail-transient", AttemptNo: 1, Payload: makeSiblingPayload("/fail-transient")}, func(o Observation) error { return nil })
+	if err := <-slowDone; err != nil {
+		t.Fatalf("slow sibling task failed: %v", err)
+	}
+	var envSlow struct {
+		Browser webevidence.BrowserResult `json:"browser"`
+	}
+	_ = json.Unmarshal([]byte(slowObs.Evidence), &envSlow)
+	if !envSlow.Browser.Complete || envSlow.Browser.Error != "" {
+		t.Fatalf("sibling task was killed by another task's transient failure: %+v", envSlow.Browser)
+	}
+}
