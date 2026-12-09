@@ -31,13 +31,13 @@ const (
 // banner such as "SSH-2.0-..." is not an HTTP response. The list is lowercase
 // Nmap service names; unknown, tcpwrapped, http*, ssl and tls stay candidates.
 var nonWebServices = map[string]bool{
-	"amqp": true, "ftp": true, "ftp-data": true, "imap": true, "imaps": true,
-	"kafka": true, "ldap": true, "ldaps": true, "memcached": true, "microsoft-ds": true,
+	"ajp13": true, "amqp": true, "chargen": true, "echo": true, "ftp": true, "ftp-data": true, "imap": true, "imaps": true,
+	"java-rmi": true, "jdwp": true, "kafka": true, "ldap": true, "ldaps": true, "memcached": true, "microsoft-ds": true,
 	"mongodb": true, "ms-sql-m": true, "ms-sql-s": true, "ms-wbt-server": true, "msrpc": true,
-	"mysql": true, "netbios-ns": true, "netbios-ssn": true, "nfs": true, "ntp": true,
+	"mysql": true, "mysqlx": true, "netbios-ns": true, "netbios-ssn": true, "nfs": true, "ntp": true,
 	"oracle-tns": true, "pop3": true, "pop3s": true, "postgresql": true, "rdp": true,
-	"redis": true, "rpcbind": true, "rsync": true, "smtp": true, "smtps": true,
-	"snmp": true, "ssh": true, "submission": true, "telnet": true, "vnc": true,
+	"redis": true, "rmiregistry": true, "rpcbind": true, "rsync": true, "rustdesk": true, "smtp": true, "smtps": true,
+	"snmp": true, "ssh": true, "submission": true, "telnet": true, "vnc": true, "weblogic-t3": true,
 	"zookeeper": true, "domain": true, "mqtt": true, "mqtts": true, "rtsp": true,
 	"socks4": true, "socks5": true, "socks": true, "mariadb": true, "smb": true,
 }

@@ -149,7 +149,7 @@ func runServiceLanes(ctx context.Context, endpoints []Endpoint, slots chan struc
 		select {
 		case item := <-results:
 			running--
-			if !item.known && deep != nil && len(item.obs.Banner) >= 4 {
+			if !item.known && deep != nil && len(item.obs.Banner) > 0 {
 				if release := pool.tryAcquire(slots, item.ep.IP, run, true); release != nil {
 					launch(item.ep, item.obs, release, true)
 					continue
@@ -183,10 +183,10 @@ func serviceProbeOrder(endpoints []Endpoint) []Endpoint {
 			return 0
 		}
 		switch port {
-		case 21, 22, 25, 110, 143, 3306:
+		case 7, 19, 21, 22, 25, 110, 143, 3306, 5900, 5901, 5902:
 			return 1
 		}
-		if isTLSPort(port) {
+		if isTLSPort(port) || isWinRMPort(port) {
 			return 1
 		}
 		for _, probe := range serviceProtocolProbes {
