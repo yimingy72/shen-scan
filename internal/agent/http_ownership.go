@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -110,7 +111,7 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 		}
 		a.httpOwners.ips[key.ip] = o
 		a.httpOwners.mu.Unlock()
-		for ctx.Err() == nil {
+		for retryAttempt := 0; ctx.Err() == nil; retryAttempt++ {
 			var response httpcredit.OwnershipResponse
 			_, err = a.client.do(ctx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(o.taskID)+"/http-ownership", a.client.workerToken, o.req, &response)
 			if err != nil {
@@ -150,7 +151,7 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 				err = errors.New("invalid ownership retry")
 				break
 			}
-			if err = waitHTTPPermit(ctx, time.Duration(response.RetryMS)*time.Millisecond); err != nil {
+			if err = waitHTTPPermit(ctx, ownershipRetryDelay(response.RetryMS, retryAttempt)); err != nil {
 				break
 			}
 		}
@@ -381,6 +382,19 @@ func (a *Agent) quiesceHTTPHelpers() {
 	a.httpOwners.mu.Unlock()
 }
 
+const fetchOwnershipStatusPollInterval = 10 * time.Second
+
+func ownershipRetryDelay(retryMS, attempt int) time.Duration {
+	base := time.Duration(retryMS) * time.Millisecond
+	if attempt > 0 {
+		base = min(500*time.Millisecond, base+time.Duration(min(attempt, 4))*50*time.Millisecond)
+	}
+	if jitter := base / 2; jitter > 0 {
+		base += rand.N(jitter)
+	}
+	return base
+}
+
 func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 	defer a.wg.Done()
 	ticker := time.NewTicker(250 * time.Millisecond)
@@ -394,7 +408,7 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 		}
 		a.httpOwners.mu.Lock()
 		any := len(a.httpOwners.ips) > 0
-		pollInterval := 3 * time.Second
+		pollInterval := fetchOwnershipStatusPollInterval
 		for _, o := range a.httpOwners.ips {
 			if o.req.FetchVersion == 0 {
 				pollInterval = 250 * time.Millisecond
@@ -407,9 +421,13 @@ func (a *Agent) maintainHTTPOwnership(ctx context.Context) {
 		}
 		var status httpcredit.OwnershipStatus
 		err := errors.New("skipped poll")
-		if lastStatusPoll.IsZero() || time.Since(lastStatusPoll) >= pollInterval {
+		if lastStatusPoll.IsZero() && pollInterval > time.Second {
+			// New FetchVersion=1 owners were just acquired; defer the first status
+			// poll by one interval instead of bursting /status at startup.
 			lastStatusPoll = time.Now()
-			statusCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		} else if lastStatusPoll.IsZero() || time.Since(lastStatusPoll) >= pollInterval {
+			lastStatusPoll = time.Now()
+			statusCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			_, err = a.client.do(statusCtx, a.client.control, http.MethodPost, "/api/http-ownership/status", a.client.workerToken, httpcredit.OwnershipStatusRequest{WorkerID: a.workerID, SessionID: a.cfg.SessionID, Nonce: a.creditNonce}, &status)
 			cancel()
 		}

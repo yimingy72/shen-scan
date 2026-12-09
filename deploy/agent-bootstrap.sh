@@ -109,7 +109,8 @@ esac
 # ready. Kill its entire process group at the deadline: TERM plus kill-after
 # can leave grandchildren behind if the installer exits before the grace ends.
 browser_status=0
-timeout --signal=KILL 5m "$source_dir/browser/install.sh" "$source_dir/browser" || browser_status=$?
+browser_install_timeout=${SCAN_BROWSER_INSTALL_TIMEOUT:-15m}
+timeout --signal=KILL "$browser_install_timeout" "$source_dir/browser/install.sh" "$source_dir/browser" || browser_status=$?
 if [ "$browser_status" -ne 0 ]; then
   rm -f /var/lib/shen-browser-runtime.ready
   if [ "$browser_status" -eq 137 ]; then

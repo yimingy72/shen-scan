@@ -25,8 +25,11 @@ import (
 )
 
 const (
-	defaultDBMaxConns int32 = 16
-	maxJSONBody             = 8 << 20
+	defaultDBMaxConns        int32 = 10
+	defaultDBMinConns        int32 = 2
+	defaultDBMaxConnIdleTime       = 2 * time.Minute
+	defaultDBMaxConnLifetime       = 10 * time.Minute
+	maxJSONBody                    = 8 << 20
 	maxBatchItems           = 2000
 	leaseDuration           = 120 * time.Second
 	rateDuration            = 60 * time.Second
@@ -140,6 +143,15 @@ func applyDBPoolConfig(poolCfg *pgxpool.Config, databaseURL string) {
 	}
 	if poolCfg.MaxConns < 1 {
 		poolCfg.MaxConns = defaultDBMaxConns
+	}
+	if !hasDatabaseURLParam(databaseURL, "pool_min_conns") {
+		poolCfg.MinConns = defaultDBMinConns
+	}
+	if !hasDatabaseURLParam(databaseURL, "pool_max_conn_idle_time") {
+		poolCfg.MaxConnIdleTime = defaultDBMaxConnIdleTime
+	}
+	if !hasDatabaseURLParam(databaseURL, "pool_max_conn_lifetime") {
+		poolCfg.MaxConnLifetime = defaultDBMaxConnLifetime
 	}
 	if poolCfg.MinConns > poolCfg.MaxConns {
 		poolCfg.MinConns = poolCfg.MaxConns

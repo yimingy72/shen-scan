@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS http_inflight_waiters (
  request_id text NOT NULL, enqueue_no bigserial NOT NULL UNIQUE,
  PRIMARY KEY(actual_ip,request_id)
 );
+CREATE INDEX IF NOT EXISTS http_inflight_waiters_ip_enqueue_idx ON http_inflight_waiters(actual_ip,enqueue_no);
 CREATE TABLE IF NOT EXISTS http_inflight_upgrade(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton));
 ALTER TABLE http_fetch_checkpoints ADD COLUMN IF NOT EXISTS reused_requests bigint;
 DO $$ BEGIN
@@ -170,19 +171,32 @@ func acquireHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req http
 	if blocked && req.FetchVersion == 1 {
 		return out, nil
 	}
-	// Register every non-owner arrival, including an unowned handoff gap with
-	// a preferred waiter. Otherwise later retries could jump earlier arrivals.
-	_, err = tx.Exec(ctx, `INSERT INTO http_inflight_waiters(actual_ip,task_id,attempt_no,worker_id,session_id,issuer_nonce,request_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, req.IP, taskID, req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce, req.ID)
-	if err != nil {
-		return out, err
-	}
-	if blocked {
+	// Fast path: when unblocked and no waiters exist for this IP, acquire without
+	// writing/deleting an ephemeral row in http_inflight_waiters.
+	hasWaiters := false
+	if !blocked {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM http_inflight_waiters WHERE actual_ip=$1)`, req.IP).Scan(&hasWaiters); err != nil {
+			return out, err
+		}
+		if hasWaiters {
+			var preferred bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT * FROM http_inflight_waiters WHERE actual_ip=$1 ORDER BY enqueue_no LIMIT 1) p WHERE worker_id=$2 AND session_id=$3 AND issuer_nonce=$4 AND task_id=$5 AND attempt_no=$6 AND request_id=$7)`, req.IP, req.WorkerID, req.SessionID, req.Nonce, taskID, req.AttemptNo, req.ID).Scan(&preferred)
+			if err != nil {
+				return out, err
+			}
+			if !preferred {
+				_, err = tx.Exec(ctx, `INSERT INTO http_inflight_waiters(actual_ip,task_id,attempt_no,worker_id,session_id,issuer_nonce,request_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, req.IP, taskID, req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce, req.ID)
+				return out, err
+			}
+		}
+	} else {
+		// Register every non-owner arrival, including an unowned handoff gap with
+		// a preferred waiter. Otherwise later retries could jump earlier arrivals.
+		_, err = tx.Exec(ctx, `INSERT INTO http_inflight_waiters(actual_ip,task_id,attempt_no,worker_id,session_id,issuer_nonce,request_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, req.IP, taskID, req.AttemptNo, req.WorkerID, req.SessionID, req.Nonce, req.ID)
+		if err != nil {
+			return out, err
+		}
 		_, err = tx.Exec(ctx, `UPDATE http_inflight_owners o SET want_yield=true WHERE actual_ip=$1 AND NOT want_yield AND EXISTS(SELECT 1 FROM target_quotas q WHERE q.epoch=o.id AND q.state<>'released')`, req.IP)
-		return out, err
-	}
-	var preferred bool
-	err = tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM (SELECT * FROM http_inflight_waiters WHERE actual_ip=$1 ORDER BY enqueue_no LIMIT 1) p WHERE worker_id<>$2 OR session_id<>$3 OR issuer_nonce<>$4 OR task_id<>$5 OR attempt_no<>$6 OR request_id<>$7)`, req.IP, req.WorkerID, req.SessionID, req.Nonce, taskID, req.AttemptNo, req.ID).Scan(&preferred)
-	if err != nil || !preferred {
 		return out, err
 	}
 	id := req.ID
@@ -195,7 +209,7 @@ func acquireHTTPInflight(ctx context.Context, tx pgx.Tx, taskID string, req http
 			err = errors.New("ownership quota remains fenced")
 		}
 	}
-	if err == nil {
+	if err == nil && hasWaiters {
 		_, err = tx.Exec(ctx, `DELETE FROM http_inflight_waiters WHERE actual_ip=$1 AND request_id=$2`, req.IP, req.ID)
 	}
 	return httpcredit.OwnershipResponse{Granted: err == nil, ID: id, TaskID: taskID, AttemptNo: req.AttemptNo}, err
@@ -281,12 +295,27 @@ func (s *Server) httpOwnership(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, "local fetch is not frozen for this task")
 			return
 		}
-		bound, bindErr := tx.Exec(r.Context(), `INSERT INTO http_endpoint_bindings(task_id,host,port,attempt_no,worker_id,session_id,connect_ip) VALUES($1,$2,$3,$4,$5,$6,$7)
+		bindingUnchanged := false
+		if req.Checkpoint != nil {
+			var boundIP string
+			if bindReadErr := tx.QueryRow(r.Context(), `SELECT host(connect_ip) FROM http_endpoint_bindings
+ WHERE task_id=$1 AND host=$2 AND port=$3 AND attempt_no=$4 AND worker_id=$5 AND session_id=$6`,
+				r.PathValue("id"), req.Host, req.Port, req.AttemptNo, req.WorkerID, req.SessionID).Scan(&boundIP); bindReadErr == nil {
+				if boundIP != req.IP {
+					writeError(w, 409, "HTTP endpoint connect IP changed")
+					return
+				}
+				bindingUnchanged = true
+			}
+		}
+		if !bindingUnchanged {
+			bound, bindErr := tx.Exec(r.Context(), `INSERT INTO http_endpoint_bindings(task_id,host,port,attempt_no,worker_id,session_id,connect_ip) VALUES($1,$2,$3,$4,$5,$6,$7)
  ON CONFLICT(task_id,host,port) DO UPDATE SET attempt_no=EXCLUDED.attempt_no,worker_id=EXCLUDED.worker_id,session_id=EXCLUDED.session_id,connect_ip=EXCLUDED.connect_ip
  WHERE http_endpoint_bindings.attempt_no<>EXCLUDED.attempt_no OR http_endpoint_bindings.worker_id<>EXCLUDED.worker_id OR http_endpoint_bindings.session_id<>EXCLUDED.session_id OR http_endpoint_bindings.connect_ip=EXCLUDED.connect_ip`, r.PathValue("id"), req.Host, req.Port, req.AttemptNo, req.WorkerID, req.SessionID, req.IP)
-		if bindErr != nil || bound.RowsAffected() != 1 {
-			writeError(w, 409, "HTTP endpoint connect IP changed")
-			return
+			if bindErr != nil || bound.RowsAffected() != 1 {
+				writeError(w, 409, "HTTP endpoint connect IP changed")
+				return
+			}
 		}
 	}
 	if req.Checkpoint != nil {
@@ -400,7 +429,11 @@ func (s *Server) httpOwnershipStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	// A reachable owner can also drain an unknown/revoking execution without a
 	// competing Agent. This only asks for stop proof; it never releases a quota.
-	rows, err := s.db.Query(r.Context(), `SELECT o.id FROM http_inflight_owners o JOIN target_quotas q ON q.epoch=o.id WHERE o.worker_id=$1 AND o.session_id=$2 AND o.issuer_nonce=$3 AND q.state<>'released' AND (o.want_yield OR q.state IN('suspect','revoking'))`, req.WorkerID, req.SessionID, req.Nonce)
+	rows, err := s.db.Query(r.Context(), `SELECT o.id FROM http_inflight_owners o JOIN target_quotas q ON q.epoch=o.id
+ WHERE o.worker_id=$1 AND o.session_id=$2 AND o.issuer_nonce=$3 AND o.want_yield AND q.state<>'released'
+ UNION
+ SELECT o.id FROM target_quotas q JOIN http_inflight_owners o ON o.id=q.epoch
+ WHERE q.worker_id=$1 AND q.session_id=$2 AND q.state IN('suspect','revoking') AND o.issuer_nonce=$3`, req.WorkerID, req.SessionID, req.Nonce)
 	if err != nil {
 		writeError(w, 503, "ownership status unavailable")
 		return

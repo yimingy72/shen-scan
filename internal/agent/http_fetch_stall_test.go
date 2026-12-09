@@ -181,3 +181,28 @@ func TestReleaseIdleHTTPOwnersExpiresAfterIdleAndThrottlesPoll(t *testing.T) {
 		t.Fatalf("expected FetchVersion=1 status polls throttled to <=1, got %d", statusPolls.Load())
 	}
 }
+
+func TestOwnershipRetryDelayAndClaimBackoff(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		d0 := ownershipRetryDelay(100, 0)
+		if d0 < 100*time.Millisecond || d0 >= 150*time.Millisecond {
+			t.Fatalf("attempt 0 retry delay out of bounds: %v", d0)
+		}
+		d5 := ownershipRetryDelay(100, 5)
+		if d5 < 300*time.Millisecond || d5 >= 450*time.Millisecond {
+			t.Fatalf("attempt 5 retry delay out of bounds: %v", d5)
+		}
+		b1 := emptyClaimBackoff(1)
+		if b1 < 200*time.Millisecond || b1 >= 300*time.Millisecond {
+			t.Fatalf("emptyClaims=1 backoff out of bounds: %v", b1)
+		}
+		b2 := emptyClaimBackoff(2)
+		if b2 < 400*time.Millisecond || b2 >= 600*time.Millisecond {
+			t.Fatalf("emptyClaims=2 backoff out of bounds: %v", b2)
+		}
+		b3 := emptyClaimBackoff(3)
+		if b3 < 800*time.Millisecond || b3 >= 1200*time.Millisecond {
+			t.Fatalf("emptyClaims=3 backoff out of bounds: %v", b3)
+		}
+	}
+}
