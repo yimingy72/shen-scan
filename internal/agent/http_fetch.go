@@ -364,7 +364,7 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	scopeCtx, cancel := context.WithCancel(ctx)
 	copyBase := *base
 	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), permitHost: permitHost, permitPort: permitPort, base: &copyBase,
-		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
+		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, responded: limit != nil && limit.responded, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
 	if b.fetchRateProfile != webevidence.HTTPRateFast {
 		owner.fetchSafeUsers.Add(1)
 	}

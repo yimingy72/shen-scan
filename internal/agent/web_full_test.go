@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -380,5 +381,72 @@ func TestValidateFullWebResultAlternateSchemeFailedTLSBeforeHTTP(t *testing.T) {
 	downgraded.Attempts = []webevidence.Response{okTLS, httpResp}
 	if validateFullWebResult(input, downgraded) == nil {
 		t.Fatal("accepted HTTP after established HTTPS response")
+	}
+}
+
+func TestWebFullActiveRespondedBoundaryAcrossSegments(t *testing.T) {
+	entry, _ := parseWebURL("http://127.0.0.1:8080/")
+	probe200 := webevidence.Response{URL: "http://127.0.0.1:8080/", ConnectIP: "127.0.0.1", StatusCode: 200}
+	probe0 := webevidence.Response{}
+	seg1OK := []webevidence.Response{{URL: "http://127.0.0.1:8080/prev", ConnectIP: "127.0.0.1", StatusCode: 200}}
+
+	if !hasVerifiedActiveOriginResponse(entry, "127.0.0.1", probe200, nil) {
+		t.Fatal("entry 200 did not mark origin as responded")
+	}
+	if !hasVerifiedActiveOriginResponse(entry, "127.0.0.1", probe0, seg1OK) {
+		t.Fatal("prior segment 200 did not mark origin as responded")
+	}
+	if hasVerifiedActiveOriginResponse(entry, "127.0.0.1", probe0, nil) {
+		t.Fatal("unresponded origin falsely marked responded")
+	}
+	if hasVerifiedActiveOriginResponse(entry, "127.0.0.2", probe200, nil) {
+		t.Fatal("different IP response falsely marked responded")
+	}
+
+	// Verify startHTTPFetch initialized with responded=true survives 3 consecutive path resets and serves 4th.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/reset") {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					if tcp, ok := conn.(*net.TCPConn); ok {
+						_ = tcp.SetLinger(0)
+					}
+					_ = conn.Close()
+				}
+			}
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "seg-ok")
+	}))
+	defer srv.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	base, _ := url.Parse(srv.URL + "/")
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{networkTimeout: time.Second, noRetry: true, responded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	for seq := int64(1); seq <= 3; seq++ {
+		res := fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: seq,
+			ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: fmt.Sprintf("%s/reset/%d", srv.URL, seq),
+		})
+		if res.Response != nil {
+			t.Fatalf("expected reset failure at seq=%d, got %+v", seq, res)
+		}
+	}
+	res4 := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 4,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: srv.URL + "/ok4",
+	})
+	if res4.Response == nil || res4.Response.StatusCode != 200 || res4.StopReason == "fetch_circuit_open" {
+		t.Fatalf("responded-seeded active fetch tripped permanent circuit on 4th path: %+v", res4)
 	}
 }

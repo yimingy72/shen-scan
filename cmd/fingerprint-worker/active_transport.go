@@ -111,6 +111,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 		u, parseErr := url.Parse(e.URL)
 		if parseErr == nil && sameActiveOrigin(u, target) && e.StatusCode >= 100 && e.StatusCode <= 599 &&
 			(e.ConnectIP == "" || e.ConnectIP == a.ConnectIP) && (e.Host == "" || e.Host == activeHost(input, target)) {
+			t.responded = true
 			if explicitActiveBlock(e.StatusCode, e.Headers) {
 				t.stopErr = errTargetBlocked
 			}
@@ -296,6 +297,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 		cached, ok := t.cache[key]
 		if ok {
 			t.reused++
+			if cached.response.StatusCode > 0 {
+				t.responded = true
+			}
 			t.mu.Unlock()
 			return cached.replay(request), nil
 		}
@@ -313,6 +317,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				}
 				t.mu.Lock()
 				t.reused++
+				if existing.response.response.StatusCode > 0 {
+					t.responded = true
+				}
 				t.mu.Unlock()
 				return existing.response.replay(request), nil
 			}

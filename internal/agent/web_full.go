@@ -215,7 +215,8 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 			segmentDeadline = progress.Deadline
 		}
 		activeInput := webevidence.ProbeRequest{ID: matchID, Identity: identity, URL: activeEntry.String(), ConnectIP: ip, Host: activeEntry.Host, SNI: activeEntry.Hostname()}
-		closeAdmission, err = startWebFetch(segmentCtx, &activeInput, activeEntry, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed)})
+		originResponded := hasVerifiedActiveOriginResponse(activeEntry, ip, probe.Response, responses)
+		closeAdmission, err = startWebFetch(segmentCtx, &activeInput, activeEntry, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed), responded: originResponded})
 		if err != nil {
 			return err
 		}
@@ -280,7 +281,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		progress.Complete = match.Active.Complete
 		progress.StopReason = match.Active.StopReason
 		checkpoint := fullWebObservation(obs, probe, match, payload, progress)
-		if progress.StopReason == "target_unreachable" && hasActiveHTTPResponse(match.Active) {
+		if progress.StopReason == "target_unreachable" && hasVerifiedActiveOriginResponse(activeEntry, ip, probe.Response, append(append([]webevidence.Response(nil), responses...), match.Active.Responses...)) {
 			progress.StopReason = "active_partial_errors"
 			checkpoint = fullWebObservation(obs, probe, match, payload, progress)
 		}
@@ -347,12 +348,19 @@ func retainedFullResponses(old, next []webevidence.Response) []webevidence.Respo
 	return retained
 }
 
-func hasActiveHTTPResponse(active *webevidence.ActiveResult) bool {
-	if active == nil {
-		return false
+func hasVerifiedActiveOriginResponse(entry *url.URL, fixedIP string, probe webevidence.Response, responses []webevidence.Response) bool {
+	check := func(r webevidence.Response) bool {
+		if r.StatusCode < 100 || r.StatusCode > 599 || entry == nil {
+			return false
+		}
+		u, err := parseWebURL(r.URL)
+		return err == nil && r.ConnectIP == fixedIP && u.Scheme == entry.Scheme && sameAuthority(entry, u)
 	}
-	for _, r := range active.Responses {
-		if r.StatusCode > 0 {
+	if check(probe) {
+		return true
+	}
+	for _, r := range responses {
+		if check(r) {
 			return true
 		}
 	}

@@ -76,8 +76,8 @@ func TestActiveExactReplayAndNetworkCircuit(t *testing.T) {
 		t.Fatal("different header identity reused a response")
 	}
 
-	// A previously responsive origin can go offline. Repeat failures at one
-	// URL count once; local admission errors break the consecutive failure run.
+	// An unresponded dead origin trips errTargetUnreachable after 3 distinct failures.
+	// Repeat failures at one URL count once; local admission errors break the run.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func TestActiveExactReplayAndNetworkCircuit(t *testing.T) {
 	input.Active.Host = listener.Addr().String()
 	listener.Close()
 	target, _ = url.Parse(input.Active.EntryURL)
-	input.Response = webevidence.Response{URL: input.Active.EntryURL, StatusCode: 200}
+	input.Response = webevidence.Response{}
 	input.Active.Responses = nil
 	dead := create()
 	for _, path := range []string{"/repeat", "/repeat", "/second"} {
@@ -147,6 +147,40 @@ func TestActiveExactReplayAndNetworkCircuit(t *testing.T) {
 		t.Fatalf("subsequent valid path failed after 3 path resets: %v", err)
 	}
 	live.close()
+
+	// (a) Entry 200 -> first 3 active paths reset -> 4th valid path still executes.
+	input.Response = webevidence.Response{URL: liveSrv.URL, ConnectIP: "127.0.0.1", Host: liveParsed.Host, StatusCode: 200}
+	input.Active.Responses = nil
+	entrySeeded := create()
+	for _, p := range []string{"/reset-entry-1", "/reset-entry-2", "/reset-entry-3"} {
+		if err := fetch(entrySeeded, p, "a"); err == nil {
+			t.Fatalf("reset path %s unexpectedly succeeded", p)
+		}
+	}
+	if entrySeeded.stopError() != nil {
+		t.Fatalf("entry-200 transport tripped circuit on first 3 resets: %v", entrySeeded.stopError())
+	}
+	if err := fetch(entrySeeded, "/ok-entry-4", "a"); err != nil {
+		t.Fatalf("4th valid path failed after entry 200 + 3 resets: %v", err)
+	}
+	entrySeeded.close()
+
+	// (b) Previous segment 200 (with empty entry Response) -> new segment first 3 paths reset -> 4th path still executes.
+	input.Response = webevidence.Response{}
+	input.Active.Responses = []webevidence.Response{{URL: liveSrv.URL + "/prev-seg", ConnectIP: "127.0.0.1", Host: liveParsed.Host, StatusCode: 200}}
+	prevSegSeeded := create()
+	for _, p := range []string{"/reset-seg-1", "/reset-seg-2", "/reset-seg-3"} {
+		if err := fetch(prevSegSeeded, p, "a"); err == nil {
+			t.Fatalf("reset path %s unexpectedly succeeded", p)
+		}
+	}
+	if prevSegSeeded.stopError() != nil {
+		t.Fatalf("prior-segment-200 transport tripped circuit on first 3 resets: %v", prevSegSeeded.stopError())
+	}
+	if err := fetch(prevSegSeeded, "/ok-seg-4", "a"); err != nil {
+		t.Fatalf("4th valid path failed after prior segment 200 + 3 resets: %v", err)
+	}
+	prevSegSeeded.close()
 
 	for _, test := range []struct {
 		status  int

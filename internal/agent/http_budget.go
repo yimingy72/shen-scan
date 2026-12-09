@@ -358,6 +358,7 @@ type webAdmissionLimit struct {
 	permitPort     string // Original assignment port when execution follows a verified upgrade.
 	networkTimeout time.Duration
 	noRetry        bool
+	responded      bool
 }
 
 func startWebAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool) (string, string, func(), error) {
