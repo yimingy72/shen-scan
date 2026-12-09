@@ -181,18 +181,21 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if err != nil || ip != p.BrowserConnectIP {
 		return finish("browser pinned address is not authorized", "browser-assignment-error")
 	}
-	releaseIP, err := a.acquireHelperHTTPTarget(ctx, ip)
-	if err != nil {
-		return context.Cause(ctx)
-	}
-	defer releaseIP()
 	remaining := browserMaxRequests - p.BrowserRequestsUsed
-	if remaining <= 0 {
+	if remaining < 0 {
+		remaining = 0
+	}
+	if remaining == 0 && p.BrowserSeed == nil {
 		return finish("browser cumulative request budget exhausted", "cumulative-budget")
 	}
 	if p.BrowserDeadline.IsZero() || !time.Now().Before(p.BrowserDeadline) {
 		return finish("browser cumulative deadline exhausted", "cumulative-deadline")
 	}
+	releaseIP, err := a.acquireHelperHTTPTarget(ctx, ip)
+	if err != nil {
+		return context.Cause(ctx)
+	}
+	defer releaseIP()
 	pageTimeout := 10 * time.Second
 	if p.WebScanOptions != nil && p.WebScanOptions.Screenshot {
 		pageTimeout = 20 * time.Second
@@ -221,19 +224,28 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 			result.ID = id
 		}
 		attemptRemaining := remaining - budget.count()
-		if attemptRemaining <= 0 {
+		if attemptRemaining < 0 {
+			attemptRemaining = 0
+		}
+		if attemptRemaining == 0 && p.BrowserSeed == nil {
 			return finish("browser cumulative request budget exhausted", "cumulative-budget")
 		}
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		priorRequests = budget.count()
-		input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, MaxRequests: attemptRemaining, EntryTimeoutMillis: int(pageTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed, RenderScope: task.RunID}
-		closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: attemptRemaining})
-		if err != nil {
-			return finish(err.Error())
+		entryTimeout := pageTimeout
+		if until := time.Until(p.BrowserDeadline); until > 4*time.Second && until-2500*time.Millisecond < entryTimeout {
+			entryTimeout = until - 2500*time.Millisecond
 		}
-		closeFetch = closeAdmission
+		priorRequests = budget.count()
+		input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, MaxRequests: attemptRemaining, EntryTimeoutMillis: int(entryTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed, RenderScope: task.RunID}
+		if attemptRemaining > 0 {
+			closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: attemptRemaining})
+			if err != nil {
+				return finish(err.Error())
+			}
+			closeFetch = closeAdmission
+		}
 		// IP/helper/pool admission consumes the fixed task budget, not the page's
 		// render budget. The helper starts that one deadline after acquiring a slot.
 		// Reclaim idle fingerprint-worker memory before helperHTTPExecution acquires
@@ -252,12 +264,16 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
-			if attempt == 0 && isTransientBrowserFailure(err.Error()) && time.Until(p.BrowserDeadline) > 5*time.Second && remaining-budget.count() > 0 {
+			if attempt == 0 && isTransientBrowserFailure(err.Error()) && time.Until(p.BrowserDeadline) > 5*time.Second && (remaining-budget.count() > 0 || p.BrowserSeed != nil) {
 				if closeErr := closeFetch(); closeErr != nil {
 					return finish(closeErr.Error())
 				}
 				closeFetch = func() error { return nil }
-				a.browser.stop()
+				if strings.Contains(strings.ToLower(err.Error()), "browser helper ipc unresponsive") {
+					a.browser.stop()
+				} else {
+					a.browser.stopIfIdle()
+				}
 				continue
 			}
 			result.Requests = budget.count() - priorRequests
@@ -278,12 +294,12 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		if err = json.Unmarshal(output, &collected); err != nil {
 			return finish("invalid browser helper JSON", "browser-protocol-error")
 		}
-		if attempt == 0 && !collected.Complete && isTransientBrowserFailure(collected.Error) && ctx.Err() == nil && time.Until(p.BrowserDeadline) > 5*time.Second && remaining-budget.count() > 0 {
+		if attempt == 0 && !collected.Complete && isTransientBrowserFailure(collected.Error) && ctx.Err() == nil && time.Until(p.BrowserDeadline) > 5*time.Second && (remaining-budget.count() > 0 || p.BrowserSeed != nil) {
 			if closeErr := closeFetch(); closeErr != nil {
 				return finish(closeErr.Error())
 			}
 			closeFetch = func() error { return nil }
-			a.browser.stop()
+			a.browser.stopIfIdle()
 			continue
 		}
 		break
@@ -415,6 +431,13 @@ func (p *browserProcess) needsStart() bool {
 
 func (p *browserProcess) run(ctx context.Context, binary string, input webevidence.BrowserRequest, resources *resourceSampler) ([]byte, error) {
 	return p.runMultiplexed(ctx, binary, input, resources)
+}
+func (p *browserProcess) stopIfIdle() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.pending) == 0 {
+		p.stopLocked()
+	}
 }
 func (p *browserProcess) stop() { p.mu.Lock(); defer p.mu.Unlock(); p.stopLocked() }
 func (p *browserProcess) stopLocked() {

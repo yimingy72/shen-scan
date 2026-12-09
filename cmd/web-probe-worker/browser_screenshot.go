@@ -63,13 +63,13 @@ func browserCaptureReadyScreenshot(ctx context.Context, page *rod.Page, backend 
 	// A legitimate empty/white page is valid. Retry only when its live DOM also
 	// looks like an uninitialized application, using the original page budget.
 	shell, err := page.Context(ctx).Eval(`() => !!(document.body && document.body.innerText.trim().length < 40 &&
- document.scripts.length && document.querySelector('#root,#app,#__next,[data-reactroot],app-root'))`)
+ document.scripts.length && document.querySelector('#root,#app,#__next,#__nuxt,[data-reactroot],app-root,#main,.app'))`)
 	if err != nil || !shell.Value.Bool() {
 		return shot, false
 	}
 	retried := false
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) > 1500*time.Millisecond {
-		waitBrowserSettle(ctx, page, inFlight, 650*time.Millisecond)
+		waitBrowserSPAHydration(ctx, page, inFlight)
 		retry := browserCaptureScreenshot(page, backend)
 		retried = true
 		if len(retry.PNG) > 0 {
@@ -83,6 +83,62 @@ func browserCaptureReadyScreenshot(ctx context.Context, page *rod.Page, backend 
 		shot.StopReason = "blank-spa-recaptured"
 	}
 	return shot, retried
+}
+
+func waitBrowserSPAHydration(ctx context.Context, page *rod.Page, inFlight *atomic.Int32) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return
+	}
+	available := time.Until(deadline) - 900*time.Millisecond
+	if available <= 0 {
+		return
+	}
+	window := min(2800*time.Millisecond, available)
+	hydrateCtx, cancel := context.WithTimeout(ctx, window)
+	defer cancel()
+	started := time.Now()
+	var quietSince time.Time
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	for hydrateCtx.Err() == nil {
+		res, err := page.Context(hydrateCtx).Eval(`() => {
+ const ready = document.readyState === "complete" &&
+  (!document.fonts || document.fonts.status === "loaded") &&
+  Array.from(document.images).every(image => image.complete);
+ const hydrated = !!(document.body && (document.body.innerText.trim().length >= 40 ||
+  document.querySelector('input,button,form,table,canvas,svg,img')));
+ return {ready, hydrated};
+}`)
+		if err != nil && !isTransientNavError(err) {
+			return
+		}
+		ready := err == nil && res.Value.Get("ready").Bool()
+		hydrated := err == nil && res.Value.Get("hydrated").Bool()
+		if ready && inFlight.Load() == 0 {
+			if quietSince.IsZero() {
+				quietSince = time.Now()
+			}
+			elapsed := time.Since(started)
+			quietFor := time.Since(quietSince)
+			if (hydrated && elapsed >= 350*time.Millisecond && quietFor >= 150*time.Millisecond) ||
+				(elapsed >= 650*time.Millisecond && quietFor >= 300*time.Millisecond) {
+				paintCtx, stopPaint := context.WithTimeout(hydrateCtx, 250*time.Millisecond)
+				options := rod.Eval(`async () => { await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }`)
+				options.AwaitPromise = true
+				_, _ = page.Context(paintCtx).Evaluate(options)
+				stopPaint()
+				return
+			}
+		} else {
+			quietSince = time.Time{}
+		}
+		select {
+		case <-ticker.C:
+		case <-hydrateCtx.Done():
+			return
+		}
+	}
 }
 
 func browserScreenshotNearWhite(shot *webevidence.BrowserScreenshot) bool {
