@@ -25,10 +25,13 @@ class AgentBootstrapTest(unittest.TestCase):
     def test_browser_timeout_kills_descendants(self):
         self.run_bootstrap("timeout")
 
+    def test_browser_timeout_env_override(self):
+        self.run_bootstrap("success", extra_env={"SCAN_BROWSER_INSTALL_TIMEOUT": "22m"}, expected_timeout="22m")
+
     def test_required_tool_failure_stops_bootstrap(self):
         self.run_bootstrap("required-failure")
 
-    def run_bootstrap(self, mode):
+    def run_bootstrap(self, mode, extra_env=None, expected_timeout="15m"):
         timeout_binary = shutil.which("timeout")
         self.assertIsNotNone(timeout_binary, "GNU timeout is required")
         with tempfile.TemporaryDirectory(prefix="shen-bootstrap-test-") as directory:
@@ -61,9 +64,9 @@ printf '%s\\n' fixture-bundle
             executable(mock_bin / "systemctl", '''
 printf '%s\\n' "$*" >> "$TEST_ROOT/systemctl-calls"
 ''')
-            executable(mock_bin / "timeout", '''
+            executable(mock_bin / "timeout", f'''
 test "$1" = --signal=KILL
-test "$2" = 5m
+test "$2" = {expected_timeout}
 shift 2
 exec "$TEST_TIMEOUT" --signal=KILL 0.4s "$@"
 ''')
@@ -101,6 +104,9 @@ esac
             (source / "agent-bootstrap.sh").chmod(0o755)
             environment = dict(os.environ, TEST_MODE=mode, TEST_ROOT=str(root), TEST_TIMEOUT=timeout_binary,
                                PATH=f"{mock_bin}:{tool_bin}:/usr/bin:/bin")
+            environment.pop("SCAN_BROWSER_INSTALL_TIMEOUT", None)
+            if extra_env:
+                environment.update(extra_env)
             process = subprocess.Popen([str(source / "agent-bootstrap.sh"), str(source)], env=environment,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
             try:

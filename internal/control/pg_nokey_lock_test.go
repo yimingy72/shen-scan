@@ -18,6 +18,44 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func TestApplyDBPoolConfigDefaultsAndOverride(t *testing.T) {
+	t.Setenv("SCAN_DB_MAX_CONNS", "")
+	dsn := "postgres://user:pass@127.0.0.1:5432/db"
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyDBPoolConfig(cfg, dsn)
+	if cfg.MaxConns != defaultDBMaxConns || cfg.MinConns != defaultDBMinConns ||
+		cfg.MaxConnIdleTime != defaultDBMaxConnIdleTime || cfg.MaxConnLifetime != defaultDBMaxConnLifetime {
+		t.Fatalf("unexpected defaults: max=%d min=%d idle=%v life=%v",
+			cfg.MaxConns, cfg.MinConns, cfg.MaxConnIdleTime, cfg.MaxConnLifetime)
+	}
+
+	t.Setenv("SCAN_DB_MAX_CONNS", "1")
+	cfgMin, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyDBPoolConfig(cfgMin, dsn)
+	if cfgMin.MaxConns != 1 || cfgMin.MinConns != 1 {
+		t.Fatalf("expected MinConns clamped to MaxConns=1, got max=%d min=%d", cfgMin.MaxConns, cfgMin.MinConns)
+	}
+
+	t.Setenv("SCAN_DB_MAX_CONNS", "")
+	explicitDSN := "postgres://user:pass@127.0.0.1:5432/db?pool_max_conns=14&pool_min_conns=3&pool_max_conn_idle_time=5m&pool_max_conn_lifetime=30m"
+	cfgExplicit, err := pgxpool.ParseConfig(explicitDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyDBPoolConfig(cfgExplicit, explicitDSN)
+	if cfgExplicit.MaxConns != 14 || cfgExplicit.MinConns != 3 ||
+		cfgExplicit.MaxConnIdleTime != 5*time.Minute || cfgExplicit.MaxConnLifetime != 30*time.Minute {
+		t.Fatalf("explicit DSN settings overwritten: max=%d min=%d idle=%v life=%v",
+			cfgExplicit.MaxConns, cfgExplicit.MinConns, cfgExplicit.MaxConnIdleTime, cfgExplicit.MaxConnLifetime)
+	}
+}
+
 func TestPostgresRunNoKeyUpdateDoesNotBlockTaskPayloadUpdate(t *testing.T) {
 	s, _ := newPolicyTestServer(t, "nokey_lock")
 	if got := s.db.Config().MaxConns; got != defaultDBMaxConns {

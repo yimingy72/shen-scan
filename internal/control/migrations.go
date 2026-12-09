@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS target_quotas (
 ALTER TABLE target_quotas DROP CONSTRAINT IF EXISTS target_quotas_task_id_fkey;
 CREATE INDEX IF NOT EXISTS target_quotas_occupied_idx ON target_quotas(scope,dimension) WHERE state<>'released';
 CREATE INDEX IF NOT EXISTS target_quotas_worker_idx ON target_quotas(worker_id,session_id,state);
+CREATE INDEX IF NOT EXISTS target_quotas_unreleased_state_idx ON target_quotas(state,dimension,scope) INCLUDE(worker_id,session_id) WHERE state<>'released';
 CREATE TABLE IF NOT EXISTS port_start_tickets (
  worker_id text NOT NULL REFERENCES workers(id),session_id text NOT NULL,request_id text NOT NULL,
  root_task_id text NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -160,6 +161,7 @@ CREATE INDEX IF NOT EXISTS tasks_queued_claim_idx ON tasks(run_id,type,COALESCE(
 CREATE INDEX IF NOT EXISTS tasks_retry_claim_idx ON tasks(run_id,type,COALESCE(payload->>'phase',''),created_at,id) WHERE (state='queued' AND attempt_no>0) OR state='leased';
 CREATE INDEX IF NOT EXISTS tasks_worker_reserved_idx ON tasks(worker_id,session_id,reserved_until) WHERE state='queued' AND worker_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tasks_worker_target_active_idx ON tasks(worker_id,session_id,target_key,type,lease_until) WHERE state='leased';
+CREATE INDEX IF NOT EXISTS tasks_worker_stop_idx ON tasks(worker_id,session_id,state,lease_until) WHERE worker_id IS NOT NULL AND state IN('leased','cancelled');
 CREATE INDEX IF NOT EXISTS port_start_tickets_root_idx ON port_start_tickets(root_task_id) WHERE task_id IS NULL;
 CREATE INDEX IF NOT EXISTS target_quotas_task_active_idx ON target_quotas(task_id,attempt_no) WHERE state IN('active','suspect','revoking');
 CREATE INDEX IF NOT EXISTS tasks_missing_target_idx ON tasks(id) WHERE target_key='';

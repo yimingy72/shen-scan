@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	randv2 "math/rand/v2"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -257,6 +258,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		go a.metadataLoop(ctx)
 	}
 
+	emptyClaims := 0
 	for {
 		if ctx.Err() != nil {
 			a.cancelAll(context.Cause(ctx))
@@ -281,6 +283,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return context.Cause(ctx)
 		}
 		if a.drainState.Load() != drainNone {
+			emptyClaims = 0
 			select {
 			case <-ctx.Done():
 			case <-a.taskFinished:
@@ -289,6 +292,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		task, err := a.claimAvailable(ctx)
 		if err != nil {
+			emptyClaims = 0
 			if ctx.Err() == nil {
 				a.log.Warn("claim failed", "error", err)
 				timer := time.NewTimer(500 * time.Millisecond)
@@ -301,10 +305,12 @@ func (a *Agent) Run(ctx context.Context) error {
 			continue
 		}
 		if task != nil {
+			emptyClaims = 0
 			a.startTask(ctx, *task)
 			continue
 		}
-		timer := time.NewTimer(200 * time.Millisecond)
+		emptyClaims++
+		timer := time.NewTimer(emptyClaimBackoff(emptyClaims))
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
@@ -314,6 +320,7 @@ func (a *Agent) Run(ctx context.Context) error {
 				}
 			}
 		case <-a.taskFinished:
+			emptyClaims = 0
 			if !timer.Stop() {
 				select {
 				case <-timer.C:
@@ -323,6 +330,17 @@ func (a *Agent) Run(ctx context.Context) error {
 		case <-timer.C:
 		}
 	}
+}
+
+func emptyClaimBackoff(emptyClaims int) time.Duration {
+	delay := 200 * time.Millisecond
+	switch {
+	case emptyClaims >= 3:
+		delay = 800 * time.Millisecond
+	case emptyClaims == 2:
+		delay = 400 * time.Millisecond
+	}
+	return delay + randv2.N(delay/2)
 }
 
 func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
@@ -428,7 +446,7 @@ func (a *Agent) claimAvailable(ctx context.Context) (*Task, error) {
 			}
 			return task, nil
 		}
-		a.nextBrowserPoll = time.Now().Add(200 * time.Millisecond)
+		a.nextBrowserPoll = time.Now().Add(2*time.Second + randv2.N(500*time.Millisecond))
 	}
 	options := a.claimOptions()
 	startupWave := min(cap(a.probeSlots), max(2, 2*runtime.GOMAXPROCS(0)))
