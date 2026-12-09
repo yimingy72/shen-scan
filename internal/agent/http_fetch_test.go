@@ -1203,3 +1203,113 @@ func TestHTTPFetchQueuedPlainHTTPBlockedAfterConcurrentHTTPSLock(t *testing.T) {
 		t.Fatalf("plain http touched wire after https lock: plainHits=%d accepted=%d", plainHits.Load(), accepted.Load())
 	}
 }
+
+func TestHTTPFetchConc2PlainDialBlockedAfterConcurrentHTTPSLock(t *testing.T) {
+	rawLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted, plainHits atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil {
+			plainHits.Add(1)
+			http.Error(w, "plain http reached handler", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "https-ok")
+	}))
+	srv.Listener = &peekRejectPlainListener{Listener: rawLn, accepted: &accepted, plainHits: &plainHits}
+	srv.StartTLS()
+	defer srv.Close()
+
+	_, portStr, _ := net.SplitHostPort(rawLn.Addr().String())
+	var port int
+	_, _ = fmt.Sscanf(portStr, "%d", &port)
+
+	a, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast // conc=2 when healthy
+	httpBase, _ := url.Parse(strings.Replace(srv.URL, "https://", "http://", 1) + "/")
+	b.task.Payload, _ = json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: port, URL: ""}},
+		"max_requests":       16,
+	})
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", httpBase, true, &webAdmissionLimit{networkTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	var scope *httpFetch
+	a.httpFetches.mu.Lock()
+	for s := range a.httpFetches.scopes {
+		if s.identity == identity {
+			scope = s
+			break
+		}
+	}
+	a.httpFetches.mu.Unlock()
+	if scope == nil {
+		t.Fatal("missing httpFetch scope")
+	}
+	scope.owner.fetchHealthy.Store(true)
+	if scope.owner.fetchConcurrency(webevidence.HTTPRateFast) != 2 {
+		t.Fatalf("expected conc=2 on healthy fast-nomiss owner")
+	}
+
+	plainDialing := make(chan struct{})
+	releasePlainDial := make(chan struct{})
+	var dialCalls atomic.Int32
+	scope.dialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		if dialCalls.Add(1) == 1 {
+			close(plainDialing)
+			select {
+			case <-releasePlainDial:
+			case <-dialCtx.Done():
+				return nil, dialCtx.Err()
+			}
+		}
+		return (&net.Dialer{}).DialContext(dialCtx, network, addr)
+	}
+
+	var httpRes webevidence.FetchResponse
+	httpDone := make(chan struct{})
+	go func() {
+		defer close(httpDone)
+		httpRes = fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+			ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: httpBase.String() + "plain-paused-in-dial",
+		})
+	}()
+
+	select {
+	case <-plainDialing:
+	case <-time.After(2 * time.Second):
+		t.Fatal("plain http request did not reach borrowConn dial stage")
+	}
+
+	// While plain HTTP is paused inside borrowConn dial, concurrent HTTPS succeeds under conc=2 and locks HTTPS.
+	httpsRes := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 2,
+		ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: srv.URL + "/lock-https",
+	})
+	if httpsRes.Response == nil || httpsRes.Response.StatusCode != http.StatusOK || !scope.isHTTPSLocked() {
+		close(releasePlainDial)
+		t.Fatalf("concurrent https request failed to lock HTTPS: %+v locked=%v", httpsRes, scope.isHTTPSLocked())
+	}
+
+	// Release the paused plain HTTP dial: it must be blocked before req.Write and send 0 wire bytes.
+	close(releasePlainDial)
+	<-httpDone
+
+	if httpRes.Response != nil || httpRes.ActualSent || httpRes.StopReason != "https to http downgrade blocked" {
+		t.Fatalf("dial-paused plain http was not blocked after https lock: %+v", httpRes)
+	}
+	if plainHits.Load() != 0 {
+		t.Fatalf("plain http wrote bytes to wire after https lock: plainHits=%d", plainHits.Load())
+	}
+}

@@ -238,6 +238,7 @@ type httpFetch struct {
 	once                   sync.Once
 	closeErr               error
 	stateMu                sync.Mutex
+	httpsWriteMu           sync.RWMutex
 	low                    int64
 	executed               map[int64]struct{}
 	inFlight               map[int64]chan struct{}
@@ -251,6 +252,7 @@ type httpFetch struct {
 	connMu                 sync.Mutex
 	idleConns              []*httpFetchConn
 	activeConns            map[*httpFetchConn]struct{}
+	dialContext            func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Reusing an IP epoch still needs this task's frozen cumulative allowance.
@@ -611,14 +613,18 @@ func (p *httpFetch) isResponded() bool {
 	return p.responded
 }
 
-func (p *httpFetch) isHTTPSDowngrade(u *url.URL) bool {
-	if u == nil || !strings.EqualFold(u.Scheme, "http") {
-		return false
-	}
+func (p *httpFetch) isHTTPSLocked() bool {
 	p.stateMu.Lock()
 	locked := p.httpsLocked
 	p.stateMu.Unlock()
 	return locked
+}
+
+func (p *httpFetch) isHTTPSDowngrade(u *url.URL) bool {
+	if u == nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	return p.isHTTPSLocked()
 }
 
 func (p *httpFetch) consumeLocked() bool {
@@ -773,7 +779,18 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 	deadline, _ := netCtx.Deadline()
 	_ = fc.conn.SetDeadline(deadline)
 	writer := &httpFetchWriter{Writer: fc.conn}
-	err = req.Write(writer)
+	if strings.EqualFold(req.URL.Scheme, "http") {
+		p.httpsWriteMu.RLock()
+		if p.isHTTPSDowngrade(req.URL) {
+			p.httpsWriteMu.RUnlock()
+			result.StopReason = "https to http downgrade blocked"
+			return
+		}
+		err = req.Write(writer)
+		p.httpsWriteMu.RUnlock()
+	} else {
+		err = req.Write(writer)
+	}
 	result.ActualSent = writer.sent
 	endLane(result.ActualSent)
 	ended = true
@@ -870,13 +887,24 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 	}
 	result.Response = evidence
 	if evidence.StatusCode > 0 {
-		p.stateMu.Lock()
-		p.responded = true
-		p.consecutiveDead = 0
-		if req.URL.Scheme == "https" || redirectUpgradesToHTTPS(req.URL, evidence.StatusCode, evidence.Headers) {
+		lockHTTPS := req.URL.Scheme == "https" || redirectUpgradesToHTTPS(req.URL, evidence.StatusCode, evidence.Headers)
+		if lockHTTPS && !p.isHTTPSLocked() {
+			p.httpsWriteMu.Lock()
+			p.stateMu.Lock()
+			p.responded = true
+			p.consecutiveDead = 0
 			p.httpsLocked = true
+			p.stateMu.Unlock()
+			p.httpsWriteMu.Unlock()
+		} else {
+			p.stateMu.Lock()
+			p.responded = true
+			p.consecutiveDead = 0
+			if lockHTTPS {
+				p.httpsLocked = true
+			}
+			p.stateMu.Unlock()
 		}
-		p.stateMu.Unlock()
 	}
 	return
 }
@@ -911,7 +939,11 @@ func (p *httpFetch) borrowConn(netCtx context.Context, req *http.Request, origin
 	if dialErr != nil || ip != p.ip {
 		return nil, "fetch_target_guard", dialErr
 	}
-	conn, dialErr := (&net.Dialer{}).DialContext(netCtx, "tcp", net.JoinHostPort(ip, urlPort(req.URL)))
+	dial := (&net.Dialer{}).DialContext
+	if p.dialContext != nil {
+		dial = p.dialContext
+	}
+	conn, dialErr := dial(netCtx, "tcp", net.JoinHostPort(ip, urlPort(req.URL)))
 	if dialErr != nil {
 		return nil, "fetch_network_error", dialErr
 	}
