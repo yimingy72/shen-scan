@@ -552,16 +552,11 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 			p.budget.fetchCounts[p.ip] = c
 			p.budget.fetchMu.Unlock()
 		}
-		if result.Response != nil && result.Response.StatusCode > 0 {
-			p.stateMu.Lock()
-			p.responded = true
-			p.consecutiveDead = 0
-			if u.Scheme == "https" || redirectUpgradesToHTTPS(u, result.Response.StatusCode, result.Response.Headers) {
-				p.httpsLocked = true
-			}
-			p.stateMu.Unlock()
-		}
 		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast || (p.limit != nil && p.limit.noRetry) {
+			break
+		}
+		if p.isHTTPSDowngrade(u) {
+			result = fail("https to http downgrade blocked")
 			break
 		}
 		if !p.isResponded() {
@@ -614,6 +609,16 @@ func (p *httpFetch) isResponded() bool {
 	p.stateMu.Lock()
 	defer p.stateMu.Unlock()
 	return p.responded
+}
+
+func (p *httpFetch) isHTTPSDowngrade(u *url.URL) bool {
+	if u == nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	p.stateMu.Lock()
+	locked := p.httpsLocked
+	p.stateMu.Unlock()
+	return locked
 }
 
 func (p *httpFetch) consumeLocked() bool {
@@ -721,6 +726,10 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 			endLane(result.ActualSent)
 		}
 	}()
+	if p.isHTTPSDowngrade(req.URL) {
+		result.StopReason = "https to http downgrade blocked"
+		return
+	}
 	networkTimeout := 8 * time.Second
 	if p.limit != nil && p.limit.networkTimeout > 0 {
 		networkTimeout = p.limit.networkTimeout
@@ -860,6 +869,15 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 		evidence.HeaderRaw = header.String() + "\r\n"
 	}
 	result.Response = evidence
+	if evidence.StatusCode > 0 {
+		p.stateMu.Lock()
+		p.responded = true
+		p.consecutiveDead = 0
+		if req.URL.Scheme == "https" || redirectUpgradesToHTTPS(req.URL, evidence.StatusCode, evidence.Headers) {
+			p.httpsLocked = true
+		}
+		p.stateMu.Unlock()
+	}
 	return
 }
 

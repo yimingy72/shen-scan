@@ -1051,3 +1051,155 @@ func TestHTTPFetchQueueWaitDoesNotConsumeWireSlotTimeout(t *testing.T) {
 		}
 	}
 }
+
+type prefixConn struct {
+	net.Conn
+	prefix []byte
+}
+
+func (c *prefixConn) Read(p []byte) (int, error) {
+	if len(c.prefix) > 0 {
+		n := copy(p, c.prefix)
+		c.prefix = c.prefix[n:]
+		return n, nil
+	}
+	return c.Conn.Read(p)
+}
+
+type peekRejectPlainListener struct {
+	net.Listener
+	accepted  *atomic.Int32
+	plainHits *atomic.Int32
+}
+
+func (l *peekRejectPlainListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		l.accepted.Add(1)
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		var first [1]byte
+		n, readErr := conn.Read(first[:])
+		_ = conn.SetReadDeadline(time.Time{})
+		if readErr == nil && n == 1 && first[0] != 0x16 {
+			l.plainHits.Add(1)
+			conn.Close()
+			continue
+		}
+		return &prefixConn{Conn: conn, prefix: first[:n]}, nil
+	}
+}
+
+func TestHTTPFetchQueuedPlainHTTPBlockedAfterConcurrentHTTPSLock(t *testing.T) {
+	rawLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted, plainHits atomic.Int32
+	tlsStarted := make(chan struct{})
+	releaseHTTPS := make(chan struct{})
+	var startedOnce sync.Once
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil {
+			plainHits.Add(1)
+			http.Error(w, "plain http reached handler", http.StatusBadRequest)
+			return
+		}
+		startedOnce.Do(func() { close(tlsStarted) })
+		<-releaseHTTPS
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "https-ok")
+	}))
+	srv.Listener = &peekRejectPlainListener{Listener: rawLn, accepted: &accepted, plainHits: &plainHits}
+	srv.StartTLS()
+	defer srv.Close()
+
+	_, portStr, _ := net.SplitHostPort(rawLn.Addr().String())
+	var port int
+	_, _ = fmt.Sscanf(portStr, "%d", &port)
+
+	a, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateSafe // conc=1
+	httpBase, _ := url.Parse(strings.Replace(srv.URL, "https://", "http://", 1) + "/")
+	b.task.Payload, _ = json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: port, URL: ""}},
+		"max_requests":       16,
+	})
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", httpBase, true, &webAdmissionLimit{networkTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	var scope *httpFetch
+	a.httpFetches.mu.Lock()
+	for s := range a.httpFetches.scopes {
+		if s.identity == identity {
+			scope = s
+			break
+		}
+	}
+	a.httpFetches.mu.Unlock()
+	if scope == nil {
+		t.Fatal("missing httpFetch scope")
+	}
+
+	var httpsRes, httpRes webevidence.FetchResponse
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		httpsRes = fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+			ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: srv.URL + "/slow-tls",
+		})
+	}()
+
+	select {
+	case <-tlsStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("https request did not reach server")
+	}
+
+	// Queue plain http:// concurrently on the same host:port while https:// holds conc=1.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		httpRes = fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 2,
+			ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: httpBase.String() + "plain-queued",
+		})
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		scope.stateMu.Lock()
+		_, queued := scope.inFlight[2]
+		scope.stateMu.Unlock()
+		if queued {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+
+	close(releaseHTTPS)
+	wg.Wait()
+
+	if httpsRes.Response == nil || httpsRes.Response.StatusCode != http.StatusOK {
+		t.Fatalf("expected https request to succeed with 200, got %+v", httpsRes)
+	}
+	if httpRes.Response != nil || httpRes.ActualSent || httpRes.StopReason != "https to http downgrade blocked" {
+		t.Fatalf("queued http request was not blocked after https lock: %+v", httpRes)
+	}
+	if plainHits.Load() != 0 || accepted.Load() != 1 {
+		t.Fatalf("plain http touched wire after https lock: plainHits=%d accepted=%d", plainHits.Load(), accepted.Load())
+	}
+}
