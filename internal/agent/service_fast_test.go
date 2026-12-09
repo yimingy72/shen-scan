@@ -363,3 +363,190 @@ func TestFastServiceBlackholeVsWebCandidate(t *testing.T) {
 		t.Fatalf("canceled probe lost WebCandidate: %+v", obsCanceled)
 	}
 }
+
+func mysqlFixtureErrorPacket(errCode uint16, body string) []byte {
+	payload := make([]byte, 3+len(body))
+	payload[0] = 0xff
+	binary.LittleEndian.PutUint16(payload[1:3], errCode)
+	copy(payload[3:], body)
+	hdr := []byte{byte(len(payload)), byte(len(payload) >> 8), byte(len(payload) >> 16), 0}
+	return append(hdr, payload...)
+}
+
+func mysqlxFixtureNotice() []byte {
+	// Mysqlx.Notice.Frame{type: 3 (SESSION_STATE_CHANGED), scope: 2 (LOCAL), payload: {param: 11}}
+	inner := []byte{0x08, 0x0b}
+	notice := append([]byte{0x08, 0x03, 0x10, 0x02, 0x1a, byte(len(inner))}, inner...)
+	b := make([]byte, 5+len(notice))
+	binary.LittleEndian.PutUint32(b[0:4], uint32(1+len(notice)))
+	b[4] = 11
+	copy(b[5:], notice)
+	return b
+}
+
+func TestExpandedServiceProbesAndPortPriority(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+
+	// 1. MySQL 0xff error packets (without and with SQLSTATE) + truncation rejection.
+	for _, pkt := range [][]byte{
+		mysqlFixtureErrorPacket(1130, "Host '192.0.2.10' is not allowed to connect to this MySQL server"),
+		mysqlFixtureErrorPacket(1040, "#08004Too many connections (MariaDB)"),
+	} {
+		for n := 0; n < len(pkt); n++ {
+			if mysqlErrorFrame(pkt[:n]) {
+				t.Fatalf("truncated mysql error packet %d/%d accepted", n, len(pkt))
+			}
+		}
+		ep := serviceFixture(t, 0, func(c net.Conn) {
+			_, _ = c.Write(pkt)
+			io.Copy(io.Discard, c)
+		})
+		obs, known := a.fastService(context.Background(), ep)
+		if !known || obs.Service != "mysql" || obs.WebCandidate == nil || *obs.WebCandidate {
+			t.Fatalf("mysql 0xff error packet not identified: known=%t obs=%+v", known, obs)
+		}
+	}
+
+	// 2. MySQL X passive Notice (0x0b), Chargen (RFC 864), VNC 4.0, rsync.
+	for _, tc := range []struct {
+		name, want string
+		banner     []byte
+	}{
+		{"MySQLX_Notice", "mysqlx", mysqlxFixtureNotice()},
+		{"Chargen", "chargen", []byte("!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefgh\r\n")},
+		{"VNC4", "vnc", []byte("RFB 004.000\n")},
+		{"Rsync", "rsync", []byte("@RSYNCD: 31.0\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ep := serviceFixture(t, 0, func(c net.Conn) {
+				_, _ = c.Write(tc.banner)
+				io.Copy(io.Discard, c)
+			})
+			obs, known := a.fastService(context.Background(), ep)
+			if !known || obs.Service != tc.want || obs.WebCandidate == nil || *obs.WebCandidate {
+				t.Fatalf("%s failed: known=%t obs=%+v", tc.name, known, obs)
+			}
+		})
+	}
+
+	// 3. Echo 2-step verification via net.Pipe (reusing single connection).
+	t.Run("EchoPipe", func(t *testing.T) {
+		c1, c2 := net.Pipe()
+		defer c1.Close()
+		defer c2.Close()
+		go func() {
+			buf := make([]byte, 64)
+			for range 2 {
+				n, err := c2.Read(buf)
+				if err != nil {
+					return
+				}
+				_, _ = c2.Write(buf[:n])
+			}
+		}()
+		obs, known := a.fastEchoOnConn(context.Background(), c1, nmapObservation(Endpoint{IP: "127.0.0.2", Port: 7}))
+		if !known || obs.Service != "echo" || obs.WebCandidate == nil || *obs.WebCandidate {
+			t.Fatalf("echo pipe failed: known=%t obs=%+v", known, obs)
+		}
+	})
+
+	// 4. Port-priority dispatch on DCE/RPC ephemeral port (49664): first connection must receive DCE/RPC Bind, no HTTP HEAD.
+	t.Run("MSRPC_PortPriority_49664", func(t *testing.T) {
+		var conns atomic.Int32
+		ep := serviceFixture(t, 49664, func(c net.Conn) {
+			conns.Add(1)
+			buf := make([]byte, 256)
+			n, err := c.Read(buf)
+			if err != nil || n != 72 || !bytes.Equal(buf[:n], msrpcBindProbe()) {
+				return
+			}
+			// BindNak response with echoed correlation ID.
+			nak := make([]byte, 18)
+			nak[0], nak[1], nak[2], nak[3], nak[4] = 5, 0, 13, 3, 0x10
+			binary.LittleEndian.PutUint16(nak[8:10], 18)
+			binary.LittleEndian.PutUint32(nak[12:16], catalogCorrelation)
+			_, _ = c.Write(nak)
+			io.Copy(io.Discard, c)
+		})
+		obs, known := a.fastService(context.Background(), ep)
+		if !known || obs.Service != "msrpc" || conns.Load() != 1 {
+			t.Fatalf("msrpc 49664 priority failed: known=%t conns=%d obs=%+v", known, conns.Load(), obs)
+		}
+	})
+
+	// 5. Additional protocol response variants: NetBIOS 0x83 negative, SMB3/SMB1, RustDesk Relay, RDP 11-byte CC.
+	if !netbiosSSNResponse([]byte{0x83, 0, 0, 1, 0x82}) {
+		t.Fatal("netbios negative session response rejected")
+	}
+	smb3 := catalogFixtureResponse("microsoft-ds")
+	binary.LittleEndian.PutUint16(smb3[72:74], 0x0311)
+	if !smbNegotiateResponse(smb3) {
+		t.Fatal("SMB 3.1.1 negotiate response rejected")
+	}
+	smbErr := make([]byte, 76)
+	binary.BigEndian.PutUint32(smbErr[0:4], 72)
+	copy(smbErr[4:10], []byte{0xfe, 'S', 'M', 'B', 64, 0})
+	binary.LittleEndian.PutUint32(smbErr[12:16], 0xc00000bb)
+	binary.LittleEndian.PutUint32(smbErr[20:24], 1)
+	binary.LittleEndian.PutUint16(smbErr[68:70], 9)
+	if !smbNegotiateResponse(smbErr) {
+		t.Fatal("SMB2 error response rejected")
+	}
+	smb1 := make([]byte, 39)
+	binary.BigEndian.PutUint32(smb1[0:4], 35)
+	copy(smb1[4:8], []byte{0xff, 'S', 'M', 'B'})
+	smb1[8], smb1[13] = 0x72, 0x88
+	if !smbNegotiateResponse(smb1) {
+		t.Fatal("SMBv1 negotiate response rejected")
+	}
+	if !rdpConfirmFrame([]byte{3, 0, 0, 11, 6, 0xd0, 0, 0, 0, 0, 0}) {
+		t.Fatal("11-byte RDP X.224 CC rejected")
+	}
+	relayReason := []byte{0x22, 5, 'e', 'r', 'r', 'o', 'r'}
+	relayMsg := append([]byte{0x5a, byte(len(relayReason))}, relayReason...)
+	if !rustdeskResponse(append([]byte{byte(len(relayMsg) << 2)}, relayMsg...)) {
+		t.Fatal("rustdesk RelayResponse rejected")
+	}
+
+	// 6. WinRM HTTP & HTTPS (Microsoft-HTTPAPI/2.0 on 5985/5986).
+	t.Run("WinRM_HTTP_And_TLS", func(t *testing.T) {
+		obsHTTP := Observation{Port: 5985}
+		if !confirmFastBanner(&obsHTTP, []byte("HTTP/1.1 404 Not Found\r\nServer: Microsoft-HTTPAPI/2.0\r\nContent-Length: 0\r\n\r\n")) || obsHTTP.Service != "winrm" || obsHTTP.Version != "2.0" {
+			t.Fatalf("WinRM 5985 HTTP banner mismatch: %+v", obsHTTP)
+		}
+		obsTLS := Observation{Port: 5986}
+		if !confirmFastBanner(&obsTLS, []byte("HTTP/1.1 401 Unauthorized\r\nServer: Microsoft-HTTPAPI/2.0\r\nWWW-Authenticate: Negotiate\r\nContent-Length: 0\r\n\r\n")) || obsTLS.Service != "winrm" || obsTLS.StatusCode != 401 {
+			t.Fatalf("WinRM 5986 HTTPS banner mismatch: %+v", obsTLS)
+		}
+	})
+}
+
+func TestShortBannerDeepFallbackAndBlackholeWebCandidate(t *testing.T) {
+	// Live port with <4 byte unexplained banner must reach bounded deep fallback, while 0-byte silence must not.
+	slots := make(chan struct{}, 64)
+	pool := &serviceProbePool{}
+	var deepPorts []int
+	fast := func(_ context.Context, ep Endpoint) (Observation, bool) {
+		obs := nmapObservation(ep)
+		obs.Service, obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "unknown", "incomplete", webCandidate(true)
+		if ep.Port == 20001 {
+			obs.Banner = "\xab\xcd" // <4 bytes unexplained response
+		}
+		return obs, false
+	}
+	deep := func(_ context.Context, ep Endpoint, obs Observation) Observation {
+		deepPorts = append(deepPorts, ep.Port)
+		return obs
+	}
+	err := runServiceLanes(context.Background(), []Endpoint{{IP: "127.0.0.2", Port: 20001}, {IP: "127.0.0.3", Port: 20002}}, slots, pool, time.Second, fast, deep, func(Observation) error { return nil })
+	if err != nil || len(deepPorts) != 1 || deepPorts[0] != 20001 {
+		t.Fatalf("short banner deep fallback mismatch: err=%v deepPorts=%v", err, deepPorts)
+	}
+
+	// Open-flood 0-byte blackhole where HTTP client timed out with "request canceled" must still clear WebCandidate.
+	obs := Observation{Port: 12345, Service: "unknown", Outcome: "unknown", WebCandidate: webCandidate(true), Error: `Head "http://127.0.0.2:12345/": net/http: request canceled`}
+	maybeClearBlackholeWebCandidate(context.Background(), Endpoint{IP: "127.0.0.2", Port: 12345}, &obs)
+	if obs.WebCandidate == nil || *obs.WebCandidate {
+		t.Fatalf("0-byte blackhole timeout stayed WebCandidate=true: %+v", obs)
+	}
+}

@@ -72,7 +72,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	defer conn.Close()
 	stop := context.AfterFunc(netCtx, func() { conn.Close() })
 	defer stop()
-	_ = conn.SetReadDeadline(contextDeadline(netCtx, 75*time.Millisecond))
+	_ = conn.SetReadDeadline(contextDeadline(netCtx, initialBannerTimeout(ep.Port)))
 	banner := readServiceFrame(conn)
 	obs.Banner = string(banner)
 	if confirmFastBanner(&obs, banner) {
@@ -91,33 +91,88 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		obs.Error = "incomplete binary protocol greeting"
 		return obs, false
 	}
-	if ep.Port == 5432 {
-		return a.fastPostgres(netCtx, conn, ep, obs)
+	skipIdx := -1
+	if len(banner) == 0 {
+		switch {
+		case ep.Port == 5432:
+			if value, known := a.fastPostgres(netCtx, conn, ep, obs); known {
+				return value, true
+			}
+		case ep.Port == 7:
+			if value, known := a.fastEchoOnConn(netCtx, conn, obs); known {
+				return value, true
+			}
+		case !serviceHTTPPort(ep.Port) && !isWinRMPort(ep.Port):
+			if idx, probe, ok := firstPreferredCatalogProbe(ep.Port); ok {
+				b := exchangeCatalogOnConn(netCtx, conn, probe.request, probe.service, 200*time.Millisecond)
+				if confirmCatalogResponse(&obs, probe.service, b) {
+					return obs, true
+				}
+				if len(b) > 0 && bytes.Equal(b, probe.request) {
+					conn.Close()
+					if verified, ok := a.fastEchoVerify(netCtx, ep, obs); ok {
+						return verified, true
+					}
+				}
+				if len(b) > 0 && obs.Banner == "" {
+					obs.Banner = string(b)
+				}
+				skipIdx = idx
+			}
+		}
 	}
 	// No socket is held while another protocol or HTTP admission is attempted.
 	conn.Close()
-	// Hints change ordering only: a common Web port still gets the native
+	// Hints change ordering only: a common Web or WinRM port still gets the native
 	// catalog when neither HTTP nor TLS produces a valid protocol response.
-	if serviceHTTPPort(ep.Port) {
+	httpFirst := serviceHTTPPort(ep.Port) || isWinRMPort(ep.Port)
+	if httpFirst {
 		value, known := a.fastHTTPService(parentCtx, ep, obs)
 		if known {
 			return value, true
 		}
 		obs = value
 	}
-	if value, known := a.fastCatalogProbe(netCtx, ep, obs, banner); known {
-		return value, true
-	} else {
-		obs = value
+	catalogCtx := netCtx
+	var catalogCancel context.CancelFunc
+	if httpFirst && netCtx.Err() != nil && parentCtx.Err() == nil {
+		catalogCtx, catalogCancel = context.WithTimeout(parentCtx, 300*time.Millisecond)
 	}
-	if serviceHTTPPort(ep.Port) {
+	value, known := a.fastCatalogProbe(catalogCtx, ep, obs, banner, skipIdx)
+	if catalogCancel != nil {
+		catalogCancel()
+	}
+	if known {
+		return value, true
+	}
+	obs = value
+	if httpFirst {
+		if !serviceHTTPPort(ep.Port) {
+			maybeClearBlackholeWebCandidate(parentCtx, ep, &obs)
+		}
 		return obs, false
 	}
-	obs, known := a.fastHTTPService(parentCtx, ep, obs)
+	obs, known = a.fastHTTPService(parentCtx, ep, obs)
 	if !known {
 		maybeClearBlackholeWebCandidate(parentCtx, ep, &obs)
 	}
 	return obs, known
+}
+
+func isWinRMPort(port int) bool {
+	return port == 5985 || port == 5986 || port == 47001
+}
+
+func initialBannerTimeout(port int) time.Duration {
+	switch port {
+	case 7, 135, 139, 389, 445, 554, 593, 1080, 1099, 1433, 1521, 1883, 2181,
+		3389, 5005, 5432, 5672, 5985, 6379, 8009, 8554, 9092, 11211,
+		21115, 21116, 21117, 27017, 33060, 47001, 50051:
+		return 20 * time.Millisecond
+	case 5900, 5901, 5902:
+		return 120 * time.Millisecond
+	}
+	return 75 * time.Millisecond
 }
 
 func maybeClearBlackholeWebCandidate(parentCtx context.Context, ep Endpoint, obs *Observation) {
@@ -133,7 +188,7 @@ func isInternalServiceProbeError(errText string) bool {
 	lower := strings.ToLower(errText)
 	for _, marker := range []string{
 		"http-ownership", "ownership", "admission", "budget", "local fetch",
-		"fetch_canceled", "fetch_request_budget", "cancel", "revoked",
+		"fetch_canceled", "fetch_request_budget", "revoked",
 		"outside fetch task scope", "target address guard", "private/reserved",
 	} {
 		if strings.Contains(lower, marker) {
@@ -328,7 +383,7 @@ func confirmFastBanner(obs *Observation, banner []byte) bool {
 	if service != "mysql" && !bytes.ContainsRune(banner, '\n') {
 		return false
 	}
-	if service == "http" {
+	if service == "http" || service == "winrm" {
 		resp, err := http.ReadResponse(bufio.NewReader(io.LimitReader(bytes.NewReader(banner), 4096)), nil)
 		if err != nil || resp.StatusCode < 100 || resp.StatusCode > 599 {
 			return false
@@ -342,7 +397,7 @@ func confirmFastBanner(obs *Observation, banner []byte) bool {
 	if service == "ssh" && len(strings.SplitN(firstBannerLine(text), "-", 3)[2]) == 0 {
 		return false
 	}
-	if service == "mysql" && !mysqlGreetingFrame(banner) {
+	if service == "mysql" && !mysqlGreetingFrame(banner) && !mysqlErrorFrame(banner) {
 		return false
 	}
 	obs.Banner = text
@@ -360,9 +415,15 @@ func readServiceFrame(conn net.Conn) []byte {
 		read, err := conn.Read(buf[n:])
 		n += read
 		b := buf[:n]
-		if n >= 5 && b[3] == 0 && b[4] == 10 {
+		if n >= 5 && b[3] == 0 && (b[4] == 10 || b[4] == 0xff) {
 			size := int(b[0]) | int(b[1])<<8 | int(b[2])<<16
 			if size >= 3 && size <= 4092 && n >= size+4 {
+				return b[:size+4]
+			}
+		}
+		if n >= 7 && b[3] == 0 && (b[4] == 1 || b[4] == 2 || b[4] == 11) {
+			size := int(binary.LittleEndian.Uint32(b[0:4]))
+			if size >= 3 && size <= 4092 && n >= size+4 && mysqlxFrame(b[:size+4]) {
 				return b[:size+4]
 			}
 		}
@@ -407,6 +468,48 @@ func mysqlGreetingFrame(b []byte) bool {
 	return end+1+4+8+1+2 <= len(b) && b[end+1+4+8] == 0
 }
 
+func mysqlErrorFrame(b []byte) bool {
+	if len(b) < 9 || b[3] != 0 || b[4] != 0xff {
+		return false
+	}
+	size := int(b[0]) | int(b[1])<<8 | int(b[2])<<16
+	if size < 5 || size != len(b)-4 {
+		return false
+	}
+	errCode := binary.LittleEndian.Uint16(b[5:7])
+	if errCode < 1000 || errCode > 5000 {
+		return false
+	}
+	msg := b[7:]
+	if msg[0] == '#' {
+		if len(msg) < 7 {
+			return false
+		}
+		for _, c := range msg[1:6] {
+			if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
+				return false
+			}
+		}
+		msg = msg[6:]
+	}
+	if len(msg) < 5 {
+		return false
+	}
+	for _, c := range msg {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+func mysqlErrorProduct(b []byte) string {
+	if len(b) > 7 && strings.Contains(strings.ToLower(string(b[7:])), "mariadb") {
+		return "MariaDB"
+	}
+	return "MySQL"
+}
+
 func postgresErrorFrame(b []byte) bool {
 	if len(b) < 6 || b[0] != 'E' || int(binary.BigEndian.Uint32(b[1:5])) != len(b)-1 || b[len(b)-1] != 0 {
 		return false
@@ -431,6 +534,9 @@ func postgresErrorFrame(b []byte) bool {
 }
 
 func rdpConfirmFrame(b []byte) bool {
+	if len(b) == 11 && b[0] == 3 && b[1] == 0 && int(binary.BigEndian.Uint16(b[2:4])) == 11 && b[4] == 6 && b[5] == 0xd0 {
+		return true
+	}
 	if len(b) != 19 || b[0] != 3 || b[1] != 0 || int(binary.BigEndian.Uint16(b[2:4])) != len(b) || b[4] != 14 || b[5] != 0xd0 || b[11] != 2 && b[11] != 3 || binary.LittleEndian.Uint16(b[13:15]) != 8 {
 		return false
 	}
@@ -438,7 +544,7 @@ func rdpConfirmFrame(b []byte) bool {
 	if b[11] == 3 {
 		return value >= 1 && value <= 7
 	}
-	return value == 0 || value == 1 || value == 2 || value == 4 || value == 8
+	return value <= 0x0f
 }
 
 func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit func(Observation) error) error {

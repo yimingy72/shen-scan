@@ -83,6 +83,68 @@ func catalogFixtureResponse(service string) []byte {
 		return []byte("RTSP/1.0 200 OK\r\nCSeq: 1\r\nPublic: OPTIONS, DESCRIBE\r\n\r\n")
 	case "zookeeper":
 		return []byte("Zookeeper version: 3.9.3-fixture\nClients:\n\nLatency min/avg/max: 0/0/0\nMode: standalone\n")
+	case "msrpc":
+		b := make([]byte, 24)
+		b[0], b[1] = 5, 0
+		b[2], b[3] = 12, 0x03 // BindAck
+		b[4] = 0x10
+		binary.LittleEndian.PutUint16(b[8:10], 24)
+		binary.LittleEndian.PutUint32(b[12:16], catalogCorrelation)
+		binary.LittleEndian.PutUint16(b[16:18], 5840)
+		binary.LittleEndian.PutUint16(b[18:20], 5840)
+		return b
+	case "netbios-ssn":
+		return []byte{0x82, 0x00, 0x00, 0x00}
+	case "mysqlx":
+		// Mysqlx.Connection.Capabilities with Capability{name: "tls", value: Any{type: SCALAR(1)}}
+		anyMsg := []byte{0x08, 0x01}
+		capMsg := append([]byte{0x0a, 3, 't', 'l', 's', 0x12, byte(len(anyMsg))}, anyMsg...)
+		payload := append([]byte{0x0a, byte(len(capMsg))}, capMsg...)
+		b := make([]byte, 5+len(payload))
+		binary.LittleEndian.PutUint32(b[0:4], uint32(1+len(payload)))
+		b[4] = 2
+		copy(b[5:], payload)
+		return b
+	case "ajp13":
+		return []byte{0x41, 0x42, 0x00, 0x01, 0x09}
+	case "jdwp":
+		b := make([]byte, 14+31)
+		copy(b, "JDWP-Handshake")
+		pkt := b[14:]
+		binary.BigEndian.PutUint32(pkt[0:4], 31)
+		binary.BigEndian.PutUint32(pkt[4:8], catalogCorrelation)
+		pkt[8] = 0x80
+		for pos := 11; pos < 31; pos += 4 {
+			binary.BigEndian.PutUint32(pkt[pos:pos+4], 8)
+		}
+		return b
+	case "java-rmi":
+		host := "127.0.0.1"
+		b := make([]byte, 7+len(host))
+		b[0] = 0x4e
+		binary.BigEndian.PutUint16(b[1:3], uint16(len(host)))
+		copy(b[3:3+len(host)], host)
+		binary.BigEndian.PutUint32(b[3+len(host):], 1099)
+		return b
+	case "weblogic-t3":
+		return []byte("HELO:12.2.1.3.0.false\nAS:2048\nHL:19\n\n")
+	case "rustdesk":
+		// BytesCodec + RendezvousMessage{TestNatResponse(15): {port(1): 21115}}
+		sub := []byte{0x08, 0xfb, 0xa4, 0x01}
+		msg := append([]byte{0x7a, byte(len(sub))}, sub...)
+		return append([]byte{byte(len(msg) << 2)}, msg...)
+	case "http2":
+		b := make([]byte, 15)
+		b[2], b[3] = 6, 4 // len=6, SETTINGS
+		binary.BigEndian.PutUint16(b[9:11], 3) // MAX_CONCURRENT_STREAMS
+		binary.BigEndian.PutUint32(b[11:15], 100)
+		return b
+	case "smtp":
+		return []byte("220 mail.fixture\r\n250-mail.fixture\r\n250 PIPELINING\r\n")
+	case "imap":
+		return []byte("* OK fixture ready\r\n* CAPABILITY IMAP4rev1 IDLE\r\na001 OK CAPABILITY completed\r\n")
+	case "pop3":
+		return []byte("+OK fixture ready\r\n+OK Capability list follows\r\nUSER\r\nUIDL\r\n.\r\n")
 	}
 	panic("missing protocol fixture: " + service)
 }
@@ -118,18 +180,19 @@ func TestServiceCatalogFramesAndNonstandardPorts(t *testing.T) {
 			})
 			ep.WorkKey = "native-" + probe.service
 			obs, known := a.fastService(context.Background(), ep)
-			if !known || obs.Service != probe.service || obs.ServiceConfidence != confirmedServiceConfidence || obs.WorkKey != ep.WorkKey || obs.WebCandidate == nil || *obs.WebCandidate {
+			wantWeb := !nonWebServices[probe.service]
+			if !known || obs.Service != probe.service || obs.ServiceConfidence != confirmedServiceConfidence || obs.WorkKey != ep.WorkKey || obs.WebCandidate == nil || *obs.WebCandidate != wantWeb {
 				t.Fatalf("nonstandard port identification: known=%v observation=%+v", known, obs)
 			}
 		})
 	}
-	for _, banner := range []string{"+OK arbitrary result\r\n", "* OK ambiguous\r\n", "-ERR arbitrary error\r\n", "RFB 003.008", "\xff\xfb"} {
+	for _, banner := range []string{"+OK arbitrary result\r\n", "* OK ambiguous\r\n", "-ERR arbitrary error\r\n", "RFB 003.008", "\xff\xfb", "abcdefg\r\n"} {
 		obs := Observation{Port: 110, WebCandidate: webCandidate(true)}
 		if confirmFastBanner(&obs, []byte(banner)) || confirmCatalogPassive(&obs, []byte(banner)) || !*obs.WebCandidate {
 			t.Fatal("ambiguous passive bytes confirmed", banner)
 		}
 	}
-	for _, service := range []string{"mongodb", "kafka", "microsoft-ds"} {
+	for _, service := range []string{"mongodb", "kafka", "microsoft-ds", "msrpc", "jdwp"} {
 		b := catalogFixtureResponse(service)
 		switch service {
 		case "mongodb":
@@ -138,6 +201,10 @@ func TestServiceCatalogFramesAndNonstandardPorts(t *testing.T) {
 			b[4] ^= 1
 		case "microsoft-ds":
 			b[28] ^= 1
+		case "msrpc":
+			b[12] ^= 1
+		case "jdwp":
+			b[18] ^= 1
 		}
 		if confirmCatalogResponse(&Observation{}, service, b) {
 			t.Fatal("response correlation ignored", service)

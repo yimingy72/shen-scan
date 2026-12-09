@@ -27,34 +27,66 @@ const catalogCorrelation = 0x5348454e
 var ldapBindProbe = []byte{0x30, 0x0c, 2, 1, 1, 0x60, 7, 2, 1, 3, 4, 0, 0x80, 0}
 
 type serviceProtocolProbe struct {
-	service string
-	ports   []int // Scheduling only. The matcher never receives a port.
-	request []byte
+	service   string
+	ports     []int          // Scheduling only. The matcher never receives a port.
+	portMatch func(int) bool // Optional range scheduling hint.
+	request   []byte
 }
 
 var serviceProtocolProbes = []serviceProtocolProbe{
-	{"redis", []int{6379}, []byte("*1\r\n$4\r\nPING\r\n")},
-	{"memcached", []int{11211}, []byte("version\r\n")},
-	{"postgresql", []int{5432}, []byte{0, 0, 0, 8, 0, 0, 0, 0}},
-	{"ms-wbt-server", []int{3389}, []byte{3, 0, 0, 19, 14, 224, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0}},
-	{"ldap", []int{389}, ldapBindProbe},
-	{"socks5", []int{1080}, []byte{5, 1, 0}},
+	{service: "msrpc", ports: []int{135, 593}, portMatch: func(p int) bool { return p >= 49152 && p <= 65535 }, request: msrpcBindProbe()},
+	{service: "netbios-ssn", ports: []int{139}, request: netbiosSessionRequestProbe()},
+	{service: "microsoft-ds", ports: []int{445}, request: smbNegotiateProbe()},
+	{service: "mysqlx", ports: []int{33060}, request: []byte{1, 0, 0, 0, 1}},
+	{service: "redis", ports: []int{6379}, request: []byte("*1\r\n$4\r\nPING\r\n")},
+	{service: "memcached", ports: []int{11211}, request: []byte("version\r\n")},
+	{service: "postgresql", ports: []int{5432}, request: []byte{0, 0, 0, 8, 0, 0, 0, 0}},
+	{service: "ms-wbt-server", ports: []int{3389}, request: []byte{3, 0, 0, 19, 14, 224, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0}},
+	{service: "ldap", ports: []int{389}, request: ldapBindProbe},
+	{service: "socks5", ports: []int{1080}, request: []byte{5, 1, 0}},
 	// Reserved command 0, zero destination: a refusal identifies SOCKS4
 	// without asking the proxy to connect or bind any destination.
-	{"socks4", []int{1080}, []byte{4, 0, 0, 0, 0, 0, 0, 0, 0}},
+	{service: "socks4", ports: []int{1080}, request: []byte{4, 0, 0, 0, 0, 0, 0, 0, 0}},
 	// Zero client ID + CleanSession=0 MUST be rejected, so this never
 	// attaches to, replaces or persists a valid client's MQTT session.
-	{"mqtt", []int{1883}, []byte{0x10, 12, 0, 4, 'M', 'Q', 'T', 'T', 4, 0, 0, 1, 0, 0}},
+	{service: "mqtt", ports: []int{1883}, request: []byte{0x10, 12, 0, 4, 'M', 'Q', 'T', 'T', 4, 0, 0, 1, 0, 0}},
 	// A 0-9-1 server sends Connection.Start; a 1.0 server may return its
 	// different supported header. An echo of this request is never a match.
-	{"amqp", []int{5672}, []byte{'A', 'M', 'Q', 'P', 0, 0, 9, 1}},
-	{"kafka", []int{9092}, kafkaAPIVersionsProbe()},
-	{"mongodb", []int{27017}, mongoHelloProbe()},
-	{"ms-sql-s", []int{1433}, tdsPreloginProbe()},
-	{"microsoft-ds", []int{445}, smbNegotiateProbe()},
-	{"oracle-tns", []int{1521}, tnsVersionProbe()},
-	{"rtsp", []int{554, 8554}, []byte("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n")},
-	{"zookeeper", []int{2181}, []byte("stat")},
+	{service: "amqp", ports: []int{5672}, request: []byte{'A', 'M', 'Q', 'P', 0, 0, 9, 1}},
+	{service: "kafka", ports: []int{9092}, request: kafkaAPIVersionsProbe()},
+	{service: "mongodb", ports: []int{27017}, request: mongoHelloProbe()},
+	{service: "ms-sql-s", ports: []int{1433}, request: tdsPreloginProbe()},
+	{service: "oracle-tns", ports: []int{1521}, request: tnsVersionProbe()},
+	{service: "rtsp", ports: []int{554, 8554}, request: []byte("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n")},
+	{service: "zookeeper", ports: []int{2181}, request: []byte("stat")},
+	{service: "ajp13", ports: []int{8009}, request: []byte{0x12, 0x34, 0x00, 0x01, 0x0a}},
+	{service: "jdwp", ports: []int{8000, 5005}, request: jdwpProbe()},
+	{service: "java-rmi", ports: []int{1099}, request: []byte{'J', 'R', 'M', 'I', 0x00, 0x02, 0x4b}},
+	{service: "weblogic-t3", ports: []int{7001, 7002}, request: []byte("t3 12.2.1\nAS:255\nHL:19\nMS:10000000\n\n")},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x10, 0x72, 0x02, 0x08, 0x01}},
+	{service: "rustdesk", ports: []int{21117}, request: []byte{0x20, 0x52, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "http2", ports: []int{50051, 9090}, request: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")},
+	{service: "smtp", ports: []int{25, 587}, request: []byte("EHLO shen.invalid\r\n")},
+	{service: "imap", ports: []int{143}, request: []byte("a001 CAPABILITY\r\n")},
+	{service: "pop3", ports: []int{110}, request: []byte("CAPA\r\n")},
+}
+
+func probeMatchesPort(probe serviceProtocolProbe, port int) bool {
+	for _, p := range probe.ports {
+		if p == port {
+			return true
+		}
+	}
+	return probe.portMatch != nil && probe.portMatch(port)
+}
+
+func firstPreferredCatalogProbe(port int) (int, serviceProtocolProbe, bool) {
+	for idx, probe := range serviceProtocolProbes {
+		if probeMatchesPort(probe, port) {
+			return idx, probe, true
+		}
+	}
+	return -1, serviceProtocolProbe{}, false
 }
 
 func catalogConfirm(obs *Observation, b []byte, service, product, version string) bool {
@@ -67,41 +99,67 @@ func catalogConfirm(obs *Observation, b []byte, service, product, version string
 // Reserve at least half of the endpoint budget for HTTP/TLS admission. Each
 // speculative protocol uses a fresh pinned connection:
 // bytes from one failed handshake must never contaminate the next parser.
-func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observation, banner []byte) (Observation, bool) {
+func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observation, banner []byte, skipIdx int) (Observation, bool) {
 	if confirmCatalogPassive(&obs, banner) {
 		return obs, true
 	}
-	if len(banner) != 0 || ep.Port == 9100 {
+	if ep.Port == 9100 || bytes.IndexByte(banner, 0) >= 0 {
 		return obs, false
 	}
 	deadline, ok := ctx.Deadline()
 	budget := 750 * time.Millisecond
 	if ok {
-		budget = min(budget, time.Until(deadline)/2)
+		until := time.Until(deadline)
+		if until <= 0 {
+			return obs, false
+		}
+		budget = min(budget, until*2/3)
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
+	// When an ambiguous ASCII greeting arrived (e.g. 220 / +OK / * OK), probe only
+	// preferred or greeting-matching protocols instead of blasting binary probes.
+	greetingOnly := len(banner) > 0
 	// First pass prioritizes a port hint; the second covers nonstandard ports.
 	for _, preferred := range []bool{true, false} {
-		for _, probe := range serviceProtocolProbes {
-			hinted := false
-			for _, port := range probe.ports {
-				hinted = hinted || ep.Port == port
+		if greetingOnly && !preferred {
+			for _, probe := range serviceProtocolProbes {
+				if !bannerMatchesActiveGreeting(banner, probe.service) || probeCtx.Err() != nil {
+					continue
+				}
+				attempt, stop := context.WithTimeout(probeCtx, 80*time.Millisecond)
+				b := a.catalogExchange(attempt, ep, probe.request, probe.service, 80*time.Millisecond)
+				stop()
+				if confirmCatalogResponse(&obs, probe.service, b) {
+					return obs, true
+				}
 			}
+			break
+		}
+		for idx, probe := range serviceProtocolProbes {
+			if idx == skipIdx {
+				continue
+			}
+			hinted := probeMatchesPort(probe, ep.Port)
 			if hinted != preferred || probeCtx.Err() != nil {
 				continue
 			}
-			attemptBudget := 40 * time.Millisecond
+			attemptBudget := 30 * time.Millisecond
 			if preferred {
-				attemptBudget = 100 * time.Millisecond
+				attemptBudget = 120 * time.Millisecond
 			}
 			attempt, stop := context.WithTimeout(probeCtx, attemptBudget)
-			b := a.catalogExchange(attempt, ep, probe.request, probe.service)
+			b := a.catalogExchange(attempt, ep, probe.request, probe.service, attemptBudget)
 			stop()
 			if confirmCatalogResponse(&obs, probe.service, b) {
 				return obs, true
 			}
-			if len(b) > 0 {
+			if len(b) > 0 && bytes.Equal(b, probe.request) {
+				if verified, ok := a.fastEchoVerify(probeCtx, ep, obs); ok {
+					return verified, true
+				}
+			}
+			if len(b) > 0 && obs.Banner == "" {
 				obs.Banner = string(b)
 			}
 		}
@@ -109,7 +167,19 @@ func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observati
 	return obs, false
 }
 
-func (a *Agent) catalogExchange(ctx context.Context, ep Endpoint, request []byte, service string) []byte {
+func bannerMatchesActiveGreeting(banner []byte, service string) bool {
+	switch service {
+	case "smtp":
+		return bytes.HasPrefix(banner, []byte("220 ")) || bytes.HasPrefix(banner, []byte("220-"))
+	case "pop3":
+		return bytes.HasPrefix(banner, []byte("+OK"))
+	case "imap":
+		return bytes.HasPrefix(banner, []byte("* OK"))
+	}
+	return false
+}
+
+func (a *Agent) catalogExchange(ctx context.Context, ep Endpoint, request []byte, service string, limit time.Duration) []byte {
 	conn, err := a.safeDialer(ep.IP)(ctx, "tcp", net.JoinHostPort(ep.IP, strconv.Itoa(ep.Port)))
 	if err != nil {
 		return nil
@@ -117,11 +187,42 @@ func (a *Agent) catalogExchange(ctx context.Context, ep Endpoint, request []byte
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	_ = conn.SetDeadline(contextDeadline(ctx, 100*time.Millisecond))
-	if _, err = conn.Write(request); err != nil {
+	return exchangeCatalogOnConn(ctx, conn, request, service, limit)
+}
+
+func exchangeCatalogOnConn(ctx context.Context, conn net.Conn, request []byte, service string, limit time.Duration) []byte {
+	_ = conn.SetDeadline(contextDeadline(ctx, limit))
+	if _, err := conn.Write(request); err != nil {
 		return nil
 	}
 	return readCatalogReply(conn, service)
+}
+
+func (a *Agent) fastEchoVerify(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
+	conn, err := a.safeDialer(ep.IP)(ctx, "tcp", net.JoinHostPort(ep.IP, strconv.Itoa(ep.Port)))
+	if err != nil {
+		return obs, false
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	return a.fastEchoOnConn(ctx, conn, obs)
+}
+
+func (a *Agent) fastEchoOnConn(ctx context.Context, conn net.Conn, obs Observation) (Observation, bool) {
+	_ = conn.SetDeadline(contextDeadline(ctx, 150*time.Millisecond))
+	for _, probe := range [][]byte{[]byte("SHEN-ECHO-1\r\n"), []byte("SHEN-ECHO-2\r\n")} {
+		if _, err := conn.Write(probe); err != nil {
+			return obs, false
+		}
+		buf := make([]byte, 64)
+		n, err := io.ReadAtLeast(conn, buf, len(probe))
+		if err != nil || n != len(probe) || !bytes.Equal(buf[:n], probe) {
+			return obs, false
+		}
+	}
+	catalogConfirm(&obs, []byte("SHEN-ECHO-1\r\n"), "echo", "Echo", "")
+	return obs, true
 }
 
 // Never stop on a newline inside a binary frame. A validated complete frame
@@ -143,14 +244,63 @@ func readCatalogReply(conn net.Conn, service string) []byte {
 }
 
 func confirmCatalogPassive(obs *Observation, b []byte) bool {
-	if len(b) == 12 && bytes.HasPrefix(b, []byte("RFB 003.")) && b[11] == '\n' && (string(b[8:11]) == "003" || string(b[8:11]) == "007" || string(b[8:11]) == "008") {
+	if len(b) == 12 && bytes.HasPrefix(b, []byte("RFB 00")) && (b[6] == '3' || b[6] == '4' || b[6] == '5') && b[7] == '.' && isASCIIDigits(b[8:11]) && b[11] == '\n' {
 		return catalogConfirm(obs, b, "vnc", "VNC", string(b[4:11]))
 	}
 	// A complete IAC WILL/WONT/DO/DONT negotiation, not a login prompt.
 	if len(b) >= 3 && b[0] == 255 && b[1] >= 251 && b[1] <= 254 && b[2] != 255 {
 		return catalogConfirm(obs, b, "telnet", "Telnet", "")
 	}
+	if chargenBanner(b) {
+		return catalogConfirm(obs, b, "chargen", "Chargen", "")
+	}
+	if bytes.HasPrefix(b, []byte("@RSYNCD: ")) && bytes.HasSuffix(b, []byte("\n")) {
+		ver := strings.TrimSpace(strings.TrimPrefix(firstBannerLine(string(b)), "@RSYNCD: "))
+		if ver != "" && ver[0] >= '0' && ver[0] <= '9' {
+			return catalogConfirm(obs, b, "rsync", "rsync", ver)
+		}
+	}
+	if mysqlxFrame(b) {
+		return catalogConfirm(obs, b, "mysqlx", "MySQL X", "")
+	}
 	return confirmCatalogHTTP(obs, b)
+}
+
+func isASCIIDigits(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func chargenBanner(b []byte) bool {
+	if len(b) < 32 {
+		return false
+	}
+	line := b
+	if idx := bytes.IndexAny(b, "\r\n"); idx >= 0 {
+		line = b[:idx]
+	}
+	if len(line) < 32 {
+		return false
+	}
+	for i := 0; i < len(line); i++ {
+		if line[i] < 0x20 || line[i] > 0x7e {
+			return false
+		}
+		if i > 0 {
+			prev, cur := line[i-1], line[i]
+			if cur != prev+1 && !(prev == '~' && (cur == ' ' || cur == '!')) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func confirmCatalogResponse(obs *Observation, service string, b []byte) bool {
@@ -159,8 +309,17 @@ func confirmCatalogResponse(obs *Observation, service string, b []byte) bool {
 	}
 	product, version, matched := "", "", false
 	switch service {
+	case "msrpc":
+		matched, product = msrpcResponse(b), "Microsoft Windows RPC"
+	case "netbios-ssn":
+		matched, product = netbiosSSNResponse(b), "NetBIOS-ssn"
+	case "mysqlx":
+		matched, product = mysqlxFrame(b), "MySQL X"
 	case "redis":
-		matched = bytes.Equal(b, []byte("+PONG\r\n")) || bytes.HasPrefix(b, []byte("-NOAUTH ")) && bytes.HasSuffix(b, []byte("\r\n"))
+		lower := bytes.ToLower(b)
+		matched = bytes.Equal(b, []byte("+PONG\r\n")) ||
+			(bytes.HasPrefix(b, []byte("-NOAUTH ")) && bytes.HasSuffix(b, []byte("\r\n"))) ||
+			(bytes.HasPrefix(b, []byte("-NOPERM ")) && bytes.Contains(lower, []byte("ping")) && bytes.HasSuffix(b, []byte("\r\n")))
 		product = "Redis"
 	case "memcached":
 		if bytes.HasSuffix(b, []byte("\r\n")) && memcachedVersionPattern.MatchString(firstBannerLine(string(b))) {
@@ -179,7 +338,7 @@ func confirmCatalogResponse(obs *Observation, service string, b []byte) bool {
 		matched = len(b) == 8 && b[0] == 0 && b[1] >= 91 && b[1] <= 93
 		product = "SOCKS4"
 	case "mqtt":
-		matched = len(b) == 4 && b[0] == 0x20 && b[1] == 2 && b[2] == 0 && b[3] >= 1 && b[3] <= 5
+		matched = len(b) == 4 && b[0] == 0x20 && b[1] == 2 && b[2] == 0 && b[3] <= 5
 		product = "MQTT"
 	case "amqp":
 		product = "AMQP"
@@ -216,6 +375,25 @@ func confirmCatalogResponse(obs *Observation, service string, b []byte) bool {
 		if matched {
 			version = strings.TrimPrefix(firstBannerLine(text), "Zookeeper version: ")
 		}
+	case "ajp13":
+		matched, product = bytes.Equal(b, []byte{0x41, 0x42, 0x00, 0x01, 0x09}), "Apache JServ Protocol"
+	case "jdwp":
+		matched, product = jdwpResponse(b), "Java Debug Wire Protocol"
+	case "java-rmi":
+		matched, product = javaRMIResponse(b), "Java RMI"
+	case "weblogic-t3":
+		version, matched = weblogicT3Response(b)
+		product = "Oracle WebLogic T3"
+	case "rustdesk":
+		matched, product = rustdeskResponse(b), "RustDesk"
+	case "http2":
+		matched, product = http2Response(b), "HTTP/2"
+	case "smtp":
+		matched, product = smtpEHLOResponse(b), "SMTP"
+	case "imap":
+		matched, product = imapCapabilityResponse(b), "IMAP"
+	case "pop3":
+		matched, product = pop3CapaResponse(b), "POP3"
 	}
 	if !matched {
 		return false
@@ -534,27 +712,51 @@ func tdsPreloginResponse(b []byte) (string, bool) {
 }
 
 func smbNegotiateProbe() []byte {
-	b := make([]byte, 4+64+36+4)
+	b := make([]byte, 4+64+36+8)
 	binary.BigEndian.PutUint32(b, uint32(len(b)-4))
 	copy(b[4:], []byte{0xfe, 'S', 'M', 'B', 64, 0})
 	// Negotiate is the first request on a fresh SMB connection (MessageId 0).
 	p := b[68:]
 	binary.LittleEndian.PutUint16(p, 36)
-	binary.LittleEndian.PutUint16(p[2:], 2)
+	binary.LittleEndian.PutUint16(p[2:], 4)
 	binary.LittleEndian.PutUint16(p[4:], 1)
-	copy(p[12:28], []byte("shen-probe-guid01"))
+	copy(p[12:28], []byte("shen-probe-guid1"))
 	binary.LittleEndian.PutUint16(p[36:], 0x0202)
 	binary.LittleEndian.PutUint16(p[38:], 0x0210)
+	binary.LittleEndian.PutUint16(p[40:], 0x0300)
+	binary.LittleEndian.PutUint16(p[42:], 0x0302)
 	return b
 }
 
 func smbNegotiateResponse(b []byte) bool {
-	if len(b) < 132 || b[0] != 0 || int(binary.BigEndian.Uint32(b)) != len(b)-4 || !bytes.Equal(b[4:10], []byte{0xfe, 'S', 'M', 'B', 64, 0}) || binary.LittleEndian.Uint32(b[12:16]) != 0 || binary.LittleEndian.Uint16(b[16:18]) != 0 || binary.LittleEndian.Uint32(b[20:24])&1 == 0 || binary.LittleEndian.Uint64(b[28:36]) != 0 || binary.LittleEndian.Uint16(b[68:70]) != 65 {
+	if len(b) < 39 || b[0] != 0 || int(binary.BigEndian.Uint32(b)) != len(b)-4 {
+		return false
+	}
+	// Legacy SMBv1 Negotiate response (e.g. older Samba or appliances).
+	if bytes.Equal(b[4:8], []byte{0xff, 'S', 'M', 'B'}) {
+		return b[8] == 0x72 && b[13]&0x80 != 0
+	}
+	if len(b) < 76 || !bytes.Equal(b[4:10], []byte{0xfe, 'S', 'M', 'B', 64, 0}) ||
+		binary.LittleEndian.Uint16(b[16:18]) != 0 || binary.LittleEndian.Uint32(b[20:24])&1 == 0 ||
+		binary.LittleEndian.Uint64(b[28:36]) != 0 {
+		return false
+	}
+	status := binary.LittleEndian.Uint32(b[12:16])
+	structSize := binary.LittleEndian.Uint16(b[68:70])
+	if status != 0 {
+		return structSize == 9
+	}
+	if len(b) < 132 || structSize != 65 {
 		return false
 	}
 	dialect := binary.LittleEndian.Uint16(b[72:74])
+	switch dialect {
+	case 0x0202, 0x0210, 0x02ff, 0x0300, 0x0302, 0x0311:
+	default:
+		return false
+	}
 	offset, size := int(binary.LittleEndian.Uint16(b[124:126])), int(binary.LittleEndian.Uint16(b[126:128]))
-	return (dialect == 0x0202 || dialect == 0x0210) && (size == 0 || offset >= 128 && offset <= len(b)-4 && size <= len(b)-4-offset)
+	return size == 0 || offset >= 128 && offset <= len(b)-4 && size <= len(b)-4-offset
 }
 
 func tnsVersionProbe() []byte {
@@ -621,6 +823,31 @@ func (a *Agent) fastCatalogTLS(ctx context.Context, ep Endpoint, conn *tls.Conn,
 		obs.ServiceTunnel = "ssl"
 		return obs, true
 	}
+	for _, tc := range []struct {
+		port    int
+		service string
+		tlsName string
+		product string
+		request []byte
+	}{
+		{465, "smtp", "smtps", "SMTP", []byte("EHLO shen.invalid\r\n")},
+		{993, "imap", "imaps", "IMAP", []byte("a001 CAPABILITY\r\n")},
+		{995, "pop3", "pop3s", "POP3", []byte("CAPA\r\n")},
+	} {
+		if ep.Port != tc.port && !bannerMatchesActiveGreeting(banner, tc.service) {
+			continue
+		}
+		_ = conn.SetDeadline(contextDeadline(ctx, 40*time.Millisecond))
+		if _, err := conn.Write(tc.request); err != nil {
+			return obs, false
+		}
+		reply := readCatalogReply(conn, tc.service)
+		if confirmCatalogResponse(&obs, tc.service, reply) {
+			catalogConfirm(&obs, reply, tc.tlsName, tc.product, obs.Version)
+			obs.ServiceTunnel = "ssl"
+			return obs, true
+		}
+	}
 	return obs, false
 }
 
@@ -679,4 +906,525 @@ func confirmCatalogHTTP(obs *Observation, b []byte) bool {
 		return false
 	}
 	return catalogConfirm(obs, b, service, product, version)
+}
+
+func msrpcBindProbe() []byte {
+	b := make([]byte, 72)
+	b[0], b[1] = 5, 0
+	b[2], b[3] = 11, 0x03
+	b[4] = 0x10
+	binary.LittleEndian.PutUint16(b[8:10], 72)
+	binary.LittleEndian.PutUint32(b[12:16], catalogCorrelation)
+	binary.LittleEndian.PutUint16(b[16:18], 5840)
+	binary.LittleEndian.PutUint16(b[18:20], 5840)
+	b[24] = 1
+	b[30] = 1
+	// EPM v3.0 abstract syntax + NDR32 v2.0 transfer syntax.
+	copy(b[32:52], []byte{0x08, 0x83, 0xaf, 0xe1, 0x1f, 0x5d, 0xc9, 0x11, 0x91, 0xa4, 0x08, 0x00, 0x2b, 0x14, 0xa0, 0xfa, 3, 0, 0, 0})
+	copy(b[52:72], []byte{0x04, 0x5d, 0x88, 0x8a, 0xeb, 0x1c, 0xc9, 0x11, 0x9f, 0xe8, 0x08, 0x00, 0x2b, 0x10, 0x48, 0x60, 2, 0, 0, 0})
+	return b
+}
+
+func msrpcResponse(b []byte) bool {
+	if len(b) < 16 || b[0] != 5 || b[1] != 0 || b[5] > 3 || b[6] != 0 || b[7] != 0 {
+		return false
+	}
+	ptype := b[2]
+	if ptype != 12 && ptype != 13 && ptype != 3 && ptype != 15 {
+		return false
+	}
+	var fragLen uint16
+	var callID uint32
+	if b[4]&0x10 != 0 {
+		fragLen = binary.LittleEndian.Uint16(b[8:10])
+		callID = binary.LittleEndian.Uint32(b[12:16])
+	} else {
+		fragLen = binary.BigEndian.Uint16(b[8:10])
+		callID = binary.BigEndian.Uint32(b[12:16])
+	}
+	if int(fragLen) != len(b) || callID != catalogCorrelation {
+		return false
+	}
+	switch ptype {
+	case 12, 15, 3:
+		return len(b) >= 24
+	case 13:
+		return len(b) >= 18
+	}
+	return false
+}
+
+func encodeNetBIOSName(name string) []byte {
+	var raw [16]byte
+	for i := range raw {
+		raw[i] = ' '
+	}
+	copy(raw[:], name)
+	out := make([]byte, 32)
+	for i, c := range raw {
+		out[2*i] = 'A' + (c >> 4)
+		out[2*i+1] = 'A' + (c & 0x0f)
+	}
+	return out
+}
+
+func netbiosSessionRequestProbe() []byte {
+	b := make([]byte, 72)
+	b[0] = 0x81
+	binary.BigEndian.PutUint16(b[2:4], 68)
+	b[4] = 0x20
+	copy(b[5:37], encodeNetBIOSName("*SMBSERVER"))
+	b[38] = 0x20
+	copy(b[39:71], encodeNetBIOSName("SHENSCAN"))
+	return b
+}
+
+func netbiosSSNResponse(b []byte) bool {
+	if len(b) < 4 || b[1]&0xfe != 0 {
+		return false
+	}
+	size := int(b[1]&1)<<16 | int(binary.BigEndian.Uint16(b[2:4]))
+	if len(b) != 4+size {
+		return false
+	}
+	switch b[0] {
+	case 0x82:
+		return size == 0
+	case 0x83:
+		return size == 1 && (b[4] == 0x80 || b[4] == 0x81 || b[4] == 0x82 || b[4] == 0x83 || b[4] == 0x8f)
+	case 0x84:
+		return size == 6
+	}
+	return false
+}
+
+type pbField struct {
+	num    uint64
+	wire   byte
+	varint uint64
+	bytes  []byte
+}
+
+func parseProtobufVarint(data []byte) (uint64, int, bool) {
+	var val uint64
+	for i := 0; i < len(data) && i < 10; i++ {
+		b := data[i]
+		if i == 9 && b > 1 {
+			return 0, 0, false
+		}
+		val |= uint64(b&0x7f) << (7 * i)
+		if b < 0x80 {
+			return val, i + 1, true
+		}
+	}
+	return 0, 0, false
+}
+
+func parseProtobufFields(data []byte) ([]pbField, bool) {
+	var fields []pbField
+	for pos := 0; pos < len(data); {
+		tag, n, ok := parseProtobufVarint(data[pos:])
+		if !ok || tag>>3 == 0 {
+			return nil, false
+		}
+		pos += n
+		f := pbField{num: tag >> 3, wire: byte(tag & 7)}
+		switch f.wire {
+		case 0:
+			v, m, ok := parseProtobufVarint(data[pos:])
+			if !ok {
+				return nil, false
+			}
+			f.varint = v
+			pos += m
+		case 1:
+			if pos+8 > len(data) {
+				return nil, false
+			}
+			f.bytes = data[pos : pos+8]
+			pos += 8
+		case 2:
+			size, m, ok := parseProtobufVarint(data[pos:])
+			if !ok || size > uint64(len(data)-pos-m) {
+				return nil, false
+			}
+			pos += m
+			f.bytes = data[pos : pos+int(size)]
+			pos += int(size)
+		case 5:
+			if pos+4 > len(data) {
+				return nil, false
+			}
+			f.bytes = data[pos : pos+4]
+			pos += 4
+		default:
+			return nil, false
+		}
+		fields = append(fields, f)
+	}
+	return fields, len(fields) > 0
+}
+
+func mysqlxFrame(b []byte) bool {
+	if len(b) < 7 {
+		return false
+	}
+	size := int(binary.LittleEndian.Uint32(b[0:4]))
+	if size < 3 || size != len(b)-4 {
+		return false
+	}
+	fields, ok := parseProtobufFields(b[5:])
+	if !ok {
+		return false
+	}
+	switch b[4] {
+	case 1: // Mysqlx.Error
+		return mysqlxErrorFields(fields)
+	case 2: // Mysqlx.Connection.Capabilities
+		caps := 0
+		for _, f := range fields {
+			if f.num != 1 || f.wire != 2 {
+				continue
+			}
+			sub, ok := parseProtobufFields(f.bytes)
+			if !ok {
+				return false
+			}
+			var name string
+			hasVal := false
+			for _, sf := range sub {
+				if sf.num == 1 && sf.wire == 2 {
+					name = string(sf.bytes)
+				} else if sf.num == 2 && sf.wire == 2 {
+					anySub, ok := parseProtobufFields(sf.bytes)
+					if !ok || anySub[0].num != 1 || anySub[0].wire != 0 || anySub[0].varint < 1 || anySub[0].varint > 5 {
+						return false
+					}
+					hasVal = true
+				}
+			}
+			if !isPrintableIdentifier(name) || !hasVal {
+				return false
+			}
+			caps++
+		}
+		return caps > 0
+	case 11: // Mysqlx.Notice.Frame
+		var noticeType uint64
+		var hasType, hasScope bool
+		var payload []byte
+		for _, f := range fields {
+			switch {
+			case f.num == 1 && f.wire == 0:
+				noticeType, hasType = f.varint, true
+			case f.num == 2 && f.wire == 0:
+				hasScope = f.varint >= 1 && f.varint <= 2
+			case f.num == 3 && f.wire == 2:
+				payload = f.bytes
+			}
+		}
+		if !hasType || noticeType < 1 || noticeType > 5 || (!hasScope && len(payload) == 0) {
+			return false
+		}
+		if len(payload) > 0 {
+			sub, ok := parseProtobufFields(payload)
+			if !ok {
+				return false
+			}
+			if noticeType == 1 {
+				return mysqlxErrorFields(sub)
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func mysqlxErrorFields(fields []pbField) bool {
+	var hasCode, hasMsg, hasState bool
+	for _, f := range fields {
+		switch {
+		case f.num == 1 && f.wire == 0:
+			if f.varint > 1 {
+				return false
+			}
+		case f.num == 2 && f.wire == 0:
+			hasCode = f.varint > 0
+		case f.num == 3 && f.wire == 2:
+			hasMsg = len(f.bytes) > 0 && isPrintableASCII(f.bytes)
+		case f.num == 4 && f.wire == 2:
+			if len(f.bytes) != 5 {
+				return false
+			}
+			valid := true
+			for _, c := range f.bytes {
+				if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
+					valid = false
+					break
+				}
+			}
+			hasState = valid
+		}
+	}
+	return hasCode && hasMsg && hasState
+}
+
+func isPrintableIdentifier(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func isPrintableASCII(b []byte) bool {
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return len(b) > 0
+}
+
+func jdwpProbe() []byte {
+	b := make([]byte, 25)
+	copy(b, "JDWP-Handshake")
+	binary.BigEndian.PutUint32(b[14:18], 11)
+	binary.BigEndian.PutUint32(b[18:22], catalogCorrelation)
+	b[22], b[23], b[24] = 0, 1, 7 // flags=0, VirtualMachine.IDSizes
+	return b
+}
+
+func jdwpResponse(b []byte) bool {
+	if len(b) < 25 || !bytes.HasPrefix(b, []byte("JDWP-Handshake")) {
+		return false
+	}
+	pkt := b[14:]
+	pktLen := int(binary.BigEndian.Uint32(pkt[0:4]))
+	if pktLen != len(pkt) || binary.BigEndian.Uint32(pkt[4:8]) != catalogCorrelation || pkt[8] != 0x80 {
+		return false
+	}
+	errCode := binary.BigEndian.Uint16(pkt[9:11])
+	if errCode != 0 {
+		return pktLen == 11
+	}
+	if pktLen != 31 {
+		return false
+	}
+	for pos := 11; pos < 31; pos += 4 {
+		sz := binary.BigEndian.Uint32(pkt[pos : pos+4])
+		if sz == 0 || sz > 8 {
+			return false
+		}
+	}
+	return true
+}
+
+func javaRMIResponse(b []byte) bool {
+	if len(b) < 8 || b[0] != 0x4e {
+		return false
+	}
+	hostLen := int(binary.BigEndian.Uint16(b[1:3]))
+	if hostLen < 1 || hostLen > 255 || len(b) != 7+hostLen {
+		return false
+	}
+	if !isPrintableIdentifier(strings.ReplaceAll(string(b[3:3+hostLen]), ":", "")) {
+		return false
+	}
+	port := binary.BigEndian.Uint32(b[3+hostLen:])
+	return port >= 1 && port <= 65535
+}
+
+func weblogicT3Response(b []byte) (string, bool) {
+	if !bytes.HasPrefix(b, []byte("HELO:")) || !bytes.HasSuffix(b, []byte("\n\n")) {
+		return "", false
+	}
+	line := firstBannerLine(string(b))
+	ver := strings.TrimPrefix(line, "HELO:")
+	ver = strings.TrimSuffix(strings.TrimSuffix(ver, ".false"), ".true")
+	if ver == "" || !strings.Contains(ver, ".") {
+		return "", false
+	}
+	for i := 0; i < len(ver); i++ {
+		c := ver[i]
+		if (c < '0' || c > '9') && c != '.' && c != '_' && c != '-' {
+			return "", false
+		}
+	}
+	return ver, true
+}
+
+func rustdeskResponse(b []byte) bool {
+	if len(b) < 4 {
+		return false
+	}
+	hdrLen := int(b[0]&3) + 1
+	if len(b) < hdrLen+2 {
+		return false
+	}
+	var raw uint32
+	for i := 0; i < hdrLen; i++ {
+		raw |= uint32(b[i]) << (8 * i)
+	}
+	payloadLen := int(raw >> 2)
+	if payloadLen < 2 || len(b) != hdrLen+payloadLen {
+		return false
+	}
+	fields, ok := parseProtobufFields(b[hdrLen:])
+	if !ok || len(fields) != 1 || fields[0].wire != 2 {
+		return false
+	}
+	sub, ok := parseProtobufFields(fields[0].bytes)
+	if !ok {
+		return false
+	}
+	switch fields[0].num {
+	case 15: // TestNatResponse: field 1 port (1..65535)
+		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint >= 1 && sub[0].varint <= 65535
+	case 11: // RelayResponse: socket_addr(1), uuid(3), refuse_reason(4), etc.
+		for _, sf := range sub {
+			if sf.num == 4 && sf.wire == 2 && isPrintableASCII(sf.bytes) {
+				return true
+			}
+			if (sf.num == 1 || sf.num == 3) && sf.wire == 2 && len(sf.bytes) > 0 {
+				return true
+			}
+		}
+	case 5: // RegisterPeerResponse: request_pk bool
+		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 1
+	case 9: // RegisterPkResponse: result enum
+		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 4
+	case 18: // SoftwareUpdate: url string
+		return sub[0].num == 1 && sub[0].wire == 2 && isPrintableASCII(sub[0].bytes)
+	}
+	return false
+}
+
+func http2Response(b []byte) bool {
+	if len(b) < 15 {
+		return false
+	}
+	pos := 0
+	sawSettings := false
+	for pos < len(b) {
+		if len(b)-pos < 9 {
+			return false
+		}
+		frameLen := int(b[pos])<<16 | int(b[pos+1])<<8 | int(b[pos+2])
+		frameType := b[pos+3]
+		flags := b[pos+4]
+		if b[pos+5]&0x80 != 0 || frameLen > len(b)-pos-9 {
+			return false
+		}
+		streamID := binary.BigEndian.Uint32(b[pos+5:pos+9]) & 0x7fffffff
+		payload := b[pos+9 : pos+9+frameLen]
+		switch frameType {
+		case 4: // SETTINGS
+			if streamID != 0 || flags > 1 || frameLen%6 != 0 || frameLen > 120 {
+				return false
+			}
+			if flags&1 != 0 && frameLen != 0 {
+				return false
+			}
+			if flags == 0 && frameLen == 0 {
+				return false
+			}
+			for i := 0; i < len(payload); i += 6 {
+				id := binary.BigEndian.Uint16(payload[i : i+2])
+				if (id == 0 || id > 9) && id < 0xfe00 {
+					return false
+				}
+			}
+			sawSettings = true
+		case 7: // GOAWAY
+			if streamID != 0 || frameLen < 8 {
+				return false
+			}
+		case 8: // WINDOW_UPDATE
+			if frameLen != 4 {
+				return false
+			}
+		default:
+			return false
+		}
+		pos += 9 + frameLen
+	}
+	return sawSettings && pos == len(b)
+}
+
+func smtpEHLOResponse(b []byte) bool {
+	if !bytes.HasSuffix(b, []byte("\r\n")) {
+		return false
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\r\n"), "\r\n")
+	if len(lines) == 0 || !strings.HasPrefix(lines[len(lines)-1], "250 ") || len(lines[len(lines)-1]) < 5 {
+		return false
+	}
+	hasKeyword := false
+	for i, line := range lines {
+		if i < len(lines)-1 && strings.HasPrefix(line, "250 ") {
+			return false
+		}
+		if strings.HasPrefix(line, "250-") || strings.HasPrefix(line, "250 ") {
+			upper := strings.ToUpper(line[4:])
+			for _, kw := range []string{"PIPELINING", "SIZE", "STARTTLS", "AUTH", "8BITMIME", "SMTPUTF8", "ENHANCEDSTATUSCODES", "DSN", "CHUNKING", "HELP", "VRFY", "ETRN", "HELLO", "XOAUTH2"} {
+				if strings.Contains(upper, kw) {
+					hasKeyword = true
+					break
+				}
+			}
+		}
+	}
+	return hasKeyword
+}
+
+func imapCapabilityResponse(b []byte) bool {
+	if !bytes.HasSuffix(b, []byte("\r\n")) {
+		return false
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\r\n"), "\r\n")
+	if len(lines) == 0 || !strings.HasPrefix(lines[len(lines)-1], "a001 OK") {
+		return false
+	}
+	for _, line := range lines {
+		if strings.HasPrefix(line, "* CAPABILITY ") && strings.Contains(line, "IMAP4") {
+			return true
+		}
+	}
+	return false
+}
+
+func pop3CapaResponse(b []byte) bool {
+	if !bytes.HasSuffix(b, []byte("\r\n.\r\n")) {
+		return false
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\r\n.\r\n"), "\r\n")
+	if len(lines) < 2 {
+		return false
+	}
+	sawOK, hasCap := false, false
+	for _, line := range lines {
+		if line == "." {
+			return false
+		}
+		if strings.HasPrefix(line, "+OK") {
+			sawOK = true
+			continue
+		}
+		if sawOK {
+			token := strings.Fields(strings.ToUpper(line))
+			if len(token) > 0 {
+				switch token[0] {
+				case "USER", "UIDL", "TOP", "SASL", "STLS", "RESP-CODES", "PIPELINING", "IMPLEMENTATION", "EXPIRE":
+					hasCap = true
+				}
+			}
+		}
+	}
+	return sawOK && hasCap
 }

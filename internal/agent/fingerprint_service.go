@@ -28,6 +28,7 @@ var (
 		{regexp.MustCompile(`(?i)^gunicorn(?:/([^\s()]+))?(?:$|[\s(])`), "Gunicorn", 1},
 		{regexp.MustCompile(`(?i)^uvicorn(?:/([^\s()]+))?(?:$|[\s(])`), "Uvicorn", 1},
 		{regexp.MustCompile(`(?i)^Werkzeug(?:/([^\s()]+))?(?:$|[\s(])`), "Werkzeug", 1},
+		{regexp.MustCompile(`(?i)^Microsoft-HTTPAPI(?:/([^\s()]+))?(?:$|[\s(])`), "Microsoft HTTPAPI", 1},
 	}
 	vsFTPdPattern           = regexp.MustCompile(`(?i)\bvsFTPd\s+([0-9][0-9A-Za-z.+_-]*)`)
 	proFTPdPattern          = regexp.MustCompile(`(?i)\bProFTPD(?:\s+([0-9][0-9A-Za-z.+_-]*))?`)
@@ -45,14 +46,20 @@ func identifyService(port int, banner string) (service, product, version string)
 	case strings.HasPrefix(first, "SSH-"):
 		return identifySSH(first)
 	case strings.HasPrefix(lower, "http/"):
-		product, version = matchProduct(headerServer(banner), httpServerRules)
+		server := headerServer(banner)
+		product, version = matchProduct(server, httpServerRules)
 		if product == "" {
-			product = headerServer(banner)
+			product = server
+		}
+		if product == "Microsoft HTTPAPI" && isWinRMPort(port) {
+			return "winrm", "Microsoft WinRM", version
 		}
 		return "http", product, version
 	case isMySQLHandshake([]byte(banner)):
 		product, version = mysqlHandshakeProduct([]byte(banner))
 		return "mysql", product, version
+	case mysqlErrorFrame([]byte(banner)):
+		return "mysql", mysqlErrorProduct([]byte(banner)), ""
 	case hasReplyCode(first, "220") && (strings.Contains(lower, "esmtp") || strings.Contains(lower, " smtp")):
 		return identifySMTP(first)
 	case hasReplyCode(first, "220") && (strings.Contains(lower, "ftp") || strings.Contains(lower, "filezilla")):
@@ -183,5 +190,5 @@ func headerServer(raw string) string {
 }
 
 func isTLSPort(port int) bool {
-	return port == 443 || port == 465 || port == 636 || port == 993 || port == 995 || port == 8443 || port == 9443
+	return port == 443 || port == 465 || port == 636 || port == 993 || port == 995 || port == 5986 || port == 8443 || port == 9443
 }
