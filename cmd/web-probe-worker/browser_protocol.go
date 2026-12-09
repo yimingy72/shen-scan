@@ -259,6 +259,9 @@ func probeBrowserAccounted(ctx context.Context, input webevidence.BrowserRequest
 		// Body bytes were consumed and bounded by fullCapture. Browser evidence
 		// needs accounting/hash metadata; the immutable parent keeps HTTP evidence.
 		attempt.Body = nil
+		if attempt.DecodedBytes > 0 {
+			attempt.BodyStorage = "hash_only"
+		}
 		attempt.Headers = nil
 		attempt.RequestRaw = ""
 		attempt.HeaderRaw = ""

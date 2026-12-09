@@ -504,14 +504,18 @@ func TestExpandedServiceProbesAndPortPriority(t *testing.T) {
 		t.Fatal("11-byte RDP X.224 CC rejected")
 	}
 	relayReason := []byte{0x22, 5, 'e', 'r', 'r', 'o', 'r'}
-	relayMsg := append([]byte{0x92, 0x01, byte(len(relayReason))}, relayReason...)
+	relayMsg := append([]byte{0x9a, 0x01, byte(len(relayReason))}, relayReason...)
 	if !rustdeskResponse(append([]byte{byte(len(relayMsg) << 2)}, relayMsg...)) {
-		t.Fatal("rustdesk RelayResponse(18) rejected")
+		t.Fatal("rustdesk RelayResponse(19) rejected")
 	}
-	// Legacy wrong field number (RegisterPeerResponse=5) must not match.
-	legacyRegPeer := []byte{0x10, 0x2a, 0x02, 0x08, 0x01}
-	if rustdeskResponse(legacyRegPeer) {
-		t.Fatal("wrong field number 5 must be rejected")
+	// Official RegisterPeerResponse(7){request_pk(2): true} must match; wrong subfield 1 must not match.
+	regPeerOK := []byte{0x10, 0x3a, 0x02, 0x10, 0x01}
+	if !rustdeskResponse(regPeerOK) {
+		t.Fatal("rustdesk RegisterPeerResponse(7){request_pk(2):true} rejected")
+	}
+	wrongRegSub := []byte{0x10, 0x3a, 0x02, 0x08, 0x01}
+	if rustdeskResponse(wrongRegSub) {
+		t.Fatal("RegisterPeerResponse with wrong subfield 1 must be rejected")
 	}
 
 	// 6. WinRM HTTP & HTTPS (Microsoft-HTTPAPI/2.0 on 5985/5986).
@@ -639,24 +643,32 @@ func TestServiceProbesMySQLXMySQLAndRustDeskGaps(t *testing.T) {
 		})
 	})
 
-	// 3. 21115-21119 rustdesk: RegisterPeer(6)/RegisterPeerResponse(7), PunchHoleRequest(8)/PunchHoleResponse(11), RequestRelay(17)/RelayResponse(18), and no raw WebSocket bypass on 21118/21119.
+	// 3. 21115-21119 rustdesk: RegisterPeer(6)/RegisterPeerResponse(7{request_pk=2}), PunchHoleRequest(8)/PunchHoleResponse(11), TestNatRequest(20)/TestNatResponse(21), RequestRelay(18)/RelayResponse(19), and no raw WebSocket bypass on 21118/21119.
 	t.Run("RustDesk_OfficialProtoFieldsAndNoWSBypass", func(t *testing.T) {
-		// 21115 RegisterPeer(6) -> RegisterPeerResponse(7){request_pk(1): true}
-		regSub := []byte{0x08, 0x01}
-		regMsg := append([]byte{0x3a, byte(len(regSub))}, regSub...)
-		regFrame := append([]byte{byte(len(regMsg) << 2)}, regMsg...)
-		ep21115 := serviceFixture(t, 21115, func(c net.Conn) {
-			buf := make([]byte, 32)
-			n, err := c.Read(buf)
-			if err == nil && bytes.Equal(buf[:n], []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}) {
-				_, _ = c.Write(regFrame)
+		// 21115 RegisterPeer(6) -> RegisterPeerResponse(7){request_pk(2): true}
+		t.Run("RegisterPeer_21115", func(t *testing.T) {
+			regSub := []byte{0x10, 0x01}
+			regMsg := append([]byte{0x3a, byte(len(regSub))}, regSub...)
+			regFrame := append([]byte{byte(len(regMsg) << 2)}, regMsg...)
+			ep21115 := serviceFixture(t, 21115, func(c net.Conn) {
+				buf := make([]byte, 32)
+				for i := 0; i < 4; i++ {
+					n, err := c.Read(buf)
+					if err != nil {
+						break
+					}
+					if bytes.Equal(buf[:n], []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}) {
+						_, _ = c.Write(regFrame)
+						break
+					}
+				}
+				io.Copy(io.Discard, c)
+			})
+			obs21115, known21115 := a.fastService(context.Background(), ep21115)
+			if !known21115 || obs21115.Service != "rustdesk" || obs21115.WebCandidate == nil || *obs21115.WebCandidate {
+				t.Fatalf("rustdesk 21115 RegisterPeerResponse(7) missed: known=%v obs=%+v", known21115, obs21115)
 			}
-			io.Copy(io.Discard, c)
 		})
-		obs21115, known21115 := a.fastService(context.Background(), ep21115)
-		if !known21115 || obs21115.Service != "rustdesk" || obs21115.WebCandidate == nil || *obs21115.WebCandidate {
-			t.Fatalf("rustdesk 21115 RegisterPeerResponse(7) missed: known=%v obs=%+v", known21115, obs21115)
-		}
 
 		// 21116 PunchHoleRequest(8) -> PunchHoleResponse(11){failure(3): 1}
 		punchSub := []byte{0x18, 0x01}
@@ -681,22 +693,49 @@ func TestServiceProbesMySQLXMySQLAndRustDeskGaps(t *testing.T) {
 			t.Fatalf("rustdesk 21116 PunchHoleResponse(11) missed: known=%v obs=%+v", known21116, obs21116)
 		}
 
-		// 21117 RequestRelay(17) -> RelayResponse(18){refuse_reason(6): "Invalid licence key"}
+		// 21115 TestNatRequest(20) -> TestNatResponse(21){port(1): 21115}
+		t.Run("TestNat_21115", func(t *testing.T) {
+			natFrame := catalogFixtureResponse("rustdesk")
+			ep21115Nat := serviceFixture(t, 21115, func(c net.Conn) {
+				buf := make([]byte, 32)
+				n, err := c.Read(buf)
+				if err == nil && bytes.Equal(buf[:n], []byte{0x14, 0xa2, 0x01, 0x02, 0x08, 0x01}) {
+					_, _ = c.Write(natFrame)
+				}
+				io.Copy(io.Discard, c)
+			})
+			obsNat, knownNat := a.fastService(context.Background(), ep21115Nat)
+			if !knownNat || obsNat.Service != "rustdesk" || obsNat.WebCandidate == nil || *obsNat.WebCandidate {
+				t.Fatalf("rustdesk 21115 TestNatResponse(21) missed: known=%v obs=%+v", knownNat, obsNat)
+			}
+		})
+
+		// 21117 RequestRelay(18) -> RelayResponse(19){refuse_reason(6): "Invalid licence key"}
 		reason := "Invalid licence key"
 		relaySub := append([]byte{0x32, byte(len(reason))}, reason...)
-		relayMsg := append([]byte{0x92, 0x01, byte(len(relaySub))}, relaySub...)
+		relayMsg := append([]byte{0x9a, 0x01, byte(len(relaySub))}, relaySub...)
 		relayFrame := append([]byte{byte(len(relayMsg) << 2)}, relayMsg...)
 		ep21117 := serviceFixture(t, 21117, func(c net.Conn) {
 			buf := make([]byte, 32)
 			n, err := c.Read(buf)
-			if err == nil && bytes.Equal(buf[:n], []byte{0x24, 0x8a, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}) {
+			if err == nil && bytes.Equal(buf[:n], []byte{0x24, 0x92, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}) {
 				_, _ = c.Write(relayFrame)
 			}
 			io.Copy(io.Discard, c)
 		})
 		obs21117, known21117 := a.fastService(context.Background(), ep21117)
 		if !known21117 || obs21117.Service != "rustdesk" || obs21117.WebCandidate == nil || *obs21117.WebCandidate {
-			t.Fatalf("rustdesk 21117 RelayResponse(18) missed: known=%v obs=%+v", known21117, obs21117)
+			t.Fatalf("rustdesk 21117 RelayResponse(19) missed: known=%v obs=%+v", known21117, obs21117)
+		}
+
+		// RegisterPkResponse(16) and SoftwareUpdate(17) unit checks.
+		pkResp := []byte{0x14, 0x82, 0x01, 0x02, 0x08, 0x01}
+		if !rustdeskResponse(pkResp) {
+			t.Fatal("rustdesk RegisterPkResponse(16) rejected")
+		}
+		swUpdate := []byte{0x28, 0x8a, 0x01, 0x07, 0x0a, 0x05, 'h', 't', 't', 'p', 's'}
+		if !rustdeskResponse(swUpdate) {
+			t.Fatal("rustdesk SoftwareUpdate(17) rejected")
 		}
 
 		// 21118 must not send raw HTTP Upgrade: websocket outside controlled HTTP admission.

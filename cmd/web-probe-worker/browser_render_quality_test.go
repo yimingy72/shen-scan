@@ -813,3 +813,106 @@ func TestBrowserTransportRetainedBodyCap(t *testing.T) {
 		t.Fatalf("retained body budget exceeded: sum=%d counter=%d limit=%d", retainedTotal, capture.retainedBodyBytes, webevidence.MaxBody)
 	}
 }
+
+func TestBrowserPrimaryDocumentRedirectRetainsFinalSeedBodyWithinBudget(t *testing.T) {
+	requireLocalChrome(t)
+
+	redirectBody := bytes.Repeat([]byte("r"), 1<<20) // 1 MiB 301 body
+	htmlPad := strings.Repeat("<!-- pad -->", (1536<<10)/len("<!-- pad -->"))
+	finalHTML := []byte("<!doctype html><html><body>" + htmlPad + `<div id="app"></div><script src="/bundle.js"></script></body></html>`)
+	if len(finalHTML) < (1536<<10) || len(finalHTML) > webevidence.MaxBody {
+		t.Fatalf("unexpected 1.5 MiB HTML length: %d", len(finalHTML))
+	}
+	bundleJS := append(bytes.Repeat([]byte("/* js */"), (4<<20)/8), []byte("\ndocument.getElementById('app').textContent='Redirect Seed Complete:'+document.documentElement.outerHTML.length;window.RedirectSeedReady=true;\n")...)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Location", "/app")
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusMovedPermanently)
+			_, _ = w.Write(redirectBody)
+		case "/app":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(finalHTML)
+		case "/bundle.js":
+			w.Header().Set("Content-Type", "application/javascript")
+			_, _ = w.Write(bundleJS)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"valid_for_ms":475}`)
+	}))
+	defer allow.Close()
+
+	output, err := runBrowser(context.Background(), browserRunInput{
+		Request: webevidence.ProbeRequest{
+			ID:                 "redirect-seed-1m-to-15m",
+			Protocol:           webevidence.Protocol,
+			Profile:            webevidence.BrowserProfile,
+			URL:                srv.URL + "/",
+			ConnectIP:          "127.0.0.1",
+			MaxRequests:        16,
+			AdmissionURL:       allow.URL,
+			AdmissionToken:     "redirect-seed-token",
+			EntryTimeoutMillis: 15000,
+		},
+		// No pre-existing valid seed: forces initial recollection + 301->200 resolution in runBrowser.
+		Seed:       webevidence.Response{},
+		Eval:       `() => ({ready: window.RedirectSeedReady === true, text: document.getElementById('app')?.textContent || '', htmlLen: document.documentElement.outerHTML.length})`,
+		Screenshot: true,
+	})
+	if err != nil {
+		t.Fatalf("runBrowser failed after 301->200 redirect: %v", err)
+	}
+	var evalRes struct {
+		Ready   bool   `json:"ready"`
+		Text    string `json:"text"`
+		HTMLLen int    `json:"htmlLen"`
+	}
+	if err := json.Unmarshal(output.Observation, &evalRes); err != nil {
+		t.Fatalf("decode eval output failed: %v (%s)", err, string(output.Observation))
+	}
+	if !evalRes.Ready || !strings.HasPrefix(evalRes.Text, "Redirect Seed Complete:") || evalRes.HTMLLen < 1536<<10 {
+		t.Fatalf("final 1.5 MiB HTML seed did not render in Chrome: %+v", evalRes)
+	}
+	if len(output.Attempts) < 3 {
+		t.Fatalf("expected >=3 attempts (301, 200 html, bundle.js), got %d", len(output.Attempts))
+	}
+	if output.Attempts[0].StatusCode != http.StatusMovedPermanently || output.Attempts[0].DecodedBytes != len(redirectBody) {
+		t.Fatalf("unexpected 301 attempt metadata: status=%d decoded=%d", output.Attempts[0].StatusCode, output.Attempts[0].DecodedBytes)
+	}
+	if output.Attempts[0].Body != nil || output.Attempts[0].BodyStorage != "hash_only" {
+		t.Fatalf("old 301 attempt body must be released as hash_only: len=%d storage=%q", len(output.Attempts[0].Body), output.Attempts[0].BodyStorage)
+	}
+	if output.Attempts[1].StatusCode != http.StatusOK || !bytes.Equal(output.Attempts[1].Body, finalHTML) || output.Attempts[1].BodyStorage != "inline" {
+		t.Fatalf("final 200 HTML seed lost or truncated: status=%d len=%d want=%d storage=%q", output.Attempts[1].StatusCode, len(output.Attempts[1].Body), len(finalHTML), output.Attempts[1].BodyStorage)
+	}
+	var foundBundle bool
+	for _, att := range output.Attempts[2:] {
+		if strings.HasSuffix(att.URL, "/bundle.js") {
+			foundBundle = true
+			if att.Body != nil || att.BodyStorage != "hash_only" || att.DecodedBytes != len(bundleJS) {
+				t.Fatalf("4 MiB subresource must be hash_only with nil Body: len=%d storage=%q decoded=%d", len(att.Body), att.BodyStorage, att.DecodedBytes)
+			}
+		}
+	}
+	if !foundBundle {
+		t.Fatalf("missing /bundle.js attempt in %+v", output.Attempts)
+	}
+
+	var retainedSum int
+	for i, att := range output.Attempts {
+		retainedSum += len(att.Body)
+		if att.Body == nil && att.DecodedBytes > 0 && att.BodyStorage == "full" {
+			t.Fatalf("attempt %d marked BodyStorage=full with nil Body and DecodedBytes=%d", i, att.DecodedBytes)
+		}
+	}
+	if retainedSum > webevidence.MaxBody {
+		t.Fatalf("cumulative retained attempt body bytes exceeded 2 MiB: %d > %d", retainedSum, webevidence.MaxBody)
+	}
+}

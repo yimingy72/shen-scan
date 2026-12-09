@@ -65,10 +65,10 @@ var serviceProtocolProbes = []serviceProtocolProbe{
 	{service: "jdwp", ports: []int{8000, 5005}, request: jdwpProbe()},
 	{service: "java-rmi", ports: []int{1099}, request: []byte{'J', 'R', 'M', 'I', 0x00, 0x02, 0x4b}},
 	{service: "weblogic-t3", ports: []int{7001, 7002}, request: []byte("t3 12.2.1\nAS:255\nHL:19\nMS:10000000\n\n")},
-	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x10, 0x62, 0x02, 0x08, 0x01}},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x14, 0xa2, 0x01, 0x02, 0x08, 0x01}},
 	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}},
 	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x20, 0x42, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}},
-	{service: "rustdesk", ports: []int{21117}, request: []byte{0x24, 0x8a, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "rustdesk", ports: []int{21117}, request: []byte{0x24, 0x92, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
 	{service: "http2", ports: []int{50051, 9090}, request: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")},
 	{service: "smtp", ports: []int{25, 587}, request: []byte("EHLO shen.invalid\r\n")},
 	{service: "imap", ports: []int{143}, request: []byte("a001 CAPABILITY\r\n")},
@@ -1335,7 +1335,7 @@ func rustdeskResponse(b []byte) bool {
 		return false
 	}
 	switch fields[0].num {
-	case 13: // TestNatResponse: field 1 port (0..65535), optional field 2 cu
+	case 21: // TestNatResponse: field 1 port (0..65535), optional field 2 cu
 		if len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 {
 			if sub[0].varint >= 1 && sub[0].varint <= 65535 {
 				return true
@@ -1343,7 +1343,7 @@ func rustdeskResponse(b []byte) bool {
 			return sub[0].varint == 0 && len(sub) >= 2
 		}
 		return false
-	case 18: // RelayResponse: socket_addr(1), uuid(2), relay_server(3), id(4), pk(5), refuse_reason(6), version(7), feedback(8)
+	case 19: // RelayResponse: socket_addr(1), uuid(2), relay_server(3), id(4), pk(5), refuse_reason(6), version(7), feedback(8)
 		for _, sf := range sub {
 			switch sf.num {
 			case 1, 5:
@@ -1381,11 +1381,11 @@ func rustdeskResponse(b []byte) bool {
 				}
 			}
 		}
-	case 7: // RegisterPeerResponse: request_pk bool
-		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 1
-	case 15: // RegisterPkResponse: result enum
+	case 7: // RegisterPeerResponse: field 2 request_pk bool
+		return len(sub) > 0 && sub[0].num == 2 && sub[0].wire == 0 && sub[0].varint <= 1
+	case 16: // RegisterPkResponse: result enum
 		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 6
-	case 16: // SoftwareUpdate: url string
+	case 17: // SoftwareUpdate: url string
 		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 2 && (len(sub[0].bytes) == 0 || isPrintableASCII(sub[0].bytes))
 	}
 	return false

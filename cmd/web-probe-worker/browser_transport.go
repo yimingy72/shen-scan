@@ -139,9 +139,14 @@ func (c *browserCapture) transport(sni string) *http.Transport {
 }
 
 type browserResponseMaxBytesKey struct{}
+type browserPrimaryDocumentKey struct{}
 
 func withBrowserResponseMaxBytes(ctx context.Context, maxBytes int) context.Context {
 	return context.WithValue(ctx, browserResponseMaxBytesKey{}, maxBytes)
+}
+
+func withBrowserPrimaryDocument(ctx context.Context) context.Context {
+	return context.WithValue(ctx, browserPrimaryDocumentKey{}, true)
 }
 
 func browserResponseMaxBytes(ctx context.Context) int {
@@ -149,6 +154,11 @@ func browserResponseMaxBytes(ctx context.Context) int {
 		return maxBytes
 	}
 	return webevidence.MaxBody
+}
+
+func isBrowserPrimaryDocument(ctx context.Context) bool {
+	isPrimary, _ := ctx.Value(browserPrimaryDocumentKey{}).(bool)
+	return isPrimary
 }
 
 // Keep browser navigation separate from the SDK's HTTP redirect ledger: HSTS,
@@ -175,6 +185,7 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 		c.attempts = append(c.attempts, attempt)
 		c.mu.Unlock()
 		maxBody := browserResponseMaxBytes(request.Context())
+		isPrimaryDoc := isBrowserPrimaryDocument(request.Context())
 		request = request.Clone(c.ctx)
 		request.Host, request.Close = host, c.input.FetchEndpoint.URL == ""
 		raw, _ := httputil.DumpRequestOut(request, true)
@@ -249,12 +260,32 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 			response.Header.Del("Transfer-Encoding")
 			response.Header.Set("Content-Length", fmt.Sprint(len(body)))
 			c.mu.Lock()
+			if isPrimaryDoc {
+				// Release prior retained bodies (such as intermediate 3xx redirects) so the final primary document seed is never starved by historical responses.
+				for idx := range c.attempts {
+					if idx == sequence-1 {
+						continue
+					}
+					prev := &c.attempts[idx]
+					if len(prev.Body) > 0 {
+						c.retainedBodyBytes -= len(prev.Body)
+						prev.Body = nil
+						if prev.DecodedBytes > 0 {
+							prev.BodyStorage = "hash_only"
+						}
+					}
+				}
+			}
 			if len(body) > 0 && c.retainedBodyBytes+len(body) <= webevidence.MaxBody {
 				attempt.Body = body
+				attempt.BodyStorage = "inline"
 				c.retainedBodyBytes += len(body)
 			} else if len(body) > 0 {
 				// Subresource bodies can reach 8 MiB; drop retained copy once page budget is spent so GC reclaims it after Fetch.fulfillRequest.
 				attempt.Body = nil
+				attempt.BodyStorage = "hash_only"
+			}
+			if attempt.Body == nil && attempt.DecodedBytes > 0 {
 				attempt.BodyStorage = "hash_only"
 			}
 			c.attempts[sequence-1] = attempt

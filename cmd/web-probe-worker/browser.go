@@ -384,7 +384,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		if budget <= 0 {
 			return output, errors.New("browser request budget exhausted")
 		}
-		request, requestErr := http.NewRequestWithContext(requestCtx, http.MethodGet, target.String(), nil)
+		request, requestErr := http.NewRequestWithContext(withBrowserPrimaryDocument(requestCtx), http.MethodGet, target.String(), nil)
 		if requestErr != nil {
 			return output, requestErr
 		}
@@ -399,7 +399,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Lock()
 		input.Seed = capture.attempts[len(capture.attempts)-1]
 		capture.mu.Unlock()
-		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 {
+		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 || (input.Seed.DecodedBytes > 0 && len(input.Seed.Body) == 0) {
 			return output, errors.New("browser primary recollection incomplete or unsupported status")
 		}
 	}
@@ -441,7 +441,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		}
 		requestURL := *next
 		requestURL.Fragment, requestURL.RawFragment = "", ""
-		request, requestErr := http.NewRequestWithContext(requestCtx, http.MethodGet, requestURL.String(), nil)
+		request, requestErr := http.NewRequestWithContext(withBrowserPrimaryDocument(requestCtx), http.MethodGet, requestURL.String(), nil)
 		if requestErr != nil {
 			return output, requestErr
 		}
@@ -455,7 +455,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Lock()
 		input.Seed = capture.attempts[len(capture.attempts)-1]
 		capture.mu.Unlock()
-		if input.Seed.Completeness != "full" {
+		if input.Seed.Completeness != "full" || (input.Seed.DecodedBytes > 0 && len(input.Seed.Body) == 0) {
 			return output, errors.New("browser redirect response incomplete")
 		}
 	}
