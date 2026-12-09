@@ -245,7 +245,10 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	if configErr != nil {
 		return output, configErr
 	}
-	seedOK := sameBrowserRequestURL(input.Seed.URL, target.String()) && input.Seed.Completeness == "full" && input.Seed.StatusCode >= 200 && input.Seed.StatusCode < 600 && len(input.Seed.Body) <= webevidence.MaxBody && input.Seed.DecodedBytes == len(input.Seed.Body) && input.Seed.BodySHA256 == webevidence.SHA256(input.Seed.Body)
+	seedOK := validBrowserSeed(input.Seed, target)
+	if input.Request.MaxRequests < 0 || (input.Request.MaxRequests == 0 && !seedOK) {
+		return output, errors.New("browser request budget exhausted")
+	}
 	if seedOK {
 		output.WAF = webevidence.DetectWAF(input.Seed)
 		if reason := webevidence.RenderSkipReason(input.Seed); reason != "" {
@@ -360,7 +363,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		return output, err
 	}
 	budget := input.Request.MaxRequests
-	if budget < 0 || (budget == 0 && !seedOK) || budget > browserMaxRequests {
+	if budget > browserMaxRequests {
 		budget = browserMaxRequests
 	}
 	input.Request.MaxRequests = budget
@@ -378,6 +381,9 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Unlock()
 	}()
 	if !seedOK {
+		if budget <= 0 {
+			return output, errors.New("browser request budget exhausted")
+		}
 		request, requestErr := http.NewRequestWithContext(requestCtx, http.MethodGet, target.String(), nil)
 		if requestErr != nil {
 			return output, requestErr
@@ -1066,6 +1072,18 @@ func verifyBrowserOrigin(ctx context.Context, page *rod.Page, expectedOrigin []s
 		}
 	}
 	return "", lastErr
+}
+
+func validBrowserSeed(seed webevidence.Response, target *url.URL) bool {
+	if target == nil {
+		return false
+	}
+	return sameBrowserRequestURL(seed.URL, target.String()) &&
+		seed.Completeness == "full" &&
+		seed.StatusCode >= 200 && seed.StatusCode < 600 &&
+		len(seed.Body) <= webevidence.MaxBody &&
+		seed.DecodedBytes == len(seed.Body) &&
+		seed.BodySHA256 == webevidence.SHA256(seed.Body)
 }
 
 func sameBrowserRequestURL(aRaw, bRaw string) bool {

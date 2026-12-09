@@ -436,20 +436,32 @@ for line in sys.stdin:
 		t.Fatalf("expected zero-budget seed render to succeed, got %+v", envSeed.Browser)
 	}
 
-	// 2. Cumulative budget exhausted without BrowserSeed fails closed with cumulative-budget.
-	pNoSeed := pSeed
-	pNoSeed.BrowserSeed = nil
-	rawNoSeed, _ := json.Marshal(pNoSeed)
-	var obsNoSeed Observation
-	if err := a.runBrowserTask(context.Background(), Task{ID: "zero-budget-no-seed", AttemptNo: 1, Payload: rawNoSeed}, func(o Observation) error { obsNoSeed = o; return nil }); err != nil {
-		t.Fatal(err)
-	}
-	var envNoSeed struct {
-		Browser webevidence.BrowserResult `json:"browser"`
-	}
-	_ = json.Unmarshal([]byte(obsNoSeed.Evidence), &envNoSeed)
-	if envNoSeed.Browser.StopReason != "cumulative-budget" {
-		t.Fatalf("expected cumulative-budget without seed, got %+v", envNoSeed.Browser)
+	// 2. Cumulative budget exhausted without valid BrowserSeed fails closed with cumulative-budget (never reaches helper).
+	badSeed := *seed
+	badSeed.BodySHA256 = strings.Repeat("0", 64)
+	for _, tc := range []struct {
+		name string
+		seed *webevidence.Response
+	}{
+		{"nil-seed", nil},
+		{"invalid-hash-seed", &badSeed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pNoSeed := pSeed
+			pNoSeed.BrowserSeed = tc.seed
+			rawNoSeed, _ := json.Marshal(pNoSeed)
+			var obsNoSeed Observation
+			if err := a.runBrowserTask(context.Background(), Task{ID: "zero-budget-" + tc.name, AttemptNo: 1, Payload: rawNoSeed}, func(o Observation) error { obsNoSeed = o; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			var envNoSeed struct {
+				Browser webevidence.BrowserResult `json:"browser"`
+			}
+			_ = json.Unmarshal([]byte(obsNoSeed.Evidence), &envNoSeed)
+			if envNoSeed.Browser.StopReason != "cumulative-budget" || envNoSeed.Browser.Requests != 0 {
+				t.Fatalf("expected cumulative-budget without valid seed, got %+v", envNoSeed.Browser)
+			}
+		})
 	}
 
 	// 3. Transient failure on one task does not stop the shared helper while a sibling task is in flight.

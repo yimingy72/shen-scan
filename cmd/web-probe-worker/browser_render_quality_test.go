@@ -405,3 +405,83 @@ func TestChromeTextJSONXMLAndMissingContentTypeScreenshots(t *testing.T) {
 		})
 	}
 }
+
+func TestZeroBudgetInvalidSeedFailsClosedWithoutWireRequests(t *testing.T) {
+	var targetHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `<html><body>must not be fetched without admission</body></html>`)
+	}))
+	defer srv.Close()
+
+	body := []byte(`<html><body>invalid seed</body></html>`)
+	for _, tc := range []struct {
+		name string
+		seed webevidence.Response
+	}{
+		{
+			name: "hash-mismatch",
+			seed: webevidence.Response{
+				URL:          srv.URL + "/",
+				StatusCode:   http.StatusOK,
+				Headers:      http.Header{"Content-Type": {"text/html"}},
+				Body:         body,
+				DecodedBytes: len(body),
+				BodySHA256:   strings.Repeat("0", 64),
+				Completeness: "full",
+			},
+		},
+		{
+			name: "partial-completeness",
+			seed: webevidence.Response{
+				URL:          srv.URL + "/",
+				StatusCode:   http.StatusOK,
+				Headers:      http.Header{"Content-Type": {"text/html"}},
+				Body:         body,
+				DecodedBytes: len(body),
+				BodySHA256:   webevidence.SHA256(body),
+				Completeness: "partial",
+			},
+		},
+		{
+			name: "url-mismatch",
+			seed: webevidence.Response{
+				URL:          srv.URL + "/other",
+				StatusCode:   http.StatusOK,
+				Headers:      http.Header{"Content-Type": {"text/html"}},
+				Body:         body,
+				DecodedBytes: len(body),
+				BodySHA256:   webevidence.SHA256(body),
+				Completeness: "full",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := webevidence.BrowserRequest{
+				ProbeRequest: webevidence.ProbeRequest{
+					ID:                 "zero-invalid-" + tc.name,
+					Protocol:           webevidence.Protocol,
+					Profile:            webevidence.BrowserProfile,
+					URL:                srv.URL + "/",
+					ConnectIP:          "127.0.0.1",
+					MaxRequests:        0,
+					EntryTimeoutMillis: 5000,
+					WebScanOptions:     &webevidence.WebScanOptions{JSDOM: false, Screenshot: true},
+				},
+				Seed: &tc.seed,
+			}
+			res, err := probeBrowser(context.Background(), req)
+			if err == nil || !strings.Contains(err.Error(), "budget exhausted") || res.Requests != 0 || len(res.Attempts) != 0 {
+				t.Fatalf("probeBrowser did not fail closed on zero budget + invalid seed: err=%v res=%+v", err, res)
+			}
+			out, runErr := runBrowser(context.Background(), browserRunInput{Request: req.ProbeRequest, Seed: tc.seed, Screenshot: true})
+			if runErr == nil || !strings.Contains(runErr.Error(), "budget exhausted") || len(out.Attempts) != 0 || out.ActualSent != 0 {
+				t.Fatalf("runBrowser did not fail closed on zero budget + invalid seed: err=%v out=%+v", runErr, out)
+			}
+		})
+	}
+	if targetHits.Load() != 0 {
+		t.Fatalf("zero budget + invalid seed sent %d un-admitted wire requests", targetHits.Load())
+	}
+}

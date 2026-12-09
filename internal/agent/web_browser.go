@@ -185,7 +185,8 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	if remaining < 0 {
 		remaining = 0
 	}
-	if remaining == 0 && p.BrowserSeed == nil {
+	seedValid := validBrowserSeedForTarget(p.BrowserSeed, u)
+	if remaining == 0 && !seedValid {
 		return finish("browser cumulative request budget exhausted", "cumulative-budget")
 	}
 	if p.BrowserDeadline.IsZero() || !time.Now().Before(p.BrowserDeadline) {
@@ -227,7 +228,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		if attemptRemaining < 0 {
 			attemptRemaining = 0
 		}
-		if attemptRemaining == 0 && p.BrowserSeed == nil {
+		if attemptRemaining == 0 && !seedValid {
 			return finish("browser cumulative request budget exhausted", "cumulative-budget")
 		}
 		if ctx.Err() != nil {
@@ -245,6 +246,8 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 				return finish(err.Error())
 			}
 			closeFetch = closeAdmission
+		} else if !seedValid {
+			return finish("browser cumulative request budget exhausted", "cumulative-budget")
 		}
 		// IP/helper/pool admission consumes the fixed task budget, not the page's
 		// render budget. The helper starts that one deadline after acquiring a slot.
@@ -264,7 +267,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
-			if attempt == 0 && isTransientBrowserFailure(err.Error()) && time.Until(p.BrowserDeadline) > 5*time.Second && (remaining-budget.count() > 0 || p.BrowserSeed != nil) {
+			if attempt == 0 && isTransientBrowserFailure(err.Error()) && time.Until(p.BrowserDeadline) > 5*time.Second && (remaining-budget.count() > 0 || seedValid) {
 				if closeErr := closeFetch(); closeErr != nil {
 					return finish(closeErr.Error())
 				}
@@ -294,7 +297,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		if err = json.Unmarshal(output, &collected); err != nil {
 			return finish("invalid browser helper JSON", "browser-protocol-error")
 		}
-		if attempt == 0 && !collected.Complete && isTransientBrowserFailure(collected.Error) && ctx.Err() == nil && time.Until(p.BrowserDeadline) > 5*time.Second && (remaining-budget.count() > 0 || p.BrowserSeed != nil) {
+		if attempt == 0 && !collected.Complete && isTransientBrowserFailure(collected.Error) && ctx.Err() == nil && time.Until(p.BrowserDeadline) > 5*time.Second && (remaining-budget.count() > 0 || seedValid) {
 			if closeErr := closeFetch(); closeErr != nil {
 				return finish(closeErr.Error())
 			}
@@ -320,6 +323,39 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	a.browser.referenceScreenshot(task, &result)
 	a.browser.noteScreenshot(task, result)
 	return finish("")
+}
+
+func validBrowserSeedForTarget(seed *webevidence.Response, target *url.URL) bool {
+	if seed == nil || target == nil {
+		return false
+	}
+	return sameBrowserSeedURL(seed.URL, target.String()) &&
+		seed.Completeness == "full" &&
+		seed.StatusCode >= 200 && seed.StatusCode < 600 &&
+		len(seed.Body) <= webevidence.MaxBody &&
+		seed.DecodedBytes == len(seed.Body) &&
+		seed.BodySHA256 == webevidence.SHA256(seed.Body)
+}
+
+func sameBrowserSeedURL(aRaw, bRaw string) bool {
+	if aRaw == bRaw {
+		return true
+	}
+	a, errA := url.Parse(aRaw)
+	b, errB := url.Parse(bRaw)
+	if errA != nil || errB != nil {
+		return false
+	}
+	norm := func(u *url.URL) (string, string, string, string, string) {
+		p := u.EscapedPath()
+		if p == "" {
+			p = "/"
+		}
+		return strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), urlPort(u), p, u.RawQuery
+	}
+	sa, ha, pa, pathA, qa := norm(a)
+	sb, hb, pb, pathB, qb := norm(b)
+	return sa != "" && sa == sb && equalHost(ha, hb) && pa == pb && pathA == pathB && qa == qb
 }
 
 func isTransientBrowserFailure(msg string) bool {

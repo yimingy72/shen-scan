@@ -166,12 +166,13 @@ func probeBrowserAccounted(ctx context.Context, input webevidence.BrowserRequest
 	if input.CFFSHA256 != "" && input.CFFSHA256 != result.CFFSHA256 {
 		return result, errors.New("browser CFF SHA256 mismatch")
 	}
-	if input.MaxRequests < 0 || (input.MaxRequests == 0 && input.Seed == nil) {
-		return result, errors.New("browser request budget exhausted")
-	}
 	target, targetErr := validateBrowserTarget(input.ProbeRequest)
 	if targetErr != nil {
 		return result, targetErr
+	}
+	seedValid := input.Seed != nil && validBrowserSeed(*input.Seed, target)
+	if input.MaxRequests < 0 || (input.MaxRequests == 0 && !seedValid) {
+		return result, errors.New("browser request budget exhausted")
 	}
 	if _, _, identityErr := browserFixedIdentity(input.ProbeRequest, target); identityErr != nil {
 		return result, identityErr
