@@ -90,7 +90,7 @@ func waitBrowserSPAHydration(ctx context.Context, page *rod.Page, inFlight *atom
 	if !ok {
 		return
 	}
-	available := time.Until(deadline) - 900*time.Millisecond
+	available := time.Until(deadline) - 1100*time.Millisecond
 	if available <= 0 {
 		return
 	}
@@ -123,11 +123,7 @@ func waitBrowserSPAHydration(ctx context.Context, page *rod.Page, inFlight *atom
 			quietFor := time.Since(quietSince)
 			if (hydrated && elapsed >= 350*time.Millisecond && quietFor >= 150*time.Millisecond) ||
 				(elapsed >= 1200*time.Millisecond && quietFor >= 300*time.Millisecond) {
-				paintCtx, stopPaint := context.WithTimeout(hydrateCtx, 250*time.Millisecond)
-				options := rod.Eval(`async () => { await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }`)
-				options.AwaitPromise = true
-				_, _ = page.Context(paintCtx).Evaluate(options)
-				stopPaint()
+				waitBrowserPaintFrames(hydrateCtx, page)
 				return
 			}
 		} else {
@@ -139,6 +135,56 @@ func waitBrowserSPAHydration(ctx context.Context, page *rod.Page, inFlight *atom
 			return
 		}
 	}
+}
+
+func waitBrowserRouteSettled(ctx context.Context, page *rod.Page, inFlight *atomic.Int32) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return
+	}
+	available := time.Until(deadline) - 800*time.Millisecond
+	if available <= 150*time.Millisecond {
+		return
+	}
+	settleCtx, cancel := context.WithTimeout(ctx, min(1500*time.Millisecond, available))
+	defer cancel()
+	started := time.Now()
+	var quietSince time.Time
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	for settleCtx.Err() == nil {
+		ready, err := page.Context(settleCtx).Eval(`() => document.readyState === "complete" &&
+ (!document.fonts || document.fonts.status === "loaded") &&
+ Array.from(document.images).every(image => image.complete)`)
+		if err != nil && !isTransientNavError(err) {
+			return
+		}
+		if err == nil && ready.Value.Bool() && inFlight.Load() == 0 {
+			if quietSince.IsZero() {
+				quietSince = time.Now()
+			}
+			if time.Since(started) >= 150*time.Millisecond && time.Since(quietSince) >= 100*time.Millisecond {
+				waitBrowserPaintFrames(settleCtx, page)
+				return
+			}
+		} else {
+			quietSince = time.Time{}
+		}
+		select {
+		case <-ticker.C:
+		case <-settleCtx.Done():
+			return
+		}
+	}
+}
+
+func waitBrowserPaintFrames(ctx context.Context, page *rod.Page) bool {
+	paintCtx, stopPaint := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer stopPaint()
+	options := rod.Eval(`async () => { await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }`)
+	options.AwaitPromise = true
+	_, err := page.Context(paintCtx).Evaluate(options)
+	return err == nil
 }
 
 func browserScreenshotNearWhite(shot *webevidence.BrowserScreenshot) bool {

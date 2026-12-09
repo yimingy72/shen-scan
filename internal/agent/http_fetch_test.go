@@ -897,3 +897,157 @@ func TestHTTPFetchLargeBrowserSubresourceGzipAndBrotli(t *testing.T) {
 		t.Fatalf("ordinary scope bypassed 2 MiB limit: err=%v res=%+v", doErr, resOrd)
 	}
 }
+
+func TestHTTPFetchConcurrentOutOfOrderAndEvictedReplay(t *testing.T) {
+	var hits, active, peak atomic.Int32
+	gate := make(chan struct{})
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path == "/slow-1" {
+			<-gate
+		}
+		n := active.Add(1)
+		defer active.Add(-1)
+		for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+		}
+		time.Sleep(50 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(w, "ok:%s", r.URL.Path)
+	}))
+	defer target.Close()
+
+	a, ctx, identity, _ := fetchFixture(t, target.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	b.fetchRequestLimit = 64
+	base, _ := url.Parse(target.URL + "/")
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{maxRequests: 64, networkTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	// Warm healthy fast-nomiss concurrency (conc=2).
+	warm := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: target.URL + "/warm",
+	})
+	if warm.Response == nil || warm.Response.StatusCode != 200 {
+		t.Fatalf("warm failed: %+v", warm)
+	}
+
+	// Send LogicalSeq 2..25 concurrently in reverse order so higher sequences
+	// complete before lower sequences, while /slow-1 (seq=2) is held open.
+	const total = 24
+	results := make([]webevidence.FetchResponse, total)
+	var wg sync.WaitGroup
+	for i := total - 1; i >= 0; i-- {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			seq := int64(idx + 2)
+			path := fmt.Sprintf("/asset-%d.js", seq)
+			if seq == 2 {
+				path = "/slow-1"
+			}
+			results[idx] = fetchCall(t, ep, webevidence.FetchRequest{
+				ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: seq,
+				ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+				Method: http.MethodGet, URL: target.URL + path,
+			})
+		}(i)
+	}
+	time.Sleep(250 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+
+	for idx, res := range results {
+		if res.Response == nil || res.Response.StatusCode != 200 || res.StopReason != "" {
+			t.Fatalf("seq=%d failed: %+v", idx+2, res)
+		}
+	}
+	if peak.Load() < 2 {
+		t.Fatalf("expected single fast-nomiss scope to use conc=2, got peak=%d", peak.Load())
+	}
+
+	// Concurrent duplicate LogicalSeq must execute once on the wire and replay idempotently.
+	beforeDup := hits.Load()
+	var dupWG sync.WaitGroup
+	dupRes := make([]webevidence.FetchResponse, 2)
+	for i := 0; i < 2; i++ {
+		dupWG.Add(1)
+		go func(idx int) {
+			defer dupWG.Done()
+			dupRes[idx] = fetchCall(t, ep, webevidence.FetchRequest{
+				ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 26,
+				ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+				Method: http.MethodGet, URL: target.URL + "/dup",
+			})
+		}(i)
+	}
+	dupWG.Wait()
+	if hits.Load()-beforeDup != 1 {
+		t.Fatalf("duplicate concurrent seq hit target %d times, want 1", hits.Load()-beforeDup)
+	}
+	if dupRes[0].ActualSent == dupRes[1].ActualSent {
+		t.Fatalf("expected one ActualSent=true and one replay ActualSent=false, got %v %v", dupRes[0].ActualSent, dupRes[1].ActualSent)
+	}
+
+	// Replaying an evicted older sequence (seq=1) must still fail closed with fetch_sequence_evicted.
+	evicted := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: target.URL + "/warm",
+	})
+	if evicted.ActualSent || evicted.StopReason != "fetch_sequence_evicted" {
+		t.Fatalf("evicted replay was not rejected: %+v", evicted)
+	}
+	_ = a
+}
+
+func TestHTTPFetchQueueWaitDoesNotConsumeWireSlotTimeout(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(180 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "chunk")
+	}))
+	defer target.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, target.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateSafe // conc=1: strictly serialized on the wire
+	base, _ := url.Parse(target.URL + "/")
+	// Per-wire attempt timeout is 400ms, while 6 queued requests need ~1.1s total under page ctx.
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{networkTimeout: 400 * time.Millisecond, maxRequests: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	pageCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	errs := make([]error, 6)
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			req, _ := http.NewRequestWithContext(pageCtx, http.MethodGet, fmt.Sprintf("%s/chunk-%d.js", target.URL, idx), nil)
+			res, doErr := ep.Do(req, identity, int64(idx+1), "127.0.0.1", "127.0.0.1")
+			if doErr != nil {
+				errs[idx] = doErr
+				return
+			}
+			if res.Response == nil || res.Response.StatusCode != 200 {
+				errs[idx] = fmt.Errorf("stop=%s", res.StopReason)
+			}
+		}(i)
+	}
+	wg.Wait()
+	for i, e := range errs {
+		if e != nil {
+			t.Fatalf("queued chunk %d failed: %v", i, e)
+		}
+	}
+}
