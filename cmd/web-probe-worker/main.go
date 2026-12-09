@@ -496,7 +496,7 @@ func decodeBody(encoded []byte, encoding string, limit int) ([]byte, error) {
 	switch strings.ToLower(strings.TrimSpace(encoding)) {
 	case "", "identity":
 		return encoded, nil
-	case "gzip":
+	case "gzip", "x-gzip":
 		r, err := gzip.NewReader(reader)
 		if err != nil {
 			return nil, err

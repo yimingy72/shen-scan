@@ -137,6 +137,19 @@ func (c *browserCapture) transport(sni string) *http.Transport {
 	}
 }
 
+type browserResponseMaxBytesKey struct{}
+
+func withBrowserResponseMaxBytes(ctx context.Context, maxBytes int) context.Context {
+	return context.WithValue(ctx, browserResponseMaxBytesKey{}, maxBytes)
+}
+
+func browserResponseMaxBytes(ctx context.Context) int {
+	if maxBytes, ok := ctx.Value(browserResponseMaxBytesKey{}).(int); ok && maxBytes > 0 {
+		return maxBytes
+	}
+	return webevidence.MaxBody
+}
+
 // Keep browser navigation separate from the SDK's HTTP redirect ledger: HSTS,
 // meta-refresh and JS location upgrades need not have a preceding HTTP 3xx.
 // Every real request still uses the shared admission transport and one stable
@@ -160,6 +173,7 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 		attempt := webevidence.Response{URL: request.URL.String(), Host: host, ConnectIP: c.input.ConnectIP, ObservedAt: time.Now().UTC(), Completeness: "missing"}
 		c.attempts = append(c.attempts, attempt)
 		c.mu.Unlock()
+		maxBody := browserResponseMaxBytes(request.Context())
 		request = request.Clone(c.ctx)
 		request.Host, request.Close = host, c.input.FetchEndpoint.URL == ""
 		raw, _ := httputil.DumpRequestOut(request, true)
@@ -178,7 +192,7 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 				sni = c.target.Hostname()
 			}
 			var fetched webevidence.FetchResponse
-			fetched, err = c.input.FetchEndpoint.Do(request, c.input.Identity, int64(sequence), c.input.ConnectIP, sni)
+			fetched, err = c.input.FetchEndpoint.DoWithResponseLimit(request, c.input.Identity, int64(sequence), c.input.ConnectIP, sni, maxBody)
 			if fetched.ActualSent {
 				c.actualSent.Add(1)
 			}
@@ -207,19 +221,19 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 					attempt.TLS.PeerCertificates = append(attempt.TLS.PeerCertificates, append([]byte(nil), cert.Raw...))
 				}
 			}
-			encoded, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
+			encoded, readErr := io.ReadAll(io.LimitReader(response.Body, int64(maxBody)+1))
 			response.Body.Close()
 			attempt.Completeness, attempt.EncodedBytes = "full", int64(len(encoded))
 			if fetched := webevidence.FetchEvidence(response); fetched != nil {
 				attempt.EncodedBytes, attempt.HeaderRaw = fetched.EncodedBytes, fetched.HeaderRaw
 			}
-			if len(encoded) > webevidence.MaxBody {
-				encoded = encoded[:webevidence.MaxBody]
+			if len(encoded) > maxBody {
+				encoded = encoded[:maxBody]
 				attempt.Completeness, attempt.Error = "partial", "encoded response exceeds limit"
 			}
-			body, decodeErr := decodeFullBody(encoded, responseEncoding(response), webevidence.MaxBody)
-			if len(body) > webevidence.MaxBody {
-				body = body[:webevidence.MaxBody]
+			body, decodeErr := decodeFullBody(encoded, responseEncoding(response), maxBody)
+			if len(body) > maxBody {
+				body = body[:maxBody]
 				attempt.Completeness, attempt.Error = "partial", "decoded response exceeds limit"
 			}
 			for _, e := range []error{readErr, decodeErr} {
@@ -231,6 +245,7 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 			response.Body = io.NopCloser(bytes.NewReader(body))
 			response.ContentLength = int64(len(body))
 			response.Header.Del("Content-Encoding")
+			response.Header.Del("Transfer-Encoding")
 			response.Header.Set("Content-Length", fmt.Sprint(len(body)))
 		}
 		c.mu.Lock()

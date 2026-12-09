@@ -352,13 +352,14 @@ func (b *webEntryBudget) consumeAtLeast(n int) {
 func (b *webEntryBudget) count() int { b.mu.Lock(); defer b.mu.Unlock(); return b.used }
 
 type webAdmissionLimit struct {
-	entry          *webEntryBudget
-	exactURL       bool
-	maxRequests    int
-	permitPort     string // Original assignment port when execution follows a verified upgrade.
-	networkTimeout time.Duration
-	noRetry        bool
-	responded      bool
+	entry           *webEntryBudget
+	exactURL        bool
+	maxRequests     int
+	maxResponseBody int
+	permitPort      string // Original assignment port when execution follows a verified upgrade.
+	networkTimeout  time.Duration
+	noRetry         bool
+	responded       bool
 }
 
 func startWebAdmission(ctx context.Context, inputID, fixedIP string, base *url.URL, alternate bool) (string, string, func(), error) {

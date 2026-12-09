@@ -3,7 +3,9 @@ package agent
 import (
 	"bytes"
 	"context"
+	"crypto/sha1"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -549,4 +552,149 @@ func TestShortBannerDeepFallbackAndBlackholeWebCandidate(t *testing.T) {
 	if obs.WebCandidate == nil || *obs.WebCandidate {
 		t.Fatalf("0-byte blackhole timeout stayed WebCandidate=true: %+v", obs)
 	}
+}
+
+func TestServiceProbesMySQLXMySQLAndRustDeskGaps(t *testing.T) {
+	a := newHTTPXTestAgent(t, "unused")
+
+	// 1. 33060 mysqlx: exact PG multi-frame banner (SERVER_HELLO Notice + Capabilities) and passive SERVER_HELLO -> CapabilitiesGet.
+	t.Run("MySQLX_33060_RealMultiFrame", func(t *testing.T) {
+		serverHello := []byte{0x05, 0x00, 0x00, 0x00, 0x0b, 0x08, 0x05, 0x1a, 0x00}
+		// Capabilities frame matching PG structure: tls(bool=false), authentication.mechanisms
+		tlsCap := []byte{0x0a, 0x0f, 0x0a, 0x03, 't', 'l', 's', 0x12, 0x08, 0x08, 0x01, 0x12, 0x04, 0x08, 0x07, 0x40, 0x00}
+		authCap := []byte{0x0a, 0x18, 0x0a, 0x12, 'a', 'u', 't', 'h', 'e', 'n', 't', 'i', 'c', 'a', 't', 'i', 'o', 'n', '.', 'm', 'e', 'c', 0x12, 0x02, 0x08, 0x01}
+		capPayload := append(tlsCap, authCap...)
+		capFrame := make([]byte, 5+len(capPayload))
+		binary.LittleEndian.PutUint32(capFrame[0:4], uint32(1+len(capPayload)))
+		capFrame[4] = 2
+		copy(capFrame[5:], capPayload)
+		combined := append(append([]byte(nil), serverHello...), capFrame...)
+
+		if !mysqlxFrame(combined) {
+			t.Fatal("combined SERVER_HELLO + Capabilities frame rejected")
+		}
+		if mysqlxFrame(serverHello) {
+			t.Fatal("bare 9-byte SERVER_HELLO without Capabilities should wait for Capabilities")
+		}
+		ep := serviceFixture(t, 0, func(c net.Conn) {
+			_, _ = c.Write(combined)
+			io.Copy(io.Discard, c)
+		})
+		obs, known := a.fastService(context.Background(), ep)
+		if !known || obs.Service != "mysqlx" || obs.WebCandidate == nil || *obs.WebCandidate {
+			t.Fatalf("mysqlx 33060 multi-frame not identified: known=%v obs=%+v", known, obs)
+		}
+
+		// Passive SERVER_HELLO-only followed by active CapabilitiesGet -> Capabilities.
+		epActive := serviceFixture(t, 0, func(c net.Conn) {
+			_, _ = c.Write(serverHello)
+			buf := make([]byte, 16)
+			n, err := c.Read(buf)
+			if err == nil && bytes.Equal(buf[:n], []byte{1, 0, 0, 0, 1}) {
+				_, _ = c.Write(capFrame)
+			}
+			io.Copy(io.Discard, c)
+		})
+		obsActive, knownActive := a.fastService(context.Background(), epActive)
+		if !knownActive || obsActive.Service != "mysqlx" || obsActive.WebCandidate == nil || *obsActive.WebCandidate {
+			t.Fatalf("mysqlx 33060 active CapabilitiesGet not identified: known=%v obs=%+v", knownActive, obsActive)
+		}
+	})
+
+	// 2. 3306 mysql: delayed greeting (120ms), seq=1 UTF-8 ERR_Packet, and active COM_PING fallback.
+	t.Run("MySQL_3306_SlowAndErrorVariants", func(t *testing.T) {
+		t.Run("slow-greeting", func(t *testing.T) {
+			epSlow := serviceFixture(t, 3306, func(c net.Conn) {
+				time.Sleep(120 * time.Millisecond)
+				_, _ = c.Write(mysqlFixtureGreeting())
+				io.Copy(io.Discard, c)
+			})
+			obsSlow, knownSlow := a.fastService(context.Background(), epSlow)
+			if !knownSlow || obsSlow.Service != "mysql" || obsSlow.WebCandidate == nil || *obsSlow.WebCandidate {
+				t.Fatalf("delayed 3306 mysql greeting missed: known=%v obs=%+v", knownSlow, obsSlow)
+			}
+		})
+
+		errSeq1 := mysqlFixtureErrorPacket(1156, "Got packets out of order\x00")
+		errSeq1[3] = 1
+		if !mysqlErrorFrame(errSeq1) {
+			t.Fatal("seq=1 MySQL ERR_Packet rejected")
+		}
+		t.Run("active-com-ping", func(t *testing.T) {
+			epPing := serviceFixture(t, 3306, func(c net.Conn) {
+				buf := make([]byte, 16)
+				n, err := c.Read(buf)
+				if err == nil && bytes.Equal(buf[:n], []byte{1, 0, 0, 0, 0x0e}) {
+					_, _ = c.Write(errSeq1)
+				}
+				io.Copy(io.Discard, c)
+			})
+			obsPing, knownPing := a.fastService(context.Background(), epPing)
+			if !knownPing || obsPing.Service != "mysql" || obsPing.WebCandidate == nil || *obsPing.WebCandidate {
+				t.Fatalf("3306 mysql active COM_PING fallback missed: known=%v obs=%+v", knownPing, obsPing)
+			}
+		})
+	})
+
+	// 3. 21115-21119 rustdesk: 21116 PunchHoleResponse, 21117 RelayResponse refuse_reason(6)/uuid(2), and 21118/21119 WebSocket.
+	t.Run("RustDesk_21115_To_21119", func(t *testing.T) {
+		// 21116 PunchHoleResponse(7){failure(3): 1}
+		punchSub := []byte{0x18, 0x01}
+		punchMsg := append([]byte{0x3a, byte(len(punchSub))}, punchSub...)
+		punchFrame := append([]byte{byte(len(punchMsg) << 2)}, punchMsg...)
+		ep21116 := serviceFixture(t, 21116, func(c net.Conn) {
+			buf := make([]byte, 32)
+			n, err := c.Read(buf)
+			if err == nil && bytes.Equal(buf[:n], []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}) {
+				_, _ = c.Write(punchFrame)
+			}
+			io.Copy(io.Discard, c)
+		})
+		obs21116, known21116 := a.fastService(context.Background(), ep21116)
+		if !known21116 || obs21116.Service != "rustdesk" || obs21116.WebCandidate == nil || *obs21116.WebCandidate {
+			t.Fatalf("rustdesk 21116 PunchHoleResponse missed: known=%v obs=%+v", known21116, obs21116)
+		}
+
+		// 21117 RelayResponse(11){refuse_reason(6): "Invalid licence key"}
+		reason := "Invalid licence key"
+		relaySub := append([]byte{0x32, byte(len(reason))}, reason...)
+		relayMsg := append([]byte{0x5a, byte(len(relaySub))}, relaySub...)
+		relayFrame := append([]byte{byte(len(relayMsg) << 2)}, relayMsg...)
+		ep21117 := serviceFixture(t, 21117, func(c net.Conn) {
+			buf := make([]byte, 32)
+			n, err := c.Read(buf)
+			if err == nil && bytes.Equal(buf[:n], []byte{0x20, 0x52, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}) {
+				_, _ = c.Write(relayFrame)
+			}
+			io.Copy(io.Discard, c)
+		})
+		obs21117, known21117 := a.fastService(context.Background(), ep21117)
+		if !known21117 || obs21117.Service != "rustdesk" || obs21117.WebCandidate == nil || *obs21117.WebCandidate {
+			t.Fatalf("rustdesk 21117 RelayResponse(refuse_reason=6) missed: known=%v obs=%+v", known21117, obs21117)
+		}
+
+		// 21118 WebSocket TestNatResponse
+		ep21118 := serviceFixture(t, 21118, func(c net.Conn) {
+			buf := make([]byte, 1024)
+			n, err := c.Read(buf)
+			if err != nil || !strings.Contains(string(buf[:n]), "Upgrade: websocket") {
+				return
+			}
+			sum := sha1.Sum([]byte("c2hlbi1zY2FuLXByb2JlLTE=258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+			accept := base64.StdEncoding.EncodeToString(sum[:])
+			_, _ = io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n")
+			n, err = c.Read(buf)
+			if err != nil || n < 6 || buf[0] != 0x82 {
+				return
+			}
+			natResp := catalogFixtureResponse("rustdesk")
+			wsOut := append([]byte{0x82, byte(len(natResp))}, natResp...)
+			_, _ = c.Write(wsOut)
+			io.Copy(io.Discard, c)
+		})
+		obs21118, known21118 := a.fastService(context.Background(), ep21118)
+		if !known21118 || obs21118.Service != "rustdesk" || obs21118.WebCandidate == nil || *obs21118.WebCandidate {
+			t.Fatalf("rustdesk 21118 WebSocket missed: known=%v obs=%+v", known21118, obs21118)
+		}
+	})
 }

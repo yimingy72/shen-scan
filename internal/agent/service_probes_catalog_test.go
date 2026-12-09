@@ -105,6 +105,8 @@ func catalogFixtureResponse(service string) []byte {
 		b[4] = 2
 		copy(b[5:], payload)
 		return b
+	case "mysql":
+		return mysqlFixtureGreeting()
 	case "ajp13":
 		return []byte{0x41, 0x42, 0x00, 0x01, 0x09}
 	case "jdwp":

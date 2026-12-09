@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
 	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/webevidence"
 )
@@ -213,6 +215,7 @@ type httpFetch struct {
 	alternate, httpsLocked bool
 	limit                  *webAdmissionLimit
 	maximum                int
+	maxResponseBody        int
 	ctx                    context.Context
 	cancel                 context.CancelFunc
 	server                 *http.Server
@@ -363,8 +366,12 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	}
 	scopeCtx, cancel := context.WithCancel(ctx)
 	copyBase := *base
+	maxResponseBody := webevidence.MaxBody
+	if limit != nil && limit.maxResponseBody > maxResponseBody {
+		maxResponseBody = min(limit.maxResponseBody, webevidence.MaxBrowserResourceBody)
+	}
 	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), permitHost: permitHost, permitPort: permitPort, base: &copyBase,
-		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, responded: limit != nil && limit.responded, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
+		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, responded: limit != nil && limit.responded, limit: limit, maxResponseBody: maxResponseBody, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
 	if b.fetchRateProfile != webevidence.HTTPRateFast {
 		owner.fetchSafeUsers.Add(1)
 	}
@@ -424,8 +431,12 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	if ctx.Err() != nil || p.ctx.Err() != nil {
 		return fail("fetch_canceled")
 	}
-	if in.ExecutionIdentity != p.identity || in.OwnerEpoch != p.owner.id || in.ConnectIP != p.ip || in.SNI != p.sni || in.LogicalSeq < 1 || len(in.Body) > webevidence.MaxBody {
+	if in.ExecutionIdentity != p.identity || in.OwnerEpoch != p.owner.id || in.ConnectIP != p.ip || in.SNI != p.sni || in.LogicalSeq < 1 || len(in.Body) > webevidence.MaxBody || in.MaxResponseBody < 0 || in.MaxResponseBody > webevidence.MaxBrowserResourceBody {
 		return fail("fetch_scope_mismatch")
+	}
+	responseLimit := webevidence.MaxBody
+	if in.MaxResponseBody > responseLimit && p.maxResponseBody > webevidence.MaxBody {
+		responseLimit = min(in.MaxResponseBody, p.maxResponseBody)
 	}
 	u, err := url.Parse(in.URL)
 	if err != nil || !allowedWebEntryURL(p.base, u, p.alternate) || p.httpsLocked && u.Scheme == "http" {
@@ -481,7 +492,7 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	var result webevidence.FetchResponse
 	for attempt := 0; ; attempt++ {
 		var retry bool
-		result, retry = p.send(ctx, outbound.Clone(ctx))
+		result, retry = p.send(ctx, outbound.Clone(ctx), responseLimit)
 		if result.ActualSent {
 			p.budget.grants.Add(1)
 			p.budget.fetchMu.Lock()
@@ -592,7 +603,7 @@ func (p *httpFetch) consume() bool {
 }
 
 // One wire attempt, no redirect. The caller accounts and bounds safe retries.
-func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevidence.FetchResponse, retry bool) {
+func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit int) (result webevidence.FetchResponse, retry bool) {
 	endIP, err := p.agent.acquireHTTPTargetLimit(ctx, p.ip, func() int { return p.owner.fetchConcurrency(p.budget.fetchRateProfile) })
 	if err != nil {
 		result.StopReason = "fetch_canceled"
@@ -691,13 +702,16 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevid
 		return
 	}
 	p.readLimit.N = 1 << 62 // Framing is streamed; only headers and retained bodies need memory bounds.
-	body, readErr := io.ReadAll(io.LimitReader(response.Body, webevidence.MaxBody+1))
+	if responseLimit <= 0 {
+		responseLimit = webevidence.MaxBody
+	}
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, int64(responseLimit)+1))
 	networkErr = readErr
 	retry = response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusServiceUnavailable
 	evidence := &webevidence.Response{URL: req.URL.String(), ConnectIP: p.ip, Host: req.Host, ObservedAt: time.Now().UTC(), StatusCode: response.StatusCode,
 		Proto: response.Proto, Headers: response.Header.Clone(), Body: body, BodyStorage: "inline", EncodedBytes: int64(len(body)), DecodedBytes: len(body), Completeness: "full"}
-	if readErr != nil || len(body) > webevidence.MaxBody || response.StatusCode == http.StatusSwitchingProtocols {
-		evidence.Body = body[:min(len(body), webevidence.MaxBody)]
+	if readErr != nil || len(body) > responseLimit || response.StatusCode == http.StatusSwitchingProtocols {
+		evidence.Body = body[:min(len(body), responseLimit)]
 		evidence.DecodedBytes = len(evidence.Body)
 		evidence.Completeness = "partial"
 		evidence.Error = "response body incomplete or exceeds fetch profile"
@@ -707,24 +721,40 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request) (result webevid
 		p.dropConnection()
 	}
 	response.Body.Close()
-	if encoding := strings.ToLower(strings.TrimSpace(response.Header.Get("Content-Encoding"))); encoding != "" && encoding != "identity" && req.Method != http.MethodHead {
-		var decoded io.ReadCloser
+	if encoding := strings.ToLower(strings.TrimSpace(response.Header.Get("Content-Encoding"))); encoding != "" && encoding != "identity" && req.Method != http.MethodHead && len(evidence.Body) > 0 {
+		var data []byte
 		var decodeErr error
 		switch encoding {
-		case "gzip":
+		case "gzip", "x-gzip":
+			var decoded io.ReadCloser
 			decoded, decodeErr = gzip.NewReader(bytes.NewReader(evidence.Body))
+			if decodeErr == nil {
+				data, decodeErr = io.ReadAll(io.LimitReader(decoded, int64(responseLimit)+1))
+				decoded.Close()
+			}
 		case "deflate":
+			var decoded io.ReadCloser
 			decoded, decodeErr = zlib.NewReader(bytes.NewReader(evidence.Body))
+			if decodeErr == nil {
+				data, decodeErr = io.ReadAll(io.LimitReader(decoded, int64(responseLimit)+1))
+				decoded.Close()
+			}
+		case "br":
+			data, decodeErr = io.ReadAll(io.LimitReader(brotli.NewReader(bytes.NewReader(evidence.Body)), int64(responseLimit)+1))
+		case "zstd":
+			var dec *zstd.Decoder
+			dec, decodeErr = zstd.NewReader(bytes.NewReader(evidence.Body), zstd.WithDecoderMaxMemory(16<<20), zstd.WithDecoderConcurrency(1))
+			if decodeErr == nil {
+				data, decodeErr = io.ReadAll(io.LimitReader(dec, int64(responseLimit)+1))
+				dec.Close()
+			}
 		default:
 			decodeErr = errors.New("unsupported content encoding")
 		}
 		if decodeErr == nil {
-			var data []byte
-			data, decodeErr = io.ReadAll(io.LimitReader(decoded, webevidence.MaxBody+1))
-			decoded.Close()
-			evidence.Body = data[:min(len(data), webevidence.MaxBody)]
+			evidence.Body = data[:min(len(data), responseLimit)]
 			evidence.DecodedBytes = len(evidence.Body)
-			if len(data) > webevidence.MaxBody {
+			if len(data) > responseLimit {
 				decodeErr = errors.New("decoded body exceeds limit")
 			}
 		}
@@ -780,7 +810,7 @@ func (p *httpFetch) remember(seq int64, digest [32]byte, result webevidence.Fetc
 	p.replays[seq] = httpFetchReplay{digest: digest, result: result, bytes: size}
 	p.order = append(p.order, seq)
 	p.replayBytes += size
-	for len(p.order) > 16 || p.replayBytes > 8<<20 {
+	for len(p.order) > 16 || p.replayBytes > 16<<20 {
 		old := p.order[0]
 		p.order = p.order[1:]
 		p.replayBytes -= p.replays[old].bytes

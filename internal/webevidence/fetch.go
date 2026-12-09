@@ -44,6 +44,7 @@ type FetchRequest struct {
 	URL               string            `json:"url"`
 	Headers           http.Header       `json:"headers,omitempty"`
 	Body              []byte            `json:"body,omitempty"`
+	MaxResponseBody   int               `json:"max_response_body,omitempty"`
 }
 
 type FetchResponse struct {
@@ -65,6 +66,11 @@ var fetchClient = &http.Client{Transport: &http.Transport{Proxy: nil}, CheckRedi
 
 // Do sends only loopback IPC. The Agent binds the peer and owns all target I/O.
 func (e FetchEndpoint) Do(request *http.Request, identity ExecutionIdentity, sequence int64, ip, sni string) (FetchResponse, error) {
+	return e.DoWithResponseLimit(request, identity, sequence, ip, sni, 0)
+}
+
+// DoWithResponseLimit sends loopback IPC with an optional bounded response body cap.
+func (e FetchEndpoint) DoWithResponseLimit(request *http.Request, identity ExecutionIdentity, sequence int64, ip, sni string, maxResponseBody int) (FetchResponse, error) {
 	endpoint, err := url.Parse(e.URL)
 	if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() != "127.0.0.1" || endpoint.User != nil || e.Token == "" || e.OwnerEpoch == "" {
 		return FetchResponse{}, errors.New("fetch requires a tokenized loopback endpoint")
@@ -88,7 +94,7 @@ func (e FetchEndpoint) Do(request *http.Request, identity ExecutionIdentity, seq
 	if request.Close {
 		headers.Set("Connection", "close")
 	}
-	data, err := json.Marshal(FetchRequest{ExecutionIdentity: identity, OwnerEpoch: e.OwnerEpoch, LogicalSeq: sequence, ConnectIP: ip, Host: host, SNI: sni, Method: request.Method, URL: request.URL.String(), Headers: headers, Body: body})
+	data, err := json.Marshal(FetchRequest{ExecutionIdentity: identity, OwnerEpoch: e.OwnerEpoch, LogicalSeq: sequence, ConnectIP: ip, Host: host, SNI: sni, Method: request.Method, URL: request.URL.String(), Headers: headers, Body: body, MaxResponseBody: maxResponseBody})
 	if err != nil {
 		return FetchResponse{}, err
 	}
@@ -106,7 +112,7 @@ func (e FetchEndpoint) Do(request *http.Request, identity ExecutionIdentity, seq
 		return FetchResponse{}, fmt.Errorf("Agent fetch returned %s", response.Status)
 	}
 	var result FetchResponse
-	err = json.NewDecoder(io.LimitReader(response.Body, MaxMessage)).Decode(&result)
+	err = json.NewDecoder(io.LimitReader(response.Body, MaxFetchMessage)).Decode(&result)
 	return result, err
 }
 
