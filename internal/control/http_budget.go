@@ -400,7 +400,7 @@ func (s *Server) HTTPBudgetStatus(ctx context.Context) (map[string]any, error) {
 	var profile string
 	err := s.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM http_ip_budgets WHERE next_at>clock_timestamp()-interval '1 minute'),
  (SELECT count(*) FROM http_permit_receipts WHERE valid_until>clock_timestamp()),fetch_profile,
- (SELECT count(*) FROM workers w WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '45 seconds'
+ (SELECT count(*) FROM workers w WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '90 seconds'
  AND spec->>'http_fetch_version'='1' AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.worker_id=w.id AND q.state IN('suspect','revoking')))
  FROM http_cluster_budget WHERE singleton`).Scan(&activeIPs, &receipts, &profile, &nodes)
 	clusterRPS := httpClusterRPS

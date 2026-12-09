@@ -232,6 +232,8 @@ type httpFetch struct {
 	order                  []int64
 	replayBytes            int
 	requests               int
+	responded              bool
+	consecutiveDead        int
 	retryErr               error
 }
 
@@ -255,7 +257,7 @@ func (a *Agent) ensureHTTPFetchBudget(ctx context.Context, b *httpTaskBudget, ow
 	req.AttemptNo, req.Host, req.FetchVersion = b.task.AttemptNo, key.host, 1
 	req.Port, _ = strconv.Atoi(key.port)
 	var out httpcredit.OwnershipResponse
-	_, err = a.client.do(ctx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-ownership", a.client.workerToken, req, &out)
+	err = a.doOwnershipRPC(ctx, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-ownership", a.client.workerToken, req, &out)
 	if err != nil {
 		return err
 	}
@@ -362,7 +364,7 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 	scopeCtx, cancel := context.WithCancel(ctx)
 	copyBase := *base
 	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), permitHost: permitHost, permitPort: permitPort, base: &copyBase,
-		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
+		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, responded: limit != nil && limit.responded, limit: limit, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
 	if b.fetchRateProfile != webevidence.HTTPRateFast {
 		owner.fetchSafeUsers.Add(1)
 	}
@@ -469,8 +471,8 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	}
 	outbound.Host = in.Host
 	outbound.Header = in.Headers.Clone()
-	if u.Scheme == "https" {
-		p.httpsLocked = true
+	if !p.responded && p.consecutiveDead >= 3 {
+		return fail("fetch_circuit_open")
 	}
 	if !p.consume() {
 		return fail("fetch_request_budget")
@@ -488,8 +490,27 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 			p.budget.fetchCounts[p.ip] = c
 			p.budget.fetchMu.Unlock()
 		}
+		if result.Response != nil && result.Response.StatusCode > 0 {
+			p.responded = true
+			p.consecutiveDead = 0
+			if u.Scheme == "https" || redirectUpgradesToHTTPS(u, result.Response.StatusCode, result.Response.Headers) {
+				p.httpsLocked = true
+			}
+		}
 		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast || (p.limit != nil && p.limit.noRetry) {
 			break
+		}
+		if !p.responded {
+			// Skip retrying initial TLS probe failures; keep one lightweight retry
+			// for transient network errors without poisoning IP-wide backoff.
+			if result.StopReason == "fetch_tls_error" || attempt >= 1 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consume() {
+				break
+			}
+			if waitErr := waitHTTPPermit(ctx, 100*time.Millisecond); waitErr != nil {
+				break
+			}
+			p.dropConnection()
+			continue
 		}
 		// One-way decrease for this actual-IP epoch. Recovery starts only with
 		// a fresh owner, never by immediately testing a fragile target again.
@@ -512,8 +533,27 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		}
 		p.dropConnection()
 	}
+	if !p.responded && result.Response == nil && result.StopReason != "" && result.StopReason != "fetch_canceled" {
+		p.consecutiveDead++
+	}
 	p.remember(in.LogicalSeq, digest, result)
 	return result
+}
+
+func redirectUpgradesToHTTPS(base *url.URL, status int, headers http.Header) bool {
+	if base == nil || (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+		return false
+	}
+	loc := strings.TrimSpace(headers.Get("Location"))
+	if loc == "" {
+		return false
+	}
+	ref, err := url.Parse(loc)
+	if err != nil {
+		return false
+	}
+	next := base.ResolveReference(ref)
+	return strings.EqualFold(next.Scheme, "https") && strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(base.Hostname(), "."))
 }
 
 func (p *httpFetch) consume() bool {

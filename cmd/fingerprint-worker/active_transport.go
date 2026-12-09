@@ -56,6 +56,7 @@ type activeTransport struct {
 	cache     map[string]cachedActiveResponse
 	inFlight  map[string]*activeFlight
 
+	responded            bool
 	consecutiveNetErrors int
 	failedProbePaths     map[string]bool
 	stopErr              error
@@ -110,6 +111,7 @@ func newActiveTransport(ctx context.Context, input webevidence.MatchRequest, tar
 		u, parseErr := url.Parse(e.URL)
 		if parseErr == nil && sameActiveOrigin(u, target) && e.StatusCode >= 100 && e.StatusCode <= 599 &&
 			(e.ConnectIP == "" || e.ConnectIP == a.ConnectIP) && (e.Host == "" || e.Host == activeHost(input, target)) {
+			t.responded = true
 			if explicitActiveBlock(e.StatusCode, e.Headers) {
 				t.stopErr = errTargetBlocked
 			}
@@ -295,6 +297,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 		cached, ok := t.cache[key]
 		if ok {
 			t.reused++
+			if cached.response.StatusCode > 0 {
+				t.responded = true
+			}
 			t.mu.Unlock()
 			return cached.replay(request), nil
 		}
@@ -312,6 +317,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				}
 				t.mu.Lock()
 				t.reused++
+				if existing.response.response.StatusCode > 0 {
+					t.responded = true
+				}
 				t.mu.Unlock()
 				return existing.response.replay(request), nil
 			}
@@ -406,7 +414,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				t.failedProbePaths[probe] = true
 				t.consecutiveNetErrors++
 			}
-			if t.consecutiveNetErrors >= 3 && t.stopErr == nil {
+			if !t.responded && t.consecutiveNetErrors >= 3 && t.stopErr == nil {
 				t.stopErr = errTargetUnreachable
 			}
 		} else {
@@ -426,6 +434,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	}
 	fetched := webevidence.FetchEvidence(response)
 	t.mu.Lock()
+	if response.StatusCode > 0 {
+		t.responded = true
+	}
 	t.consecutiveNetErrors = 0
 	t.failedProbePaths = nil
 	if explicitActiveBlock(response.StatusCode, response.Header) {
@@ -484,7 +495,7 @@ func networkActiveError(err error) bool {
 	var fetch webevidence.FetchError
 	if errors.As(err, &fetch) {
 		switch fetch {
-		case "fetch_network_error", "fetch_tls_error", "fetch_write_error", "fetch_response_error":
+		case "fetch_network_error", "fetch_tls_error", "fetch_write_error", "fetch_response_error", "fetch_retry_exhausted", "fetch_circuit_open":
 			return true
 		default:
 			return false

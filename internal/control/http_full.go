@@ -281,8 +281,10 @@ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) 
 				return errors.New("HTTPS upgrade omitted original HTTP attempt")
 			}
 			if directConfirmation {
-				upgraded = true
-				locked = true
+				if r.StatusCode > 0 {
+					upgraded = true
+					locked = true
+				}
 			} else {
 				if endpoint.URL != "" && !sameHTTPEntry(p.Attempts[0].URL, p.InputURL) {
 					return errors.New("HTTPS upgrade changed original HTTP attempt")
@@ -302,7 +304,7 @@ func validateFullHTTPUpgrade(endpoint taskEndpoint, p *webevidence.ProbeResult) 
 				upgraded = true
 			}
 		}
-		if u.Scheme == "https" && (input.Scheme == "http" || r.StatusCode > 0) {
+		if u.Scheme == "https" && (r.StatusCode > 0 || endpoint.URL != "") {
 			locked = true
 		}
 		if sameHTTPEntry(r.URL, p.Response.URL) && r.StatusCode == p.Response.StatusCode {

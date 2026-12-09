@@ -95,7 +95,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	}
 	initialWidth := 1
 	if err = s.db.QueryRow(r.Context(), `SELECT GREATEST(1,count(*)) FROM workers w
- WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '45 seconds'
+ WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '90 seconds'
  AND COALESCE(spec->'capabilities'->>'masscan','true')<>'false'
  AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.worker_id=w.id AND q.state IN('suspect','revoking'))`).Scan(&initialWidth); err != nil {
 		writeError(w, 503, "load discovery capacity failed")
@@ -871,7 +871,7 @@ func pagination(r *http.Request) (int, int, error) {
 }
 
 func (s *Server) listWorkers(w http.ResponseWriter, r *http.Request) {
-	_, _ = s.db.Exec(r.Context(), `UPDATE workers SET status='offline' WHERE last_heartbeat < now()-interval '45 seconds' AND status <> 'offline'`)
+	_, _ = s.db.Exec(r.Context(), `UPDATE workers SET status='offline' WHERE last_heartbeat < now()-interval '90 seconds' AND status <> 'offline'`)
 	workers, err := s.WorkerInstances(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load workers failed")

@@ -561,3 +561,70 @@ func TestFullRunnerControlledHTTPSUpgradeAndCrossHostBlock(t *testing.T) {
 		}
 	})
 }
+
+func TestFullRunnerAlternateSchemePlainHTTPFallbackAndPortIsolation(t *testing.T) {
+	plain, _ := enrichmentFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			w.WriteHeader(404)
+			return
+		}
+		if r.URL.Path == "/next" {
+			fmt.Fprint(w, "<html><title>Plain OK</title>full-marker</html>")
+			return
+		}
+		w.Header().Set("Location", "/next")
+		w.WriteHeader(302)
+	})
+	secure, _ := enrichmentFixture(t, true, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/downgrade" {
+			t.Error("HTTPS downgrade reached network")
+			return
+		}
+		w.Header().Set("Location", "http://"+r.Host+"/downgrade")
+		w.WriteHeader(302)
+		fmt.Fprint(w, "<title>TLS Only</title>full-marker")
+	})
+
+	t.Run("unknown_scheme_http_entry_falls_back_after_failed_https_probe", func(t *testing.T) {
+		input := fullInput(plain.URL)
+		input.AlternateScheme = true
+		result, err := probeFull(context.Background(), input)
+		if err != nil {
+			t.Fatalf("plain HTTP fallback blocked after TLS probe failed: %v (attempts=%+v)", err, result.Attempts)
+		}
+		if result.Response.StatusCode != 200 || !strings.HasPrefix(result.Response.URL, "http://") {
+			t.Fatalf("unexpected response: %+v", result.Response)
+		}
+		if len(result.Redirects) != 1 || result.Redirects[0].Outcome != "followed" {
+			t.Fatalf("plain HTTP redirect trace corrupted: %+v", result.Redirects)
+		}
+	})
+
+	t.Run("guessed_https_entry_falls_back_to_plain_http", func(t *testing.T) {
+		input := fullInput(strings.Replace(plain.URL, "http://", "https://", 1))
+		input.AlternateScheme = true
+		result, err := probeFull(context.Background(), input)
+		if err != nil {
+			t.Fatalf("guessed HTTPS entry failed plain HTTP fallback: %v (attempts=%+v)", err, result.Attempts)
+		}
+		if result.Response.StatusCode != 200 || !strings.HasPrefix(result.Response.URL, "http://") {
+			t.Fatalf("unexpected response: %+v", result.Response)
+		}
+	})
+
+	t.Run("same_ip_https_port_does_not_lock_sibling_http_port", func(t *testing.T) {
+		// Probe HTTPS port (which also tries a downgrade redirect that must be blocked),
+		// then probe sibling plain HTTP port on the same IP 127.0.0.1.
+		secInput := fullInput(secure.URL)
+		secResult, err := probeFull(context.Background(), secInput)
+		if err != nil || secResult.Response.StatusCode != 302 || len(secResult.Redirects) != 1 || secResult.Redirects[0].Outcome != "blocked_downgrade" {
+			t.Fatalf("HTTPS port did not enforce downgrade block: err=%v res=%+v", err, secResult)
+		}
+		plainInput := fullInput(plain.URL)
+		plainInput.AlternateScheme = true
+		plainResult, err := probeFull(context.Background(), plainInput)
+		if err != nil || plainResult.Response.StatusCode != 200 || !strings.HasPrefix(plainResult.Response.URL, "http://") {
+			t.Fatalf("sibling HTTP port on same IP was cross-locked: err=%v res=%+v", err, plainResult)
+		}
+	})
+}

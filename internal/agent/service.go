@@ -42,7 +42,7 @@ func (a *Agent) runService(ctx context.Context, task Task, emit func(Observation
 	}
 	payload.Rules = rules
 	fast := func(ctx context.Context, ep Endpoint) (Observation, bool) {
-		ctx, cancel := context.WithTimeout(ctx, min(boundedTimeout(payload.TimeoutSeconds, fastServiceTimeout), fastServiceTimeout))
+		ctx, cancel := context.WithTimeout(ctx, min(boundedTimeout(payload.TimeoutSeconds, serviceHTTPAdmissionTimeout), serviceHTTPAdmissionTimeout))
 		defer cancel()
 		obs, known := a.fastService(ctx, ep)
 		if payload.Rules != nil && obs.Error == "" {

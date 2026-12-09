@@ -1191,7 +1191,7 @@ func startWebProbeAdmission(ctx context.Context, inputID, fixedIP string, base *
 				if httpsLocked && target.Scheme == "http" {
 					return 400, "https downgrade blocked"
 				}
-				if base.Scheme == "http" && target.Scheme == "https" {
+				if base.Scheme == "http" && target.Scheme == "https" && (!alternate || item.RequestSeq > 1) {
 					httpsLocked = true
 				}
 				maximum := limit.entry.maximum
@@ -1396,7 +1396,7 @@ func validateWebProbeResult(input webevidence.ProbeRequest, result webevidence.P
 		if httpsLocked && u.Scheme == "http" {
 			return fmt.Errorf("web helper downgraded from https to http")
 		}
-		if u.Scheme == "https" && (base.Scheme == "http" || response.StatusCode > 0) {
+		if u.Scheme == "https" && (response.StatusCode > 0 || !input.AlternateScheme) {
 			httpsLocked = true
 		}
 		if index == 0 {

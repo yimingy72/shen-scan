@@ -89,11 +89,17 @@ func probeFull(ctx context.Context, input webevidence.ProbeRequest) (webevidence
 	}
 	capture := &fullCapture{ctx: ctx, input: input, target: target, timeout: timeout, host: host, httpsLocked: target.Scheme == "https" && !input.AlternateScheme}
 	sdkTarget := input.URL
-	if input.AlternateScheme && target.Scheme == "http" && portOf(target) == "80" && (target.Path == "" || target.Path == "/") && target.RawQuery == "" {
-		// The SDK's port ordering recognizes an authority, not an HTTP URL.
-		// Probe the assigned HTTP port first so ordinary HTTP remains usable;
-		// a plaintext 400 can then confirm TLS on that same explicit port.
-		sdkTarget = target.Host
+	if input.AlternateScheme && (target.Path == "" || target.Path == "/") && target.RawQuery == "" {
+		if target.Scheme == "http" && portOf(target) == "80" {
+			// The SDK's port ordering recognizes an authority, not an HTTP URL.
+			// Probe the assigned HTTP port first so ordinary HTTP remains usable;
+			// a plaintext 400 can then confirm TLS on that same explicit port.
+			sdkTarget = target.Host
+		} else if target.Scheme == "https" {
+			// An implicit port-guessed HTTPS URL must pass explicit host:port so
+			// httpx can fall back to HTTP if TLS fails on that same port.
+			sdkTarget = net.JoinHostPort(target.Hostname(), portOf(target))
+		}
 	}
 	var native *runner.Result
 	options := &runner.Options{
@@ -216,7 +222,7 @@ func reconcileFullRedirects(ctx context.Context, target *url.URL, alternate bool
 	seenHTTPS := target != nil && target.Scheme == "https" && !alternate
 	for i, attempt := range attempts {
 		source, _ := url.Parse(attempt.URL)
-		if source != nil && source.Scheme == "https" && ((target != nil && target.Scheme == "http") || attempt.StatusCode > 0) {
+		if source != nil && source.Scheme == "https" && (attempt.StatusCode > 0 || !alternate) {
 			seenHTTPS = true
 		}
 		if !redirectStatus(attempt.StatusCode) {
@@ -249,16 +255,21 @@ func reconcileFullRedirects(ctx context.Context, target *url.URL, alternate bool
 				return nil, fmt.Errorf("blocked redirect %s -> %s unexpectedly fetched", step.FromURL, step.ToURL)
 			}
 			step.Outcome = outcome
-		} else if matched != nil {
-			if matched.StatusCode > 0 {
-				step.Outcome = "followed"
-			} else if ctx.Err() != nil {
-				step.Outcome = "canceled"
-			} else {
-				step.Outcome = "fetch_failed"
-			}
 		} else {
-			step.Outcome = "not_followed"
+			if next != nil && next.Scheme == "https" {
+				seenHTTPS = true
+			}
+			if matched != nil {
+				if matched.StatusCode > 0 {
+					step.Outcome = "followed"
+				} else if ctx.Err() != nil {
+					step.Outcome = "canceled"
+				} else {
+					step.Outcome = "fetch_failed"
+				}
+			} else {
+				step.Outcome = "not_followed"
+			}
 		}
 		redirects = append(redirects, step)
 	}
@@ -444,9 +455,6 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 			return nil, errBlockedOrigin
 		}
 	}
-	if request.URL.Scheme == "https" && capture.target.Scheme == "http" {
-		capture.httpsLocked = true
-	}
 	if capture.input.MaxRequests > 0 && len(capture.attempts) >= capture.input.MaxRequests {
 		capture.mu.Unlock()
 		return nil, errors.New("explicit HTTP request budget exhausted")
@@ -510,8 +518,14 @@ func (capture *fullCapture) roundTrip(base *http.Transport, request *http.Reques
 		response.Header.Set("Content-Length", fmt.Sprint(len(body)))
 	}
 	capture.mu.Lock()
-	if err == nil && response != nil && response.StatusCode > 0 && request.URL.Scheme == "https" {
-		capture.httpsLocked = true
+	if err == nil && response != nil && response.StatusCode > 0 {
+		if request.URL.Scheme == "https" {
+			capture.httpsLocked = true
+		} else if redirectStatus(response.StatusCode) {
+			if next, outcome := redirectDestination(request.URL, response.Header.Get("Location")); outcome == "" && next != nil && next.Scheme == "https" {
+				capture.httpsLocked = true
+			}
+		}
 	}
 	capture.attempts[sequence-1] = attempt
 	if response != nil {

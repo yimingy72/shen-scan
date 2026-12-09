@@ -31,7 +31,7 @@ type WorkerQuotaRecovery struct {
 func expireQuotas(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `UPDATE target_quotas SET state='suspect',suspect_since=COALESCE(suspect_since,now()),
  revoke_deadline=COALESCE(revoke_deadline,now()+interval '90 seconds')
- WHERE state='active' AND (valid_until<=now() OR EXISTS(SELECT 1 FROM workers w WHERE w.id=worker_id AND (w.session_id<>target_quotas.session_id OR target_quotas.dimension='http_inflight' AND w.last_heartbeat<now()-interval '45 seconds')) OR EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id AND t.state IN('cancelled','failed')));
+ WHERE state='active' AND (valid_until<=now() OR EXISTS(SELECT 1 FROM workers w WHERE w.id=worker_id AND (w.session_id<>target_quotas.session_id OR target_quotas.dimension='http_inflight' AND w.last_heartbeat<now()-interval '90 seconds')) OR EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id AND t.state IN('cancelled','failed')));
  UPDATE target_quotas SET state='released',stop_evidence='unactivated startup reservation expired',released_at=now()
  WHERE state='reserved' AND valid_until<=now();
  UPDATE tasks t SET error='blocked_quota_unknown',updated_at=now() WHERE t.state IN('queued','leased')

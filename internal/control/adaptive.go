@@ -121,7 +121,7 @@ func currentPortCostProfile(ctx context.Context, tx pgx.Tx) (string, error) {
 	var count int
 	var smallest, largest string
 	err := tx.QueryRow(ctx, `SELECT count(*),COALESCE(min(COALESCE(spec->>'port_cost_profile','')),''),COALESCE(max(COALESCE(spec->>'port_cost_profile','')),'')
- FROM workers w WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '45 seconds'
+ FROM workers w WHERE status IN('ready','running') AND NOT maintenance AND last_heartbeat>now()-interval '90 seconds'
  AND COALESCE(spec->'capabilities'->>'masscan','')<>'false'
  AND NOT EXISTS(SELECT 1 FROM target_quotas q WHERE q.worker_id=w.id AND q.state IN('suspect','revoking'))`).Scan(&count, &smallest, &largest)
 	if err != nil {

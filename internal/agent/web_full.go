@@ -104,7 +104,11 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	}
 	defer a.warmHTTPFingerprint(ctx, task, payload, id+"/initialize")()
 	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
-	closeAdmission, err := startWebFetch(segmentCtx, &input, parsed, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
+	netTimeout := time.Duration(input.TimeoutMillis) * time.Millisecond
+	if input.AlternateScheme && netTimeout > 5*time.Second {
+		netTimeout = 5 * time.Second
+	}
+	closeAdmission, err := startWebFetch(segmentCtx, &input, parsed, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests, networkTimeout: netTimeout})
 	if err != nil {
 		return emit(failure(err))
 	}
@@ -211,7 +215,8 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 			segmentDeadline = progress.Deadline
 		}
 		activeInput := webevidence.ProbeRequest{ID: matchID, Identity: identity, URL: activeEntry.String(), ConnectIP: ip, Host: activeEntry.Host, SNI: activeEntry.Hostname()}
-		closeAdmission, err = startWebFetch(segmentCtx, &activeInput, activeEntry, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed)})
+		originResponded := hasVerifiedActiveOriginResponse(activeEntry, ip, probe.Response, responses)
+		closeAdmission, err = startWebFetch(segmentCtx, &activeInput, activeEntry, &webAdmissionLimit{entry: budget, maxRequests: min(1024, remaining), permitPort: urlPort(parsed), responded: originResponded})
 		if err != nil {
 			return err
 		}
@@ -276,6 +281,10 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		progress.Complete = match.Active.Complete
 		progress.StopReason = match.Active.StopReason
 		checkpoint := fullWebObservation(obs, probe, match, payload, progress)
+		if progress.StopReason == "target_unreachable" && hasVerifiedActiveOriginResponse(activeEntry, ip, probe.Response, append(append([]webevidence.Response(nil), responses...), match.Active.Responses...)) {
+			progress.StopReason = "active_partial_errors"
+			checkpoint = fullWebObservation(obs, probe, match, payload, progress)
+		}
 		if progress.Complete || progress.StopReason == "target_unreachable" || progress.StopReason == "target_blocked" || progress.Segment >= progress.MaxSegments || progress.ReservedRequests >= progress.MaxRequests {
 			return emit(checkpoint)
 		}
@@ -337,6 +346,25 @@ func retainedFullResponses(old, next []webevidence.Response) []webevidence.Respo
 		retained = append(retained, r)
 	}
 	return retained
+}
+
+func hasVerifiedActiveOriginResponse(entry *url.URL, fixedIP string, probe webevidence.Response, responses []webevidence.Response) bool {
+	check := func(r webevidence.Response) bool {
+		if r.StatusCode < 100 || r.StatusCode > 599 || entry == nil {
+			return false
+		}
+		u, err := parseWebURL(r.URL)
+		return err == nil && r.ConnectIP == fixedIP && u.Scheme == entry.Scheme && sameAuthority(entry, u)
+	}
+	if check(probe) {
+		return true
+	}
+	for _, r := range responses {
+		if check(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func validateFullActiveResponses(entry *url.URL, fixedIP string, responses []webevidence.Response) error {
@@ -478,7 +506,7 @@ func validateFullWebResult(input webevidence.ProbeRequest, result webevidence.Pr
 		if httpsLocked && u.Scheme == "http" {
 			return fmt.Errorf("full web helper downgraded from https to http")
 		}
-		if updateLock && u.Scheme == "https" && (base.Scheme == "http" || r.StatusCode > 0) {
+		if updateLock && u.Scheme == "https" && (r.StatusCode > 0 || !input.AlternateScheme) {
 			httpsLocked = true
 		}
 		if r.Completeness == "full" && (len(r.Body) > webevidence.MaxBody || r.DecodedBytes != len(r.Body) || webevidence.SHA256(r.Body) != r.BodySHA256) {

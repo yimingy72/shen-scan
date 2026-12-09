@@ -113,7 +113,7 @@ func (a *Agent) takeHTTPOwner(ctx context.Context, b *httpTaskBudget, key httpPe
 		a.httpOwners.mu.Unlock()
 		for retryAttempt := 0; ctx.Err() == nil; retryAttempt++ {
 			var response httpcredit.OwnershipResponse
-			_, err = a.client.do(ctx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(o.taskID)+"/http-ownership", a.client.workerToken, o.req, &response)
+			err = a.doOwnershipRPC(ctx, http.MethodPost, "/api/tasks/"+url.PathEscape(o.taskID)+"/http-ownership", a.client.workerToken, o.req, &response)
 			if err != nil {
 				break
 			}
@@ -383,6 +383,36 @@ func (a *Agent) quiesceHTTPHelpers() {
 }
 
 const fetchOwnershipStatusPollInterval = 10 * time.Second
+
+func isTransientControlError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var apiErr *controlAPIError
+	if errors.As(err, &apiErr) {
+		return apiErr.status == http.StatusRequestTimeout || apiErr.status == http.StatusTooManyRequests || apiErr.status >= http.StatusInternalServerError
+	}
+	return true
+}
+
+func (a *Agent) doOwnershipRPC(ctx context.Context, method, path, token string, req, out any) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		_, err = a.client.do(ctx, a.client.control, method, path, token, req, out)
+		if err == nil || ctx.Err() != nil || !isTransientControlError(err) || attempt == 2 {
+			return err
+		}
+		delay := time.Duration(150*(attempt+1)) * time.Millisecond
+		delay += rand.N(delay / 2)
+		if waitErr := waitHTTPPermit(ctx, delay); waitErr != nil {
+			return waitErr
+		}
+	}
+	return err
+}
 
 func ownershipRetryDelay(retryMS, attempt int) time.Duration {
 	base := time.Duration(retryMS) * time.Millisecond
