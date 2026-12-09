@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Drawer, Input, Pagination, Select, Space, Table, Tag, Tooltip } from 'antd'
+import { Alert, Button, Drawer, Input, Pagination, Select, Space, Table, Tag, Tooltip } from 'antd'
 import { ArrowDownOutlined, ArrowUpOutlined, GlobalOutlined, HddOutlined, SearchOutlined } from '@ant-design/icons'
 import { ApiClient, type PageData, type Run, type TargetResult } from './api'
 import { CopyValue, LoadError, NoData, PageActivity, PageSkeleton, Refresh, SmallTags, Status, isIP, number, useResultLoad, useLoad } from './ui'
@@ -15,7 +15,20 @@ import type { EvidenceSelection } from './EvidenceDrawer'
 const EvidenceDrawer = lazy(() => import('./EvidenceDrawer').then(m => ({ default: m.EvidenceDrawer })))
 const FindingsTable = lazy(() => import('./Findings').then(m => ({ default: m.FindingsTable })))
 const RunInfo = lazy(() => import('./RunInfo').then(m => ({ default: m.RunInfo })))
-type TargetPage = PageData<TargetResult> & { summary: { targets: number; open_ports: number; http_endpoints: number; targets_with_errors: number; limited_targets?: number } }
+type TargetPage = PageData<TargetResult> & {
+  summary: {
+    targets: number
+    open_ports: number
+    http_endpoints: number
+    targets_with_errors: number
+    limited_targets?: number
+    targets_with_no_response?: number
+    targets_with_redirect_blocked?: number
+    targets_with_waf?: number
+    targets_with_non_html?: number
+    targets_with_partial_http?: number
+  }
+}
 const targetFilters = [{ value: '', label: '全部目标' }, { value: 'ports', label: '发现开放端口' }, { value: 'http', label: '有 HTTP 响应' }, { value: 'errors', label: '执行失败' }, { value: 'limited', label: '指纹受限' }, { value: 'empty', label: '未发现开放端口' }]
 
 // Keep list rendering independent of drawer selection and task counter polling.
@@ -86,6 +99,20 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
           {(draft || filter) && <Button type="text" onClick={() => { setDraft(''); setFilter(''); setPage(1); setResetKey(k => k + 1) }}>清空全部</Button>}
         </div>}
         {(query || filter) && view === 'targets' && <div className="filter-summary" role="status"><span>筛选已启用 · {number(result.data?.total)} 个目标</span>{query && <Tag closable onClose={() => setDraft('')}>{query}</Tag>}{filter && <Tag closable onClose={() => { setFilter(''); setPage(1) }}>{targetFilters.find(f => f.value === filter)?.label}</Tag>}</div>}
+        {view === 'targets' && result.data?.summary && (() => {
+          const s = result.data.summary
+          const items = [
+            s.targets_with_errors > 0 && `${number(s.targets_with_errors)} 个目标存在连接异常/失败`,
+            (s.targets_with_no_response ?? 0) > 0 && `${number(s.targets_with_no_response)} 个目标含无响应 HTTP 端点`,
+            (s.targets_with_redirect_blocked ?? 0) > 0 && `${number(s.targets_with_redirect_blocked)} 个目标含跨站/降级重定向未跟随`,
+            (s.targets_with_waf ?? 0) > 0 && `${number(s.targets_with_waf)} 个目标触发 WAF 拦截`,
+            (s.limited_targets ?? 0) > 0 && `${number(s.limited_targets)} 个目标受 open_flood 采样限制`,
+            (s.targets_with_non_html ?? 0) > 0 && `${number(s.targets_with_non_html)} 个目标含非 HTML 跳过渲染`,
+            (s.targets_with_partial_http ?? 0) > 0 && `${number(s.targets_with_partial_http)} 个目标含部分覆盖 HTTP 观测`,
+          ].filter((item): item is string => Boolean(item))
+          if (!items.length) return null
+          return <Alert className="inline-alert" type={run?.task_failed ? 'warning' : 'info'} showIcon title={run?.status === 'completed' ? '任务已完成 · 目标级提示' : '目标级提示'} description={<Space wrap size={8}><span>{items.join(' · ')}</span>{s.targets_with_errors > 0 && filter !== 'errors' && <Button size="small" onClick={() => { setFilter('errors'); setPage(1) }}>筛选异常目标</Button>}{(s.limited_targets ?? 0) > 0 && filter !== 'limited' && <Button size="small" onClick={() => { setFilter('limited'); setPage(1) }}>筛选受限目标</Button>}</Space>} />
+        })()}
         {view === 'targets' ? <><TargetList rows={rows} paused={run?.status === 'paused'} loading={result.loading} open={openTarget} /><div className="table-pagination"><span role="status">{number(result.data?.total)} 个目标</span><Pagination current={page} pageSize={size} total={result.data?.total || 0} showSizeChanger pageSizeOptions={[20, 50, 100]} onChange={(p, s) => { setPage(s !== size ? 1 : p); setSize(s); setTarget('') }} size="small" /></div></>
           : view === 'poc' ? <Suspense fallback={<PageSkeleton />}><FindingsTable key={runId} api={api} runId={runId} polling={polling} openEvidence={openEvidence} /></Suspense>
           : <HTTPTable key={runId} api={api} runId={runId} query={query} polling={polling} gallery={view === 'screenshots'} resetKey={resetKey} clearQuery={clearQuery} openEvidence={openEvidence} />}

@@ -15,6 +15,25 @@ func TestResultQueriesListPerformanceAndDetailFidelity(t *testing.T) {
 			t.Fatalf("httpResultPageQuery missing heavy field projection strip %s", field)
 		}
 	}
+	// Target list and overview alert queries must project observation once via jsonb_to_record
+	// and must not perform repeated observation->... extractions or multiple assets scans.
+	for _, tc := range []struct {
+		name, query string
+	}{
+		{"targetResults", targetResults},
+		{"targetResultWithAlertsPageQuery", targetResultWithAlertsPageQuery},
+		{"runTargetAlertsQuery", runTargetAlertsQuery},
+	} {
+		if !strings.Contains(tc.query, "jsonb_to_record(a.observation)") {
+			t.Fatalf("%s missing single jsonb_to_record(a.observation) projection", tc.name)
+		}
+		if strings.Contains(tc.query, "a.observation->") {
+			t.Fatalf("%s performs direct a.observation-> JSONB extraction outside jsonb_to_record", tc.name)
+		}
+		if got := strings.Count(tc.query, "FROM assets a "); got != 1 {
+			t.Fatalf("%s scans main assets %d times, want 1", tc.name, got)
+		}
+	}
 
 	// Detail serialization must preserve full request_raw, response_raw (including
 	// raw headers and >192KiB UTF-8 body), body_excerpt, and evidence.

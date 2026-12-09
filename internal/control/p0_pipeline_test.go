@@ -190,8 +190,18 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "http", IP: "93.184.216.1", Target: "93.184.216.1", Port: 80, URL: "http://93.184.216.1:80/", Error: "fixture timeout", Outcome: "error", Coverage: "partial"}}}, 200, nil)
 	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "last_batch_seq": 0}, 200, nil)
 	callAPI(t, h, "GET", "/api/runs/"+run.ID, "admin-policy", nil, 200, &run)
-	if run.Status != "partial" {
-		t.Fatalf("incomplete entry reported %s", run.Status)
+	if run.Status != "completed" || run.TaskDone != run.TaskTotal || run.TaskFailed != 0 {
+		t.Fatalf("all-tasks-completed run with target timeout reported %+v", run)
+	}
+	var targetPage struct {
+		Summary struct {
+			TargetsWithErrors    int `json:"targets_with_errors"`
+			TargetsWithNoResponse int `json:"targets_with_no_response"`
+		} `json:"summary"`
+	}
+	callAPI(t, h, "GET", "/api/runs/"+run.ID+"/results", "admin-policy", nil, 200, &targetPage)
+	if targetPage.Summary.TargetsWithErrors != 1 || targetPage.Summary.TargetsWithNoResponse != 1 {
+		t.Fatalf("target timeout alert counts lost on completed run: %+v", targetPage.Summary)
 	}
 	// An expired external process is not made safe by an expired lease or cancel.
 	var run2 Run

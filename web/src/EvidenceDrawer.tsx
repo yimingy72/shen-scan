@@ -7,7 +7,8 @@ import { FindingStatus, findingEvidence, triggerLabel } from './Findings'
 import { RulePurpose, Severity } from './RuleBadges'
 import { WebCollectionEvidence, BrowserEvidence, WAFEvidence } from './WebCollectionEvidence'
 import { HTTPScreenshot } from './HTTPScreenshot'
-import { serviceIdentity, statusCode, screenshotQuality, WAFBadge } from './resultHelpers'
+import { serviceIdentity, statusCode, screenshotQuality, domStateLabel, WAFBadge } from './resultHelpers'
+import { webStopReason } from './webCollectionReasons'
 
 export type EvidenceSelection = { id: string; ids: string[]; tab?: string }
 const packetEncoder = new TextEncoder()
@@ -34,6 +35,11 @@ function EvidenceContent({ api, a, runName, tab, terminal }: { api: ApiClient; a
     { key: 'nuclei', label: 'Nuclei 输出', value: findingEvidence(a.evidence).jsonl },
   ].filter((b): b is { key: string; label: string; value: string } => !!b.value), [a])
   const quality = screenshotQuality(a, terminal)
+  const shotStopRaw = (a.screenshot?.stop_reason === 'cross-origin-redirect' || a.screenshot?.stop_reason === 'tls-downgrade-blocked') && a.screenshot.url ? `${a.screenshot.stop_reason}: ${a.screenshot.url}` : a.screenshot?.stop_reason
+  const shotReason = webStopReason(shotStopRaw, a.screenshot?.error)
+  const isRedirectSkip = a.screenshot?.stop_reason === 'cross-origin-redirect' || a.screenshot?.stop_reason === 'tls-downgrade-blocked'
+  const domState = a.browser?.js_dom?.state || a.browser?.state
+  const domReason = webStopReason(a.browser?.js_dom?.stop_reason || a.browser?.stop_reason, a.browser?.js_dom?.error)
   const shared = [
     { key: 'run', label: '来源任务', children: runName || a.run_id, span: 2 },
     { key: 'target', label: '来源目标', children: <span className="mono">{a.source_target || a.target}</span> },
@@ -47,8 +53,8 @@ function EvidenceContent({ api, a, runName, tab, terminal }: { api: ApiClient; a
     <Descriptions size="small" column={2} items={[...shared,
       ...(a.kind === 'http' ? [
         { key: 'server', label: 'Server', children: a.server || '—' },
-        { key: 'final', label: '浏览器最终 URL', children: a.screenshot?.url ? <CopyValue value={a.screenshot.url} /> : '未记录（历史结果或旧版采集器）', span: 2 },
-        { key: 'shot-state', label: '截图原始状态', children: a.screenshot?.state || '未记录' },
+        { key: 'final', label: isRedirectSkip ? '跳转目标地址（未跟随）' : '浏览器最终 URL', children: a.screenshot?.url ? <CopyValue value={a.screenshot.url} /> : a.screenshot?.state === 'not_applicable' || a.screenshot?.state === 'not_selected' ? '未触发浏览器渲染' : '未记录（历史结果或旧版采集器）', span: 2 },
+        { key: 'shot-state', label: '截图状态', children: `${quality.label}${shotReason && shotReason !== quality.label ? ` · ${shotReason}` : ''}` },
       ] : a.kind === 'poc' ? [
         { key: 'rule', label: '检查规则', children: `${a.rule_name || a.rule_id} · v${a.rule_revision}`, span: 2 },
         { key: 'purpose', label: '检查类型', children: <RulePurpose value={a.purpose} /> },
@@ -71,7 +77,7 @@ function EvidenceContent({ api, a, runName, tab, terminal }: { api: ApiClient; a
       ...(a.kind === 'http' ? [
         { key: 'screenshot', label: '截图预览', children: <HTTPScreenshot api={api} asset={a} detail terminal={terminal} /> },
         { key: 'html', label: 'HTML / 正文', children: a.body_excerpt ? <><div className="compact-note">按文本预览，不执行页面脚本{decoded ? ` · 原始解码 ${Number(decoded).toLocaleString()} B` : ''}</div><Packet value={a.body_excerpt} truncated={bodyTruncated} /></> : <NoData text="未保存正文；请查看响应报文" /> },
-        { key: 'dom', label: 'JS / DOM', children: <><BrowserEvidence value={envelope.browser} stage={a.browser} /><WAFEvidence waf={envelope.browser?.waf} /><div className="compact-note">原始状态：{a.browser?.js_dom?.state || a.browser?.state || '未记录'} · {a.browser?.js_dom?.stop_reason || a.browser?.stop_reason || '无附加原因'}</div></> },
+        { key: 'dom', label: 'JS / DOM', children: <><BrowserEvidence value={envelope.browser} stage={a.browser} /><WAFEvidence waf={envelope.browser?.waf} /><div className="compact-note">DOM 状态：{domStateLabel(domState, !terminal)} · {domReason || '无附加原因'}</div></> },
       ] : []),
       { key: 'fingerprints', label: '防护 / 指纹证据', children: <><div className="copy-fingerprints"><Typography.Text copyable={{ text: a.technologies?.map(t => `${t.name}${t.version ? ` ${t.version}` : ''}`).join('\n') || '' }}>复制指纹</Typography.Text></div><Fingerprints asset={a} /></> },
       { key: 'packet', label: '原始报文', children: packets },

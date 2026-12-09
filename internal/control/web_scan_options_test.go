@@ -256,12 +256,15 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 			}
 			var status string
 			_ = s.db.QueryRow(ctx, `SELECT status FROM runs WHERE id='options-run'`).Scan(&status)
-			wantedStatus := "partial"
-			if mode == "screenshot-only" {
-				wantedStatus = "completed"
+			if status != "completed" {
+				t.Fatalf("all tasks completed run status %s wanted completed", status)
 			}
-			if status != wantedStatus {
-				t.Fatalf("run status %s wanted %s", status, wantedStatus)
+			wantDetailCoverage := "partial"
+			if mode == "screenshot-only" {
+				wantDetailCoverage = "complete"
+			}
+			if detail.Coverage != wantDetailCoverage {
+				t.Fatalf("detail coverage %s wanted %s", detail.Coverage, wantDetailCoverage)
 			}
 			// Existing claim receipts intentionally restrict task deletion; remove only
 			// this disposable fixture receipt before checking screenshot cascade.

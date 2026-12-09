@@ -1405,6 +1405,9 @@ func (s *Server) trySubmitBatch(ctx context.Context, taskID string, identity tas
 	seenPOCRules := map[string]bool{}
 	for index := range items {
 		item := &items[index]
+		if typeName == "http" && !browserTaskPayload(payload) {
+			reconcileFullHTTPObservation(payload, item)
+		}
 		if browserTaskPayload(payload) {
 			if len(items) != 1 || batchSeq != 0 {
 				return 422, "browser requires one endpoint outcome", nil
@@ -2094,15 +2097,17 @@ func finalizeRun(ctx context.Context, tx pgx.Tx, runID string) error {
 	if pending {
 		return nil
 	}
-	var failed, completed, incomplete int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state='failed'),count(*) FILTER (WHERE state='completed'),count(*) FILTER(WHERE state='completed' AND coverage='partial') FROM tasks t WHERE run_id=$1 AND NOT EXISTS(SELECT 1 FROM tasks b WHERE b.run_id=t.run_id AND b.state='completed' AND b.payload->>'phase'='browser' AND b.payload->>'source_task_id'=t.id AND (b.payload->>'source_attempt_no')::int=t.accepted_attempt_no AND b.payload->>'source_completion_id'=t.completion_id)`, runID).Scan(&failed, &completed, &incomplete); err != nil {
+	var failed, cancelled, completed int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state='failed'),count(*) FILTER (WHERE state='cancelled'),count(*) FILTER (WHERE state='completed') FROM tasks WHERE run_id=$1`, runID).Scan(&failed, &cancelled, &completed); err != nil {
 		return err
 	}
 	status := "completed"
-	if incomplete > 0 || (failed > 0 && completed > 0) {
+	if (failed > 0 || cancelled > 0) && completed > 0 {
 		status = "partial"
 	} else if failed > 0 {
 		status = "failed"
+	} else if cancelled > 0 {
+		status = "cancelled"
 	}
 	_, err := tx.Exec(ctx, `UPDATE runs SET status=$1,error=COALESCE((SELECT NULLIF(error,'') FROM tasks WHERE run_id=$2 AND state='failed' ORDER BY updated_at DESC LIMIT 1),''),updated_at=now() WHERE id=$2 AND status NOT IN ('cancelled','cancelling')`, status, runID)
 	if err == nil {

@@ -282,12 +282,17 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 			}
 			var status string
 			_ = s.db.QueryRow(ctx, `SELECT status FROM runs WHERE id='browser-run'`).Scan(&status)
-			wantStatus := "completed"
-			if !variant.browserComplete || variant.baseError {
-				wantStatus = "partial"
+			if status != "completed" {
+				t.Fatalf("all tasks completed browser run reported %s", status)
 			}
-			if status != wantStatus {
-				t.Fatalf("superseded browser-only parent gap locked run %s", status)
+			var obsCoverage string
+			_ = s.db.QueryRow(ctx, `SELECT observation->>'coverage' FROM assets WHERE task_id=$1 AND attempt_no=$2`, child.ID, child.AttemptNo).Scan(&obsCoverage)
+			wantObsCoverage := "complete"
+			if !variant.browserComplete || variant.baseError {
+				wantObsCoverage = "partial"
+			}
+			if obsCoverage != wantObsCoverage {
+				t.Fatalf("observation coverage=%s want %s", obsCoverage, wantObsCoverage)
 			}
 			var count int
 			_ = s.db.QueryRow(ctx, currentResults+` SELECT count(*) FROM ob WHERE observation->>'status_code'='200'`, "browser-run").Scan(&count)
@@ -605,5 +610,18 @@ func TestPostgresBrowserUnsupportedRulesAndCrossOriginNotApplicable(t *testing.T
 		if !evidence.Accounting.Mismatch || evidence.Accounting.ControlCharged != 48 || item.Browser.State != "complete" || item.Coverage != "partial" {
 			t.Fatal("lost independent accounting diagnosis or trusted DOM", evidence, item.Browser)
 		}
+	}
+}
+
+func TestHTTPBaseCompleteWhenActiveDisabledOrNoJSRules(t *testing.T) {
+	resp := webevidence.Response{URL: "http://192.0.2.10/", StatusCode: 200, Completeness: "full"}
+	probe := webevidence.ProbeResult{Response: resp, CapabilityGaps: []string{"wappalyzer-browser-js-dom"}}
+	obs := Observation{
+		StatusCode:     200,
+		WebScanOptions: &webevidence.WebScanOptions{Passive: true, Active: false, JSDOM: true},
+		HTTPProgress:   &webevidence.EntryProgress{Complete: true, StopReason: "active-disabled"},
+	}
+	if !httpBaseComplete(obs, probe, webevidence.MatchResult{}) {
+		t.Fatal("expected passive-only 200 observation with no active rules to be baseComplete")
 	}
 }
