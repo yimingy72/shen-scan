@@ -280,6 +280,10 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		progress.Complete = match.Active.Complete
 		progress.StopReason = match.Active.StopReason
 		checkpoint := fullWebObservation(obs, probe, match, payload, progress)
+		if progress.StopReason == "target_unreachable" && hasActiveHTTPResponse(match.Active) {
+			progress.StopReason = "active_partial_errors"
+			checkpoint = fullWebObservation(obs, probe, match, payload, progress)
+		}
 		if progress.Complete || progress.StopReason == "target_unreachable" || progress.StopReason == "target_blocked" || progress.Segment >= progress.MaxSegments || progress.ReservedRequests >= progress.MaxRequests {
 			return emit(checkpoint)
 		}
@@ -341,6 +345,18 @@ func retainedFullResponses(old, next []webevidence.Response) []webevidence.Respo
 		retained = append(retained, r)
 	}
 	return retained
+}
+
+func hasActiveHTTPResponse(active *webevidence.ActiveResult) bool {
+	if active == nil {
+		return false
+	}
+	for _, r := range active.Responses {
+		if r.StatusCode > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func validateFullActiveResponses(entry *url.URL, fixedIP string, responses []webevidence.Response) error {

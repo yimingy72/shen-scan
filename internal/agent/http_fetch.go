@@ -471,7 +471,7 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	}
 	outbound.Host = in.Host
 	outbound.Header = in.Headers.Clone()
-	if p.consecutiveDead >= 3 {
+	if !p.responded && p.consecutiveDead >= 3 {
 		return fail("fetch_circuit_open")
 	}
 	if !p.consume() {
@@ -493,12 +493,24 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		if result.Response != nil && result.Response.StatusCode > 0 {
 			p.responded = true
 			p.consecutiveDead = 0
-		} else if !p.responded || p.consecutiveDead >= 2 {
-			// Avoid burning 4x8s + 7s backoff on an unresponded dead/blackhole port or tripped circuit.
-			retry = false
+			if u.Scheme == "https" || redirectUpgradesToHTTPS(u, result.Response.StatusCode, result.Response.Headers) {
+				p.httpsLocked = true
+			}
 		}
 		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast || (p.limit != nil && p.limit.noRetry) {
 			break
+		}
+		if !p.responded {
+			// Skip retrying initial TLS probe failures; keep one lightweight retry
+			// for transient network errors without poisoning IP-wide backoff.
+			if result.StopReason == "fetch_tls_error" || attempt >= 1 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consume() {
+				break
+			}
+			if waitErr := waitHTTPPermit(ctx, 100*time.Millisecond); waitErr != nil {
+				break
+			}
+			p.dropConnection()
+			continue
 		}
 		// One-way decrease for this actual-IP epoch. Recovery starts only with
 		// a fresh owner, never by immediately testing a fragile target again.
@@ -521,11 +533,7 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		}
 		p.dropConnection()
 	}
-	if result.Response != nil && result.Response.StatusCode > 0 {
-		if u.Scheme == "https" || redirectUpgradesToHTTPS(u, result.Response.StatusCode, result.Response.Headers) {
-			p.httpsLocked = true
-		}
-	} else if result.StopReason != "" && result.StopReason != "fetch_canceled" {
+	if !p.responded && result.Response == nil && result.StopReason != "" && result.StopReason != "fetch_canceled" {
 		p.consecutiveDead++
 	}
 	p.remember(in.LogicalSeq, digest, result)

@@ -108,6 +108,46 @@ func TestActiveExactReplayAndNetworkCircuit(t *testing.T) {
 	}
 	dead.close()
 
+	// Responsive site: once activeTransport observed a real HTTP response, 3 slow/reset
+	// paths must NOT trip errTargetUnreachable and stop subsequent active probes.
+	liveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/reset") {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					if tcp, ok := conn.(*net.TCPConn); ok {
+						_ = tcp.SetLinger(0)
+					}
+					_ = conn.Close()
+				}
+			}
+			return
+		}
+		fmt.Fprint(w, "live-ok")
+	}))
+	defer liveSrv.Close()
+	liveParsed, _ := url.Parse(liveSrv.URL)
+	target = liveParsed
+	input.Active.EntryURL = liveSrv.URL
+	input.Active.Host = liveParsed.Host
+	input.Response = webevidence.Response{URL: liveSrv.URL, StatusCode: 200}
+	input.Active.Responses = nil
+	live := create()
+	if err := fetch(live, "/ok", "a"); err != nil {
+		t.Fatalf("initial responsive path failed: %v", err)
+	}
+	for _, p := range []string{"/reset1", "/reset2", "/reset3"} {
+		if err := fetch(live, p, "a"); err == nil {
+			t.Fatalf("reset path %s unexpectedly succeeded", p)
+		}
+	}
+	if live.stopError() != nil {
+		t.Fatalf("responsive active origin tripped circuit after 3 path resets: %v", live.stopError())
+	}
+	if err := fetch(live, "/after", "a"); err != nil {
+		t.Fatalf("subsequent valid path failed after 3 path resets: %v", err)
+	}
+	live.close()
+
 	for _, test := range []struct {
 		status  int
 		headers http.Header

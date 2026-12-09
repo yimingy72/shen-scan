@@ -56,6 +56,7 @@ type activeTransport struct {
 	cache     map[string]cachedActiveResponse
 	inFlight  map[string]*activeFlight
 
+	responded            bool
 	consecutiveNetErrors int
 	failedProbePaths     map[string]bool
 	stopErr              error
@@ -406,7 +407,7 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 				t.failedProbePaths[probe] = true
 				t.consecutiveNetErrors++
 			}
-			if t.consecutiveNetErrors >= 3 && t.stopErr == nil {
+			if !t.responded && t.consecutiveNetErrors >= 3 && t.stopErr == nil {
 				t.stopErr = errTargetUnreachable
 			}
 		} else {
@@ -426,6 +427,9 @@ func (t *activeTransport) roundTrip(request *http.Request, u *activeUnitTranspor
 	}
 	fetched := webevidence.FetchEvidence(response)
 	t.mu.Lock()
+	if response.StatusCode > 0 {
+		t.responded = true
+	}
 	t.consecutiveNetErrors = 0
 	t.failedProbePaths = nil
 	if explicitActiveBlock(response.StatusCode, response.Header) {

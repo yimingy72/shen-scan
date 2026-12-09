@@ -666,15 +666,173 @@ func TestHTTPFetchDeadPortFastFailAndCircuitBreaker(t *testing.T) {
 			t.Fatalf("expected dead-port error at seq=%d, got %+v", seq, res)
 		}
 	}
-	if hits.Load() != 3 || time.Since(start) > 1500*time.Millisecond {
-		t.Fatalf("dead port retried or backed off unexpectedly: hits=%d elapsed=%v", hits.Load(), time.Since(start))
+	if hits.Load() != 6 || time.Since(start) > 2*time.Second {
+		t.Fatalf("dead port retry/backoff exceeded lightweight bound: hits=%d elapsed=%v", hits.Load(), time.Since(start))
 	}
 	tripped := fetchCall(t, ep, webevidence.FetchRequest{
 		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 4,
 		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
 		Method: http.MethodGet, URL: blackhole.URL + "/4",
 	})
-	if tripped.ActualSent || tripped.StopReason != "fetch_circuit_open" || hits.Load() != 3 {
+	if tripped.ActualSent || tripped.StopReason != "fetch_circuit_open" || hits.Load() != 6 {
 		t.Fatalf("expected circuit breaker on 4th dead attempt, got %+v hits=%d", tripped, hits.Load())
+	}
+}
+
+func TestHTTPFetchAlternateSchemeLocksHTTPSAfter503ThenNetworkRetryFailure(t *testing.T) {
+	var hits atomic.Int32
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		if n == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				if tcp, ok := conn.(*net.TCPConn); ok {
+					_ = tcp.SetLinger(0)
+				}
+				_ = conn.Close()
+			}
+		}
+	}))
+	defer tlsSrv.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, tlsSrv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	// Use http:// base with alternate=true so initial httpsLocked=false.
+	httpBase, _ := url.Parse(strings.Replace(tlsSrv.URL, "https://", "http://", 1) + "/")
+	b.task.Payload, _ = json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: func() int { var p int; fmt.Sscanf(httpBase.Port(), "%d", &p); return p }(), URL: ""}},
+		"max_requests":       16,
+	})
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", httpBase, true, &webAdmissionLimit{networkTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	// Attempt 1 hits HTTPS 503, then retries fail with network reset (StopReason=fetch_retry_exhausted).
+	reqRaw, _ := json.Marshal(webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: tlsSrv.URL + "/",
+	})
+	httpReq, _ := http.NewRequest(http.MethodPost, ep.URL, bytes.NewReader(reqRaw))
+	httpReq.Header.Set("Authorization", "Bearer "+ep.Token)
+	resp, err := (&http.Client{Timeout: 12 * time.Second}).Do(httpReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res webevidence.FetchResponse
+	if err = json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		resp.Body.Close()
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if res.Response != nil || res.StopReason != "fetch_retry_exhausted" {
+		t.Fatalf("expected fetch_retry_exhausted after 503 then resets, got %+v", res)
+	}
+	// Because HTTPS already produced a real 503 response, HTTP downgrade on the same host:port MUST be blocked.
+	downgrade := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 2,
+		ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: httpBase.String(),
+	})
+	if downgrade.ActualSent || downgrade.StopReason != "fetch_outside_origin" {
+		t.Fatalf("HTTP downgrade escaped lock after HTTPS 503 + retry failures: %+v", downgrade)
+	}
+}
+
+func TestHTTPFetchFirstTransientResetRetriesAndSucceeds(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					if tcp, ok := conn.(*net.TCPConn); ok {
+						_ = tcp.SetLinger(0)
+					}
+					_ = conn.Close()
+				}
+			}
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "recovered-on-retry")
+	}))
+	defer srv.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	base, _ := url.Parse(srv.URL + "/")
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{networkTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	res := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: srv.URL + "/",
+	})
+	if res.Response == nil || res.Response.StatusCode != 200 || string(res.Response.Body) != "recovered-on-retry" || hits.Load() != 2 {
+		t.Fatalf("explicit HTTP entry did not recover from first transient reset: hits=%d res=%+v", hits.Load(), res)
+	}
+}
+
+func TestHTTPFetchRespondedHostDoesNotTripCircuitAfterThreeTimeouts(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if strings.HasPrefix(r.URL.Path, "/slow") {
+			<-r.Context().Done()
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "ok")
+	}))
+	defer srv.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	base, _ := url.Parse(srv.URL + "/")
+	// Use noRetry=true so each /slow path fails immediately after 1 wire timeout instead of 4 retries.
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{networkTimeout: 50 * time.Millisecond, noRetry: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	first := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: srv.URL + "/ok",
+	})
+	if first.Response == nil || first.Response.StatusCode != 200 {
+		t.Fatalf("initial OK failed: %+v", first)
+	}
+	for seq := int64(2); seq <= 4; seq++ {
+		slow := fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: seq,
+			ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: fmt.Sprintf("%s/slow/%d", srv.URL, seq),
+		})
+		if slow.Response != nil {
+			t.Fatalf("expected timeout on slow path %d, got %+v", seq, slow)
+		}
+	}
+	valid := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 5,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: srv.URL + "/valid",
+	})
+	if valid.Response == nil || valid.Response.StatusCode != 200 || valid.StopReason == "fetch_circuit_open" {
+		t.Fatalf("responded host wrongly tripped permanent circuit breaker: %+v", valid)
 	}
 }
