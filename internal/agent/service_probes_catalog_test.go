@@ -131,9 +131,9 @@ func catalogFixtureResponse(service string) []byte {
 	case "weblogic-t3":
 		return []byte("HELO:12.2.1.3.0.false\nAS:2048\nHL:19\n\n")
 	case "rustdesk":
-		// BytesCodec + RendezvousMessage{TestNatResponse(15): {port(1): 21115}}
+		// BytesCodec + RendezvousMessage{TestNatResponse(13): {port(1): 21115}}
 		sub := []byte{0x08, 0xfb, 0xa4, 0x01}
-		msg := append([]byte{0x7a, byte(len(sub))}, sub...)
+		msg := append([]byte{0x6a, byte(len(sub))}, sub...)
 		return append([]byte{byte(len(msg) << 2)}, msg...)
 	case "http2":
 		b := make([]byte, 15)

@@ -3,9 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
-	"crypto/sha1"
 	"crypto/tls"
-	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -506,9 +504,14 @@ func TestExpandedServiceProbesAndPortPriority(t *testing.T) {
 		t.Fatal("11-byte RDP X.224 CC rejected")
 	}
 	relayReason := []byte{0x22, 5, 'e', 'r', 'r', 'o', 'r'}
-	relayMsg := append([]byte{0x5a, byte(len(relayReason))}, relayReason...)
+	relayMsg := append([]byte{0x92, 0x01, byte(len(relayReason))}, relayReason...)
 	if !rustdeskResponse(append([]byte{byte(len(relayMsg) << 2)}, relayMsg...)) {
-		t.Fatal("rustdesk RelayResponse rejected")
+		t.Fatal("rustdesk RelayResponse(18) rejected")
+	}
+	// Legacy wrong field number (RegisterPeerResponse=5) must not match.
+	legacyRegPeer := []byte{0x10, 0x2a, 0x02, 0x08, 0x01}
+	if rustdeskResponse(legacyRegPeer) {
+		t.Fatal("wrong field number 5 must be rejected")
 	}
 
 	// 6. WinRM HTTP & HTTPS (Microsoft-HTTPAPI/2.0 on 5985/5986).
@@ -636,65 +639,79 @@ func TestServiceProbesMySQLXMySQLAndRustDeskGaps(t *testing.T) {
 		})
 	})
 
-	// 3. 21115-21119 rustdesk: 21116 PunchHoleResponse, 21117 RelayResponse refuse_reason(6)/uuid(2), and 21118/21119 WebSocket.
-	t.Run("RustDesk_21115_To_21119", func(t *testing.T) {
-		// 21116 PunchHoleResponse(7){failure(3): 1}
-		punchSub := []byte{0x18, 0x01}
-		punchMsg := append([]byte{0x3a, byte(len(punchSub))}, punchSub...)
-		punchFrame := append([]byte{byte(len(punchMsg) << 2)}, punchMsg...)
-		ep21116 := serviceFixture(t, 21116, func(c net.Conn) {
+	// 3. 21115-21119 rustdesk: RegisterPeer(6)/RegisterPeerResponse(7), PunchHoleRequest(8)/PunchHoleResponse(11), RequestRelay(17)/RelayResponse(18), and no raw WebSocket bypass on 21118/21119.
+	t.Run("RustDesk_OfficialProtoFieldsAndNoWSBypass", func(t *testing.T) {
+		// 21115 RegisterPeer(6) -> RegisterPeerResponse(7){request_pk(1): true}
+		regSub := []byte{0x08, 0x01}
+		regMsg := append([]byte{0x3a, byte(len(regSub))}, regSub...)
+		regFrame := append([]byte{byte(len(regMsg) << 2)}, regMsg...)
+		ep21115 := serviceFixture(t, 21115, func(c net.Conn) {
 			buf := make([]byte, 32)
 			n, err := c.Read(buf)
 			if err == nil && bytes.Equal(buf[:n], []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}) {
-				_, _ = c.Write(punchFrame)
+				_, _ = c.Write(regFrame)
+			}
+			io.Copy(io.Discard, c)
+		})
+		obs21115, known21115 := a.fastService(context.Background(), ep21115)
+		if !known21115 || obs21115.Service != "rustdesk" || obs21115.WebCandidate == nil || *obs21115.WebCandidate {
+			t.Fatalf("rustdesk 21115 RegisterPeerResponse(7) missed: known=%v obs=%+v", known21115, obs21115)
+		}
+
+		// 21116 PunchHoleRequest(8) -> PunchHoleResponse(11){failure(3): 1}
+		punchSub := []byte{0x18, 0x01}
+		punchMsg := append([]byte{0x5a, byte(len(punchSub))}, punchSub...)
+		punchFrame := append([]byte{byte(len(punchMsg) << 2)}, punchMsg...)
+		ep21116 := serviceFixture(t, 21116, func(c net.Conn) {
+			buf := make([]byte, 32)
+			for i := 0; i < 4; i++ {
+				n, err := c.Read(buf)
+				if err != nil {
+					break
+				}
+				if bytes.Equal(buf[:n], []byte{0x20, 0x42, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}) {
+					_, _ = c.Write(punchFrame)
+					break
+				}
 			}
 			io.Copy(io.Discard, c)
 		})
 		obs21116, known21116 := a.fastService(context.Background(), ep21116)
 		if !known21116 || obs21116.Service != "rustdesk" || obs21116.WebCandidate == nil || *obs21116.WebCandidate {
-			t.Fatalf("rustdesk 21116 PunchHoleResponse missed: known=%v obs=%+v", known21116, obs21116)
+			t.Fatalf("rustdesk 21116 PunchHoleResponse(11) missed: known=%v obs=%+v", known21116, obs21116)
 		}
 
-		// 21117 RelayResponse(11){refuse_reason(6): "Invalid licence key"}
+		// 21117 RequestRelay(17) -> RelayResponse(18){refuse_reason(6): "Invalid licence key"}
 		reason := "Invalid licence key"
 		relaySub := append([]byte{0x32, byte(len(reason))}, reason...)
-		relayMsg := append([]byte{0x5a, byte(len(relaySub))}, relaySub...)
+		relayMsg := append([]byte{0x92, 0x01, byte(len(relaySub))}, relaySub...)
 		relayFrame := append([]byte{byte(len(relayMsg) << 2)}, relayMsg...)
 		ep21117 := serviceFixture(t, 21117, func(c net.Conn) {
 			buf := make([]byte, 32)
 			n, err := c.Read(buf)
-			if err == nil && bytes.Equal(buf[:n], []byte{0x20, 0x52, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}) {
+			if err == nil && bytes.Equal(buf[:n], []byte{0x24, 0x8a, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}) {
 				_, _ = c.Write(relayFrame)
 			}
 			io.Copy(io.Discard, c)
 		})
 		obs21117, known21117 := a.fastService(context.Background(), ep21117)
 		if !known21117 || obs21117.Service != "rustdesk" || obs21117.WebCandidate == nil || *obs21117.WebCandidate {
-			t.Fatalf("rustdesk 21117 RelayResponse(refuse_reason=6) missed: known=%v obs=%+v", known21117, obs21117)
+			t.Fatalf("rustdesk 21117 RelayResponse(18) missed: known=%v obs=%+v", known21117, obs21117)
 		}
 
-		// 21118 WebSocket TestNatResponse
+		// 21118 must not send raw HTTP Upgrade: websocket outside controlled HTTP admission.
+		var sawRawWSUpgrade atomic.Bool
 		ep21118 := serviceFixture(t, 21118, func(c net.Conn) {
-			buf := make([]byte, 1024)
+			buf := make([]byte, 512)
 			n, err := c.Read(buf)
-			if err != nil || !strings.Contains(string(buf[:n]), "Upgrade: websocket") {
-				return
+			if err == nil && strings.Contains(strings.ToLower(string(buf[:n])), "upgrade: websocket") {
+				sawRawWSUpgrade.Store(true)
 			}
-			sum := sha1.Sum([]byte("c2hlbi1zY2FuLXByb2JlLTE=258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-			accept := base64.StdEncoding.EncodeToString(sum[:])
-			_, _ = io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n")
-			n, err = c.Read(buf)
-			if err != nil || n < 6 || buf[0] != 0x82 {
-				return
-			}
-			natResp := catalogFixtureResponse("rustdesk")
-			wsOut := append([]byte{0x82, byte(len(natResp))}, natResp...)
-			_, _ = c.Write(wsOut)
 			io.Copy(io.Discard, c)
 		})
-		obs21118, known21118 := a.fastService(context.Background(), ep21118)
-		if !known21118 || obs21118.Service != "rustdesk" || obs21118.WebCandidate == nil || *obs21118.WebCandidate {
-			t.Fatalf("rustdesk 21118 WebSocket missed: known=%v obs=%+v", known21118, obs21118)
+		_, _ = a.fastService(context.Background(), ep21118)
+		if sawRawWSUpgrade.Load() {
+			t.Fatal("fastService must not send raw HTTP Upgrade: websocket bypassing HTTP admission on 21118")
 		}
 	})
 }

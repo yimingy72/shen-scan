@@ -26,7 +26,7 @@ const (
 	// records. It remains verifiable; the pre-fix Goby manifest is not compatible.
 	IndexedEmbeddedManifestHash = "1d3e2e2fcc1e1cfe1de393f11f00864cf0d0917ffaa827d73c5b94645f4d5fe0"
 	MaxBody                     = 2 << 20
-	MaxBrowserResourceBody      = 10 << 20
+	MaxBrowserResourceBody      = 8 << 20
 	MaxIcon                     = 256 << 10
 	MaxMessage                  = 12 << 20
 	MaxFetchMessage             = 16 << 20

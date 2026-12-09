@@ -28,9 +28,10 @@ type browserCapture struct {
 	target      *url.URL
 	host        string
 	timeout     time.Duration
-	httpsLocked bool
-	attempts    []webevidence.Response
-	actualSent  atomic.Int32
+	httpsLocked       bool
+	attempts          []webevidence.Response
+	retainedBodyBytes int
+	actualSent        atomic.Int32
 }
 
 // Admission is loopback IPC, not a target HTTP send. Preserve its cancellation
@@ -241,12 +242,24 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 					attempt.Completeness, attempt.Error = "partial", e.Error()
 				}
 			}
-			attempt.Body, attempt.DecodedBytes, attempt.BodySHA256 = body, len(body), webevidence.SHA256(body)
+			attempt.DecodedBytes, attempt.BodySHA256 = len(body), webevidence.SHA256(body)
 			response.Body = io.NopCloser(bytes.NewReader(body))
 			response.ContentLength = int64(len(body))
 			response.Header.Del("Content-Encoding")
 			response.Header.Del("Transfer-Encoding")
 			response.Header.Set("Content-Length", fmt.Sprint(len(body)))
+			c.mu.Lock()
+			if len(body) > 0 && c.retainedBodyBytes+len(body) <= webevidence.MaxBody {
+				attempt.Body = body
+				c.retainedBodyBytes += len(body)
+			} else if len(body) > 0 {
+				// Subresource bodies can reach 8 MiB; drop retained copy once page budget is spent so GC reclaims it after Fetch.fulfillRequest.
+				attempt.Body = nil
+				attempt.BodyStorage = "hash_only"
+			}
+			c.attempts[sequence-1] = attempt
+			c.mu.Unlock()
+			return response, err
 		}
 		c.mu.Lock()
 		c.attempts[sequence-1] = attempt

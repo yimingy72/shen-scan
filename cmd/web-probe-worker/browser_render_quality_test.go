@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os/exec"
 	"strings"
 	"sync/atomic"
@@ -719,5 +721,95 @@ window.LargeSpaLoaded = '` + enc + `';
 				t.Fatalf("large SPA %s screenshot captured blank shell: rgb=%d,%d,%d", enc, r>>8, g>>8, b>>8)
 			}
 		})
+	}
+}
+
+func TestBrowserTransportRetainedBodyCap(t *testing.T) {
+	chunk4M := bytes.Repeat([]byte("a"), 4<<20)
+	chunk7M := bytes.Repeat([]byte("b"), 7<<20)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript")
+		switch {
+		case r.URL.Path == "/":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<html><div id='app'></div></html>"))
+		case strings.HasPrefix(r.URL.Path, "/big7.js"):
+			_, _ = w.Write(chunk7M)
+		default:
+			_, _ = w.Write(chunk4M)
+		}
+	}))
+	defer srv.Close()
+
+	allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"valid_for_ms":475}`))
+	}))
+	defer allow.Close()
+
+	target, err := url.Parse(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := &browserCapture{
+		ctx: context.Background(),
+		input: webevidence.ProbeRequest{
+			URL:            srv.URL + "/",
+			ConnectIP:      "127.0.0.1",
+			MaxRequests:    16,
+			AdmissionURL:   allow.URL,
+			AdmissionToken: "cap-token",
+		},
+		target:  target,
+		host:    target.Host,
+		timeout: 5 * time.Second,
+	}
+	rt := capture.wrap(capture.transport(""))
+
+	paths := []string{"/", "/big7.js", "/chunk1.js", "/chunk2.js", "/chunk3.js", "/chunk4.js"}
+	for _, p := range paths {
+		reqCtx := capture.ctx
+		if p != "/" {
+			reqCtx = withBrowserResponseMaxBytes(capture.ctx, webevidence.MaxBrowserResourceBody)
+		}
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, srv.URL+p, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := rt.RoundTrip(req)
+		if err != nil {
+			t.Fatalf("RoundTrip(%s) failed: %v", p, err)
+		}
+		got, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatalf("ReadAll(%s) failed: %v", p, err)
+		}
+		wantLen := len(chunk4M)
+		if p == "/" {
+			wantLen = len("<html><div id='app'></div></html>")
+		} else if p == "/big7.js" {
+			wantLen = len(chunk7M)
+		}
+		if len(got) != wantLen {
+			t.Fatalf("%s streamed length=%d want=%d", p, len(got), wantLen)
+		}
+	}
+
+	var retainedTotal int
+	for i, att := range capture.attempts {
+		retainedTotal += len(att.Body)
+		if att.DecodedBytes == 0 || att.BodySHA256 == "" {
+			t.Fatalf("attempt %d missing metadata/sha256: decoded=%d sha=%q", i, att.DecodedBytes, att.BodySHA256)
+		}
+		if i > 0 && len(att.Body) != 0 {
+			t.Fatalf("attempt %d (%s) retained %d bytes in capture.attempts, expected drop for GC", i, att.URL, len(att.Body))
+		}
+		if i > 0 && att.BodyStorage != "hash_only" {
+			t.Fatalf("attempt %d BodyStorage=%q want hash_only", i, att.BodyStorage)
+		}
+	}
+	if retainedTotal > webevidence.MaxBody || capture.retainedBodyBytes > webevidence.MaxBody {
+		t.Fatalf("retained body budget exceeded: sum=%d counter=%d limit=%d", retainedTotal, capture.retainedBodyBytes, webevidence.MaxBody)
 	}
 }

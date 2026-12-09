@@ -7,9 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha1"
 	"crypto/tls"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -67,9 +65,10 @@ var serviceProtocolProbes = []serviceProtocolProbe{
 	{service: "jdwp", ports: []int{8000, 5005}, request: jdwpProbe()},
 	{service: "java-rmi", ports: []int{1099}, request: []byte{'J', 'R', 'M', 'I', 0x00, 0x02, 0x4b}},
 	{service: "weblogic-t3", ports: []int{7001, 7002}, request: []byte("t3 12.2.1\nAS:255\nHL:19\nMS:10000000\n\n")},
-	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x10, 0x72, 0x02, 0x08, 0x01}},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x10, 0x62, 0x02, 0x08, 0x01}},
 	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}},
-	{service: "rustdesk", ports: []int{21117}, request: []byte{0x20, 0x52, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x20, 0x42, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "rustdesk", ports: []int{21117}, request: []byte{0x24, 0x8a, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
 	{service: "http2", ports: []int{50051, 9090}, request: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")},
 	{service: "smtp", ports: []int{25, 587}, request: []byte("EHLO shen.invalid\r\n")},
 	{service: "imap", ports: []int{143}, request: []byte("a001 CAPABILITY\r\n")},
@@ -169,14 +168,6 @@ func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observati
 			}
 			if len(b) > 0 && obs.Banner == "" {
 				obs.Banner = string(b)
-			}
-		}
-		if preferred && (ep.Port == 21118 || ep.Port == 21119) && probeCtx.Err() == nil {
-			attempt, stop := context.WithTimeout(probeCtx, 120*time.Millisecond)
-			wsObs, ok := a.fastRustDeskWebSocket(attempt, ep, obs)
-			stop()
-			if ok {
-				return wsObs, true
 			}
 		}
 	}
@@ -1344,15 +1335,15 @@ func rustdeskResponse(b []byte) bool {
 		return false
 	}
 	switch fields[0].num {
-	case 15: // TestNatResponse: field 1 port (0..65535), optional field 2 cu
-		if sub[0].num == 1 && sub[0].wire == 0 {
+	case 13: // TestNatResponse: field 1 port (0..65535), optional field 2 cu
+		if len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 {
 			if sub[0].varint >= 1 && sub[0].varint <= 65535 {
 				return true
 			}
 			return sub[0].varint == 0 && len(sub) >= 2
 		}
 		return false
-	case 11: // RelayResponse: socket_addr(1), uuid(2), relay_server(3), id(4), pk(5), refuse_reason(6), version(7), feedback(8)
+	case 18: // RelayResponse: socket_addr(1), uuid(2), relay_server(3), id(4), pk(5), refuse_reason(6), version(7), feedback(8)
 		for _, sf := range sub {
 			switch sf.num {
 			case 1, 5:
@@ -1369,7 +1360,7 @@ func rustdeskResponse(b []byte) bool {
 				}
 			}
 		}
-	case 7: // PunchHoleResponse: socket_addr(1), pk(2), failure(3), relay_server(4), feedback(6)
+	case 11: // PunchHoleResponse: socket_addr(1), pk(2), failure(3), relay_server(4), feedback(6)
 		for _, sf := range sub {
 			switch sf.num {
 			case 1, 2:
@@ -1390,12 +1381,12 @@ func rustdeskResponse(b []byte) bool {
 				}
 			}
 		}
-	case 5: // RegisterPeerResponse: request_pk bool
-		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 1
-	case 9: // RegisterPkResponse: result enum
-		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 6
-	case 18: // SoftwareUpdate: url string
-		return sub[0].num == 1 && sub[0].wire == 2 && (len(sub[0].bytes) == 0 || isPrintableASCII(sub[0].bytes))
+	case 7: // RegisterPeerResponse: request_pk bool
+		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 1
+	case 15: // RegisterPkResponse: result enum
+		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 6
+	case 16: // SoftwareUpdate: url string
+		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 2 && (len(sub[0].bytes) == 0 || isPrintableASCII(sub[0].bytes))
 	}
 	return false
 }
@@ -1410,88 +1401,6 @@ func isPrintableUTF8(b []byte) bool {
 		}
 	}
 	return true
-}
-
-func (a *Agent) fastRustDeskWebSocket(ctx context.Context, ep Endpoint, obs Observation) (Observation, bool) {
-	conn, err := a.safeDialer(ep.IP)(ctx, "tcp", net.JoinHostPort(ep.IP, strconv.Itoa(ep.Port)))
-	if err != nil {
-		return obs, false
-	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	_ = conn.SetDeadline(contextDeadline(ctx, 120*time.Millisecond))
-	const wsKey = "c2hlbi1zY2FuLXByb2JlLTE="
-	host := net.JoinHostPort(serviceHost(ep), strconv.Itoa(ep.Port))
-	handshake := "GET / HTTP/1.1\r\nHost: " + host + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + wsKey + "\r\nSec-WebSocket-Version: 13\r\n\r\n"
-	if _, err := io.WriteString(conn, handshake); err != nil {
-		return obs, false
-	}
-	reader := bufio.NewReaderSize(io.LimitReader(conn, 8192), 4096)
-	resp, err := http.ReadResponse(reader, nil)
-	if err != nil {
-		return obs, false
-	}
-	resp.Body.Close()
-	sum := sha1.Sum([]byte(wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-	wantAccept := base64.StdEncoding.EncodeToString(sum[:])
-	if resp.StatusCode != http.StatusSwitchingProtocols || !strings.EqualFold(resp.Header.Get("Upgrade"), "websocket") || resp.Header.Get("Sec-WebSocket-Accept") != wantAccept {
-		return obs, false
-	}
-	probe := []byte{0x10, 0x72, 0x02, 0x08, 0x01} // TestNatRequest for 21118 (hbbs)
-	if ep.Port == 21119 {
-		probe = []byte{0x20, 0x52, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'} // RequestRelay for 21119 (hbbr)
-	}
-	mask := [4]byte{0x53, 0x48, 0x45, 0x4e}
-	frame := make([]byte, 2+4+len(probe))
-	frame[0], frame[1] = 0x82, 0x80|byte(len(probe))
-	copy(frame[2:6], mask[:])
-	for i, c := range probe {
-		frame[6+i] = c ^ mask[i%4]
-	}
-	if _, err := conn.Write(frame); err != nil {
-		return obs, false
-	}
-	var hdr [2]byte
-	if _, err := io.ReadFull(reader, hdr[:]); err != nil {
-		return obs, false
-	}
-	if hdr[0]&0x0f != 2 {
-		return obs, false
-	}
-	length := int(hdr[1] & 0x7f)
-	if length == 126 {
-		var ext [2]byte
-		if _, err := io.ReadFull(reader, ext[:]); err != nil {
-			return obs, false
-		}
-		length = int(binary.BigEndian.Uint16(ext[:]))
-	} else if length == 127 || length < 4 {
-		return obs, false
-	}
-	if length > 4096 {
-		return obs, false
-	}
-	var srvMask [4]byte
-	if hdr[1]&0x80 != 0 {
-		if _, err := io.ReadFull(reader, srvMask[:]); err != nil {
-			return obs, false
-		}
-	}
-	payload := make([]byte, length)
-	if _, err := io.ReadFull(reader, payload); err != nil {
-		return obs, false
-	}
-	if hdr[1]&0x80 != 0 {
-		for i := range payload {
-			payload[i] ^= srvMask[i%4]
-		}
-	}
-	if !rustdeskResponse(payload) {
-		return obs, false
-	}
-	catalogConfirm(&obs, payload, "rustdesk", "RustDesk", "")
-	return obs, true
 }
 
 func http2Response(b []byte) bool {
