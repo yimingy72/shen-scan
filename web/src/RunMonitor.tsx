@@ -23,8 +23,19 @@ export const RunMonitor = memo(function RunMonitor({ api, run, logsOnly = false 
   const workers = useLoad<{ items: Worker[] }>(api, logsOnly || !polling ? null : '/workers', polling ? 8000 : 0)
   const activeNodes = useMemo(() => workers.data?.items.filter(w => w.active_tasks?.some(t => t.run_id === run.id)) || [], [workers.data, run.id])
   const overview = data.data
+  const alerts = overview?.target_alerts
+  const alertParts = alerts ? [
+    alerts.targets_with_errors > 0 && `${number(alerts.targets_with_errors)} 个目标存在连接异常或步骤失败`,
+    alerts.http_no_response > 0 && `${number(alerts.http_no_response)} 个 HTTP 入口无响应（${number(alerts.targets_with_no_response)} 个目标）`,
+    alerts.http_redirect_blocked > 0 && `${number(alerts.http_redirect_blocked)} 个入口触发跨站/降级跳转未跟随`,
+    alerts.http_waf_blocked > 0 && `${number(alerts.http_waf_blocked)} 个入口被 WAF / 防护拦截`,
+    alerts.limited_targets > 0 && `${number(alerts.limited_targets)} 个高开放率（open_flood）目标触发指纹采样上限`,
+    alerts.http_non_html > 0 && `${number(alerts.http_non_html)} 个非 HTML 入口已跳过渲染`,
+    alerts.http_partial > 0 && `${number(alerts.http_partial)} 条 HTTP 观测仅完成部分规则`,
+  ].filter((item): item is string => Boolean(item)) : []
   return <div className="run-monitor"><LoadError error={data.error} retry={() => void data.reload()} />
     {!logsOnly && <>
+      {alertParts.length > 0 && <Alert type={run.task_failed > 0 || (alerts?.targets_with_failed_tasks ?? 0) > 0 ? 'warning' : 'info'} showIcon title={run.status === 'completed' ? '全部计划任务已完成 · 目标级提示' : '目标级提示'} description={alertParts.join(' · ')} />}
       <div className="section-heading"><h2>执行进度</h2><span className="muted">完成数 / 当前已生成的任务数 · 后续阶段随发现结果增长</span></div>
       <div className="stage-grid">{['port', 'service', 'http', 'browser'].map((name, index) => {
         const stage = overview?.stages.find(s => s.stage === name)

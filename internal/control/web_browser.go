@@ -139,9 +139,6 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 			return err
 		}
 	}
-	if !needed && !wantScreenshot {
-		return nil
-	}
 	rows, err := tx.Query(ctx, `SELECT id,observation,target_key FROM assets WHERE task_id=$1 AND attempt_no=$2 AND observation->>'kind'='http' ORDER BY batch_seq DESC,item_index DESC`, parentID, attempt)
 	if err != nil {
 		return err
@@ -185,7 +182,25 @@ func deriveBrowserTasks(ctx context.Context, tx pgx.Tx, parentID, runID string, 
 			continue
 		}
 		jsRequired := wantJS && needed && webevidence.BrowserApplicable(probe.Response)
-		if probe.Response.StatusCode <= 0 || (!jsRequired && !wantScreenshot) || seen[base.WorkKey+"\x00"+base.URL] {
+		if probe.Response.StatusCode <= 0 || seen[base.WorkKey+"\x00"+base.URL] {
+			continue
+		}
+		if !jsRequired && !wantScreenshot {
+			seen[base.WorkKey+"\x00"+base.URL] = true
+			reason, redirectTo := "no-browser-rules-required", ""
+			if u, parseErr := url.Parse(probe.Response.URL); parseErr == nil {
+				if dest, crossOrigin := browserCrossOriginRedirect(u, probe.Response); crossOrigin {
+					reason, redirectTo = "cross-origin-redirect", dest
+					if next, _ := url.Parse(dest); next != nil && u.Scheme == "https" && next.Scheme == "http" {
+						reason = "tls-downgrade-blocked"
+					}
+				} else if !webevidence.BrowserApplicable(probe.Response) {
+					reason = "non-html-content-type"
+				}
+			}
+			if err := markBrowserNotApplicable(ctx, tx, r.id, base, wantJS, wantScreenshot, reason, redirectTo); err != nil {
+				return err
+			}
 			continue
 		}
 		seen[base.WorkKey+"\x00"+base.URL] = true
@@ -403,21 +418,7 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if json.Unmarshal([]byte(base.Evidence), &original) != nil {
 		return errors.New("invalid frozen browser base")
 	}
-	baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
-	for _, gap := range original.Probe.CapabilityGaps {
-		switch gap {
-		case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
-		default:
-			baseComplete = false
-		}
-	}
-	if original.Fingerprint.Active != nil {
-		for _, r := range original.Fingerprint.Active.Rules {
-			if r.Status == "failed" || r.Status == "partial" {
-				baseComplete = false
-			}
-		}
-	}
+	baseComplete := httpBaseComplete(base, original.Probe, original.Fingerprint)
 	for _, m := range b.Matches {
 		if m.Name == "" || b.Engine == "" || m.Engine == "" || (m.Engine != b.Engine && !strings.HasPrefix(b.Engine, m.Engine+"+")) {
 			return errors.New("invalid browser technology match")
@@ -442,8 +443,12 @@ func mergeBrowserObservation(ctx context.Context, tx pgx.Tx, taskID string, atte
 	if jsStage.State == "not_applicable" {
 		state = "not_applicable"
 	}
-	if jsComplete && screenshotComplete && baseComplete && !e.Accounting.Mismatch && (b.WAF == nil || !b.WAF.Blocked) {
-		base.Coverage, base.Outcome = "complete", "identified"
+	if jsComplete && screenshotComplete && !e.Accounting.Mismatch && (b.WAF == nil || !b.WAF.Blocked) {
+		if baseComplete {
+			base.Coverage, base.Outcome = "complete", "identified"
+		} else if base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.StopReason == "no_progress" {
+			base.Outcome = "identified"
+		}
 	}
 	base.Browser = nil
 	if jsSelected {
@@ -611,23 +616,10 @@ func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, ba
 			raw, _ := json.Marshal(envelope)
 			base.Evidence = string(raw)
 		} else {
-			baseComplete := base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.Complete && original.Fingerprint.Active != nil && original.Fingerprint.Active.Complete
-			for _, gap := range original.Probe.CapabilityGaps {
-				switch gap {
-				case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
-				default:
-					baseComplete = false
-				}
-			}
-			if original.Fingerprint.Active != nil {
-				for _, r := range original.Fingerprint.Active.Rules {
-					if r.Status == "failed" || r.Status == "partial" {
-						baseComplete = false
-					}
-				}
-			}
-			if baseComplete {
+			if httpBaseComplete(base, original.Probe, original.Fingerprint) {
 				base.Coverage, base.Outcome = "complete", "identified"
+			} else if base.Error == "" && original.Probe.Response.Completeness == "full" && base.HTTPProgress != nil && base.HTTPProgress.StopReason == "no_progress" {
+				base.Outcome = "identified"
 			}
 		}
 	}
@@ -637,4 +629,29 @@ func markBrowserNotApplicable(ctx context.Context, tx pgx.Tx, assetID string, ba
 	}
 	_, err = tx.Exec(ctx, `UPDATE assets SET observation=$2 WHERE id=$1`, assetID, raw)
 	return err
+}
+
+func httpBaseComplete(base Observation, probe webevidence.ProbeResult, fp webevidence.MatchResult) bool {
+	if base.Error != "" || probe.Response.Completeness != "full" {
+		return false
+	}
+	for _, gap := range probe.CapabilityGaps {
+		switch gap {
+		case "wappalyzer-browser-js-dom", "http2-probe", "unsafe", "ztls", "headless":
+		default:
+			return false
+		}
+	}
+	if base.WebScanOptions != nil && !base.WebScanOptions.Active {
+		return base.HTTPProgress == nil || base.HTTPProgress.Complete || base.HTTPProgress.StopReason == "active-disabled"
+	}
+	if base.HTTPProgress == nil || !base.HTTPProgress.Complete || fp.Active == nil || !fp.Active.Complete {
+		return false
+	}
+	for _, r := range fp.Active.Rules {
+		if r.Status == "failed" || r.Status == "partial" {
+			return false
+		}
+	}
+	return true
 }

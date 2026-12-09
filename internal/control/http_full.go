@@ -401,6 +401,10 @@ func validateFullHTTPEvidence(endpoint taskEndpoint, item *Observation) error {
 	for _, gap := range p.CapabilityGaps {
 		switch gap {
 		case "http2-probe", "unsafe", "ztls", "headless":
+		case "wappalyzer-browser-js-dom":
+			if item.Coverage == "complete" && (item.WebScanOptions == nil || item.WebScanOptions.JSDOM) && (item.Browser == nil || item.Browser.State == "pending") {
+				return errors.New("HTTP result claims complete with missing rule evidence capability")
+			}
 		default:
 			if item.Coverage == "complete" {
 				return errors.New("HTTP result claims complete with missing rule evidence capability")
@@ -417,6 +421,112 @@ func validateFullHTTPEvidence(endpoint taskEndpoint, item *Observation) error {
 		return errors.New("full HTTP completion omitted complete matcher attestation")
 	}
 	return nil
+}
+
+// reconcileFullHTTPObservation normalizes terminal full-HTTP observations
+// where the primary response succeeded and no remaining active rules exist,
+// and avoids labeling healthy responded pages as outcome="incomplete" when
+// active execution stopped solely due to no_progress.
+func reconcileFullHTTPObservation(payload []byte, item *Observation) {
+	if item == nil || item.ExecutionProfile != webevidence.FullProfile || item.HTTPProgress == nil || item.StatusCode <= 0 || item.Error != "" {
+		return
+	}
+	var config struct {
+		WebScanOptions *webevidence.WebScanOptions `json:"web_scan_options"`
+	}
+	_ = json.Unmarshal(payload, &config)
+	options := item.WebScanOptions
+	if options == nil {
+		options = config.WebScanOptions
+	}
+	var rawEnvelope map[string]json.RawMessage
+	if json.Unmarshal([]byte(item.Evidence), &rawEnvelope) != nil {
+		return
+	}
+	var probe webevidence.ProbeResult
+	if rawProbe, ok := rawEnvelope["probe"]; !ok || json.Unmarshal(rawProbe, &probe) != nil || probe.Response.Completeness != "full" {
+		return
+	}
+	var fp *webevidence.MatchResult
+	if rawFP, ok := rawEnvelope["fingerprint"]; ok && len(rawFP) > 0 && string(rawFP) != "null" {
+		var parsed webevidence.MatchResult
+		if json.Unmarshal(rawFP, &parsed) == nil {
+			fp = &parsed
+		}
+	}
+	activeDisabled := options != nil && !options.Active
+	hasFailedActiveRule := false
+	if fp != nil && fp.Active != nil {
+		for _, r := range fp.Active.Rules {
+			if r.Status == "failed" || r.Status == "partial" {
+				hasFailedActiveRule = true
+				break
+			}
+		}
+	}
+	noRemainingRules := len(item.HTTPProgress.RemainingRuleIDs) == 0 && (fp == nil || fp.Active == nil || len(fp.Active.RemainingRuleIDs) == 0)
+	if activeDisabled || (noRemainingRules && !hasFailedActiveRule && (item.HTTPProgress.StopReason == "no_progress" || (fp != nil && fp.Active != nil && fp.Active.Complete))) {
+		if !item.HTTPProgress.Complete {
+			item.HTTPProgress.Complete = true
+		}
+		if item.HTTPProgress.StopReason == "no_progress" {
+			item.HTTPProgress.StopReason = ""
+		}
+		if fp == nil {
+			fp = &webevidence.MatchResult{Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Identity: probe.Identity}
+		}
+		if fp.Active == nil {
+			fp.Active = &webevidence.ActiveResult{Complete: true}
+		}
+		if !fp.Active.Complete {
+			fp.Active.Complete = true
+		}
+		if fp.Active.StopReason == "no_progress" {
+			fp.Active.StopReason = ""
+		}
+		if encodedFP, err := json.Marshal(fp); err == nil {
+			rawEnvelope["fingerprint"] = encodedFP
+			if updated, err := json.Marshal(rawEnvelope); err == nil {
+				item.Evidence = string(updated)
+			}
+		}
+	}
+	pendingBrowser := (item.Browser != nil && item.Browser.State == "pending") || (item.Screenshot != nil && item.Screenshot.State == "pending")
+	if item.HTTPProgress.Complete && !pendingBrowser && !hasMissingFullCapabilityGap(options, item.Browser, probe.CapabilityGaps) {
+		if item.Coverage == "partial" || item.Coverage == "" {
+			item.Coverage = "complete"
+		}
+		if item.Outcome == "incomplete" || item.Outcome == "" {
+			if len(item.Technologies) > 0 {
+				item.Outcome = "identified"
+			} else {
+				item.Outcome = "processed"
+			}
+		}
+		return
+	}
+	if item.HTTPProgress.StopReason == "no_progress" && !pendingBrowser && item.Outcome == "incomplete" {
+		if len(item.Technologies) > 0 {
+			item.Outcome = "identified"
+		} else {
+			item.Outcome = "processed"
+		}
+	}
+}
+
+func hasMissingFullCapabilityGap(options *webevidence.WebScanOptions, browser *webevidence.BrowserStage, gaps []string) bool {
+	for _, gap := range gaps {
+		switch gap {
+		case "http2-probe", "unsafe", "ztls", "headless":
+		case "wappalyzer-browser-js-dom":
+			if (options == nil || options.JSDOM) && (browser == nil || browser.State == "pending") {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 func fullHTTPRunLive(ctx context.Context, tx pgx.Tx, runID string, payload []byte) bool {

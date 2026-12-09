@@ -107,8 +107,15 @@ export function HTTPScreenshot({ api, asset, detail = false, card = false, termi
   const shot = asset.screenshot
   const available = hasStoredScreenshot(shot)
   const quality = screenshotQuality(asset, terminal)
-  const reason = webStopReason(shot?.stop_reason, shot?.error)
-  if (!available) return <Tooltip title={reason}><div className={card || detail ? 'screenshot-placeholder' : 'screenshot-status'}><PictureOutlined /><span className={quality.tone}>{quality.label}</span>{(card || detail || reason) && <span className="cell-secondary">{reason || (asset.web_scan_options?.screenshot === false ? '本任务未开启截图' : '保留 HTTP 结果与识别证据')}</span>}</div></Tooltip>
+  const rawStopReason = (shot?.stop_reason === 'cross-origin-redirect' || shot?.stop_reason === 'tls-downgrade-blocked') && shot.url ? `${shot.stop_reason}: ${shot.url}` : shot?.stop_reason
+  const reason = webStopReason(rawStopReason, shot?.error)
+  const fallbackNote = reason || (asset.web_scan_options?.screenshot === false ? '本任务未开启截图' : '保留 HTTP 结果与识别证据')
+  if (!available) {
+    if (!card && !detail) {
+      return <Tooltip title={fallbackNote}><div className="screenshot-status"><PictureOutlined /><span className={quality.tone}>{quality.label}</span></div></Tooltip>
+    }
+    return <Tooltip title={fallbackNote}><div className="screenshot-placeholder"><PictureOutlined /><span className={quality.tone}>{quality.label}</span>{fallbackNote !== quality.label && <span className="cell-secondary">{fallbackNote}</span>}</div></Tooltip>
+  }
   const preview = () => onPreview ? onPreview() : setOpen(true)
   return <><div className={card ? 'screenshot-card-image' : detail ? 'screenshot-detail' : 'screenshot-cell'}>
     {detail ? <ProtectedImage api={api} id={asset.id} digest={shot!.sha256!} thumbnail={false} alt={`${asset.title || asset.target} 首页截图`} /> : <div className="screenshot-trigger" role="button" tabIndex={0} aria-label={`查看首页截图：${asset.title || asset.url || asset.target}`} onClick={preview} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); preview() } }}>

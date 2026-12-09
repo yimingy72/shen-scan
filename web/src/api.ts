@@ -174,11 +174,28 @@ export interface CloudInstance {
   details: Record<string, string | number | boolean | undefined>
 }
 export interface PageData<T> { items: T[]; total: number }
+export interface TargetAlerts {
+  targets_total: number
+  targets_with_failed_tasks: number
+  targets_with_errors: number
+  limited_targets: number
+  http_no_response: number
+  targets_with_no_response: number
+  http_redirect_blocked: number
+  targets_with_redirect_blocked: number
+  http_waf_blocked: number
+  targets_with_waf: number
+  http_non_html: number
+  targets_with_non_html: number
+  http_partial: number
+  targets_with_partial_http: number
+}
 export interface RunOverview {
   http_fetch?: { actual_wire_requests: number | null; reused_requests: number | null; checkpointed_executions: number; last_checkpoint_at?: string | null; scope: string }
   stages: { stage: string; total: number; completed: number; queued: number; running: number; failed: number; cancelled: number; partial: number; wall_seconds: number | null; queue_seconds: number | null; timing_tasks: number }[]
   failures: { category: string; count: number }[]
   recent_failures: { id: string; target: string; stage: string; state: string; error: string; updated_at: string }[]
+  target_alerts?: TargetAlerts
 }
 export type Snapshot<T> = { text: string; data: T }
 

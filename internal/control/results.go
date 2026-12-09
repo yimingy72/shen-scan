@@ -126,7 +126,12 @@ const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.upd
   CASE WHEN x.kind IN('service','http') THEN COALESCE(NULLIF(x.product,''),NULLIF(x.server,'')) END prod,
   NULLIF(x.title,'') title,
   CASE WHEN x.kind IN('service','http') AND jsonb_typeof(x.technologies)='array' AND jsonb_array_length(x.technologies)>0 THEN x.technologies END techs,
-  CASE WHEN $2<>'' THEN x.port END port_text
+  CASE WHEN $2<>'' THEN x.port END port_text,
+  (x.kind='http' AND COALESCE(x.status_code,0)=0) http_no_response,
+  (x.kind='http' AND (COALESCE(a.observation->'browser'->>'stop_reason','') LIKE 'cross-origin-redirect%' OR COALESCE(a.observation->'browser'->>'stop_reason','')='tls-downgrade-blocked' OR COALESCE(a.observation->'screenshot'->>'stop_reason','') IN('cross-origin-redirect','tls-downgrade-blocked'))) redirect_blocked,
+  (x.kind='http' AND (COALESCE(a.observation->'browser'->>'stop_reason','')='waf-blocked' OR COALESCE(a.observation->'screenshot'->>'stop_reason','')='waf-blocked')) waf_blocked,
+  (x.kind='http' AND (COALESCE(a.observation->'screenshot'->>'stop_reason','')='non-html-content-type' OR COALESCE(a.observation->'browser'->>'stop_reason','')='non-html-content-type')) non_html,
+  (x.kind='http' AND (COALESCE(a.observation->>'coverage','')='partial' OR COALESCE(a.observation->>'outcome','')='incomplete')) partial_http
   FROM (
    SELECT a.id,a.task_id,a.target_key,a.observation,t.accepted_attempt_no,t.completion_id
    FROM assets a JOIN valid_tasks t ON t.id=a.task_id
@@ -152,6 +157,11 @@ const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.upd
  (array_agg(DISTINCT open_port ORDER BY open_port) FILTER(WHERE open_port IS NOT NULL))[1:32] ports,
  count(DISTINCT http_url) http_count,
  count(*) FILTER(WHERE has_error) error_count,
+ count(*) FILTER(WHERE http_no_response) http_no_response_count,
+ count(*) FILTER(WHERE redirect_blocked) redirect_blocked_count,
+ count(*) FILTER(WHERE waf_blocked) waf_blocked_count,
+ count(*) FILTER(WHERE non_html) non_html_count,
+ count(*) FILTER(WHERE partial_http) partial_http_count,
  (array_agg(DISTINCT ip) FILTER(WHERE ip IS NOT NULL))[1:8] ips,
  (array_agg(DISTINCT svc) FILTER(WHERE svc IS NOT NULL))[1:12] services,
  (array_agg(DISTINCT prod) FILTER(WHERE prod IS NOT NULL))[1:12] products,
@@ -161,6 +171,8 @@ const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.upd
  CROSS JOIN LATERAL jsonb_array_elements(ob.techs) t WHERE ob.techs IS NOT NULL GROUP BY target_key),
  results AS (SELECT ts.*,COALESCE(os.open_port_count,0) open_port_count,COALESCE(os.ports,'{}'::int[]) ports,
  COALESCE(os.http_count,0) http_count,COALESCE(os.error_count,0) error_count,
+ COALESCE(os.http_no_response_count,0) http_no_response_count,COALESCE(os.redirect_blocked_count,0) redirect_blocked_count,
+ COALESCE(os.waf_blocked_count,0) waf_blocked_count,COALESCE(os.non_html_count,0) non_html_count,COALESCE(os.partial_http_count,0) partial_http_count,
  COALESCE(os.ips,'{}'::text[]) ips,COALESCE(os.services,'{}'::text[]) services,
  COALESCE(os.products,'{}'::text[]) products,COALESCE(os.titles,'{}'::text[]) titles,COALESCE(tech.technologies,'{}'::text[]) technologies,COALESCE(pol.open_flood,false) open_flood,COALESCE(pol.fingerprint_count,0) fingerprint_count,COALESCE(pol.open_flood AND pol.fingerprint_count<pol.open_port_count,false) fingerprint_limited
  FROM ts LEFT JOIN os ON os.target_key=ts.target LEFT JOIN tech ON tech.target_key=ts.target LEFT JOIN run_target_policies pol ON pol.run_id=$1 AND pol.target_key=ts.target),
@@ -337,7 +349,29 @@ func (s *Server) listTargetResults(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "汇总扫描结果失败")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"items": items, "total": total, "summary": map[string]int64{"targets": targets, "open_ports": ports, "http_endpoints": httpCount, "targets_with_errors": withErrors, "limited_targets": limited}})
+	var alerts struct {
+		TargetsWithNoResponse      int64 `json:"targets_with_no_response"`
+		TargetsWithRedirectBlocked int64 `json:"targets_with_redirect_blocked"`
+		TargetsWithWAF             int64 `json:"targets_with_waf"`
+		TargetsWithNonHTML         int64 `json:"targets_with_non_html"`
+		TargetsWithPartialHTTP     int64 `json:"targets_with_partial_http"`
+	}
+	var alertsRaw []byte
+	if alertErr := s.db.QueryRow(r.Context(), runTargetAlertsQuery, r.PathValue("id")).Scan(&alertsRaw); alertErr == nil {
+		_ = json.Unmarshal(alertsRaw, &alerts)
+	}
+	writeJSON(w, 200, map[string]any{"items": items, "total": total, "summary": map[string]int64{
+		"targets":                       targets,
+		"open_ports":                    ports,
+		"http_endpoints":                httpCount,
+		"targets_with_errors":           withErrors,
+		"limited_targets":               limited,
+		"targets_with_no_response":      alerts.TargetsWithNoResponse,
+		"targets_with_redirect_blocked": alerts.TargetsWithRedirectBlocked,
+		"targets_with_waf":              alerts.TargetsWithWAF,
+		"targets_with_non_html":         alerts.TargetsWithNonHTML,
+		"targets_with_partial_http":     alerts.TargetsWithPartialHTTP,
+	}})
 }
 
 func (s *Server) listPortResults(w http.ResponseWriter, r *http.Request) {

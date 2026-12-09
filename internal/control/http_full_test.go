@@ -401,3 +401,48 @@ func TestPostgresHTTPFullCheckpointClaimBudgetAndFence(t *testing.T) {
 	}
 	t.Logf("PASS full capability claim fence, fixed deadline, cumulative grants=%d, checkpoint replay, one entry asset=%d, paused/stale fences, completion receipt", p.RequestsUsed, count)
 }
+
+func TestReconcileFullHTTPObservationNoProgress(t *testing.T) {
+	ep := taskEndpoint{IP: "192.0.2.50", URL: "http://192.0.2.50/", WorkKey: "entry"}
+	payload, _ := json.Marshal(map[string]any{"endpoints": []taskEndpoint{ep}, "web_scan_options": webevidence.WebScanOptions{Passive: true, Active: true}})
+	resp := webevidence.Response{URL: ep.URL, ConnectIP: ep.IP, Host: ep.IP, StatusCode: 200, Completeness: "full"}
+	probe := webevidence.ProbeResult{Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, InputURL: ep.URL, Response: resp, Requests: 1}
+
+	// Case 1: no_progress with zero remaining rules promotes to complete/identified.
+	ev1, _ := json.Marshal(map[string]any{
+		"probe":       probe,
+		"fingerprint": webevidence.MatchResult{Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Active: &webevidence.ActiveResult{Complete: false, StopReason: "no_progress", CompletedRuleIDs: []string{"r1"}}},
+	})
+	obs1 := Observation{
+		Kind: "http", IP: ep.IP, Target: ep.IP, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200,
+		Technologies: []Technology{{Name: "Nginx"}}, Outcome: "incomplete", Coverage: "partial",
+		ExecutionProfile: webevidence.FullProfile, Evidence: string(ev1),
+		HTTPProgress: &webevidence.EntryProgress{Complete: false, StopReason: "no_progress", CompletedRuleIDs: []string{"r1"}},
+	}
+	reconcileFullHTTPObservation(payload, &obs1)
+	if !obs1.HTTPProgress.Complete || obs1.HTTPProgress.StopReason != "" || obs1.Coverage != "complete" || obs1.Outcome != "identified" {
+		t.Fatalf("unexpected Case 1 reconciliation: %+v progress=%+v", obs1, obs1.HTTPProgress)
+	}
+	if err := validateFullHTTPEvidence(ep, &obs1); err != nil {
+		t.Fatalf("Case 1 failed validateFullHTTPEvidence: %v", err)
+	}
+
+	// Case 2: no_progress with remaining rules keeps HTTPProgress.Complete=false and Coverage=partial, but sets Outcome=processed/identified.
+	ev2, _ := json.Marshal(map[string]any{
+		"probe":       probe,
+		"fingerprint": webevidence.MatchResult{Protocol: webevidence.Protocol, ExecutionProfile: webevidence.FullProfile, Active: &webevidence.ActiveResult{Complete: false, StopReason: "no_progress", CompletedRuleIDs: []string{"r1"}, RemainingRuleIDs: []string{"r2"}}},
+	})
+	obs2 := Observation{
+		Kind: "http", IP: ep.IP, Target: ep.IP, URL: ep.URL, WorkKey: ep.WorkKey, StatusCode: 200,
+		Outcome: "incomplete", Coverage: "partial",
+		ExecutionProfile: webevidence.FullProfile, Evidence: string(ev2),
+		HTTPProgress: &webevidence.EntryProgress{Complete: false, StopReason: "no_progress", CompletedRuleIDs: []string{"r1"}, RemainingRuleIDs: []string{"r2"}},
+	}
+	reconcileFullHTTPObservation(payload, &obs2)
+	if obs2.HTTPProgress.Complete || obs2.Coverage != "partial" || obs2.Outcome != "processed" {
+		t.Fatalf("unexpected Case 2 reconciliation: outcome=%s coverage=%s progress=%+v", obs2.Outcome, obs2.Coverage, obs2.HTTPProgress)
+	}
+	if err := validateFullHTTPEvidence(ep, &obs2); err != nil {
+		t.Fatalf("Case 2 failed validateFullHTTPEvidence: %v", err)
+	}
+}

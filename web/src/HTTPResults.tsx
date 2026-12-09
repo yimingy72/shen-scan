@@ -6,7 +6,7 @@ import { HTTPScreenshot } from './HTTPScreenshot'
 import { LoadError, NoData, Refresh, SmallTags, number, useResultLoad } from './ui'
 import { useDebouncedValue } from './useLoad'
 import { activeFingerprintStatus, webResultReasons } from './webCollectionReasons'
-import { errorNames, queryPath, screenshotQuality, statusCode, WAFBadge } from './resultHelpers'
+import { domStateLabel, errorNames, queryPath, screenshotQuality, statusCode, WAFBadge } from './resultHelpers'
 
 export type OpenEvidence = (id: string, ids?: string[], tab?: string) => void
 const codeOptions = Array.from({ length: 500 }, (_, i) => ({ value: String(i + 100), label: String(i + 100) }))
@@ -50,7 +50,7 @@ export const HTTPTable = memo(function HTTPTable({ api, runId, target = '', quer
     { title: '收集状态 / 原因', key: 'error', width: 240, render: (_: unknown, a: Asset) => {
       const active = activeFingerprintStatus(a)
       const dom = a.browser?.js_dom
-      return <div className="name-cell"><span className="cell-secondary">{active.label}</span>{webResultReasons(a).map(reason => <span className="cell-secondary amber" key={reason}>{reason}</span>)}{a.error && <Tooltip title={a.error}><span className="amber line-clamp">{a.error}</span></Tooltip>}{dom && !['not_selected', 'not_applicable'].includes(dom.state) && <Tag color={dom.state === 'complete' ? 'success' : 'warning'}>DOM · {dom.state === 'complete' ? '完成' : dom.state === 'pending' ? polling ? '排队中' : '未完成' : '部分 / 异常'}</Tag>}<Button type="link" size="small" onClick={() => openEvidence(a.id, ids, 'execution')}>收集原因与证据</Button></div>
+      return <div className="name-cell"><span className="cell-secondary">{active.label}</span>{webResultReasons(a).map(reason => <span className="cell-secondary amber" key={reason}>{reason}</span>)}{a.error && <Tooltip title={a.error}><span className="amber line-clamp">{a.error}</span></Tooltip>}{dom && !['not_selected', 'not_applicable'].includes(dom.state) && <Tag color={dom.state === 'complete' ? 'success' : 'warning'}>DOM · {domStateLabel(dom.state, polling)}</Tag>}<Button type="link" size="small" onClick={() => openEvidence(a.id, ids, 'execution')}>收集原因与证据</Button></div>
     } },
   ]
   return <div className="http-results">
