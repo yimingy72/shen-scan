@@ -128,10 +128,10 @@ const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.upd
   CASE WHEN x.kind IN('service','http') AND jsonb_typeof(x.technologies)='array' AND jsonb_array_length(x.technologies)>0 THEN x.technologies END techs,
   CASE WHEN $2<>'' THEN x.port END port_text,
   (x.kind='http' AND COALESCE(x.status_code,0)=0) http_no_response,
-  (x.kind='http' AND (COALESCE(a.observation->'browser'->>'stop_reason','') LIKE 'cross-origin-redirect%' OR COALESCE(a.observation->'browser'->>'stop_reason','')='tls-downgrade-blocked' OR COALESCE(a.observation->'screenshot'->>'stop_reason','') IN('cross-origin-redirect','tls-downgrade-blocked'))) redirect_blocked,
-  (x.kind='http' AND (COALESCE(a.observation->'browser'->>'stop_reason','')='waf-blocked' OR COALESCE(a.observation->'screenshot'->>'stop_reason','')='waf-blocked')) waf_blocked,
-  (x.kind='http' AND (COALESCE(a.observation->'screenshot'->>'stop_reason','')='non-html-content-type' OR COALESCE(a.observation->'browser'->>'stop_reason','')='non-html-content-type')) non_html,
-  (x.kind='http' AND (COALESCE(a.observation->>'coverage','')='partial' OR COALESCE(a.observation->>'outcome','')='incomplete')) partial_http
+  (x.kind='http' AND (COALESCE(x.browser->>'stop_reason','') LIKE 'cross-origin-redirect%' OR COALESCE(x.browser->>'stop_reason','')='tls-downgrade-blocked' OR COALESCE(x.screenshot->>'stop_reason','') IN('cross-origin-redirect','tls-downgrade-blocked'))) redirect_blocked,
+  (x.kind='http' AND (COALESCE(x.browser->>'stop_reason','')='waf-blocked' OR COALESCE(x.screenshot->>'stop_reason','')='waf-blocked')) waf_blocked,
+  (x.kind='http' AND (COALESCE(x.screenshot->>'stop_reason','')='non-html-content-type' OR COALESCE(x.browser->>'stop_reason','')='non-html-content-type')) non_html,
+  (x.kind='http' AND (COALESCE(x.coverage,'')='partial' OR COALESCE(x.outcome,'')='incomplete')) partial_http
   FROM (
    SELECT a.id,a.task_id,a.target_key,a.observation,t.accepted_attempt_no,t.completion_id
    FROM assets a JOIN valid_tasks t ON t.id=a.task_id
@@ -139,7 +139,7 @@ const targetResults = `WITH rt AS (SELECT t.id,t.type,t.state,t.attempt_no,t.upd
     AND ((t.eff_attempt=a.attempt_no AND t.state='completed') OR a.id IN (SELECT observation_id FROM receipt_ids))
    OFFSET 0
   ) a
-  CROSS JOIN LATERAL jsonb_to_record(a.observation) AS x(kind text,port text,url text,status_code int,error text,ip text,service text,protocol text,product text,server text,title text,technologies jsonb)
+  CROSS JOIN LATERAL jsonb_to_record(a.observation) AS x(kind text,port text,url text,status_code int,error text,ip text,service text,protocol text,product text,server text,title text,technologies jsonb,browser jsonb,screenshot jsonb,coverage text,outcome text)
   WHERE x.kind<>'http' OR a.accepted_attempt_no IS NULL OR a.completion_id IS NULL OR (a.id||chr(31)||a.task_id||chr(31)||a.accepted_attempt_no::text||chr(31)||a.completion_id) NOT IN (SELECT k FROM browser_superseded)),
  ts AS (SELECT rt.target_key AS target,count(*) task_total,count(*) FILTER(WHERE rt.state='completed') task_done,
  count(*) FILTER(WHERE rt.state='failed') task_failed,COALESCE(max(NULLIF(rt.error,'')) FILTER(WHERE rt.state='failed'),'') failure_reason,
@@ -242,10 +242,21 @@ const findingResultBase = `WITH findings AS (SELECT a.id,a.task_id,a.observed_at
 	 (a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'checks')::text ILIKE '%'||$4||'%' OR f.target_key ILIKE '%'||$4||'%')
 	 AND ($5='' OR f.purpose=$5))`
 
-const targetResultPageQuery = targetResults + `, page AS (SELECT * FROM filtered
+const targetResultPagePrefix = targetResults + `, page AS (SELECT * FROM filtered
  ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target LIMIT $4 OFFSET $5)
  SELECT (SELECT count(*) FROM filtered),count(*),COALESCE(sum(open_port_count),0),COALESCE(sum(http_count),0),count(*) FILTER(WHERE task_failed>0 OR error_count>0),count(*) FILTER(WHERE fingerprint_limited),
- COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target) FROM page p),'[]'::jsonb) FROM results`
+ COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target) FROM page p),'[]'::jsonb)`
+
+const targetResultPageQuery = targetResultPagePrefix + ` FROM results`
+
+const targetResultWithAlertsPageQuery = targetResultPagePrefix + `,
+ jsonb_build_object(
+  'targets_with_no_response',count(*) FILTER(WHERE http_no_response_count>0),
+  'targets_with_redirect_blocked',count(*) FILTER(WHERE redirect_blocked_count>0),
+  'targets_with_waf',count(*) FILTER(WHERE waf_blocked_count>0),
+  'targets_with_non_html',count(*) FILTER(WHERE non_html_count>0),
+  'targets_with_partial_http',count(*) FILTER(WHERE partial_http_count>0)
+ ) FROM results`
 
 const portResultPageQuery = portResultBase + `, page AS (SELECT * FROM ports WHERE is_open ORDER BY port LIMIT $3 OFFSET $4),
 	 http_latest AS (SELECT DISTINCT ON((a.observation->>'port')::int,a.observation->>'url')
@@ -343,8 +354,8 @@ func (s *Server) listTargetResults(w http.ResponseWriter, r *http.Request) {
 	}
 	args := []any{r.PathValue("id"), strings.TrimSpace(r.URL.Query().Get("q")), filter, limit, offset}
 	var total, targets, ports, httpCount, withErrors, limited int64
-	var items json.RawMessage
-	err = s.db.QueryRow(r.Context(), targetResultPageQuery, args...).Scan(&total, &targets, &ports, &httpCount, &withErrors, &limited, &items)
+	var items, alertsRaw json.RawMessage
+	err = s.db.QueryRow(r.Context(), targetResultWithAlertsPageQuery, args...).Scan(&total, &targets, &ports, &httpCount, &withErrors, &limited, &items, &alertsRaw)
 	if err != nil {
 		writeError(w, 500, "汇总扫描结果失败")
 		return
@@ -356,8 +367,7 @@ func (s *Server) listTargetResults(w http.ResponseWriter, r *http.Request) {
 		TargetsWithNonHTML         int64 `json:"targets_with_non_html"`
 		TargetsWithPartialHTTP     int64 `json:"targets_with_partial_http"`
 	}
-	var alertsRaw []byte
-	if alertErr := s.db.QueryRow(r.Context(), runTargetAlertsQuery, r.PathValue("id")).Scan(&alertsRaw); alertErr == nil {
+	if len(alertsRaw) > 0 {
 		_ = json.Unmarshal(alertsRaw, &alerts)
 	}
 	writeJSON(w, 200, map[string]any{"items": items, "total": total, "summary": map[string]int64{

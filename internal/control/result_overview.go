@@ -43,18 +43,38 @@ SELECT COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY stage) FROM stages s),'[]
 const runTargetAlertsQuery = `WITH ` + browserSupersededKeyCTE + `,
  ` + validTasksCTE + `,
  ` + receiptIDsCTE + `,
- active_http AS (
+ active_obs AS MATERIALIZED (
   SELECT a.target_key,
-   COALESCE((a.observation->>'status_code')::int,0) status_code,
-   COALESCE(a.observation->>'error','') error,
-   COALESCE(a.observation->>'coverage','') coverage,
-   COALESCE(a.observation->>'outcome','') outcome,
-   COALESCE(a.observation->'browser'->>'stop_reason','') browser_stop,
-   COALESCE(a.observation->'screenshot'->>'stop_reason','') shot_stop
-  FROM assets a JOIN valid_tasks t ON t.id=a.task_id
-  WHERE a.run_id=$1 AND a.observation->>'kind'='http'
-   AND ((t.eff_attempt=a.attempt_no AND t.state='completed') OR a.id IN (SELECT observation_id FROM receipt_ids))
-   AND (t.accepted_attempt_no IS NULL OR t.completion_id IS NULL OR (a.id||chr(31)||t.id||chr(31)||t.accepted_attempt_no::text||chr(31)||t.completion_id) NOT IN (SELECT k FROM browser_superseded))
+   x.kind,
+   COALESCE(x.status_code,0) status_code,
+   COALESCE(x.error,'') error,
+   COALESCE(x.coverage,'') coverage,
+   COALESCE(x.outcome,'') outcome,
+   COALESCE(x.browser->>'stop_reason','') browser_stop,
+   COALESCE(x.screenshot->>'stop_reason','') shot_stop
+  FROM (
+   SELECT a.id,a.task_id,a.target_key,a.observation,t.accepted_attempt_no,t.completion_id
+   FROM assets a JOIN valid_tasks t ON t.id=a.task_id
+   WHERE a.run_id=$1
+    AND ((t.eff_attempt=a.attempt_no AND t.state='completed') OR a.id IN (SELECT observation_id FROM receipt_ids))
+   OFFSET 0
+  ) a
+  CROSS JOIN LATERAL jsonb_to_record(a.observation) AS x(kind text,status_code int,error text,coverage text,outcome text,browser jsonb,screenshot jsonb)
+  WHERE x.kind<>'http' OR a.accepted_attempt_no IS NULL OR a.completion_id IS NULL OR (a.id||chr(31)||a.task_id||chr(31)||a.accepted_attempt_no::text||chr(31)||a.completion_id) NOT IN (SELECT k FROM browser_superseded)
+ ),
+ obs_summary AS (
+  SELECT
+   count(*) FILTER(WHERE kind='http' AND status_code=0) http_no_response,
+   count(DISTINCT target_key) FILTER(WHERE kind='http' AND status_code=0) targets_with_no_response,
+   count(*) FILTER(WHERE kind='http' AND (browser_stop LIKE 'cross-origin-redirect%' OR browser_stop='tls-downgrade-blocked' OR shot_stop IN('cross-origin-redirect','tls-downgrade-blocked'))) http_redirect_blocked,
+   count(DISTINCT target_key) FILTER(WHERE kind='http' AND (browser_stop LIKE 'cross-origin-redirect%' OR browser_stop='tls-downgrade-blocked' OR shot_stop IN('cross-origin-redirect','tls-downgrade-blocked'))) targets_with_redirect_blocked,
+   count(*) FILTER(WHERE kind='http' AND (browser_stop='waf-blocked' OR shot_stop='waf-blocked')) http_waf_blocked,
+   count(DISTINCT target_key) FILTER(WHERE kind='http' AND (browser_stop='waf-blocked' OR shot_stop='waf-blocked')) targets_with_waf,
+   count(*) FILTER(WHERE kind='http' AND (browser_stop='non-html-content-type' OR shot_stop='non-html-content-type')) http_non_html,
+   count(DISTINCT target_key) FILTER(WHERE kind='http' AND (browser_stop='non-html-content-type' OR shot_stop='non-html-content-type')) targets_with_non_html,
+   count(*) FILTER(WHERE kind='http' AND (coverage='partial' OR outcome='incomplete')) http_partial,
+   count(DISTINCT target_key) FILTER(WHERE kind='http' AND (coverage='partial' OR outcome='incomplete')) targets_with_partial_http
+  FROM active_obs
  )
  SELECT jsonb_build_object(
   'targets_total',(SELECT count(DISTINCT tt.target_key) FROM task_targets tt JOIN tasks t ON t.id=tt.task_id WHERE t.run_id=$1),
@@ -62,20 +82,20 @@ const runTargetAlertsQuery = `WITH ` + browserSupersededKeyCTE + `,
   'targets_with_errors',(SELECT count(DISTINCT target_key) FROM (
    SELECT tt.target_key FROM tasks t JOIN task_targets tt ON tt.task_id=t.id WHERE t.run_id=$1 AND t.state='failed'
    UNION
-   SELECT a.target_key FROM assets a JOIN valid_tasks t ON t.id=a.task_id WHERE a.run_id=$1 AND COALESCE(a.observation->>'error','')<>'' AND ((t.eff_attempt=a.attempt_no AND t.state='completed') OR a.id IN (SELECT observation_id FROM receipt_ids))
+   SELECT target_key FROM active_obs WHERE error<>''
   ) e),
   'limited_targets',(SELECT count(*) FROM run_target_policies WHERE run_id=$1 AND open_flood AND fingerprint_count<open_port_count),
-  'http_no_response',(SELECT count(*) FROM active_http WHERE status_code=0),
-  'targets_with_no_response',(SELECT count(DISTINCT target_key) FROM active_http WHERE status_code=0),
-  'http_redirect_blocked',(SELECT count(*) FROM active_http WHERE browser_stop LIKE 'cross-origin-redirect%' OR browser_stop='tls-downgrade-blocked' OR shot_stop IN('cross-origin-redirect','tls-downgrade-blocked')),
-  'targets_with_redirect_blocked',(SELECT count(DISTINCT target_key) FROM active_http WHERE browser_stop LIKE 'cross-origin-redirect%' OR browser_stop='tls-downgrade-blocked' OR shot_stop IN('cross-origin-redirect','tls-downgrade-blocked')),
-  'http_waf_blocked',(SELECT count(*) FROM active_http WHERE browser_stop='waf-blocked' OR shot_stop='waf-blocked'),
-  'targets_with_waf',(SELECT count(DISTINCT target_key) FROM active_http WHERE browser_stop='waf-blocked' OR shot_stop='waf-blocked'),
-  'http_non_html',(SELECT count(*) FROM active_http WHERE browser_stop='non-html-content-type' OR shot_stop='non-html-content-type'),
-  'targets_with_non_html',(SELECT count(DISTINCT target_key) FROM active_http WHERE browser_stop='non-html-content-type' OR shot_stop='non-html-content-type'),
-  'http_partial',(SELECT count(*) FROM active_http WHERE coverage='partial' OR outcome='incomplete'),
-  'targets_with_partial_http',(SELECT count(DISTINCT target_key) FROM active_http WHERE coverage='partial' OR outcome='incomplete')
- )`
+  'http_no_response',s.http_no_response,
+  'targets_with_no_response',s.targets_with_no_response,
+  'http_redirect_blocked',s.http_redirect_blocked,
+  'targets_with_redirect_blocked',s.targets_with_redirect_blocked,
+  'http_waf_blocked',s.http_waf_blocked,
+  'targets_with_waf',s.targets_with_waf,
+  'http_non_html',s.http_non_html,
+  'targets_with_non_html',s.targets_with_non_html,
+  'http_partial',s.http_partial,
+  'targets_with_partial_http',s.targets_with_partial_http
+ ) FROM obs_summary s`
 
 func (s *Server) getRunOverview(w http.ResponseWriter, r *http.Request) {
 	if !s.requireResultRun(w, r) {
