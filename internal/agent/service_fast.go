@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
-const fastServiceTimeout = 1500 * time.Millisecond
+const (
+	fastServiceTimeout          = 1500 * time.Millisecond
+	serviceHTTPAdmissionTimeout = 7 * time.Second
+)
 
 // A protocol decision requires bytes from a parser, never a port-table guess.
 // Unknown banners survive in the fallback observation and remain Web candidates.
@@ -27,7 +30,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	obs.Engine = "go-fastpath-v1"
 	obs.Service, obs.Outcome, obs.Coverage, obs.WebCandidate = "unknown", "unknown", "incomplete", webCandidate(true)
 	parentCtx := ctx
-	ctx, cancel := context.WithTimeout(ctx, fastServiceTimeout)
+	netCtx, cancel := context.WithTimeout(parentCtx, fastServiceTimeout)
 	defer cancel()
 	if strings.ContainsAny(serviceHost(ep), "\r\n\x00") {
 		obs.Error = "invalid service host"
@@ -43,7 +46,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		obs.Error = err.Error()
 		return obs, true
 	}
-	if err = a.policy.validateEndpoint(ctx, ep.IP, port); err != nil {
+	if err = a.policy.validateEndpoint(netCtx, ep.IP, port); err != nil {
 		obs.Error = err.Error()
 		return obs, true
 	}
@@ -56,20 +59,20 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		return obs, true
 	}
 	if isTLSPort(ep.Port) {
-		if value, known := a.fastTLS(ctx, ep, obs); known {
+		if value, known := a.fastTLS(netCtx, ep, obs); known {
 			return value, true
 		}
 	}
-	conn, err := a.safeDialer(ep.IP)(ctx, "tcp", net.JoinHostPort(ep.IP, port))
+	conn, err := a.safeDialer(ep.IP)(netCtx, "tcp", net.JoinHostPort(ep.IP, port))
 	if err != nil {
 		obs.Error = err.Error()
 		maybeClearBlackholeWebCandidate(parentCtx, ep, &obs)
 		return obs, false
 	}
 	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	stop := context.AfterFunc(netCtx, func() { conn.Close() })
 	defer stop()
-	_ = conn.SetReadDeadline(contextDeadline(ctx, 75*time.Millisecond))
+	_ = conn.SetReadDeadline(contextDeadline(netCtx, 75*time.Millisecond))
 	banner := readServiceFrame(conn)
 	obs.Banner = string(banner)
 	if confirmFastBanner(&obs, banner) {
@@ -89,20 +92,20 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 		return obs, false
 	}
 	if ep.Port == 5432 {
-		return a.fastPostgres(ctx, conn, ep, obs)
+		return a.fastPostgres(netCtx, conn, ep, obs)
 	}
 	// No socket is held while another protocol or HTTP admission is attempted.
 	conn.Close()
 	// Hints change ordering only: a common Web port still gets the native
 	// catalog when neither HTTP nor TLS produces a valid protocol response.
 	if serviceHTTPPort(ep.Port) {
-		value, known := a.fastHTTPService(ctx, ep, obs)
+		value, known := a.fastHTTPService(parentCtx, ep, obs)
 		if known {
 			return value, true
 		}
 		obs = value
 	}
-	if value, known := a.fastCatalogProbe(ctx, ep, obs, banner); known {
+	if value, known := a.fastCatalogProbe(netCtx, ep, obs, banner); known {
 		return value, true
 	} else {
 		obs = value
@@ -110,7 +113,7 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	if serviceHTTPPort(ep.Port) {
 		return obs, false
 	}
-	obs, known := a.fastHTTPService(ctx, ep, obs)
+	obs, known := a.fastHTTPService(parentCtx, ep, obs)
 	if !known {
 		maybeClearBlackholeWebCandidate(parentCtx, ep, &obs)
 	}
@@ -152,9 +155,9 @@ func (a *Agent) fastHTTPService(ctx context.Context, ep Endpoint, obs Observatio
 }
 
 func (a *Agent) fastHTTPProbe(ctx context.Context, ep Endpoint, obs Observation, secured bool) (Observation, bool) {
-	// Keep the 250ms network timer below; allow the full 1.5s service endpoint
-	// budget for HTTP admission/ownership queueing before dialing.
-	ctx, cancel := context.WithTimeout(ctx, fastServiceTimeout)
+	// Keep the 250ms network timer below; allow the full HTTP-ownership
+	// admission budget for control-plane queueing/jitter before dialing.
+	ctx, cancel := context.WithTimeout(ctx, serviceHTTPAdmissionTimeout)
 	defer cancel()
 	ctx = context.WithValue(ctx, httpPermitBatchLimitKey{}, httpPermitBatchLimit{remaining: 1})
 	transport := &http.Transport{DialContext: a.safeDialer(ep.IP, serviceHost(ep)), DisableKeepAlives: true, MaxResponseHeaderBytes: 4096,
@@ -486,7 +489,7 @@ func (a *Agent) runFastService(ctx context.Context, payload servicePayload, emit
 		return obs
 	}
 	fast := func(ctx context.Context, ep Endpoint) (Observation, bool) {
-		ctx, cancel := context.WithTimeout(ctx, min(boundedTimeout(payload.TimeoutSeconds, fastServiceTimeout), fastServiceTimeout))
+		ctx, cancel := context.WithTimeout(ctx, min(boundedTimeout(payload.TimeoutSeconds, serviceHTTPAdmissionTimeout), serviceHTTPAdmissionTimeout))
 		defer cancel()
 		return a.fastService(ctx, ep)
 	}

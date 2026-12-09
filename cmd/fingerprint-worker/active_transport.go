@@ -484,7 +484,7 @@ func networkActiveError(err error) bool {
 	var fetch webevidence.FetchError
 	if errors.As(err, &fetch) {
 		switch fetch {
-		case "fetch_network_error", "fetch_tls_error", "fetch_write_error", "fetch_response_error":
+		case "fetch_network_error", "fetch_tls_error", "fetch_write_error", "fetch_response_error", "fetch_retry_exhausted", "fetch_circuit_open":
 			return true
 		default:
 			return false

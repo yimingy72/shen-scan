@@ -103,6 +103,9 @@ func TestActiveExactReplayAndNetworkCircuit(t *testing.T) {
 	if networkActiveError(&activeAdmissionError{io.EOF}) || networkActiveError(context.Canceled) {
 		t.Fatal("local failure classified as target failure")
 	}
+	if !networkActiveError(webevidence.FetchError("fetch_retry_exhausted")) || !networkActiveError(webevidence.FetchError("fetch_circuit_open")) {
+		t.Fatal("exhausted/circuit fetch error must trip target_unreachable circuit")
+	}
 	dead.close()
 
 	for _, test := range []struct {

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestServiceHTTPAdmissionHasEndpointBudget(t *testing.T) {
 		admissions.Add(1)
 		select {
 		case <-r.Context().Done():
-		case <-time.After(3 * time.Second):
+		case <-time.After(serviceHTTPAdmissionTimeout + time.Second):
 		}
 	}))
 	defer control.Close()
@@ -40,7 +41,7 @@ func TestServiceHTTPAdmissionHasEndpointBudget(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || len(got) != 2 || admissions.Load() != 1 || time.Since(started) > fastServiceTimeout+250*time.Millisecond {
+	if err != nil || len(got) != 2 || admissions.Load() != 1 || time.Since(started) > serviceHTTPAdmissionTimeout+250*time.Millisecond {
 		t.Fatal("admission escaped endpoint budget or retried batch", err, got, admissions.Load(), time.Since(started))
 	}
 	for _, obs := range got {
@@ -72,6 +73,73 @@ func TestServiceLocalFetchQueuesWithinEndpointBudget(t *testing.T) {
 	for range 4 {
 		if !<-done {
 			t.Error("paced same-IP HEAD was mistaken for an unknown service")
+		}
+	}
+}
+
+func TestServiceOwnershipRetriesTransientControlJitterAndClearsBlackhole(t *testing.T) {
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer httpSrv.Close()
+	u, _ := url.Parse(httpSrv.URL)
+	httpPort, _ := strconv.Atoi(u.Port())
+	blackhole := serviceFixture(t, 0, func(c net.Conn) { io.Copy(io.Discard, c) })
+
+	var ownershipCalls atomic.Int32
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/http-ownership") {
+			n := ownershipCalls.Add(1)
+			if n == 1 {
+				http.Error(w, "busy", http.StatusServiceUnavailable)
+				return
+			}
+			if n == 2 {
+				time.Sleep(2100 * time.Millisecond)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"granted": true, "released": true, "ownership_id": "ep-1", "fetch_version": 1, "fetch_lanes": []int{0}, "fetch_max_requests": 16,
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"accepted": true})
+	}))
+	defer control.Close()
+
+	a, err := New(Config{
+		ControlURL: control.URL, JoinToken: "fixture", InstanceID: "fixture", Hostname: "fixture",
+		SessionID: "fixture", AllowPrivateTargets: true, NmapBinary: "unused-nmap-fixture",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.workerID, a.client.workerToken = "w1", "tok"
+	payload, _ := json.Marshal(map[string]any{
+		"executor":           "builtin",
+		"http_fetch_profile": "agent-fetch-v1",
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: httpPort}, blackhole},
+		"timeout_seconds":    30,
+	})
+	var obsList []Observation
+	err = a.runService(context.Background(), Task{
+		ID: "svc-jitter", RunID: "run", Type: "service", AttemptNo: 1,
+		Payload: payload, HTTPOwnershipVersion: 1,
+	}, func(obs Observation) error {
+		obsList = append(obsList, obs)
+		return nil
+	})
+	if err != nil || len(obsList) != 2 {
+		t.Fatalf("runService failed: err=%v obs=%+v", err, obsList)
+	}
+	for _, obs := range obsList {
+		if obs.Port == httpPort {
+			if obs.Service != "http" || obs.WebCandidate == nil || !*obs.WebCandidate {
+				t.Fatalf("HTTP port lost identification after 2.1s jitter + 503 retry: %+v", obs)
+			}
+		} else if obs.Port == blackhole.Port {
+			if obs.WebCandidate == nil || *obs.WebCandidate {
+				t.Fatalf("silent blackhole high port stayed WebCandidate=true: %+v", obs)
+			}
 		}
 	}
 }

@@ -104,7 +104,11 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 	}
 	defer a.warmHTTPFingerprint(ctx, task, payload, id+"/initialize")()
 	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
-	closeAdmission, err := startWebFetch(segmentCtx, &input, parsed, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests})
+	netTimeout := time.Duration(input.TimeoutMillis) * time.Millisecond
+	if input.AlternateScheme && netTimeout > 5*time.Second {
+		netTimeout = 5 * time.Second
+	}
+	closeAdmission, err := startWebFetch(segmentCtx, &input, parsed, &webAdmissionLimit{entry: budget, maxRequests: input.MaxRequests, networkTimeout: netTimeout})
 	if err != nil {
 		return emit(failure(err))
 	}
@@ -478,7 +482,7 @@ func validateFullWebResult(input webevidence.ProbeRequest, result webevidence.Pr
 		if httpsLocked && u.Scheme == "http" {
 			return fmt.Errorf("full web helper downgraded from https to http")
 		}
-		if updateLock && u.Scheme == "https" && (base.Scheme == "http" || r.StatusCode > 0) {
+		if updateLock && u.Scheme == "https" && (r.StatusCode > 0 || !input.AlternateScheme) {
 			httpsLocked = true
 		}
 		if r.Completeness == "full" && (len(r.Body) > webevidence.MaxBody || r.DecodedBytes != len(r.Body) || webevidence.SHA256(r.Body) != r.BodySHA256) {

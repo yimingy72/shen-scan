@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -551,5 +552,129 @@ func TestHTTPFetchRescheduledSchemeUpgradeKeepsAssignmentOrigin(t *testing.T) {
 		if req.AttemptNo != 6 || req.Host != "127.0.0.1" || req.Port != 80 {
 			t.Fatalf("ownership req[%d] origin/attempt mismatch: %+v", i, req)
 		}
+	}
+}
+
+func TestHTTPFetchAlternateSchemeAllowsFallbackAndIsolatesPorts(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "plain-ok")
+	}))
+	defer plain.Close()
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "tls-ok")
+	}))
+	defer tlsSrv.Close()
+
+	// Configure task payload with both ports on 127.0.0.1 (one plain, one TLS).
+	_, plainPortStr, _ := net.SplitHostPort(plain.Listener.Addr().String())
+	_, tlsPortStr, _ := net.SplitHostPort(tlsSrv.Listener.Addr().String())
+	var plainPort, tlsPort int
+	_, _ = fmt.Sscanf(plainPortStr, "%d", &plainPort)
+	_, _ = fmt.Sscanf(tlsPortStr, "%d", &tlsPort)
+
+	a, ctx, identity, _ := fetchFixture(t, plain.URL)
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	payload, _ := json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints": []Endpoint{
+			{IP: "127.0.0.1", Port: plainPort, URL: ""},
+			{IP: "127.0.0.1", Port: tlsPort, URL: tlsSrv.URL},
+		},
+		"max_requests": 16,
+	})
+	b.task.Payload = payload
+
+	// 1. Unknown scheme on plain port: failed HTTPS probe must NOT lock httpsLocked.
+	plainBase, _ := url.Parse(plain.URL + "/")
+	epPlain, closePlain, err := startHTTPFetch(ctx, identity, "127.0.0.1", plainBase, true, &webAdmissionLimit{networkTimeout: time.Second, permitPort: plainPortStr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closePlain()
+	httpsProbe := webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: epPlain.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: plainBase.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: strings.Replace(plain.URL, "http://", "https://", 1) + "/",
+	}
+	resTLS := fetchCall(t, epPlain, httpsProbe)
+	if resTLS.Response != nil || resTLS.StopReason == "" {
+		t.Fatalf("expected failed TLS probe on plain port, got %+v", resTLS)
+	}
+	httpFallback := httpsProbe
+	httpFallback.LogicalSeq = 2
+	httpFallback.URL = plain.URL + "/"
+	resHTTP := fetchCall(t, epPlain, httpFallback)
+	if resHTTP.Response == nil || resHTTP.Response.StatusCode != 200 {
+		t.Fatalf("HTTP fallback was blocked after failed HTTPS probe: %+v", resHTTP)
+	}
+
+	// 2. TLS port on same IP locks HTTPS for its own scope and blocks downgrade.
+	tlsBase, _ := url.Parse(tlsSrv.URL + "/")
+	tlsIdentity := identity
+	tlsIdentity.EntryID = "tls-entry"
+	epTLS, closeTLS, err := startHTTPFetch(ctx, tlsIdentity, "127.0.0.1", tlsBase, false, &webAdmissionLimit{networkTimeout: time.Second, permitPort: tlsPortStr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeTLS()
+	_ = a
+	tlsReq := webevidence.FetchRequest{
+		ExecutionIdentity: tlsIdentity, OwnerEpoch: epTLS.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: tlsBase.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: tlsSrv.URL + "/",
+	}
+	if ok := fetchCall(t, epTLS, tlsReq); ok.Response == nil || ok.Response.StatusCode != 200 {
+		t.Fatalf("TLS fetch failed: %+v", ok)
+	}
+	tlsDowngrade := tlsReq
+	tlsDowngrade.LogicalSeq = 2
+	tlsDowngrade.URL = strings.Replace(tlsSrv.URL, "https://", "http://", 1) + "/"
+	if blocked := fetchCall(t, epTLS, tlsDowngrade); blocked.ActualSent || blocked.StopReason != "fetch_outside_origin" {
+		t.Fatalf("HTTPS downgrade was not blocked: %+v", blocked)
+	}
+}
+
+func TestHTTPFetchDeadPortFastFailAndCircuitBreaker(t *testing.T) {
+	var hits atomic.Int32
+	blackhole := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		<-r.Context().Done()
+	}))
+	defer blackhole.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, blackhole.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	base, _ := url.Parse(blackhole.URL + "/")
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, true, &webAdmissionLimit{networkTimeout: 60 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	start := time.Now()
+	for seq := int64(1); seq <= 3; seq++ {
+		res := fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: seq,
+			ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: fmt.Sprintf("%s/%d", blackhole.URL, seq),
+		})
+		if res.Response != nil || res.StopReason == "" {
+			t.Fatalf("expected dead-port error at seq=%d, got %+v", seq, res)
+		}
+	}
+	if hits.Load() != 3 || time.Since(start) > 1500*time.Millisecond {
+		t.Fatalf("dead port retried or backed off unexpectedly: hits=%d elapsed=%v", hits.Load(), time.Since(start))
+	}
+	tripped := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 4,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: blackhole.URL + "/4",
+	})
+	if tripped.ActualSent || tripped.StopReason != "fetch_circuit_open" || hits.Load() != 3 {
+		t.Fatalf("expected circuit breaker on 4th dead attempt, got %+v hits=%d", tripped, hits.Load())
 	}
 }

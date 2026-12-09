@@ -31,9 +31,10 @@ const (
 	defaultDBMaxConnLifetime       = 10 * time.Minute
 	maxJSONBody                    = 8 << 20
 	maxBatchItems           = 2000
-	leaseDuration           = 120 * time.Second
-	rateDuration            = 60 * time.Second
+	leaseDuration           = 150 * time.Second
+	rateDuration            = 105 * time.Second
 	heartbeatInterval       = 10
+	WorkerHeartbeatTimeout  = 90 * time.Second
 )
 
 type Server struct {
@@ -462,7 +463,7 @@ func (s *Server) UpdatePoolRuntime(ctx context.Context, provider string, configu
 
 func (s *Server) WorkerInstances(ctx context.Context) (map[string]Worker, error) {
 	_, _ = s.db.Exec(ctx, `UPDATE workers SET status='offline'
-		WHERE last_heartbeat < now()-interval '45 seconds' AND status <> 'offline'`)
+		WHERE last_heartbeat < now()-interval '90 seconds' AND status <> 'offline'`)
 	rows, err := s.db.Query(ctx, `SELECT id,instance_id,hostname,status,agent_version,last_heartbeat,
 		COALESCE(current_task_id,''),az,spec,metrics,maintenance,session_id FROM workers`)
 	if err != nil {

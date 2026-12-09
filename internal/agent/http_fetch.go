@@ -232,6 +232,8 @@ type httpFetch struct {
 	order                  []int64
 	replayBytes            int
 	requests               int
+	responded              bool
+	consecutiveDead        int
 	retryErr               error
 }
 
@@ -255,7 +257,7 @@ func (a *Agent) ensureHTTPFetchBudget(ctx context.Context, b *httpTaskBudget, ow
 	req.AttemptNo, req.Host, req.FetchVersion = b.task.AttemptNo, key.host, 1
 	req.Port, _ = strconv.Atoi(key.port)
 	var out httpcredit.OwnershipResponse
-	_, err = a.client.do(ctx, a.client.control, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-ownership", a.client.workerToken, req, &out)
+	err = a.doOwnershipRPC(ctx, http.MethodPost, "/api/tasks/"+url.PathEscape(b.task.ID)+"/http-ownership", a.client.workerToken, req, &out)
 	if err != nil {
 		return err
 	}
@@ -469,8 +471,8 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	}
 	outbound.Host = in.Host
 	outbound.Header = in.Headers.Clone()
-	if u.Scheme == "https" {
-		p.httpsLocked = true
+	if p.consecutiveDead >= 3 {
+		return fail("fetch_circuit_open")
 	}
 	if !p.consume() {
 		return fail("fetch_request_budget")
@@ -487,6 +489,13 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 			c.ActualSent++
 			p.budget.fetchCounts[p.ip] = c
 			p.budget.fetchMu.Unlock()
+		}
+		if result.Response != nil && result.Response.StatusCode > 0 {
+			p.responded = true
+			p.consecutiveDead = 0
+		} else if !p.responded || p.consecutiveDead >= 2 {
+			// Avoid burning 4x8s + 7s backoff on an unresponded dead/blackhole port or tripped circuit.
+			retry = false
 		}
 		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast || (p.limit != nil && p.limit.noRetry) {
 			break
@@ -512,8 +521,31 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		}
 		p.dropConnection()
 	}
+	if result.Response != nil && result.Response.StatusCode > 0 {
+		if u.Scheme == "https" || redirectUpgradesToHTTPS(u, result.Response.StatusCode, result.Response.Headers) {
+			p.httpsLocked = true
+		}
+	} else if result.StopReason != "" && result.StopReason != "fetch_canceled" {
+		p.consecutiveDead++
+	}
 	p.remember(in.LogicalSeq, digest, result)
 	return result
+}
+
+func redirectUpgradesToHTTPS(base *url.URL, status int, headers http.Header) bool {
+	if base == nil || (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+		return false
+	}
+	loc := strings.TrimSpace(headers.Get("Location"))
+	if loc == "" {
+		return false
+	}
+	ref, err := url.Parse(loc)
+	if err != nil {
+		return false
+	}
+	next := base.ResolveReference(ref)
+	return strings.EqualFold(next.Scheme, "https") && strings.EqualFold(strings.TrimSuffix(next.Hostname(), "."), strings.TrimSuffix(base.Hostname(), "."))
 }
 
 func (p *httpFetch) consume() bool {

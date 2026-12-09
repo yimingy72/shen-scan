@@ -348,3 +348,37 @@ func TestStoreFullWebEvidenceStaysBelowBatchLimit(t *testing.T) {
 		t.Fatalf("full observation exceeded batch limit: %d > %d", len(raw), maxBatchBytes-4096)
 	}
 }
+
+func TestValidateFullWebResultAlternateSchemeFailedTLSBeforeHTTP(t *testing.T) {
+	body := []byte("plain-ok")
+	httpResp := webevidence.Response{
+		URL: "http://192.0.2.80:8080/", ConnectIP: "192.0.2.80", StatusCode: 200,
+		Completeness: "full", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body),
+	}
+	failedTLS := webevidence.Response{
+		URL: "https://192.0.2.80:8080/", ConnectIP: "192.0.2.80", StatusCode: 0, Error: "tls failed",
+	}
+	input := webevidence.ProbeRequest{
+		ID: "alt-1", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile,
+		ExecutionProfile: webevidence.FullProfile, URL: "http://192.0.2.80:8080/",
+		ConnectIP: "192.0.2.80", AlternateScheme: true, MaxRequests: 4, CFFSHA256: "abc",
+	}
+	valid := webevidence.ProbeResult{
+		ID: "alt-1", Protocol: webevidence.Protocol, Profile: webevidence.FullProfile,
+		ExecutionProfile: webevidence.FullProfile, CFFSHA256: "abc",
+		InputURL: input.URL, Requests: 2, Attempts: []webevidence.Response{failedTLS, httpResp}, Response: httpResp,
+	}
+	if err := validateFullWebResult(input, valid); err != nil {
+		t.Fatalf("failed TLS probe before HTTP fallback was rejected: %v", err)
+	}
+	// Real HTTPS response (StatusCode > 0) followed by HTTP attempt must still be rejected.
+	okTLS := webevidence.Response{
+		URL: "https://192.0.2.80:8080/", ConnectIP: "192.0.2.80", StatusCode: 200,
+		Completeness: "full", Body: body, DecodedBytes: len(body), BodySHA256: webevidence.SHA256(body),
+	}
+	downgraded := valid
+	downgraded.Attempts = []webevidence.Response{okTLS, httpResp}
+	if validateFullWebResult(input, downgraded) == nil {
+		t.Fatal("accepted HTTP after established HTTPS response")
+	}
+}

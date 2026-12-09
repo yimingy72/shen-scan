@@ -148,6 +148,36 @@ func TestFullHTTPImplicitProtocolConfirmation(t *testing.T) {
 	}
 }
 
+func TestFullHTTPImplicitFailedHTTPSBeforePlainHTTP(t *testing.T) {
+	ep := taskEndpoint{IP: "192.0.2.99", Port: 9680}
+	input := "http://192.0.2.99:9680/"
+	failedTLS := webevidence.Response{URL: "https://192.0.2.99:9680/", ConnectIP: ep.IP, StatusCode: 0, Error: "tls failed"}
+	plainResp := webevidence.Response{URL: input, ConnectIP: ep.IP, StatusCode: 200, Completeness: "full"}
+	p := webevidence.ProbeResult{
+		InputURL: input, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile,
+		ExecutionProfile: webevidence.FullProfile, Response: plainResp,
+		Attempts: []webevidence.Response{failedTLS, plainResp}, Requests: 2,
+	}
+	if err := validateFullHTTPUpgrade(ep, &p); err != nil {
+		t.Fatalf("failed HTTPS probe before plain HTTP fallback rejected: %v", err)
+	}
+	// Once HTTPS responds (StatusCode > 0), subsequent HTTP must still be rejected.
+	okTLS := webevidence.Response{URL: "https://192.0.2.99:9680/", ConnectIP: ep.IP, StatusCode: 200, Completeness: "full"}
+	p.Attempts = []webevidence.Response{okTLS, plainResp}
+	if err := validateFullHTTPUpgrade(ep, &p); err == nil {
+		t.Fatal("accepted HTTP fallback after successful HTTPS response")
+	}
+}
+
+func TestWorkerHeartbeatAndQuotaJitterToleranceConstants(t *testing.T) {
+	if WorkerHeartbeatTimeout < 90*time.Second {
+		t.Fatalf("WorkerHeartbeatTimeout=%v too tight for control-plane swap jitter", WorkerHeartbeatTimeout)
+	}
+	if rateDuration < 90*time.Second || leaseDuration <= rateDuration {
+		t.Fatalf("rateDuration=%v leaseDuration=%v unsafe for jitter tolerance", rateDuration, leaseDuration)
+	}
+}
+
 func TestHTTPFullProgressBounds(t *testing.T) {
 	reserved := webevidence.EntryProgress{MaxRequests: 2048}
 	reserveHTTPFullSegment(&reserved, 1)

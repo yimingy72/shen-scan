@@ -204,8 +204,8 @@ func TestAgentHeartbeatKeepsCloudWorkerHealthy(t *testing.T) {
 		previous = last
 		t.Logf("heartbeat %d HTTP=200 last_heartbeat=%s metrics=%d", round+1, last.UTC().Format(time.RFC3339Nano), len(values))
 		reconcile(1, 0, "")
-		ageHeartbeat(44)
-		reconcile(1, 0, "") // Existing 45s deadline has not expired.
+		ageHeartbeat(int(control.WorkerHeartbeatTimeout.Seconds()) - 1)
+		reconcile(1, 0, "") // Existing 90s deadline has not expired.
 	}
 	cancel()
 	select {
@@ -218,9 +218,9 @@ func TestAgentHeartbeatKeepsCloudWorkerHealthy(t *testing.T) {
 		t.Fatal("Agent cancellation did not finish")
 	}
 	server.Close() // Finish any in-flight HTTP handler before aging the stopped worker.
-	// No 45-second sleep and no changed production timeout: move only this
-	// fixture's stored timestamp across the original SQL deadline.
-	ageHeartbeat(46)
+	// No 90-second sleep and no changed production timeout: move only this
+	// fixture's stored timestamp across the SQL deadline.
+	ageHeartbeat(int(control.WorkerHeartbeatTimeout.Seconds()) + 1)
 	reconcile(0, 1, "worker heartbeat lost")
 	reconcile(0, 1, "worker heartbeat lost") // Existing delete operation stays idempotent.
 	var completed int
