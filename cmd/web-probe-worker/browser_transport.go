@@ -28,9 +28,10 @@ type browserCapture struct {
 	target      *url.URL
 	host        string
 	timeout     time.Duration
-	httpsLocked bool
-	attempts    []webevidence.Response
-	actualSent  atomic.Int32
+	httpsLocked       bool
+	attempts          []webevidence.Response
+	retainedBodyBytes int
+	actualSent        atomic.Int32
 }
 
 // Admission is loopback IPC, not a target HTTP send. Preserve its cancellation
@@ -137,6 +138,29 @@ func (c *browserCapture) transport(sni string) *http.Transport {
 	}
 }
 
+type browserResponseMaxBytesKey struct{}
+type browserPrimaryDocumentKey struct{}
+
+func withBrowserResponseMaxBytes(ctx context.Context, maxBytes int) context.Context {
+	return context.WithValue(ctx, browserResponseMaxBytesKey{}, maxBytes)
+}
+
+func withBrowserPrimaryDocument(ctx context.Context) context.Context {
+	return context.WithValue(ctx, browserPrimaryDocumentKey{}, true)
+}
+
+func browserResponseMaxBytes(ctx context.Context) int {
+	if maxBytes, ok := ctx.Value(browserResponseMaxBytesKey{}).(int); ok && maxBytes > 0 {
+		return maxBytes
+	}
+	return webevidence.MaxBody
+}
+
+func isBrowserPrimaryDocument(ctx context.Context) bool {
+	isPrimary, _ := ctx.Value(browserPrimaryDocumentKey{}).(bool)
+	return isPrimary
+}
+
 // Keep browser navigation separate from the SDK's HTTP redirect ledger: HSTS,
 // meta-refresh and JS location upgrades need not have a preceding HTTP 3xx.
 // Every real request still uses the shared admission transport and one stable
@@ -160,6 +184,8 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 		attempt := webevidence.Response{URL: request.URL.String(), Host: host, ConnectIP: c.input.ConnectIP, ObservedAt: time.Now().UTC(), Completeness: "missing"}
 		c.attempts = append(c.attempts, attempt)
 		c.mu.Unlock()
+		maxBody := browserResponseMaxBytes(request.Context())
+		isPrimaryDoc := isBrowserPrimaryDocument(request.Context())
 		request = request.Clone(c.ctx)
 		request.Host, request.Close = host, c.input.FetchEndpoint.URL == ""
 		raw, _ := httputil.DumpRequestOut(request, true)
@@ -178,7 +204,7 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 				sni = c.target.Hostname()
 			}
 			var fetched webevidence.FetchResponse
-			fetched, err = c.input.FetchEndpoint.Do(request, c.input.Identity, int64(sequence), c.input.ConnectIP, sni)
+			fetched, err = c.input.FetchEndpoint.DoWithResponseLimit(request, c.input.Identity, int64(sequence), c.input.ConnectIP, sni, maxBody)
 			if fetched.ActualSent {
 				c.actualSent.Add(1)
 			}
@@ -207,19 +233,19 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 					attempt.TLS.PeerCertificates = append(attempt.TLS.PeerCertificates, append([]byte(nil), cert.Raw...))
 				}
 			}
-			encoded, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
+			encoded, readErr := io.ReadAll(io.LimitReader(response.Body, int64(maxBody)+1))
 			response.Body.Close()
 			attempt.Completeness, attempt.EncodedBytes = "full", int64(len(encoded))
 			if fetched := webevidence.FetchEvidence(response); fetched != nil {
 				attempt.EncodedBytes, attempt.HeaderRaw = fetched.EncodedBytes, fetched.HeaderRaw
 			}
-			if len(encoded) > webevidence.MaxBody {
-				encoded = encoded[:webevidence.MaxBody]
+			if len(encoded) > maxBody {
+				encoded = encoded[:maxBody]
 				attempt.Completeness, attempt.Error = "partial", "encoded response exceeds limit"
 			}
-			body, decodeErr := decodeFullBody(encoded, responseEncoding(response), webevidence.MaxBody)
-			if len(body) > webevidence.MaxBody {
-				body = body[:webevidence.MaxBody]
+			body, decodeErr := decodeFullBody(encoded, responseEncoding(response), maxBody)
+			if len(body) > maxBody {
+				body = body[:maxBody]
 				attempt.Completeness, attempt.Error = "partial", "decoded response exceeds limit"
 			}
 			for _, e := range []error{readErr, decodeErr} {
@@ -227,11 +253,44 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 					attempt.Completeness, attempt.Error = "partial", e.Error()
 				}
 			}
-			attempt.Body, attempt.DecodedBytes, attempt.BodySHA256 = body, len(body), webevidence.SHA256(body)
+			attempt.DecodedBytes, attempt.BodySHA256 = len(body), webevidence.SHA256(body)
 			response.Body = io.NopCloser(bytes.NewReader(body))
 			response.ContentLength = int64(len(body))
 			response.Header.Del("Content-Encoding")
+			response.Header.Del("Transfer-Encoding")
 			response.Header.Set("Content-Length", fmt.Sprint(len(body)))
+			c.mu.Lock()
+			if isPrimaryDoc {
+				// Release prior retained bodies (such as intermediate 3xx redirects) so the final primary document seed is never starved by historical responses.
+				for idx := range c.attempts {
+					if idx == sequence-1 {
+						continue
+					}
+					prev := &c.attempts[idx]
+					if len(prev.Body) > 0 {
+						c.retainedBodyBytes -= len(prev.Body)
+						prev.Body = nil
+						if prev.DecodedBytes > 0 {
+							prev.BodyStorage = "hash_only"
+						}
+					}
+				}
+			}
+			if len(body) > 0 && c.retainedBodyBytes+len(body) <= webevidence.MaxBody {
+				attempt.Body = body
+				attempt.BodyStorage = "inline"
+				c.retainedBodyBytes += len(body)
+			} else if len(body) > 0 {
+				// Subresource bodies can reach 8 MiB; drop retained copy once page budget is spent so GC reclaims it after Fetch.fulfillRequest.
+				attempt.Body = nil
+				attempt.BodyStorage = "hash_only"
+			}
+			if attempt.Body == nil && attempt.DecodedBytes > 0 {
+				attempt.BodyStorage = "hash_only"
+			}
+			c.attempts[sequence-1] = attempt
+			c.mu.Unlock()
+			return response, err
 		}
 		c.mu.Lock()
 		c.attempts[sequence-1] = attempt

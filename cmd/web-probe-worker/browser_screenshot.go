@@ -122,7 +122,7 @@ func waitBrowserSPAHydration(ctx context.Context, page *rod.Page, inFlight *atom
 			elapsed := time.Since(started)
 			quietFor := time.Since(quietSince)
 			if (hydrated && elapsed >= 350*time.Millisecond && quietFor >= 150*time.Millisecond) ||
-				(elapsed >= 650*time.Millisecond && quietFor >= 300*time.Millisecond) {
+				(elapsed >= 1200*time.Millisecond && quietFor >= 300*time.Millisecond) {
 				paintCtx, stopPaint := context.WithTimeout(hydrateCtx, 250*time.Millisecond)
 				options := rod.Eval(`async () => { await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }`)
 				options.AwaitPromise = true

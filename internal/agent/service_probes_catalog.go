@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const catalogCorrelation = 0x5348454e
@@ -38,6 +39,7 @@ var serviceProtocolProbes = []serviceProtocolProbe{
 	{service: "netbios-ssn", ports: []int{139}, request: netbiosSessionRequestProbe()},
 	{service: "microsoft-ds", ports: []int{445}, request: smbNegotiateProbe()},
 	{service: "mysqlx", ports: []int{33060}, request: []byte{1, 0, 0, 0, 1}},
+	{service: "mysql", ports: []int{3306}, request: []byte{1, 0, 0, 0, 0x0e}},
 	{service: "redis", ports: []int{6379}, request: []byte("*1\r\n$4\r\nPING\r\n")},
 	{service: "memcached", ports: []int{11211}, request: []byte("version\r\n")},
 	{service: "postgresql", ports: []int{5432}, request: []byte{0, 0, 0, 8, 0, 0, 0, 0}},
@@ -63,8 +65,10 @@ var serviceProtocolProbes = []serviceProtocolProbe{
 	{service: "jdwp", ports: []int{8000, 5005}, request: jdwpProbe()},
 	{service: "java-rmi", ports: []int{1099}, request: []byte{'J', 'R', 'M', 'I', 0x00, 0x02, 0x4b}},
 	{service: "weblogic-t3", ports: []int{7001, 7002}, request: []byte("t3 12.2.1\nAS:255\nHL:19\nMS:10000000\n\n")},
-	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x10, 0x72, 0x02, 0x08, 0x01}},
-	{service: "rustdesk", ports: []int{21117}, request: []byte{0x20, 0x52, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x14, 0xa2, 0x01, 0x02, 0x08, 0x01}},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x20, 0x32, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "rustdesk", ports: []int{21115, 21116}, request: []byte{0x20, 0x42, 0x06, 0x0a, 0x04, 's', 'h', 'e', 'n'}},
+	{service: "rustdesk", ports: []int{21117}, request: []byte{0x24, 0x92, 0x01, 0x06, 0x12, 0x04, 's', 'h', 'e', 'n'}},
 	{service: "http2", ports: []int{50051, 9090}, request: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")},
 	{service: "smtp", ports: []int{25, 587}, request: []byte("EHLO shen.invalid\r\n")},
 	{service: "imap", ports: []int{143}, request: []byte("a001 CAPABILITY\r\n")},
@@ -103,7 +107,7 @@ func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observati
 	if confirmCatalogPassive(&obs, banner) {
 		return obs, true
 	}
-	if ep.Port == 9100 || bytes.IndexByte(banner, 0) >= 0 {
+	if ep.Port == 9100 || (bytes.IndexByte(banner, 0) >= 0 && !mysqlxServerHelloNoticeOnly(banner)) {
 		return obs, false
 	}
 	deadline, ok := ctx.Deadline()
@@ -154,6 +158,9 @@ func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observati
 			if confirmCatalogResponse(&obs, probe.service, b) {
 				return obs, true
 			}
+			if len(b) > 0 && confirmFastBanner(&obs, b) {
+				return obs, true
+			}
 			if len(b) > 0 && bytes.Equal(b, probe.request) {
 				if verified, ok := a.fastEchoVerify(probeCtx, ep, obs); ok {
 					return verified, true
@@ -169,6 +176,8 @@ func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observati
 
 func bannerMatchesActiveGreeting(banner []byte, service string) bool {
 	switch service {
+	case "mysqlx":
+		return mysqlxServerHelloNoticeOnly(banner)
 	case "smtp":
 		return bytes.HasPrefix(banner, []byte("220 ")) || bytes.HasPrefix(banner, []byte("220-"))
 	case "pop3":
@@ -315,6 +324,13 @@ func confirmCatalogResponse(obs *Observation, service string, b []byte) bool {
 		matched, product = netbiosSSNResponse(b), "NetBIOS-ssn"
 	case "mysqlx":
 		matched, product = mysqlxFrame(b), "MySQL X"
+	case "mysql":
+		if mysqlGreetingFrame(b) {
+			product, version = mysqlHandshakeProduct(b)
+			matched = true
+		} else if mysqlErrorFrame(b) {
+			product, matched = mysqlErrorProduct(b), true
+		}
 	case "redis":
 		lower := bytes.ToLower(b)
 		matched = bytes.Equal(b, []byte("+PONG\r\n")) ||
@@ -1065,30 +1081,59 @@ func parseProtobufFields(data []byte) ([]pbField, bool) {
 	return fields, len(fields) > 0
 }
 
+func mysqlxServerHelloNoticeOnly(b []byte) bool {
+	return bytes.Equal(b, []byte{0x05, 0x00, 0x00, 0x00, 0x0b, 0x08, 0x05, 0x1a, 0x00})
+}
+
 func mysqlxFrame(b []byte) bool {
 	if len(b) < 7 {
 		return false
 	}
+	hasStrong := false
+	for pos := 0; pos < len(b); {
+		if len(b)-pos < 7 {
+			return false
+		}
+		size := int(binary.LittleEndian.Uint32(b[pos : pos+4]))
+		if size < 3 || size > len(b)-pos-4 {
+			return false
+		}
+		strong, serverHello, ok := mysqlxSingleFrame(b[pos : pos+4+size])
+		if !ok || (!strong && !serverHello) {
+			return false
+		}
+		if strong {
+			hasStrong = true
+		}
+		pos += 4 + size
+	}
+	return hasStrong
+}
+
+func mysqlxSingleFrame(b []byte) (strong, serverHello, ok bool) {
+	if len(b) < 7 {
+		return false, false, false
+	}
 	size := int(binary.LittleEndian.Uint32(b[0:4]))
 	if size < 3 || size != len(b)-4 {
-		return false
+		return false, false, false
 	}
-	fields, ok := parseProtobufFields(b[5:])
-	if !ok {
-		return false
+	fields, parsed := parseProtobufFields(b[5:])
+	if !parsed {
+		return false, false, false
 	}
 	switch b[4] {
 	case 1: // Mysqlx.Error
-		return mysqlxErrorFields(fields)
+		return mysqlxErrorFields(fields), false, mysqlxErrorFields(fields)
 	case 2: // Mysqlx.Connection.Capabilities
 		caps := 0
 		for _, f := range fields {
 			if f.num != 1 || f.wire != 2 {
 				continue
 			}
-			sub, ok := parseProtobufFields(f.bytes)
-			if !ok {
-				return false
+			sub, subOK := parseProtobufFields(f.bytes)
+			if !subOK {
+				return false, false, false
 			}
 			var name string
 			hasVal := false
@@ -1096,22 +1141,22 @@ func mysqlxFrame(b []byte) bool {
 				if sf.num == 1 && sf.wire == 2 {
 					name = string(sf.bytes)
 				} else if sf.num == 2 && sf.wire == 2 {
-					anySub, ok := parseProtobufFields(sf.bytes)
-					if !ok || anySub[0].num != 1 || anySub[0].wire != 0 || anySub[0].varint < 1 || anySub[0].varint > 5 {
-						return false
+					anySub, anyOK := parseProtobufFields(sf.bytes)
+					if !anyOK || anySub[0].num != 1 || anySub[0].wire != 0 || anySub[0].varint < 1 || anySub[0].varint > 5 {
+						return false, false, false
 					}
 					hasVal = true
 				}
 			}
 			if !isPrintableIdentifier(name) || !hasVal {
-				return false
+				return false, false, false
 			}
 			caps++
 		}
-		return caps > 0
+		return caps > 0, false, caps > 0
 	case 11: // Mysqlx.Notice.Frame
 		var noticeType uint64
-		var hasType, hasScope bool
+		var hasType, hasScope, hasPayload bool
 		var payload []byte
 		for _, f := range fields {
 			switch {
@@ -1120,24 +1165,30 @@ func mysqlxFrame(b []byte) bool {
 			case f.num == 2 && f.wire == 0:
 				hasScope = f.varint >= 1 && f.varint <= 2
 			case f.num == 3 && f.wire == 2:
-				payload = f.bytes
+				payload, hasPayload = f.bytes, true
 			}
 		}
-		if !hasType || noticeType < 1 || noticeType > 5 || (!hasScope && len(payload) == 0) {
-			return false
+		if !hasType || noticeType < 1 || noticeType > 5 {
+			return false, false, false
+		}
+		if !hasScope && len(payload) == 0 {
+			if noticeType == 5 && hasPayload {
+				return false, true, true
+			}
+			return false, false, false
 		}
 		if len(payload) > 0 {
-			sub, ok := parseProtobufFields(payload)
-			if !ok {
-				return false
+			sub, subOK := parseProtobufFields(payload)
+			if !subOK {
+				return false, false, false
 			}
-			if noticeType == 1 {
-				return mysqlxErrorFields(sub)
+			if noticeType == 1 && !mysqlxErrorFields(sub) {
+				return false, false, false
 			}
 		}
-		return true
+		return true, false, true
 	}
-	return false
+	return false, false, false
 }
 
 func mysqlxErrorFields(fields []pbField) bool {
@@ -1284,25 +1335,72 @@ func rustdeskResponse(b []byte) bool {
 		return false
 	}
 	switch fields[0].num {
-	case 15: // TestNatResponse: field 1 port (1..65535)
-		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint >= 1 && sub[0].varint <= 65535
-	case 11: // RelayResponse: socket_addr(1), uuid(3), refuse_reason(4), etc.
-		for _, sf := range sub {
-			if sf.num == 4 && sf.wire == 2 && isPrintableASCII(sf.bytes) {
+	case 21: // TestNatResponse: field 1 port (0..65535), optional field 2 cu
+		if len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 {
+			if sub[0].varint >= 1 && sub[0].varint <= 65535 {
 				return true
 			}
-			if (sf.num == 1 || sf.num == 3) && sf.wire == 2 && len(sf.bytes) > 0 {
-				return true
+			return sub[0].varint == 0 && len(sub) >= 2
+		}
+		return false
+	case 19: // RelayResponse: socket_addr(1), uuid(2), relay_server(3), id(4), pk(5), refuse_reason(6), version(7), feedback(8)
+		for _, sf := range sub {
+			switch sf.num {
+			case 1, 5:
+				if sf.wire == 2 && len(sf.bytes) > 0 {
+					return true
+				}
+			case 2, 3, 4, 6, 7:
+				if sf.wire == 2 && len(sf.bytes) > 0 && utf8.Valid(sf.bytes) && isPrintableUTF8(sf.bytes) {
+					return true
+				}
+			case 8:
+				if sf.wire == 0 {
+					return true
+				}
 			}
 		}
-	case 5: // RegisterPeerResponse: request_pk bool
-		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 1
-	case 9: // RegisterPkResponse: result enum
-		return sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 4
-	case 18: // SoftwareUpdate: url string
-		return sub[0].num == 1 && sub[0].wire == 2 && isPrintableASCII(sub[0].bytes)
+	case 11: // PunchHoleResponse: socket_addr(1), pk(2), failure(3), relay_server(4), feedback(6)
+		for _, sf := range sub {
+			switch sf.num {
+			case 1, 2:
+				if sf.wire == 2 && len(sf.bytes) > 0 {
+					return true
+				}
+			case 3:
+				if sf.wire == 0 && sf.varint <= 10 {
+					return true
+				}
+			case 4:
+				if sf.wire == 2 && isPrintableASCII(sf.bytes) {
+					return true
+				}
+			case 6:
+				if sf.wire == 0 {
+					return true
+				}
+			}
+		}
+	case 7: // RegisterPeerResponse: field 2 request_pk bool
+		return len(sub) > 0 && sub[0].num == 2 && sub[0].wire == 0 && sub[0].varint <= 1
+	case 16: // RegisterPkResponse: result enum
+		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 0 && sub[0].varint <= 6
+	case 17: // SoftwareUpdate: url string
+		return len(sub) > 0 && sub[0].num == 1 && sub[0].wire == 2 && (len(sub[0].bytes) == 0 || isPrintableASCII(sub[0].bytes))
 	}
 	return false
+}
+
+func isPrintableUTF8(b []byte) bool {
+	if len(b) == 0 || !utf8.Valid(b) {
+		return false
+	}
+	for _, r := range string(b) {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 func http2Response(b []byte) bool {

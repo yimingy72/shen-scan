@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andybalholm/brotli"
 	"scanplatform/internal/control"
 	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/webevidence"
@@ -834,5 +836,64 @@ func TestHTTPFetchRespondedHostDoesNotTripCircuitAfterThreeTimeouts(t *testing.T
 	})
 	if valid.Response == nil || valid.Response.StatusCode != 200 || valid.StopReason == "fetch_circuit_open" {
 		t.Fatalf("responded host wrongly tripped permanent circuit breaker: %+v", valid)
+	}
+}
+
+func TestHTTPFetchLargeBrowserSubresourceGzipAndBrotli(t *testing.T) {
+	rawJS := bytes.Repeat([]byte("console.log('large-spa-bundle-chunk');\n"), 70000) // ~2.60 MiB > MaxBody (2 MiB)
+	if len(rawJS) <= webevidence.MaxBody || len(rawJS) >= webevidence.MaxBrowserResourceBody {
+		t.Fatalf("unexpected fixture size: %d", len(rawJS))
+	}
+	var gzBuf, brBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	_, _ = gw.Write(rawJS)
+	_ = gw.Close()
+	bw := brotli.NewWriter(&brBuf)
+	_, _ = bw.Write(rawJS)
+	_ = bw.Close()
+
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript")
+		switch r.URL.Path {
+		case "/bundle.gz.js":
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(gzBuf.Bytes())
+		case "/bundle.br.js":
+			w.Header().Set("Content-Encoding", "br")
+			_, _ = w.Write(brBuf.Bytes())
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer target.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, target.URL+"/")
+	base, _ := url.Parse(target.URL + "/")
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{maxResponseBody: webevidence.MaxBrowserResourceBody})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	for i, path := range []string{"/bundle.gz.js", "/bundle.br.js"} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, target.URL+path, nil)
+		res, doErr := ep.DoWithResponseLimit(req, identity, int64(i+1), "127.0.0.1", "127.0.0.1", webevidence.MaxBrowserResourceBody)
+		if doErr != nil || res.Response == nil || res.Response.Completeness != "full" || res.Response.DecodedBytes != len(rawJS) || res.Response.BodySHA256 != webevidence.SHA256(rawJS) {
+			t.Fatalf("large browser bundle %s failed: err=%v res=%+v", path, doErr, res)
+		}
+	}
+
+	// Ordinary (non-browser-subresource) scope without MaxResponseBody still enforces 2 MiB MaxBody.
+	ordinaryIdentity := identity
+	ordinaryIdentity.EntryID = "ordinary-entry"
+	epOrd, closeOrd, err := startHTTPFetch(ctx, ordinaryIdentity, "127.0.0.1", base, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrd()
+	reqOrd, _ := http.NewRequestWithContext(ctx, http.MethodGet, target.URL+"/bundle.br.js", nil)
+	resOrd, doErr := epOrd.DoWithResponseLimit(reqOrd, ordinaryIdentity, 1, "127.0.0.1", "127.0.0.1", webevidence.MaxBrowserResourceBody)
+	if doErr != nil || resOrd.Response == nil || resOrd.Response.Completeness != "partial" || resOrd.Response.DecodedBytes != webevidence.MaxBody {
+		t.Fatalf("ordinary scope bypassed 2 MiB limit: err=%v res=%+v", doErr, resOrd)
 	}
 }

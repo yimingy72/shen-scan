@@ -241,7 +241,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 		priorRequests = budget.count()
 		input := webevidence.BrowserRequest{ProbeRequest: webevidence.ProbeRequest{WebScanOptions: inputOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile, ExecutionProfile: webevidence.BrowserProfile, Identity: identity, URL: p.BrowserURL, ConnectIP: ip, Host: p.BrowserHost, HTTPHost: p.BrowserHost, SNI: p.BrowserSNI, TLSSNI: p.BrowserSNI, CFF: cff, CFFSHA256: p.BrowserCFFSHA256, MaxRequests: attemptRemaining, EntryTimeoutMillis: int(entryTimeout / time.Millisecond), TimeoutMillis: 10000}, Parent: p.BrowserParent, Seed: p.BrowserSeed, RenderScope: task.RunID}
 		if attemptRemaining > 0 {
-			closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: attemptRemaining})
+			closeAdmission, err := startWebFetch(ctx, &input.ProbeRequest, u, &webAdmissionLimit{entry: budget, maxRequests: attemptRemaining, maxResponseBody: webevidence.MaxBrowserResourceBody})
 			if err != nil {
 				return finish(err.Error())
 			}

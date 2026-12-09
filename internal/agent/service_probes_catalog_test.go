@@ -105,6 +105,8 @@ func catalogFixtureResponse(service string) []byte {
 		b[4] = 2
 		copy(b[5:], payload)
 		return b
+	case "mysql":
+		return mysqlFixtureGreeting()
 	case "ajp13":
 		return []byte{0x41, 0x42, 0x00, 0x01, 0x09}
 	case "jdwp":
@@ -129,9 +131,9 @@ func catalogFixtureResponse(service string) []byte {
 	case "weblogic-t3":
 		return []byte("HELO:12.2.1.3.0.false\nAS:2048\nHL:19\n\n")
 	case "rustdesk":
-		// BytesCodec + RendezvousMessage{TestNatResponse(15): {port(1): 21115}}
+		// BytesCodec + RendezvousMessage{TestNatResponse(21): {port(1): 21115}}
 		sub := []byte{0x08, 0xfb, 0xa4, 0x01}
-		msg := append([]byte{0x7a, byte(len(sub))}, sub...)
+		msg := append([]byte{0xaa, 0x01, byte(len(sub))}, sub...)
 		return append([]byte{byte(len(msg) << 2)}, msg...)
 	case "http2":
 		b := make([]byte, 15)

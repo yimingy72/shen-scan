@@ -178,7 +178,7 @@ func (b *browserRuntime) startBackend(ctx context.Context, backend string) error
 		Proxy("http://"+listener.Addr().String()).Set("proxy-bypass-list", "<-loopback>").
 		Set("host-resolver-rules", "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1").Set("disable-quic").Set("dns-prefetch-disable").
 		Set("force-webrtc-ip-handling-policy", "disable_non_proxied_udp").
-		Set("disable-features", "WebTransport,MediaRouter,OptimizationHints,AutofillServerCommunication,CertificateTransparencyComponentUpdater").
+		Set("disable-features", "WebTransport,MediaRouter,OptimizationHints,AutofillServerCommunication,CertificateTransparencyComponentUpdater,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites,HttpsFirstModeV2ForTypicallySecureUsers").
 		Set("disable-background-networking").Set("disable-component-update").Set("disable-extensions").Set("disable-sync").Set("no-pings").
 		Set("block-new-web-contents").Set("js-flags", "--max-old-space-size=128").
 		Delete("disable-popup-blocking").Delete("disable-site-isolation-trials").Delete("disable-ipc-flooding-protection")
@@ -384,7 +384,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		if budget <= 0 {
 			return output, errors.New("browser request budget exhausted")
 		}
-		request, requestErr := http.NewRequestWithContext(requestCtx, http.MethodGet, target.String(), nil)
+		request, requestErr := http.NewRequestWithContext(withBrowserPrimaryDocument(requestCtx), http.MethodGet, target.String(), nil)
 		if requestErr != nil {
 			return output, requestErr
 		}
@@ -399,7 +399,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Lock()
 		input.Seed = capture.attempts[len(capture.attempts)-1]
 		capture.mu.Unlock()
-		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 {
+		if input.Seed.Completeness != "full" || input.Seed.StatusCode < 200 || input.Seed.StatusCode >= 600 || (input.Seed.DecodedBytes > 0 && len(input.Seed.Body) == 0) {
 			return output, errors.New("browser primary recollection incomplete or unsupported status")
 		}
 	}
@@ -441,7 +441,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		}
 		requestURL := *next
 		requestURL.Fragment, requestURL.RawFragment = "", ""
-		request, requestErr := http.NewRequestWithContext(requestCtx, http.MethodGet, requestURL.String(), nil)
+		request, requestErr := http.NewRequestWithContext(withBrowserPrimaryDocument(requestCtx), http.MethodGet, requestURL.String(), nil)
 		if requestErr != nil {
 			return output, requestErr
 		}
@@ -455,7 +455,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		capture.mu.Lock()
 		input.Seed = capture.attempts[len(capture.attempts)-1]
 		capture.mu.Unlock()
-		if input.Seed.Completeness != "full" {
+		if input.Seed.Completeness != "full" || (input.Seed.DecodedBytes > 0 && len(input.Seed.Body) == 0) {
 			return output, errors.New("browser redirect response incomplete")
 		}
 	}
@@ -539,14 +539,17 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			}
 		}
 	}
-	fail := func(e *proto.FetchRequestPaused, reason string) {
+	failWithReason := func(e *proto.FetchRequestPaused, reason string, cdpReason proto.NetworkErrorReason) {
 		if e.NetworkID != "" {
 			stateMu.Lock()
 			failedRequests[e.NetworkID] = true
 			stateMu.Unlock()
 		}
 		resourceFailure(e, reason)
-		_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page)
+		_ = (proto.FetchFailRequest{RequestID: e.RequestID, ErrorReason: cdpReason}).Call(page)
+	}
+	fail := func(e *proto.FetchRequestPaused, reason string) {
+		failWithReason(e, reason, proto.NetworkErrorReasonBlockedByClient)
 	}
 	failSilent := func(e *proto.FetchRequestPaused) {
 		if e.NetworkID != "" {
@@ -608,7 +611,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				fail(e, reason)
 				return
 			}
-			if e.Request.Method != http.MethodGet && e.Request.Method != http.MethodHead {
+			if e.Request.Method != http.MethodGet && e.Request.Method != http.MethodHead && e.Request.Method != http.MethodOptions {
 				fail(e, "method_blocked")
 				return
 			}
@@ -677,7 +680,11 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 					return
 				}
 			}
-			request, requestErr := http.NewRequestWithContext(requestCtx, e.Request.Method, u.String(), nil)
+			maxBody := browserSubresourceBodyLimit(e.ResourceType)
+			if isDocument {
+				maxBody = webevidence.MaxBody
+			}
+			request, requestErr := http.NewRequestWithContext(withBrowserResponseMaxBytes(requestCtx, maxBody), e.Request.Method, u.String(), nil)
 			if requestErr != nil {
 				fail(e, "invalid_request")
 				return
@@ -704,7 +711,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 					failSilent(e)
 					return
 				}
-				fail(e, "controlled_fetch_failed: "+fetchErr.Error())
+				failWithReason(e, "controlled_fetch_failed: "+fetchErr.Error(), proto.NetworkErrorReasonFailed)
 				return
 			}
 			defer response.Body.Close()
@@ -721,9 +728,9 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				}
 				return
 			}
-			body, readErr := io.ReadAll(io.LimitReader(response.Body, int64(webevidence.MaxBody)+1))
-			if readErr != nil || len(body) > webevidence.MaxBody {
-				fail(e, "incomplete_resource")
+			body, readErr := io.ReadAll(io.LimitReader(response.Body, int64(maxBody)+1))
+			if readErr != nil || len(body) > maxBody {
+				failWithReason(e, "incomplete_resource", proto.NetworkErrorReasonFailed)
 				return
 			}
 			capture.mu.Lock()
@@ -735,7 +742,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 			}
 			capture.mu.Unlock()
 			if !complete {
-				fail(e, "incomplete_resource")
+				failWithReason(e, "incomplete_resource", proto.NetworkErrorReasonFailed)
 				return
 			}
 			if isDocument {
@@ -1141,6 +1148,22 @@ func browserCriticalResource(kind proto.NetworkResourceType) bool {
 		return true
 	}
 	return false
+}
+
+func browserSubresourceBodyLimit(kind proto.NetworkResourceType) int {
+	switch kind {
+	case proto.NetworkResourceTypeScript,
+		proto.NetworkResourceTypeStylesheet,
+		proto.NetworkResourceTypeFont,
+		proto.NetworkResourceTypeOther,
+		proto.NetworkResourceTypeXHR,
+		proto.NetworkResourceTypeFetch,
+		proto.NetworkResourceTypeManifest,
+		proto.NetworkResourceTypePrefetch:
+		return webevidence.MaxBrowserResourceBody
+	default:
+		return webevidence.MaxBody
+	}
 }
 
 func waitBrowserSettle(ctx context.Context, page *rod.Page, inFlight *atomic.Int32, minWait time.Duration) bool {

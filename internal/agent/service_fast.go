@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -87,18 +88,18 @@ func (a *Agent) fastService(ctx context.Context, ep Endpoint) (Observation, bool
 	}
 	// A closed, incomplete binary greeting is evidence, never an HTTP target
 	// guess. Do not spend HTTP credit or send TLS on a truncated server frame.
-	if bytes.IndexByte(banner, 0) >= 0 {
+	if bytes.IndexByte(banner, 0) >= 0 && !mysqlxServerHelloNoticeOnly(banner) {
 		obs.Error = "incomplete binary protocol greeting"
 		return obs, false
 	}
 	skipIdx := -1
-	if len(banner) == 0 {
+	if len(banner) == 0 || mysqlxServerHelloNoticeOnly(banner) {
 		switch {
-		case ep.Port == 5432:
+		case ep.Port == 5432 && len(banner) == 0:
 			if value, known := a.fastPostgres(netCtx, conn, ep, obs); known {
 				return value, true
 			}
-		case ep.Port == 7:
+		case ep.Port == 7 && len(banner) == 0:
 			if value, known := a.fastEchoOnConn(netCtx, conn, obs); known {
 				return value, true
 			}
@@ -167,8 +168,10 @@ func initialBannerTimeout(port int) time.Duration {
 	switch port {
 	case 7, 135, 139, 389, 445, 554, 593, 1080, 1099, 1433, 1521, 1883, 2181,
 		3389, 5005, 5432, 5672, 5985, 6379, 8009, 8554, 9092, 11211,
-		21115, 21116, 21117, 27017, 33060, 47001, 50051:
+		21115, 21116, 21117, 21118, 21119, 27017, 33060, 47001, 50051:
 		return 20 * time.Millisecond
+	case 3306:
+		return 300 * time.Millisecond
 	case 5900, 5901, 5902:
 		return 120 * time.Millisecond
 	}
@@ -415,13 +418,16 @@ func readServiceFrame(conn net.Conn) []byte {
 		read, err := conn.Read(buf[n:])
 		n += read
 		b := buf[:n]
-		if n >= 5 && b[3] == 0 && (b[4] == 10 || b[4] == 0xff) {
+		if n >= 5 && ((b[3] == 0 && (b[4] == 10 || b[4] == 0xff)) || (b[3] == 1 && b[4] == 0xff)) {
 			size := int(b[0]) | int(b[1])<<8 | int(b[2])<<16
 			if size >= 3 && size <= 4092 && n >= size+4 {
 				return b[:size+4]
 			}
 		}
 		if n >= 7 && b[3] == 0 && (b[4] == 1 || b[4] == 2 || b[4] == 11) {
+			if mysqlxFrame(b[:n]) {
+				return b[:n]
+			}
 			size := int(binary.LittleEndian.Uint32(b[0:4]))
 			if size >= 3 && size <= 4092 && n >= size+4 && mysqlxFrame(b[:size+4]) {
 				return b[:size+4]
@@ -469,7 +475,7 @@ func mysqlGreetingFrame(b []byte) bool {
 }
 
 func mysqlErrorFrame(b []byte) bool {
-	if len(b) < 9 || b[3] != 0 || b[4] != 0xff {
+	if len(b) < 9 || (b[3] != 0 && b[3] != 1) || b[4] != 0xff {
 		return false
 	}
 	size := int(b[0]) | int(b[1])<<8 | int(b[2])<<16
@@ -492,11 +498,14 @@ func mysqlErrorFrame(b []byte) bool {
 		}
 		msg = msg[6:]
 	}
-	if len(msg) < 5 {
+	if len(msg) > 0 && msg[len(msg)-1] == 0 {
+		msg = msg[:len(msg)-1]
+	}
+	if len(msg) < 5 || !utf8.Valid(msg) {
 		return false
 	}
-	for _, c := range msg {
-		if c < 0x20 || c > 0x7e {
+	for _, r := range string(msg) {
+		if (r < 0x20 && r != '\t' && r != '\r' && r != '\n') || r == 0x7f {
 			return false
 		}
 	}
