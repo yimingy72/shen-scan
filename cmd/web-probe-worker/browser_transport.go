@@ -138,6 +138,11 @@ func (c *browserCapture) transport(sni string) *http.Transport {
 	}
 }
 
+type browserAttemptBody struct {
+	io.ReadCloser
+	completeness string
+}
+
 type browserResponseMaxBytesKey struct{}
 type browserPrimaryDocumentKey struct{}
 
@@ -254,7 +259,7 @@ func (c *browserCapture) wrap(base *http.Transport) http.RoundTripper {
 				}
 			}
 			attempt.DecodedBytes, attempt.BodySHA256 = len(body), webevidence.SHA256(body)
-			response.Body = io.NopCloser(bytes.NewReader(body))
+			response.Body = &browserAttemptBody{ReadCloser: io.NopCloser(bytes.NewReader(body)), completeness: attempt.Completeness}
 			response.ContentLength = int64(len(body))
 			response.Header.Del("Content-Encoding")
 			response.Header.Del("Transfer-Encoding")

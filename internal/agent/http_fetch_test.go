@@ -897,3 +897,419 @@ func TestHTTPFetchLargeBrowserSubresourceGzipAndBrotli(t *testing.T) {
 		t.Fatalf("ordinary scope bypassed 2 MiB limit: err=%v res=%+v", doErr, resOrd)
 	}
 }
+
+func TestHTTPFetchConcurrentOutOfOrderAndEvictedReplay(t *testing.T) {
+	var hits, active, peak atomic.Int32
+	gate := make(chan struct{})
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path == "/slow-1" {
+			<-gate
+		}
+		n := active.Add(1)
+		defer active.Add(-1)
+		for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+		}
+		time.Sleep(50 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(w, "ok:%s", r.URL.Path)
+	}))
+	defer target.Close()
+
+	a, ctx, identity, _ := fetchFixture(t, target.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast
+	b.fetchRequestLimit = 64
+	base, _ := url.Parse(target.URL + "/")
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{maxRequests: 64, networkTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	// Warm healthy fast-nomiss concurrency (conc=2).
+	warm := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: target.URL + "/warm",
+	})
+	if warm.Response == nil || warm.Response.StatusCode != 200 {
+		t.Fatalf("warm failed: %+v", warm)
+	}
+
+	// Send LogicalSeq 2..25 concurrently in reverse order so higher sequences
+	// complete before lower sequences, while /slow-1 (seq=2) is held open.
+	const total = 24
+	results := make([]webevidence.FetchResponse, total)
+	var wg sync.WaitGroup
+	for i := total - 1; i >= 0; i-- {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			seq := int64(idx + 2)
+			path := fmt.Sprintf("/asset-%d.js", seq)
+			if seq == 2 {
+				path = "/slow-1"
+			}
+			results[idx] = fetchCall(t, ep, webevidence.FetchRequest{
+				ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: seq,
+				ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+				Method: http.MethodGet, URL: target.URL + path,
+			})
+		}(i)
+	}
+	time.Sleep(250 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+
+	for idx, res := range results {
+		if res.Response == nil || res.Response.StatusCode != 200 || res.StopReason != "" {
+			t.Fatalf("seq=%d failed: %+v", idx+2, res)
+		}
+	}
+	if peak.Load() < 2 {
+		t.Fatalf("expected single fast-nomiss scope to use conc=2, got peak=%d", peak.Load())
+	}
+
+	// Concurrent duplicate LogicalSeq must execute once on the wire and replay idempotently.
+	beforeDup := hits.Load()
+	var dupWG sync.WaitGroup
+	dupRes := make([]webevidence.FetchResponse, 2)
+	for i := 0; i < 2; i++ {
+		dupWG.Add(1)
+		go func(idx int) {
+			defer dupWG.Done()
+			dupRes[idx] = fetchCall(t, ep, webevidence.FetchRequest{
+				ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 26,
+				ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+				Method: http.MethodGet, URL: target.URL + "/dup",
+			})
+		}(i)
+	}
+	dupWG.Wait()
+	if hits.Load()-beforeDup != 1 {
+		t.Fatalf("duplicate concurrent seq hit target %d times, want 1", hits.Load()-beforeDup)
+	}
+	if dupRes[0].ActualSent == dupRes[1].ActualSent {
+		t.Fatalf("expected one ActualSent=true and one replay ActualSent=false, got %v %v", dupRes[0].ActualSent, dupRes[1].ActualSent)
+	}
+
+	// Replaying an evicted older sequence (seq=1) must still fail closed with fetch_sequence_evicted.
+	evicted := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+		ConnectIP: "127.0.0.1", Host: base.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: target.URL + "/warm",
+	})
+	if evicted.ActualSent || evicted.StopReason != "fetch_sequence_evicted" {
+		t.Fatalf("evicted replay was not rejected: %+v", evicted)
+	}
+	_ = a
+}
+
+func TestHTTPFetchQueueWaitDoesNotConsumeWireSlotTimeout(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(180 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "chunk")
+	}))
+	defer target.Close()
+
+	_, ctx, identity, _ := fetchFixture(t, target.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateSafe // conc=1: strictly serialized on the wire
+	base, _ := url.Parse(target.URL + "/")
+	// Per-wire attempt timeout is 400ms, while 6 queued requests need ~1.1s total under page ctx.
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", base, false, &webAdmissionLimit{networkTimeout: 400 * time.Millisecond, maxRequests: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	pageCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	errs := make([]error, 6)
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			req, _ := http.NewRequestWithContext(pageCtx, http.MethodGet, fmt.Sprintf("%s/chunk-%d.js", target.URL, idx), nil)
+			res, doErr := ep.Do(req, identity, int64(idx+1), "127.0.0.1", "127.0.0.1")
+			if doErr != nil {
+				errs[idx] = doErr
+				return
+			}
+			if res.Response == nil || res.Response.StatusCode != 200 {
+				errs[idx] = fmt.Errorf("stop=%s", res.StopReason)
+			}
+		}(i)
+	}
+	wg.Wait()
+	for i, e := range errs {
+		if e != nil {
+			t.Fatalf("queued chunk %d failed: %v", i, e)
+		}
+	}
+}
+
+type prefixConn struct {
+	net.Conn
+	prefix []byte
+}
+
+func (c *prefixConn) Read(p []byte) (int, error) {
+	if len(c.prefix) > 0 {
+		n := copy(p, c.prefix)
+		c.prefix = c.prefix[n:]
+		return n, nil
+	}
+	return c.Conn.Read(p)
+}
+
+type peekRejectPlainListener struct {
+	net.Listener
+	accepted  *atomic.Int32
+	plainHits *atomic.Int32
+}
+
+func (l *peekRejectPlainListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		l.accepted.Add(1)
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		var first [1]byte
+		n, readErr := conn.Read(first[:])
+		_ = conn.SetReadDeadline(time.Time{})
+		if readErr == nil && n == 1 && first[0] != 0x16 {
+			l.plainHits.Add(1)
+			conn.Close()
+			continue
+		}
+		return &prefixConn{Conn: conn, prefix: first[:n]}, nil
+	}
+}
+
+func TestHTTPFetchQueuedPlainHTTPBlockedAfterConcurrentHTTPSLock(t *testing.T) {
+	rawLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted, plainHits atomic.Int32
+	tlsStarted := make(chan struct{})
+	releaseHTTPS := make(chan struct{})
+	var startedOnce sync.Once
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil {
+			plainHits.Add(1)
+			http.Error(w, "plain http reached handler", http.StatusBadRequest)
+			return
+		}
+		startedOnce.Do(func() { close(tlsStarted) })
+		<-releaseHTTPS
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "https-ok")
+	}))
+	srv.Listener = &peekRejectPlainListener{Listener: rawLn, accepted: &accepted, plainHits: &plainHits}
+	srv.StartTLS()
+	defer srv.Close()
+
+	_, portStr, _ := net.SplitHostPort(rawLn.Addr().String())
+	var port int
+	_, _ = fmt.Sscanf(portStr, "%d", &port)
+
+	a, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateSafe // conc=1
+	httpBase, _ := url.Parse(strings.Replace(srv.URL, "https://", "http://", 1) + "/")
+	b.task.Payload, _ = json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: port, URL: ""}},
+		"max_requests":       16,
+	})
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", httpBase, true, &webAdmissionLimit{networkTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	var scope *httpFetch
+	a.httpFetches.mu.Lock()
+	for s := range a.httpFetches.scopes {
+		if s.identity == identity {
+			scope = s
+			break
+		}
+	}
+	a.httpFetches.mu.Unlock()
+	if scope == nil {
+		t.Fatal("missing httpFetch scope")
+	}
+
+	var httpsRes, httpRes webevidence.FetchResponse
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		httpsRes = fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+			ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: srv.URL + "/slow-tls",
+		})
+	}()
+
+	select {
+	case <-tlsStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("https request did not reach server")
+	}
+
+	// Queue plain http:// concurrently on the same host:port while https:// holds conc=1.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		httpRes = fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 2,
+			ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: httpBase.String() + "plain-queued",
+		})
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		scope.stateMu.Lock()
+		_, queued := scope.inFlight[2]
+		scope.stateMu.Unlock()
+		if queued {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+
+	close(releaseHTTPS)
+	wg.Wait()
+
+	if httpsRes.Response == nil || httpsRes.Response.StatusCode != http.StatusOK {
+		t.Fatalf("expected https request to succeed with 200, got %+v", httpsRes)
+	}
+	if httpRes.Response != nil || httpRes.ActualSent || httpRes.StopReason != "https to http downgrade blocked" {
+		t.Fatalf("queued http request was not blocked after https lock: %+v", httpRes)
+	}
+	if plainHits.Load() != 0 || accepted.Load() != 1 {
+		t.Fatalf("plain http touched wire after https lock: plainHits=%d accepted=%d", plainHits.Load(), accepted.Load())
+	}
+}
+
+func TestHTTPFetchConc2PlainDialBlockedAfterConcurrentHTTPSLock(t *testing.T) {
+	rawLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted, plainHits atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil {
+			plainHits.Add(1)
+			http.Error(w, "plain http reached handler", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, "https-ok")
+	}))
+	srv.Listener = &peekRejectPlainListener{Listener: rawLn, accepted: &accepted, plainHits: &plainHits}
+	srv.StartTLS()
+	defer srv.Close()
+
+	_, portStr, _ := net.SplitHostPort(rawLn.Addr().String())
+	var port int
+	_, _ = fmt.Sscanf(portStr, "%d", &port)
+
+	a, ctx, identity, _ := fetchFixture(t, srv.URL+"/")
+	b := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	b.fetchRateProfile = webevidence.HTTPRateFast // conc=2 when healthy
+	httpBase, _ := url.Parse(strings.Replace(srv.URL, "https://", "http://", 1) + "/")
+	b.task.Payload, _ = json.Marshal(map[string]any{
+		"http_fetch_profile": webevidence.FetchProfile,
+		"endpoints":          []Endpoint{{IP: "127.0.0.1", Port: port, URL: ""}},
+		"max_requests":       16,
+	})
+	ep, closeFetch, err := startHTTPFetch(ctx, identity, "127.0.0.1", httpBase, true, &webAdmissionLimit{networkTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFetch()
+
+	var scope *httpFetch
+	a.httpFetches.mu.Lock()
+	for s := range a.httpFetches.scopes {
+		if s.identity == identity {
+			scope = s
+			break
+		}
+	}
+	a.httpFetches.mu.Unlock()
+	if scope == nil {
+		t.Fatal("missing httpFetch scope")
+	}
+	scope.owner.fetchHealthy.Store(true)
+	if scope.owner.fetchConcurrency(webevidence.HTTPRateFast) != 2 {
+		t.Fatalf("expected conc=2 on healthy fast-nomiss owner")
+	}
+
+	plainDialing := make(chan struct{})
+	releasePlainDial := make(chan struct{})
+	var dialCalls atomic.Int32
+	scope.dialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		if dialCalls.Add(1) == 1 {
+			close(plainDialing)
+			select {
+			case <-releasePlainDial:
+			case <-dialCtx.Done():
+				return nil, dialCtx.Err()
+			}
+		}
+		return (&net.Dialer{}).DialContext(dialCtx, network, addr)
+	}
+
+	var httpRes webevidence.FetchResponse
+	httpDone := make(chan struct{})
+	go func() {
+		defer close(httpDone)
+		httpRes = fetchCall(t, ep, webevidence.FetchRequest{
+			ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 1,
+			ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+			Method: http.MethodGet, URL: httpBase.String() + "plain-paused-in-dial",
+		})
+	}()
+
+	select {
+	case <-plainDialing:
+	case <-time.After(2 * time.Second):
+		t.Fatal("plain http request did not reach borrowConn dial stage")
+	}
+
+	// While plain HTTP is paused inside borrowConn dial, concurrent HTTPS succeeds under conc=2 and locks HTTPS.
+	httpsRes := fetchCall(t, ep, webevidence.FetchRequest{
+		ExecutionIdentity: identity, OwnerEpoch: ep.OwnerEpoch, LogicalSeq: 2,
+		ConnectIP: "127.0.0.1", Host: httpBase.Host, SNI: "127.0.0.1",
+		Method: http.MethodGet, URL: srv.URL + "/lock-https",
+	})
+	if httpsRes.Response == nil || httpsRes.Response.StatusCode != http.StatusOK || !scope.isHTTPSLocked() {
+		close(releasePlainDial)
+		t.Fatalf("concurrent https request failed to lock HTTPS: %+v locked=%v", httpsRes, scope.isHTTPSLocked())
+	}
+
+	// Release the paused plain HTTP dial: it must be blocked before req.Write and send 0 wire bytes.
+	close(releasePlainDial)
+	<-httpDone
+
+	if httpRes.Response != nil || httpRes.ActualSent || httpRes.StopReason != "https to http downgrade blocked" {
+		t.Fatalf("dial-paused plain http was not blocked after https lock: %+v", httpRes)
+	}
+	if plainHits.Load() != 0 {
+		t.Fatalf("plain http wrote bytes to wire after https lock: plainHits=%d", plainHits.Load())
+	}
+}

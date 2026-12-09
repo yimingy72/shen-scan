@@ -274,7 +274,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	}
 	timeout := 10 * time.Second
 	if input.Screenshot {
-		timeout = 20 * time.Second
+		timeout = 25 * time.Second
 	}
 	if requested := time.Duration(input.Request.EntryTimeoutMillis) * time.Millisecond; requested > 0 && requested < timeout {
 		timeout = requested
@@ -492,7 +492,9 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 	networkResources := map[proto.NetworkRequestID]*proto.FetchRequestPaused{}
 	failedRequests := map[proto.NetworkRequestID]bool{}
 	documentHops := 0
-	active := make(chan struct{}, browserMaxConcurrentResources)
+	resourceGate := newBrowserResourceGate(browserMaxConcurrentResources, browserMaxConcurrentResources-2)
+	stopGateWatch := context.AfterFunc(requestCtx, resourceGate.wakeAll)
+	defer stopGateWatch()
 	nonce := make([]byte, 8)
 	if _, err = rand.Read(nonce); err != nil {
 		return output, err
@@ -583,15 +585,14 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		requests.Add(1)
 		inFlight.Add(1)
 		stateMu.Unlock()
+		priority := browserResourcePriority(e)
 		go func() {
 			defer requests.Done()
 			defer inFlight.Add(-1)
-			select {
-			case active <- struct{}{}:
-			case <-requestCtx.Done():
+			if !resourceGate.acquire(requestCtx, priority) {
 				return
 			}
-			defer func() { <-active }()
+			defer resourceGate.release(priority)
 			stateMu.Lock()
 			isClosed := closed
 			stateMu.Unlock()
@@ -733,15 +734,7 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 				failWithReason(e, "incomplete_resource", proto.NetworkErrorReasonFailed)
 				return
 			}
-			capture.mu.Lock()
-			complete := true
-			for _, attempt := range capture.attempts {
-				if attempt.URL == u.String() && attempt.Completeness != "full" {
-					complete = false
-				}
-			}
-			capture.mu.Unlock()
-			if !complete {
+			if ab, ok := response.Body.(*browserAttemptBody); ok && ab.completeness != "full" {
 				failWithReason(e, "incomplete_resource", proto.NetworkErrorReasonFailed)
 				return
 			}
@@ -940,38 +933,62 @@ func runBrowser(parent context.Context, input browserRunInput) (output browserRu
 		} else {
 			var retried bool
 			output.Screenshot, retried = browserCaptureReadyScreenshot(ctx, page, backend, &inFlight)
-			if retried && input.Eval != "" && len(output.Samples) == 2 {
-				_, raw, sampleErr := evalBrowserSample(ctx, page, "", capture.origins(expectedOrigin), input.Eval)
-				if sampleErr == nil && len(raw) <= 2<<20 {
-					output.Observation = json.RawMessage(raw)
-					output.Samples[1] = json.RawMessage(raw)
-				}
-			}
-			if !resourcesReady && output.Screenshot.State == "complete" {
-				// Only mark resource-readiness-deadline if the document itself hadn't
-				// finished loading or the captured screenshot has no rendered text and is blank.
-				docStatus, docErr := page.Context(ctx).Eval(`() => ({
- complete: document.readyState === "complete",
- hasText: !!(document.body && document.body.innerText.trim().length > 0)
-})`)
-				docComplete := docErr == nil && docStatus.Value.Get("complete").Bool()
-				hasText := docErr == nil && docStatus.Value.Get("hasText").Bool()
-				if !docComplete || (!hasText && browserScreenshotNearWhite(output.Screenshot)) {
-					output.Screenshot.State = "partial"
-					output.Screenshot.StopReason = "resource-readiness-deadline"
-					output.Screenshot.Error = "page readiness exceeded the bounded render window"
-				} else {
-					resourcesReady = true
-				}
-			}
 			// Confirm the document on both sides of capture. A navigation during
 			// the image command cannot lend its URL to another page's pixels.
+			// If an SPA finishes a same-origin route transition mid-capture,
+			// allow one bounded settle + recapture on the settled document.
 			after, verifyErr := verifyBrowserOrigin(ctx, page, capture.origins(expectedOrigin))
+			if verifyErr == nil && href != "" && after != "" && after != href {
+				waitBrowserRouteSettled(ctx, page, &inFlight)
+				settledHref, settledErr := verifyBrowserOrigin(ctx, page, capture.origins(expectedOrigin))
+				if settledErr == nil && settledHref != "" {
+					recaptured, _ := browserCaptureReadyScreenshot(ctx, page, backend, &inFlight)
+					afterRecapture, afterErr := verifyBrowserOrigin(ctx, page, capture.origins(expectedOrigin))
+					if afterErr == nil && afterRecapture == settledHref {
+						href = settledHref
+						after = afterRecapture
+						verifyErr = nil
+						output.Screenshot = recaptured
+						retried = true
+					} else {
+						href = settledHref
+						after = afterRecapture
+						verifyErr = afterErr
+					}
+				} else {
+					after = settledHref
+					verifyErr = settledErr
+				}
+			}
 			if verifyErr != nil || href == "" || after != href {
 				output.FinalURL = ""
 				output.Screenshot = &webevidence.BrowserScreenshot{WebStage: webevidence.WebStage{State: "failed", StopReason: "screenshot-document-changed", Error: "document changed or could not be verified during screenshot"}}
 			} else {
 				output.FinalURL = href
+				if retried && input.Eval != "" && len(output.Samples) == 2 {
+					_, raw, sampleErr := evalBrowserSample(ctx, page, "", capture.origins(expectedOrigin), input.Eval)
+					if sampleErr == nil && len(raw) <= 2<<20 {
+						output.Observation = json.RawMessage(raw)
+						output.Samples[1] = json.RawMessage(raw)
+					}
+				}
+				if !resourcesReady && output.Screenshot.State == "complete" {
+					// Only mark resource-readiness-deadline if the document itself hadn't
+					// finished loading or the captured screenshot has no rendered text and is blank.
+					docStatus, docErr := page.Context(ctx).Eval(`() => ({
+ complete: document.readyState === "complete",
+ hasText: !!(document.body && document.body.innerText.trim().length > 0)
+})`)
+					docComplete := docErr == nil && docStatus.Value.Get("complete").Bool()
+					hasText := docErr == nil && docStatus.Value.Get("hasText").Bool()
+					if !docComplete || (!hasText && browserScreenshotNearWhite(output.Screenshot)) {
+						output.Screenshot.State = "partial"
+						output.Screenshot.StopReason = "resource-readiness-deadline"
+						output.Screenshot.Error = "page readiness exceeded the bounded render window"
+					} else {
+						resourcesReady = true
+					}
+				}
 			}
 		}
 	}
@@ -1127,6 +1144,93 @@ func sameBrowserRequestURL(aRaw, bRaw string) bool {
 	return sa != "" && sa == sb && ha == hb && pa == pb && pathA == pathB && qa == qb
 }
 
+const (
+	browserPriorityCritical = 0
+	browserPriorityData     = 1
+	browserPriorityLow      = 2
+)
+
+type browserResourceGate struct {
+	mu       sync.Mutex
+	cond     *sync.Cond
+	limit    int
+	lowLimit int
+	inUse    int
+	lowInUse int
+	waiting  [3]int
+}
+
+func newBrowserResourceGate(limit, lowLimit int) *browserResourceGate {
+	g := &browserResourceGate{limit: max(1, limit), lowLimit: max(1, lowLimit)}
+	g.cond = sync.NewCond(&g.mu)
+	return g
+}
+
+func (g *browserResourceGate) wakeAll() {
+	g.mu.Lock()
+	g.cond.Broadcast()
+	g.mu.Unlock()
+}
+
+func (g *browserResourceGate) acquire(ctx context.Context, priority int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.waiting[priority]++
+	defer func() { g.waiting[priority]-- }()
+	for {
+		if ctx.Err() != nil {
+			return false
+		}
+		if g.canAdmitLocked(priority) {
+			g.inUse++
+			if priority == browserPriorityLow {
+				g.lowInUse++
+			}
+			return true
+		}
+		g.cond.Wait()
+	}
+}
+
+func (g *browserResourceGate) canAdmitLocked(priority int) bool {
+	if g.inUse >= g.limit {
+		return false
+	}
+	switch priority {
+	case browserPriorityCritical:
+		return true
+	case browserPriorityData:
+		return g.waiting[browserPriorityCritical] == 0
+	default:
+		return g.lowInUse < g.lowLimit && g.waiting[browserPriorityCritical] == 0 && g.waiting[browserPriorityData] == 0
+	}
+}
+
+func (g *browserResourceGate) release(priority int) {
+	g.mu.Lock()
+	g.inUse--
+	if priority == browserPriorityLow {
+		g.lowInUse--
+	}
+	g.cond.Broadcast()
+	g.mu.Unlock()
+}
+
+func browserResourcePriority(e *proto.FetchRequestPaused) int {
+	u, _ := url.Parse(e.Request.URL)
+	if isFaviconResource(u, e.ResourceType) {
+		return browserPriorityLow
+	}
+	switch e.ResourceType {
+	case proto.NetworkResourceTypeDocument, proto.NetworkResourceTypeScript, proto.NetworkResourceTypeStylesheet:
+		return browserPriorityCritical
+	case proto.NetworkResourceTypeXHR, proto.NetworkResourceTypeFetch:
+		return browserPriorityData
+	default:
+		return browserPriorityLow
+	}
+}
+
 func isFaviconResource(u *url.URL, kind proto.NetworkResourceType) bool {
 	if kind == proto.NetworkResourceTypeOther {
 		return true
@@ -1196,12 +1300,7 @@ func waitBrowserSettle(ctx context.Context, page *rod.Page, inFlight *atomic.Int
 			}
 			if time.Since(started) >= minWait && time.Since(quietSince) >= browserSettleQuietWait {
 				// Two frames give resource callbacks and layout a chance to paint.
-				paintCtx, stopPaint := context.WithTimeout(settleCtx, 250*time.Millisecond)
-				options := rod.Eval(`async () => { await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }`)
-				options.AwaitPromise = true
-				_, paintErr := page.Context(paintCtx).Evaluate(options)
-				stopPaint()
-				return paintErr == nil
+				return waitBrowserPaintFrames(settleCtx, page)
 			}
 		} else {
 			quietSince = time.Time{}

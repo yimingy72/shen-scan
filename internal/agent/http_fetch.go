@@ -204,6 +204,18 @@ func (t budgetHTTPTransport) localRoundTrip(request *http.Request) (*http.Respon
 	return nil, errors.New("HTTP request outside fetch task scope")
 }
 
+const (
+	maxFetchSequenceWindow = 256
+	maxFetchIdleConns      = 2
+)
+
+type httpFetchConn struct {
+	conn      net.Conn
+	reader    *bufio.Reader
+	readLimit *io.LimitedReader
+	origin    string
+}
+
 type httpFetch struct {
 	agent                  *Agent
 	budget                 *httpTaskBudget
@@ -225,12 +237,11 @@ type httpFetch struct {
 	wg                     sync.WaitGroup
 	once                   sync.Once
 	closeErr               error
-	serial                 chan struct{}
-	conn                   net.Conn
-	reader                 *bufio.Reader
-	readLimit              *io.LimitedReader
-	origin                 string
-	high                   int64
+	stateMu                sync.Mutex
+	httpsWriteMu           sync.RWMutex
+	low                    int64
+	executed               map[int64]struct{}
+	inFlight               map[int64]chan struct{}
 	replays                map[int64]httpFetchReplay
 	order                  []int64
 	replayBytes            int
@@ -238,6 +249,10 @@ type httpFetch struct {
 	responded              bool
 	consecutiveDead        int
 	retryErr               error
+	connMu                 sync.Mutex
+	idleConns              []*httpFetchConn
+	activeConns            map[*httpFetchConn]struct{}
+	dialContext            func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Reusing an IP epoch still needs this task's frozen cumulative allowance.
@@ -371,7 +386,8 @@ func startHTTPFetch(ctx context.Context, identity webevidence.ExecutionIdentity,
 		maxResponseBody = min(limit.maxResponseBody, webevidence.MaxBrowserResourceBody)
 	}
 	p := &httpFetch{agent: b.agent, budget: b, owner: owner, identity: identity, ip: ip.String(), host: base.Host, sni: base.Hostname(), permitHost: permitHost, permitPort: permitPort, base: &copyBase,
-		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, responded: limit != nil && limit.responded, limit: limit, maxResponseBody: maxResponseBody, ctx: scopeCtx, cancel: cancel, endOwner: end, serial: make(chan struct{}, 1), replays: make(map[int64]httpFetchReplay)}
+		alternate: alternate, httpsLocked: base.Scheme == "https" && !alternate, responded: limit != nil && limit.responded, limit: limit, maxResponseBody: maxResponseBody, ctx: scopeCtx, cancel: cancel, endOwner: end,
+		executed: make(map[int64]struct{}), inFlight: make(map[int64]chan struct{}), replays: make(map[int64]httpFetchReplay), activeConns: make(map[*httpFetchConn]struct{})}
 	if b.fetchRateProfile != webevidence.HTTPRateFast {
 		owner.fetchSafeUsers.Add(1)
 	}
@@ -422,12 +438,6 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	p.wg.Add(1)
 	p.mu.Unlock()
 	defer p.wg.Done()
-	select {
-	case p.serial <- struct{}{}:
-	case <-ctx.Done():
-		return fail("fetch_canceled")
-	}
-	defer func() { <-p.serial }()
 	if ctx.Err() != nil || p.ctx.Err() != nil {
 		return fail("fetch_canceled")
 	}
@@ -439,7 +449,7 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		responseLimit = min(in.MaxResponseBody, p.maxResponseBody)
 	}
 	u, err := url.Parse(in.URL)
-	if err != nil || !allowedWebEntryURL(p.base, u, p.alternate) || p.httpsLocked && u.Scheme == "http" {
+	if err != nil || !allowedWebEntryURL(p.base, u, p.alternate) {
 		return fail("fetch_outside_origin")
 	}
 	host := p.host
@@ -454,42 +464,85 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 	if p.limit != nil && p.limit.exactURL && (u.Scheme != p.base.Scheme || u.EscapedPath() != p.base.EscapedPath() || u.RawQuery != p.base.RawQuery || u.ForceQuery != p.base.ForceQuery) {
 		return fail("fetch_outside_exact_url")
 	}
-	raw, _ := json.Marshal(in)
-	digest := sha256.Sum256(raw)
-	if old, exists := p.replays[in.LogicalSeq]; exists {
-		if old.digest != digest {
-			return fail("fetch_sequence_changed")
-		}
-		result := old.result
-		result.ActualSent = false
-		p.budget.fetchMu.Lock()
-		c := p.budget.fetchCounts[p.ip]
-		reused := int64(1)
-		if c.ReusedRequests != nil {
-			reused += *c.ReusedRequests
-		}
-		c.ReusedRequests = &reused
-		p.budget.fetchCounts[p.ip] = c
-		p.budget.fetchMu.Unlock()
-		return result
-	}
-	if in.LogicalSeq <= p.high {
-		return fail("fetch_sequence_evicted")
-	}
 	outbound, err := http.NewRequestWithContext(ctx, in.Method, in.URL, bytes.NewReader(in.Body))
 	if err != nil || in.Method == http.MethodConnect || in.Method == "" {
 		return fail("fetch_invalid_method")
 	}
 	outbound.Host = in.Host
 	outbound.Header = in.Headers.Clone()
-	if !p.responded && p.consecutiveDead >= 3 {
-		return fail("fetch_circuit_open")
+	raw, _ := json.Marshal(in)
+	digest := sha256.Sum256(raw)
+
+	var doneCh chan struct{}
+	p.stateMu.Lock()
+	for {
+		if p.httpsLocked && u.Scheme == "http" {
+			p.stateMu.Unlock()
+			return fail("fetch_outside_origin")
+		}
+		if old, exists := p.replays[in.LogicalSeq]; exists {
+			if old.digest != digest {
+				p.stateMu.Unlock()
+				return fail("fetch_sequence_changed")
+			}
+			result := old.result
+			result.ActualSent = false
+			p.stateMu.Unlock()
+			p.budget.fetchMu.Lock()
+			c := p.budget.fetchCounts[p.ip]
+			reused := int64(1)
+			if c.ReusedRequests != nil {
+				reused += *c.ReusedRequests
+			}
+			c.ReusedRequests = &reused
+			p.budget.fetchCounts[p.ip] = c
+			p.budget.fetchMu.Unlock()
+			return result
+		}
+		if ch, busy := p.inFlight[in.LogicalSeq]; busy {
+			p.stateMu.Unlock()
+			select {
+			case <-ch:
+			case <-ctx.Done():
+				return fail("fetch_canceled")
+			case <-p.ctx.Done():
+				return fail("fetch_canceled")
+			}
+			p.stateMu.Lock()
+			continue
+		}
+		if p.isSequenceEvictedLocked(in.LogicalSeq) {
+			p.stateMu.Unlock()
+			return fail("fetch_sequence_evicted")
+		}
+		if !p.responded && p.consecutiveDead >= 3 {
+			p.stateMu.Unlock()
+			return fail("fetch_circuit_open")
+		}
+		if !p.consume() {
+			p.stateMu.Unlock()
+			return fail("fetch_request_budget")
+		}
+		doneCh = make(chan struct{})
+		p.inFlight[in.LogicalSeq] = doneCh
+		p.stateMu.Unlock()
+		break
 	}
-	if !p.consume() {
-		return fail("fetch_request_budget")
-	}
-	p.high = in.LogicalSeq
+
+	settled := false
 	var result webevidence.FetchResponse
+	defer func() {
+		if settled {
+			return
+		}
+		p.stateMu.Lock()
+		p.markExecutedLocked(in.LogicalSeq)
+		p.rememberLocked(in.LogicalSeq, digest, result)
+		delete(p.inFlight, in.LogicalSeq)
+		close(doneCh)
+		p.stateMu.Unlock()
+	}()
+
 	for attempt := 0; ; attempt++ {
 		var retry bool
 		result, retry = p.send(ctx, outbound.Clone(ctx), responseLimit)
@@ -501,26 +554,23 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 			p.budget.fetchCounts[p.ip] = c
 			p.budget.fetchMu.Unlock()
 		}
-		if result.Response != nil && result.Response.StatusCode > 0 {
-			p.responded = true
-			p.consecutiveDead = 0
-			if u.Scheme == "https" || redirectUpgradesToHTTPS(u, result.Response.StatusCode, result.Response.Headers) {
-				p.httpsLocked = true
-			}
-		}
 		if !retry || p.budget.fetchRateProfile != webevidence.HTTPRateFast || (p.limit != nil && p.limit.noRetry) {
 			break
 		}
-		if !p.responded {
+		if p.isHTTPSDowngrade(u) {
+			result = fail("https to http downgrade blocked")
+			break
+		}
+		if !p.isResponded() {
 			// Skip retrying initial TLS probe failures; keep one lightweight retry
 			// for transient network errors without poisoning IP-wide backoff.
-			if result.StopReason == "fetch_tls_error" || attempt >= 1 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consume() {
+			if result.StopReason == "fetch_tls_error" || attempt >= 1 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consumeLocked() {
 				break
 			}
 			if waitErr := waitHTTPPermit(ctx, 100*time.Millisecond); waitErr != nil {
 				break
 			}
-			p.dropConnection()
+			p.dropIdleConns()
 			continue
 		}
 		// One-way decrease for this actual-IP epoch. Recovery starts only with
@@ -538,17 +588,78 @@ func (p *httpFetch) fetch(ctx context.Context, in webevidence.FetchRequest) webe
 		p.owner.fetchMu.Lock()
 		p.owner.fetchBackoff = time.Now().Add(delay)
 		p.owner.fetchMu.Unlock()
-		if attempt >= 3 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consume() {
+		if attempt >= 3 || in.Method != http.MethodGet && in.Method != http.MethodHead || ctx.Err() != nil || !p.consumeLocked() {
 			result.StopReason = "fetch_retry_exhausted"
 			break
 		}
-		p.dropConnection()
+		p.dropIdleConns()
 	}
+	p.stateMu.Lock()
 	if !p.responded && result.Response == nil && result.StopReason != "" && result.StopReason != "fetch_canceled" {
 		p.consecutiveDead++
 	}
-	p.remember(in.LogicalSeq, digest, result)
+	p.markExecutedLocked(in.LogicalSeq)
+	p.rememberLocked(in.LogicalSeq, digest, result)
+	delete(p.inFlight, in.LogicalSeq)
+	close(doneCh)
+	settled = true
+	p.stateMu.Unlock()
 	return result
+}
+
+func (p *httpFetch) isResponded() bool {
+	p.stateMu.Lock()
+	defer p.stateMu.Unlock()
+	return p.responded
+}
+
+func (p *httpFetch) isHTTPSLocked() bool {
+	p.stateMu.Lock()
+	locked := p.httpsLocked
+	p.stateMu.Unlock()
+	return locked
+}
+
+func (p *httpFetch) isHTTPSDowngrade(u *url.URL) bool {
+	if u == nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	return p.isHTTPSLocked()
+}
+
+func (p *httpFetch) consumeLocked() bool {
+	p.stateMu.Lock()
+	defer p.stateMu.Unlock()
+	return p.consume()
+}
+
+func (p *httpFetch) isSequenceEvictedLocked(seq int64) bool {
+	if seq <= p.low {
+		return true
+	}
+	_, done := p.executed[seq]
+	return done
+}
+
+func (p *httpFetch) markExecutedLocked(seq int64) {
+	if seq > p.low+maxFetchSequenceWindow {
+		p.low = seq - maxFetchSequenceWindow
+		for s := range p.executed {
+			if s <= p.low {
+				delete(p.executed, s)
+			}
+		}
+	}
+	if seq > p.low {
+		p.executed[seq] = struct{}{}
+		for {
+			if _, ok := p.executed[p.low+1]; !ok {
+				break
+			}
+			p.low++
+			delete(p.executed, p.low)
+		}
+	}
 }
 
 func redirectUpgradesToHTTPS(base *url.URL, status int, headers http.Header) bool {
@@ -621,6 +732,10 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 			endLane(result.ActualSent)
 		}
 	}()
+	if p.isHTTPSDowngrade(req.URL) {
+		result.StopReason = "https to http downgrade blocked"
+		return
+	}
 	networkTimeout := 8 * time.Second
 	if p.limit != nil && p.limit.networkTimeout > 0 {
 		networkTimeout = p.limit.networkTimeout
@@ -640,68 +755,61 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 		}
 	}()
 	origin := req.URL.Scheme + "://" + req.URL.Host
-	if p.conn != nil && p.origin != origin {
-		p.dropConnection()
-	}
-	if p.conn == nil {
-		ip, dialErr := p.agent.httpDialHost(netCtx, req.URL.Hostname(), urlPort(req.URL), p.ip, p.base.Hostname())
-		if dialErr != nil || ip != p.ip {
-			result.StopReason = "fetch_target_guard"
-			return
-		}
-		conn, dialErr := (&net.Dialer{}).DialContext(netCtx, "tcp", net.JoinHostPort(ip, urlPort(req.URL)))
+	fc, stopReason, dialErr := p.borrowConn(netCtx, req, origin)
+	if stopReason != "" {
 		if dialErr != nil {
 			networkErr = dialErr
-			result.StopReason = "fetch_network_error"
-			return
 		}
-		if req.URL.Scheme == "https" {
-			secure := tls.Client(conn, &tls.Config{ServerName: p.sni, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, NextProtos: []string{"http/1.1"}})
-			if dialErr = secure.HandshakeContext(netCtx); dialErr != nil {
-				networkErr = dialErr
-				conn.Close()
-				result.StopReason = "fetch_tls_error"
-				return
-			}
-			conn = secure
-		}
-		peer, _, peerErr := net.SplitHostPort(conn.RemoteAddr().String())
-		if peerErr != nil || net.ParseIP(peer) == nil || !net.ParseIP(peer).Equal(net.ParseIP(p.ip)) {
-			conn.Close()
-			result.StopReason = "fetch_peer_mismatch"
-			return
-		}
-		p.readLimit = &io.LimitedReader{R: conn, N: 64 << 10}
-		p.conn, p.reader, p.origin = conn, bufio.NewReaderSize(p.readLimit, 16<<10), origin
+		result.StopReason = stopReason
+		return
 	}
-	conn := p.conn
-	stop := context.AfterFunc(netCtx, func() { conn.Close() })
-	defer stop()
+	stop := context.AfterFunc(netCtx, func() { fc.conn.Close() })
+	keepConn := false
+	defer func() {
+		if !stop() {
+			keepConn = false
+		}
+		if keepConn {
+			_ = fc.conn.SetDeadline(time.Time{})
+			p.returnConn(fc)
+		} else {
+			p.closeConn(fc)
+		}
+	}()
 	deadline, _ := netCtx.Deadline()
-	_ = conn.SetDeadline(deadline)
-	writer := &httpFetchWriter{Writer: conn}
-	err = req.Write(writer)
+	_ = fc.conn.SetDeadline(deadline)
+	writer := &httpFetchWriter{Writer: fc.conn}
+	if strings.EqualFold(req.URL.Scheme, "http") {
+		p.httpsWriteMu.RLock()
+		if p.isHTTPSDowngrade(req.URL) {
+			p.httpsWriteMu.RUnlock()
+			result.StopReason = "https to http downgrade blocked"
+			return
+		}
+		err = req.Write(writer)
+		p.httpsWriteMu.RUnlock()
+	} else {
+		err = req.Write(writer)
+	}
 	result.ActualSent = writer.sent
 	endLane(result.ActualSent)
 	ended = true
 	if err != nil {
 		networkErr = err
-		p.dropConnection()
 		result.StopReason = "fetch_write_error"
 		return
 	}
-	p.readLimit.N = 64 << 10
-	response, err := http.ReadResponse(p.reader, req)
+	fc.readLimit.N = 64 << 10
+	response, err := http.ReadResponse(fc.reader, req)
 	for err == nil && response.StatusCode >= 100 && response.StatusCode < 200 && response.StatusCode != 101 {
-		response, err = http.ReadResponse(p.reader, req)
+		response, err = http.ReadResponse(fc.reader, req)
 	}
 	if err != nil {
 		networkErr = err
-		p.dropConnection()
 		result.StopReason = "fetch_response_error"
 		return
 	}
-	p.readLimit.N = 1 << 62 // Framing is streamed; only headers and retained bodies need memory bounds.
+	fc.readLimit.N = 1 << 62 // Framing is streamed; only headers and retained bodies need memory bounds.
 	if responseLimit <= 0 {
 		responseLimit = webevidence.MaxBody
 	}
@@ -716,9 +824,8 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 		evidence.Completeness = "partial"
 		evidence.Error = "response body incomplete or exceeds fetch profile"
 		result.StopReason = "fetch_incomplete_body"
-		p.dropConnection()
-	} else if response.Close {
-		p.dropConnection()
+	} else if !response.Close {
+		keepConn = true
 	}
 	response.Body.Close()
 	if encoding := strings.ToLower(strings.TrimSpace(response.Header.Get("Content-Encoding"))); encoding != "" && encoding != "identity" && req.Method != http.MethodHead && len(evidence.Body) > 0 {
@@ -765,7 +872,7 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 		}
 	}
 	evidence.BodySHA256 = webevidence.SHA256(evidence.Body)
-	if secure, ok := conn.(*tls.Conn); ok {
+	if secure, ok := fc.conn.(*tls.Conn); ok {
 		state := secure.ConnectionState()
 		evidence.TLS = &webevidence.TLS{Source: "agent-fetch", ServerName: state.ServerName, Version: state.Version}
 		for _, cert := range state.PeerCertificates {
@@ -779,6 +886,26 @@ func (p *httpFetch) send(ctx context.Context, req *http.Request, responseLimit i
 		evidence.HeaderRaw = header.String() + "\r\n"
 	}
 	result.Response = evidence
+	if evidence.StatusCode > 0 {
+		lockHTTPS := req.URL.Scheme == "https" || redirectUpgradesToHTTPS(req.URL, evidence.StatusCode, evidence.Headers)
+		if lockHTTPS && !p.isHTTPSLocked() {
+			p.httpsWriteMu.Lock()
+			p.stateMu.Lock()
+			p.responded = true
+			p.consecutiveDead = 0
+			p.httpsLocked = true
+			p.stateMu.Unlock()
+			p.httpsWriteMu.Unlock()
+		} else {
+			p.stateMu.Lock()
+			p.responded = true
+			p.consecutiveDead = 0
+			if lockHTTPS {
+				p.httpsLocked = true
+			}
+			p.stateMu.Unlock()
+		}
+	}
 	return
 }
 
@@ -793,16 +920,118 @@ func (w *httpFetchWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
-func (p *httpFetch) dropConnection() {
-	if p.conn != nil {
-		p.conn.Close()
-		p.conn = nil
-		p.reader = nil
-		p.readLimit = nil
+func (p *httpFetch) borrowConn(netCtx context.Context, req *http.Request, origin string) (*httpFetchConn, string, error) {
+	p.connMu.Lock()
+	for len(p.idleConns) > 0 {
+		idx := len(p.idleConns) - 1
+		fc := p.idleConns[idx]
+		p.idleConns = p.idleConns[:idx]
+		if fc.origin == origin {
+			p.connMu.Unlock()
+			return fc, "", nil
+		}
+		delete(p.activeConns, fc)
+		fc.conn.Close()
+	}
+	p.connMu.Unlock()
+
+	ip, dialErr := p.agent.httpDialHost(netCtx, req.URL.Hostname(), urlPort(req.URL), p.ip, p.base.Hostname())
+	if dialErr != nil || ip != p.ip {
+		return nil, "fetch_target_guard", dialErr
+	}
+	dial := (&net.Dialer{}).DialContext
+	if p.dialContext != nil {
+		dial = p.dialContext
+	}
+	conn, dialErr := dial(netCtx, "tcp", net.JoinHostPort(ip, urlPort(req.URL)))
+	if dialErr != nil {
+		return nil, "fetch_network_error", dialErr
+	}
+	if req.URL.Scheme == "https" {
+		secure := tls.Client(conn, &tls.Config{ServerName: p.sni, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, NextProtos: []string{"http/1.1"}})
+		if dialErr = secure.HandshakeContext(netCtx); dialErr != nil {
+			conn.Close()
+			return nil, "fetch_tls_error", dialErr
+		}
+		conn = secure
+	}
+	peer, _, peerErr := net.SplitHostPort(conn.RemoteAddr().String())
+	if peerErr != nil || net.ParseIP(peer) == nil || !net.ParseIP(peer).Equal(net.ParseIP(p.ip)) {
+		conn.Close()
+		return nil, "fetch_peer_mismatch", nil
+	}
+	readLimit := &io.LimitedReader{R: conn, N: 64 << 10}
+	fc := &httpFetchConn{conn: conn, reader: bufio.NewReaderSize(readLimit, 16<<10), readLimit: readLimit, origin: origin}
+	p.mu.Lock()
+	closed := p.closed
+	p.mu.Unlock()
+	p.connMu.Lock()
+	if closed {
+		p.connMu.Unlock()
+		conn.Close()
+		return nil, "fetch_canceled", nil
+	}
+	p.activeConns[fc] = struct{}{}
+	p.connMu.Unlock()
+	return fc, "", nil
+}
+
+func (p *httpFetch) returnConn(fc *httpFetchConn) {
+	if fc == nil {
+		return
+	}
+	p.mu.Lock()
+	closed := p.closed
+	p.mu.Unlock()
+	p.connMu.Lock()
+	if closed || len(p.idleConns) >= maxFetchIdleConns {
+		delete(p.activeConns, fc)
+		p.connMu.Unlock()
+		fc.conn.Close()
+		return
+	}
+	p.idleConns = append(p.idleConns, fc)
+	p.connMu.Unlock()
+}
+
+func (p *httpFetch) closeConn(fc *httpFetchConn) {
+	if fc == nil {
+		return
+	}
+	p.connMu.Lock()
+	delete(p.activeConns, fc)
+	p.connMu.Unlock()
+	fc.conn.Close()
+}
+
+func (p *httpFetch) dropIdleConns() {
+	p.connMu.Lock()
+	idle := p.idleConns
+	p.idleConns = nil
+	for _, fc := range idle {
+		delete(p.activeConns, fc)
+	}
+	p.connMu.Unlock()
+	for _, fc := range idle {
+		fc.conn.Close()
 	}
 }
 
-func (p *httpFetch) remember(seq int64, digest [32]byte, result webevidence.FetchResponse) {
+func (p *httpFetch) dropAllConns() {
+	p.connMu.Lock()
+	p.idleConns = nil
+	all := make([]*httpFetchConn, 0, len(p.activeConns))
+	for fc := range p.activeConns {
+		all = append(all, fc)
+		delete(p.activeConns, fc)
+	}
+	p.connMu.Unlock()
+	for _, fc := range all {
+		fc.conn.Close()
+	}
+}
+
+func (p *httpFetch) rememberLocked(seq int64, digest [32]byte, result webevidence.FetchResponse) {
 	size := 0
 	if result.Response != nil {
 		size = len(result.Response.Body) + len(result.Response.HeaderRaw)
@@ -825,8 +1054,9 @@ func (p *httpFetch) close() error {
 		p.mu.Unlock()
 		p.cancel()
 		_ = p.server.Close()
+		p.dropAllConns()
 		p.wg.Wait()
-		p.dropConnection()
+		p.dropAllConns()
 		p.budget.fetchMu.Lock()
 		checkpoint := p.budget.fetchCounts[p.ip]
 		p.budget.fetchMu.Unlock()

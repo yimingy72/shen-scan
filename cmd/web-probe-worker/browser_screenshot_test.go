@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -332,4 +334,330 @@ func TestFullPassiveDisabledCollectsInfo(t *testing.T) {
 		t.Fatalf("JS-disabled passive run gained browser gap or lost static match: %v %+v", passiveErr, passiveResult)
 	}
 
+}
+
+func TestBrowserResourceGatePrioritizesCriticalResources(t *testing.T) {
+	gate := newBrowserResourceGate(8, 6)
+	ctx := context.Background()
+
+	// Saturate low-priority slots (6 of 8): 2 express slots remain for Critical.
+	for i := 0; i < 6; i++ {
+		if !gate.acquire(ctx, browserPriorityLow) {
+			t.Fatalf("low slot %d failed", i)
+		}
+	}
+	blockedLow := make(chan bool, 1)
+	go func() {
+		blockedLow <- gate.acquire(ctx, browserPriorityLow)
+	}()
+	select {
+	case <-blockedLow:
+		t.Fatal("7th low-priority resource bypassed lowLimit=6")
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	// Critical Script/Stylesheet must immediately enter the 2 reserved express slots.
+	for i := 0; i < 2; i++ {
+		if !gate.acquire(ctx, browserPriorityCritical) {
+			t.Fatalf("critical express slot %d starved by low-priority queue", i)
+		}
+	}
+	// Queue another Critical and another Low; Critical must wake before Low when a slot frees.
+	criticalFirst := make(chan string, 2)
+	go func() {
+		if gate.acquire(ctx, browserPriorityCritical) {
+			criticalFirst <- "critical"
+		}
+	}()
+	time.Sleep(20 * time.Millisecond)
+	gate.release(browserPriorityCritical)
+	if got := <-criticalFirst; got != "critical" {
+		t.Fatalf("got %q, want critical", got)
+	}
+	gate.release(browserPriorityCritical)
+	gate.release(browserPriorityCritical)
+	for i := 0; i < 6; i++ {
+		gate.release(browserPriorityLow)
+	}
+	if !<-blockedLow {
+		t.Fatal("blocked low-priority resource did not resume")
+	}
+	gate.release(browserPriorityLow)
+}
+
+func startLocalFetchBridge(t *testing.T, targetURL string, conc int, perRequestDelay time.Duration) (webevidence.FetchEndpoint, *atomic.Int32) {
+	t.Helper()
+	slots := make(chan struct{}, conc)
+	var seqMu sync.Mutex
+	seenSeq := map[int64]bool{}
+	var evicted atomic.Int32
+	client := &http.Client{Timeout: 5 * time.Second}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req webevidence.FetchRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		seqMu.Lock()
+		if seenSeq[req.LogicalSeq] {
+			seqMu.Unlock()
+			evicted.Add(1)
+			_ = json.NewEncoder(w).Encode(webevidence.FetchResponse{StopReason: "fetch_sequence_evicted"})
+			return
+		}
+		seenSeq[req.LogicalSeq] = true
+		seqMu.Unlock()
+
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		case <-r.Context().Done():
+			_ = json.NewEncoder(w).Encode(webevidence.FetchResponse{StopReason: "fetch_canceled"})
+			return
+		}
+		if perRequestDelay > 0 {
+			timer := time.NewTimer(perRequestDelay)
+			select {
+			case <-timer.C:
+			case <-r.Context().Done():
+				timer.Stop()
+				_ = json.NewEncoder(w).Encode(webevidence.FetchResponse{StopReason: "fetch_canceled"})
+				return
+			}
+		}
+		outReq, err := http.NewRequestWithContext(r.Context(), req.Method, req.URL, nil)
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(webevidence.FetchResponse{StopReason: "fetch_invalid_method"})
+			return
+		}
+		resp, err := client.Do(outReq)
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(webevidence.FetchResponse{StopReason: "fetch_network_error"})
+			return
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		ev := &webevidence.Response{
+			URL:          req.URL,
+			ConnectIP:    req.ConnectIP,
+			Host:         req.Host,
+			ObservedAt:   time.Now().UTC(),
+			StatusCode:   resp.StatusCode,
+			Proto:        resp.Proto,
+			Headers:      resp.Header.Clone(),
+			Body:         body,
+			BodyStorage:  "inline",
+			EncodedBytes: int64(len(body)),
+			DecodedBytes: len(body),
+			BodySHA256:   webevidence.SHA256(body),
+			Completeness: "full",
+		}
+		_ = json.NewEncoder(w).Encode(webevidence.FetchResponse{Response: ev, ActualSent: true})
+	}))
+	t.Cleanup(srv.Close)
+	_ = targetURL
+	return webevidence.FetchEndpoint{URL: srv.URL + "/fetch", Token: "local-fetch-token", OwnerEpoch: "epoch-1"}, &evicted
+}
+
+func TestBrowserSPAConcurrentSubresourcesAndRouteChange(t *testing.T) {
+	if _, err := exec.LookPath("google-chrome"); err != nil {
+		t.Skip("owned-local SPA regression requires Chrome on PATH")
+	}
+	t.Setenv("WEB_SCREENSHOT_ENGINE", "chrome")
+	t.Setenv("WEB_BROWSER_CONTEXTS", "1")
+	t.Setenv("WEB_BROWSER_RSS_MIB", "2048")
+	localScreenshotRuntime(t, "chrome")
+
+	t.Run("24_concurrent_spa_subresources", func(t *testing.T) {
+		var jsServed, cssServed, apiServed, svgServed, iconServed atomic.Int32
+		bigPad := strings.Repeat("/* spa-bundle-pad */", 16<<10) // ~320 KiB per chunk
+		var htmlBuf strings.Builder
+		htmlBuf.WriteString(`<!doctype html><html><head><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/styles/root-styles.css"><link rel="stylesheet" href="/static/css/main.css">`)
+		for i := 0; i < 18; i++ {
+			fmt.Fprintf(&htmlBuf, `<link rel="modulepreload" href="/static/js/chunk-%02d.js">`, i)
+		}
+		htmlBuf.WriteString(`</head><body><div id="root"></div><script src="/static/js/main.js"></script></body></html>`)
+		indexHTML := []byte(htmlBuf.String())
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/":
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write(indexHTML)
+			case r.URL.Path == "/favicon.ico":
+				iconServed.Add(1)
+				w.Header().Set("Content-Type", "image/x-icon")
+				_, _ = w.Write([]byte{0, 0, 1, 0})
+			case r.URL.Path == "/styles/root-styles.css" || r.URL.Path == "/static/css/main.css":
+				cssServed.Add(1)
+				w.Header().Set("Content-Type", "text/css")
+				fmt.Fprint(w, `body{margin:0;background:#123456;color:#fff}#root{padding:40px;font:24px sans-serif}`)
+			case strings.HasPrefix(r.URL.Path, "/static/js/chunk-"):
+				jsServed.Add(1)
+				w.Header().Set("Content-Type", "application/javascript")
+				fmt.Fprintf(w, "%s\nwindow.__chunks=(window.__chunks||0)+1;", bigPad)
+			case r.URL.Path == "/static/js/main.js":
+				jsServed.Add(1)
+				w.Header().Set("Content-Type", "application/javascript")
+				fmt.Fprint(w, `Promise.all([fetch('/api/session').then(r=>r.json()),fetch('/static/logo.svg').then(r=>r.text())]).then(([api])=>{window.SPAComplete=api.ok?'ready':'no';document.getElementById('root').innerHTML='<div style="background:#1c7ed6;padding:32px;color:#fff"><h1>'+api.title+'</h1><img src="/static/logo.svg" width="48" height="48"></div>';});`)
+			case r.URL.Path == "/api/session":
+				apiServed.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"ok":true,"title":"SPA Dashboard Hydrated"}`)
+			case r.URL.Path == "/static/logo.svg":
+				svgServed.Add(1)
+				w.Header().Set("Content-Type", "image/svg+xml")
+				fmt.Fprint(w, `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#40c057"/></svg>`)
+			default:
+				w.WriteHeader(404)
+			}
+		}))
+		defer srv.Close()
+
+		ep, evicted := startLocalFetchBridge(t, srv.URL, 2, 15*time.Millisecond)
+		cff := []byte(`{"apps":{"SPAHydrated":{"js":{"SPAComplete":"^ready$"}}}}`)
+		seed := &webevidence.Response{
+			URL: srv.URL + "/", Completeness: "full", StatusCode: 200,
+			Headers: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			Body:    indexHTML, DecodedBytes: len(indexHTML), BodySHA256: webevidence.SHA256(indexHTML),
+		}
+		input := webevidence.BrowserRequest{
+			ProbeRequest: webevidence.ProbeRequest{
+				ID: "spa-24-concurrent", Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile,
+				URL: srv.URL + "/", ConnectIP: "127.0.0.1", MaxRequests: 96, EntryTimeoutMillis: 15000,
+				FetchEndpoint: ep, Identity: webevidence.ExecutionIdentity{TaskID: "t1", AttemptNo: 1, EntryID: "e1"},
+				CFF: cff, CFFSHA256: webevidence.SHA256(cff),
+				WebScanOptions: &webevidence.WebScanOptions{JSDOM: true, Screenshot: true},
+			},
+			Seed: seed,
+		}
+		res, err := probeBrowser(context.Background(), input)
+		if err != nil || !res.Complete {
+			t.Fatalf("SPA failed: err=%v complete=%v stop=%s errMsg=%s blocked=%d", err, res.Complete, res.StopReason, res.Error, res.BlockedCount)
+		}
+		if evicted.Load() != 0 {
+			t.Fatalf("unexpected fetch_sequence_evicted: %d", evicted.Load())
+		}
+		if res.Screenshot == nil || res.Screenshot.State != "complete" || len(res.Screenshot.PNG) == 0 || browserScreenshotNearWhite(res.Screenshot) {
+			t.Fatalf("expected non-blank complete WebP screenshot, got %+v", res.Screenshot)
+		}
+		if res.JSDOM == nil || res.JSDOM.State != "complete" || len(res.Matches) != 1 {
+			t.Fatalf("expected JSDOM complete with match, got jsdom=%+v matches=%d", res.JSDOM, len(res.Matches))
+		}
+		if jsServed.Load() != 19 || cssServed.Load() != 2 || apiServed.Load() != 1 || svgServed.Load() < 1 || iconServed.Load() < 1 {
+			t.Fatalf("missing subresources: js=%d css=%d api=%d svg=%d icon=%d", jsServed.Load(), cssServed.Load(), apiServed.Load(), svgServed.Load(), iconServed.Load())
+		}
+	})
+
+	t.Run("slow_queued_chunks_and_pushState_route_change", func(t *testing.T) {
+		var htmlBuf strings.Builder
+		htmlBuf.WriteString(`<!doctype html><html><head><link rel="icon" href="data:,">`)
+		for i := 0; i < 10; i++ {
+			fmt.Fprintf(&htmlBuf, `<script defer src="/chunks/chunk-%02d.js"></script>`, i)
+		}
+		htmlBuf.WriteString(`</head><body style="margin:0;background:#fff"><div id="root"></div></body></html>`)
+		indexHTML := []byte(htmlBuf.String())
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/next/":
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write(indexHTML)
+			case strings.HasPrefix(r.URL.Path, "/chunks/chunk-"):
+				w.Header().Set("Content-Type", "application/javascript")
+				if r.URL.Path == "/chunks/chunk-09.js" {
+					// Simulate SPA hydrating + navigating via history.pushState right as screenshot runs.
+					fmt.Fprint(w, `setTimeout(()=>{history.pushState({}, '', '/next/#/login');document.body.style.background='#1864ab';document.getElementById('root').innerHTML='<div style="padding:40px;color:#fff"><h1>Nacos Login</h1></div>';window.RouteReady='yes';},300);`)
+				} else {
+					fmt.Fprint(w, `window.__loaded=(window.__loaded||0)+1;`)
+				}
+			default:
+				w.WriteHeader(404)
+			}
+		}))
+		defer srv.Close()
+
+		// conc=1 with 200ms per chunk = 2.0s total across 10 queued chunks.
+		ep, evicted := startLocalFetchBridge(t, srv.URL, 1, 200*time.Millisecond)
+		cff := []byte(`{"apps":{"RouteFixture":{"js":{"RouteReady":"^yes$"}}}}`)
+		seed := &webevidence.Response{
+			URL: srv.URL + "/next/", Completeness: "full", StatusCode: 200,
+			Headers: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			Body:    indexHTML, DecodedBytes: len(indexHTML), BodySHA256: webevidence.SHA256(indexHTML),
+		}
+		input := webevidence.BrowserRequest{
+			ProbeRequest: webevidence.ProbeRequest{
+				ID: "spa-slow-chunks-pushstate", Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile,
+				URL: srv.URL + "/next/", ConnectIP: "127.0.0.1", MaxRequests: 32, EntryTimeoutMillis: 15000,
+				FetchEndpoint: ep, Identity: webevidence.ExecutionIdentity{TaskID: "t2", AttemptNo: 1, EntryID: "e2"},
+				CFF: cff, CFFSHA256: webevidence.SHA256(cff),
+				WebScanOptions: &webevidence.WebScanOptions{JSDOM: true, Screenshot: true},
+			},
+			Seed: seed,
+		}
+		res, err := probeBrowser(context.Background(), input)
+		if err != nil || !res.Complete {
+			t.Fatalf("slow chunk pushState SPA failed: err=%v complete=%v stop=%s errMsg=%s", err, res.Complete, res.StopReason, res.Error)
+		}
+		if evicted.Load() != 0 {
+			t.Fatalf("unexpected fetch_sequence_evicted: %d", evicted.Load())
+		}
+		if res.Screenshot == nil || res.Screenshot.State != "complete" || res.Screenshot.StopReason == "screenshot-document-changed" || len(res.Screenshot.PNG) == 0 || browserScreenshotNearWhite(res.Screenshot) {
+			t.Fatalf("screenshot dropped or blank after pushState: %+v", res.Screenshot)
+		}
+		if !strings.HasSuffix(res.FinalURL, "/next/#/login") {
+			t.Fatalf("FinalURL=%q, want suffix /next/#/login", res.FinalURL)
+		}
+		if res.JSDOM == nil || res.JSDOM.State != "complete" || len(res.Matches) != 1 {
+			t.Fatalf("JSDOM did not observe settled pushState route: jsdom=%+v matches=%d", res.JSDOM, len(res.Matches))
+		}
+	})
+
+	t.Run("deterministic_pushState_mid_screenshot_recapture", func(t *testing.T) {
+		var html = []byte(`<!doctype html><html><head><link rel="icon" href="data:,"></head><body style="margin:0;background:#1c7ed6;color:#fff"><div id="root"><h1>Initial View</h1></div></body></html>`)
+		seed := &webevidence.Response{
+			URL: "http://127.0.0.1:18999/next/", Completeness: "full", StatusCode: 200,
+			Headers: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			Body:    html, DecodedBytes: len(html), BodySHA256: webevidence.SHA256(html),
+		}
+		var calls atomic.Int32
+		observeScreenshot = func(page *rod.Page, _ time.Duration) {
+			if calls.Add(1) == 1 {
+				_, _ = page.Eval(`() => {
+ history.pushState({}, '', '/next/#/settled');
+ document.body.style.background = '#2b8a3e';
+ document.getElementById('root').innerHTML = '<h1>Settled View</h1>';
+ window.SettledFlag = 'ok';
+}`)
+			}
+		}
+		defer func() { observeScreenshot = nil }()
+
+		cff := []byte(`{"apps":{"SettledApp":{"js":{"SettledFlag":"^ok$"}}}}`)
+		input := webevidence.BrowserRequest{
+			ProbeRequest: webevidence.ProbeRequest{
+				ID: "deterministic-pushstate", Protocol: webevidence.Protocol, Profile: webevidence.BrowserProfile,
+				URL: seed.URL, ConnectIP: "127.0.0.1", MaxRequests: 4, EntryTimeoutMillis: 8000,
+				CFF: cff, CFFSHA256: webevidence.SHA256(cff),
+				WebScanOptions: &webevidence.WebScanOptions{JSDOM: true, Screenshot: true},
+			},
+			Seed: seed,
+		}
+		res, err := probeBrowser(context.Background(), input)
+		if err != nil || !res.Complete {
+			t.Fatalf("deterministic pushState recapture failed: err=%v res=%+v", err, res)
+		}
+		if calls.Load() != 2 {
+			t.Fatalf("expected 2 screenshot captures (initial + recapture), got %d", calls.Load())
+		}
+		if res.Screenshot == nil || res.Screenshot.State != "complete" || res.Screenshot.StopReason == "screenshot-document-changed" || len(res.Screenshot.PNG) == 0 || browserScreenshotNearWhite(res.Screenshot) {
+			t.Fatalf("expected complete WebP recapture, got %+v", res.Screenshot)
+		}
+		if !strings.HasSuffix(res.FinalURL, "/next/#/settled") {
+			t.Fatalf("FinalURL=%q, want /next/#/settled", res.FinalURL)
+		}
+		if res.JSDOM == nil || res.JSDOM.State != "complete" || len(res.Matches) != 1 {
+			t.Fatalf("JSDOM did not re-sample settled route: jsdom=%+v matches=%d", res.JSDOM, len(res.Matches))
+		}
+	})
 }

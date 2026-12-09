@@ -199,7 +199,7 @@ func (a *Agent) runBrowserTask(ctx context.Context, task Task, emit func(Observa
 	defer releaseIP()
 	pageTimeout := 10 * time.Second
 	if p.WebScanOptions != nil && p.WebScanOptions.Screenshot {
-		pageTimeout = 20 * time.Second
+		pageTimeout = 25 * time.Second
 	}
 	budget := &webEntryBudget{maximum: remaining}
 	inputOptions := p.WebScanOptions
