@@ -2,7 +2,18 @@
 
 基于 **Go + PostgreSQL + React** 的分布式资产扫描与测绘平台，覆盖 TCP 全端口发现、Go 原生多协议与 Nmap 服务识别、HTTP 主动/被动指纹（含被动 IR 内核）、JS/DOM、WebP 网页截图和可选的 Nuclei 漏洞验证。支持手动 Worker 与阿里云抢占式（Spot）弹性节点池。
 
-本文对应代码基线 **`cb183e0a`（覆盖 PR #25–#56）**，实测更新于 **2026-12-09**。仅用于自有或明确授权的目标。下文使用“示例 /24 网段（256 IP）”和匿名节点/目标类别，不披露实际环境地址、真实业务名称或云资源身份。
+本文对应版本 **`v2.0.0`**（代码基线 **`cb183e0a`**，覆盖 PR #25–#56，实测更新于 **2026-12-09**）。仅用于自有或明确授权的目标。下文使用“示例 /24 网段（256 IP）”和匿名节点/目标类别，不披露实际环境地址、真实业务名称或云资源身份。
+
+**目录**
+
+- [项目目标与核心能力](#项目目标与核心能力)
+- [系统架构与模块职责](#系统架构与模块职责)
+- [核心机制与工程实现](#核心机制与工程实现)
+- [扫描流程与调度参数](#扫描流程与调度参数)
+- [快速上手与构建部署](#快速上手与构建部署)
+- [脱敏实测数据与口径](#脱敏实测数据与口径)
+- [当前边界与后续方向](#当前边界与后续方向)
+- [文档索引与许可边界](#文档索引与许可边界)
 
 ## 项目目标与核心能力
 
@@ -11,15 +22,13 @@
 | 核心目标 | 能力与边界 |
 |---|---|
 | 分布式全端口与服务发现 | IPv4 TCP **1–65535**，Masscan 单波次弹性分片发现开放端口；Go 原生多协议快路径（`go-fastpath-v1`）优先探测常见协议并分派端口优先级，仅对未确认且有未知响应字节的端口执行有界 **4s** Nmap 兜底；10 节点 `/24` 实测 `port` 阶段 **122.6s（~2.0 分钟）**、`service` 阶段 **296.2s（~4.9 分钟）** |
-| 统一 HTTP 指纹与 IR | `agent-fetch-v1` Agent 本地代发与连接池、`httpx v1.12.0` Runner、`WappalyzerGo v0.2.96` 识别、[`http-ir-passive-v1`](internal/httpfpir) 被动 IR 内核（覆盖 Fingers/FPHub/EHole/Goby）与独立主动引擎拆分；支持离线转换、增量更新和按任务冻结；最新验证快照为 **7,732 条 HTTP 规则** |
+| 统一 HTTP 指纹与 IR | `agent-fetch-v1` Agent 本地代发与连接池、`httpx v1.12.0` Runner、`WappalyzerGo v0.2.96` 识别、[`http-ir-passive-v1`](internal/httpfpir) 被动 IR 内核（编译 Fingers/FPHub/EHole/Goby 等价被动规则，其余保留规则与主动引擎独立运行）；支持离线转换、增量更新和按任务冻结；最新验证快照为 **7,732 条 HTTP 规则** |
 | SPA 页面渲染与 WebP 截图 | 可独立选择 JS/DOM 与首页 **1280×720 WebP** 截图；默认 **Headless Chrome**（禁用自动 HTTPS 升级、`256` 槽防淘汰窗口、`httpsWriteMu` 防降级全序、关键资源优先级门控、最高 **8 MiB** 压缩子资源与 `OPTIONS` CORS、同源 SPA 路由重采、WAF 惰性隔离）；显式配置可选 **Obscura v0.2.8-shen.2**，无隐式回退 |
 | 独立漏洞验证 | PoC 默认关闭，显式启用后按产品、用途与执行能力选择 Nuclei 模板（兼容子集 `http-basic-v1`）；HTTP 产品识别与漏洞 PoC 严格分离 |
 | 低成本弹性算力 | 阿里云 Spot 按需扩缩容，支持多 SKU（最多 5 种非突发 2C x86_64 规格）轮询放置、优先 **`SpotDuration=1`** 并自动回退；平台 AES-GCM 加密保存 AK/STS，自动准备 VPC/vSwitch/SecurityGroup；无需手工设置云环境变量即可配置 |
 | 现代化工作台与状态语义 | React 19 + Ant Design 6 四页签工作台（扫描任务 / 任务工作区 / 节点与设置 / 指纹库），支持 `safe` / `fast-nomiss` / `custom` 速度预设、任务完成态与目标级告警（`target_alerts`）分离、服务端分页筛选、终态缓存及 WebP 截图画廊 |
 
 “7,732”是最近一次验证部署冻结的 HTTP 规则数，**不是所有新安装的固定条数，也不是独立产品数或请求数**。Fingers 原始来源记录、统一目录条目、启用执行规则和漏洞模板各有不同口径；更新、导入及管理员启停会改变后续任务的快照。已有任务不随规则更新而变化。
-
-![任务与端口结果工作台](docs/images/workbench.png)
 
 ## 系统架构与模块职责
 
@@ -56,7 +65,7 @@ flowchart TB
 | [数据库初始化](internal/control/server.go) | Control 启动自动执行 schema/增量迁移、规则初始化和历史数据补齐；PostgreSQL（默认连接池上限 `10`）是权威存储，无需 Redis 或独立消息队列 |
 | [scan-agent](cmd/agent/main.go)、[internal/agent](internal/agent) | 心跳和任务续约、本地 CPU/内存/连接准入、工具与 helper 生命周期、`go-fastpath-v1` 原生服务探测、`agent-fetch-v1` 连接池与防降级出站、取消进程组、证据回传、Spot 排空与停止确认 |
 | [internal/httpcredit](internal/httpcredit)、[internal/httpfpir](internal/httpfpir)、[internal/rulesource](internal/rulesource) | 分别为 HTTP 信用租约与 PG 时钟域协议、HTTP 被动指纹 IR 编译/评估内核（`http-ir-passive-v1`）、以及增量来源编译/Nuclei 文件目录盘点提供契约与实现 |
-| [fingerprint-worker](cmd/fingerprint-worker) | 独立 Go module；装载冻结资源，分别通过 `http-ir-passive-v1` 与 `NewActiveHTTPEngine` 执行被动 IR、图标匹配及主动指纹模板，消除 ~164 MiB 被动 DFA 冗余内存 |
+| [fingerprint-worker](cmd/fingerprint-worker) | 独立 Go module；装载冻结资源，分别通过 `http-ir-passive-v1`（及保留规则通道）与 `NewActiveHTTPEngine` 执行被动 IR、图标匹配及主动指纹模板，跳过约 164 MiB 传统被动 DFA 冗余内存 |
 | [web-probe-worker](cmd/web-probe-worker) | 独立 Go module；httpx v1.12.0 Runner、WappalyzerGo v0.2.96、受控 HTTP 采集与浏览器通道（CDP Fetch 拦截、优先级门控、SPA 路由重采、WebP 截图编码） |
 | [http-fp-offline](cmd/http-fp-offline) / [http-fp-incremental](cmd/http-fp-incremental) | 离线语料转换/重放验证工具，以及增量被动来源影子账本导入工具（无网络拉取、无数据库与生产发布权限） |
 | [masscan](deploy/masscan/README.md) / [nmap](deploy/nmap/README.md) / [nuclei](deploy/nuclei/README.md) | 分别负责端口发现、深度服务兜底识别、可选漏洞验证；通过独立工具进程执行 |
@@ -64,24 +73,24 @@ flowchart TB
 | [internal/cloud](internal/cloud) | 凭据验证与 AES-GCM 加密、网络与多 SKU 发现/放置、SpotDuration 协商与回退、实例创建/释放、抢占通知、注册超时和未知停止配额恢复 |
 | [web](web) | React 19 + Ant Design 6 四页签工作台，通过 Control API 展示生命周期、任务概览、目标告警与覆盖证据 |
 
-## 核心功能如何落地：实现方式与工程手段
+## 核心机制与工程实现
 
 ### 调度可靠性、PG 锁优化与可复现执行
 
-Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行化冲突操作，领取与提交绑定 `task_id / attempt_no / worker_id / session_id`。任务 `lease_until` 默认 **150 秒**，发包/执行额度的 `rate_until` 默认 **105 秒**，Worker 心跳超时 `WorkerHeartbeatTimeout` 为 **90 秒**；Agent 心跳报告存活与能力，任务通过独立 renew 接口续约。过期执行不能把迟到结果写入新 attempt。实现见 [任务协议](internal/control/agent.go)与[租期常量](internal/control/server.go)。
+Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行化冲突操作，领取与提交绑定 `task_id / attempt_no / worker_id / session_id`。任务 `lease_until` 默认 **150 秒**，发包/执行额度的 `rate_until` 默认 **105 秒**，Worker 心跳超时 `WorkerHeartbeatTimeout` 为 **90 秒**；Agent 心跳报告存活与能力，任务通过独立 renew 接口续约。过期执行不能把迟到结果写入新 attempt。实现见[任务协议](internal/control/agent.go)与[租期常量](internal/control/server.go)。
 
-- **行锁与连接池保护（PR #46 / #50）**：在 `runs` 与 `tasks` 上全面使用 **`FOR NO KEY UPDATE`**（仅在需要派生子任务的 `port` 批次锁 `runs`），避免子表外键检查（`FOR KEY SHARE`）阻塞在父行更新锁上；`submitBatch` 支持死锁错误最多 **3 次**指数退避重试（`maxBatchDeadlockRetries = 3`）；PostgreSQL 连接池通过 `applyDBPoolConfig` 默认限制 `MaxConns = 10`、`MinConns = 2`（可通过 `SCAN_DB_MAX_CONNS` 或 `DATABASE_URL` 的 `pool_max_conns` 覆盖），保护低内存 Control 宿主在并发峰值下不发生后端 OOM。
-- **单波次端口分片与速度档（PR #44）**：[`shardPortSeeds`](internal/control/admin.go) 基于活跃可用端口扫描节点数执行单波次均衡分片（`portShardTargetSeconds = 500`，超大规模再按整波分块），支持 `safe`（10k PPS / 5s / `safe` HTTP）、`fast-nomiss`（20k PPS / 5s / `fast-nomiss` 自适应 HTTP）与 `custom`（1,000–20,000 PPS、2–5s、`safe|fast-nomiss`）速度档位。
-- **高效任务认领（PR #45 / #48）**：[`claimTask`](internal/control/claim_pipeline.go) 与 [`claimTaskOnce`](internal/control/agent.go) 支持 `transient_empty_claims`（空轮询回滚不写 `claim_requests` 行）、有界 `wait_ms`（最长 1,000ms）内存通道唤醒、游标环绕 `LIMIT 16` 候选发现与 `summarizeWorkerTasks` 合并摘要更新，避免全表扫描与空轮询写放大。
+- **行锁与连接池保护**：在 `runs` 与 `tasks` 上全面使用 **`FOR NO KEY UPDATE`**（仅在需要派生子任务的 `port` 批次锁 `runs`），避免子表外键检查（`FOR KEY SHARE`）阻塞在父行更新锁上；`submitBatch` 支持死锁错误最多 **3 次**指数退避重试（`maxBatchDeadlockRetries = 3`）；PostgreSQL 连接池通过 `applyDBPoolConfig` 默认限制 `MaxConns = 10`、`MinConns = 2`（可通过 `SCAN_DB_MAX_CONNS` 或 `DATABASE_URL` 的 `pool_max_conns` 覆盖），保护低内存 Control 宿主在并发峰值下不发生后端 OOM。
+- **单波次端口分片与速度档**：[`shardPortSeeds`](internal/control/admin.go) 基于活跃可用端口扫描节点数执行单波次均衡分片（`portShardTargetSeconds = 500`，超大规模再按整波分块），支持 `safe`（10k PPS / 5s / `safe` HTTP）、`fast-nomiss`（20k PPS / 5s / `fast-nomiss` 自适应 HTTP）与 `custom`（1,000–20,000 PPS、2–5s、`safe|fast-nomiss`）速度档位。
+- **高效任务认领**：[`claimTask`](internal/control/claim_pipeline.go) 与 [`claimTaskOnce`](internal/control/agent.go) 支持 `transient_empty_claims`（空轮询回滚不写 `claim_requests` 行）、有界 `wait_ms`（最长 1,000ms）内存通道唤醒、游标环绕 `LIMIT 16` 候选发现与 `summarizeWorkerTasks` 合并摘要更新，避免全表扫描与空轮询写放大。
 - **配额与池代际隔离**：[目标配额](internal/control/quota.go)以 `target_quotas` 管理 `reserved / active / suspect / revoking / released`，活动额度过期只转为 `suspect`，必须获得云侧两次直接 `DescribeInstances` 缺失确认并调用 `ConfirmWorkerStopped` 后才释放精确 session 额度；节点池通过 `expected_generation / generation` 做 CAS 乐观锁。
 
 ### 共享速率、Agent Fetch（`agent-fetch-v1`）与防降级
 
-- **信用租约、所有权与 Agent 本地代发（PR #26–#31, #43, #49）**：在传统逐次 [`http_permit`](internal/control/http_budget.go) 之上，平台引入 [`http_credit_leases`](internal/control/http_credit.go)（单次可申请最多 **128** 槽、**15s** TTL、**110ms** 槽间隔、**90ms** 执行窗口，并支持只读 [`/api/http-clock`](internal/control/http_credit.go) PG 时钟域校准）、[`http_inflight_owners`](internal/control/http_ownership.go) 跨节点 IP 独占 epoch 与 `http_inflight_waiters` FIFO 排队，以及 **`agent-fetch-v1`** 架构（[`http_fetch.go`](internal/agent/http_fetch.go)）。在 `agent-fetch-v1` 下，Target I/O 由 Agent 本地连接池（`maxFetchIdleConns = 2`）统一代发，helper 通过带令牌的 `127.0.0.1` 回环接口提交请求；每个活跃 Fetch 节点分配 **25** 条 `http_credit_lanes`（单节点 **250 RPS** 簇内共享配额，N 个活跃节点集群总能力线性扩展为 `250 × N RPS`，同时单连接 IP 速率仍受严格控制）；`http_fetch_checkpoints` 持久化 `logical_attempts`、`actual_sent` 与 `reused_requests`。
-- **自适应速度与保底回退**：`safe` HTTP 档位保持单 IP **10 RPS / 1 并发**；`fast-nomiss` 档位在目标健康（无 429/503/超时/重置且完整响应 `<=500ms`）时自适应升至 `40ms` 间隔（最高 **25 RPS / 2 并发**），一旦遭遇限流或网络异常立即退回 `100ms`（**10 RPS / 1 并发**）。
-- **序列防淘汰与 `httpsWriteMu` 全序（PR #56）**：Agent Fetch 使用 **`maxFetchSequenceWindow = 256`** 滑动窗口跟踪已执行请求序号，彻底消除并发子资源乱序到达导致的 `fetch_sequence_evicted`；使用 **`httpsWriteMu`（`sync.RWMutex`）** 对 `httpsLocked` 状态发布与明文 HTTP 请求写入施加全序约束，配合槽位获取后与重试前的 `httpsLocked` 二次复检，消除并发升级竞态触发的伪降级阻断。
-- **防误杀与 `open_flood` 控制（PR #48 / #51）**：`responded` 状态跨主动段传播，仅对从未响应的死端口触发连续失败熔断；[`open_flood`](internal/control/target_policy.go)（开放端口 `>=1,024` 且本轮粘性保留）即使在 `fast-nomiss` 下仍把下游指纹端口限制在 `SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT`（默认 **64**），且 [`deriveServiceWebTasks`](internal/control/p0_pipeline.go) 对 `open_flood` 目标丢弃未知的非常见 Web、非 TLS 端口，防止高开放率靶机拖垮下游 HTTP 队列。
-- **目标准入边界**：[Control 地址守卫](internal/control/admin.go)与 [Agent 目标策略](internal/agent/target.go)在创建运行与拨号前校验目标：始终阻断文档网段前缀（`192.0.2.0/24`、`198.51.100.0/24`、`203.0.113.0/24`、`2001:db8::/32`、`3fff::/20`）、未指定地址、组播地址、链路本地地址（含 `169.254.169.254`），Agent 侧额外显式阻断 zone 作用域地址、云 metadata（`100.100.100.200`）与控制面自身入口（`controlHost:controlPort`）；回环与私网地址仅在 Control 和 Agent 两端同时显式设置 `SCAN_ALLOW_PRIVATE_TARGETS=true` 时允许（仍不豁免文档网段与 metadata）。**这些检查不覆盖全部 IANA 通用保留网段（如除 `100.100.100.200` 外的 CGNAT `100.64.0.0/10` 等）**。
+- **信用租约、所有权与 Agent 本地代发**：在传统逐次 [`http_permit`](internal/control/http_budget.go) 之上，平台引入 [`http_credit_leases`](internal/control/http_credit.go)（单次可申请最多 **128** 槽、**15s** TTL、**110ms** 槽间隔、**90ms** 执行窗口，并支持通过 `POST /api/http-clock` 查询无锁无写操作的 PG 时钟域校准）、[`http_inflight_owners`](internal/control/http_ownership.go) 跨节点 IP 独占 epoch 与 `http_inflight_waiters` FIFO 排队，以及 **`agent-fetch-v1`** 架构（[`http_fetch.go`](internal/agent/http_fetch.go)）。在 `agent-fetch-v1` 下，Target I/O 由 Agent 本地连接池（`maxFetchIdleConns = 2`）统一代发，helper 通过带令牌的 `127.0.0.1` 回环接口提交请求；每个活跃 Fetch 节点分配 **25** 条 `http_credit_lanes`（单节点 **250 RPS** 簇内共享配额，N 个活跃节点集群总能力线性扩展为 `250 × N RPS`，同时单连接 IP 速率仍受严格控制）；`http_fetch_checkpoints` 持久化 `logical_attempts`、`actual_sent` 与 `reused_requests`。
+- **自适应速度与保底回退**：`safe` HTTP 档位保持单 IP **10 RPS / 1 并发**；`fast-nomiss` 档位在目标健康（无重试/超时/重置、状态码 `<400` 且完整响应 `<=500ms`）时自适应升至 `40ms` 间隔（最高 **25 RPS / 2 并发**），一旦遭遇限流或网络异常立即退回 `100ms`（**10 RPS / 1 并发**）。
+- **序列防淘汰与 `httpsWriteMu` 全序**：Agent Fetch 使用 **`maxFetchSequenceWindow = 256`** 滑动窗口跟踪已执行请求序号，彻底消除并发子资源乱序到达导致的 `fetch_sequence_evicted`；使用 **`httpsWriteMu`（`sync.RWMutex`）** 对 `httpsLocked` 状态发布与明文 HTTP 请求写入施加全序约束，配合槽位获取后与重试前的 `httpsLocked` 二次复检，消除并发升级竞态触发的伪降级阻断。
+- **防误杀与 `open_flood` 控制**：`responded` 状态跨主动段传播，仅对从未响应的死端口触发连续失败熔断；[`open_flood`](internal/control/target_policy.go)（开放端口 `>=1,024` 且本轮粘性保留）即使在 `fast-nomiss` 下仍把下游指纹端口限制在 `SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT`（默认 **64**），且 [`deriveServiceWebTasks`](internal/control/p0_pipeline.go) 对 `open_flood` 目标丢弃未知的非常见 Web、非 TLS 端口，防止高开放率靶机拖垮下游 HTTP 队列。
+- **目标准入边界**：[Control 地址守卫](internal/control/admin.go)与 [Agent 目标策略](internal/agent/target.go)在创建运行与拨号前校验目标：始终阻断文档网段前缀（`192.0.2.0/24`、`198.51.100.0/24`、`203.0.113.0/24`、`2001:db8::/32`、`3fff::/20`）、未指定地址、组播地址、链路本地地址（含 `169.254.169.254`），Agent 侧与 `http_permit` 显式阻断云 metadata（`100.100.100.200`），Agent 侧还额外阻断 zone 作用域地址与控制面自身入口（`controlHost:controlPort`）；回环与私网地址仅在 Control 和 Agent 两端同时显式设置 `SCAN_ALLOW_PRIVATE_TARGETS=true` 时允许（仍不豁免文档网段与 metadata）。**这些检查不覆盖全部 IANA 通用保留网段（如除 `100.100.100.200` 外的 CGNAT `100.64.0.0/10` 等）**。
 
 ### Go 原生多协议服务探测（`go-fastpath-v1`）与 Nmap 兜底
 
@@ -95,17 +104,17 @@ Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行�
 
 ### 统一 HTTP 指纹 IR、增量目录与低内存隔离
 
-- **被动 IR 内核与 DFA 内存消除（PR #32–#38, #45）**：[`http-ir-passive-v1`](internal/httpfpir) 将 Fingers、FPHub、EHole 与 Goby 的被动识别逻辑统一编译为只读 IR 索引（[`passive_runtime.go`](cmd/fingerprint-worker/passive_runtime.go)），在启用 `http-ir-passive-v1` 时由 `fingerprint-worker` 的 `NewActiveHTTPEngine` 仅装载主动模板，跳过约 **164 MiB** 的传统被动 Aho-Corasick 自动机编译，同时干净保留 WappalyzerGo、浏览器 JS/DOM 与 Nuclei 识别通道。
-- **离线转换、增量来源更新与本地修改保护**：新增 [`http-fp-offline`](cmd/http-fp-offline) 与 [`http-fp-incremental`](cmd/http-fp-incremental) 命令行工具；平台源更新（[`source_incremental.go`](internal/control/source_incremental.go)）通过 `shen-http-fp-incremental-shadow-v2` 与 `expected_generation` 乐观锁保护管理员本地修改/启停状态不被上游覆盖；Nuclei 上游目录同步（`shen-http-fp-file-inventory-v1`）对 `http/technologies` 与 `http/exposed-panels` 做字节摘要盘点，全部标为 `catalog_only / pending_review`，不自动激活执行。
-- **PoC 严格隔离**：[不可变指纹包](internal/control/fingerprint_bundles.go)按任务冻结摘要与快照；PoC 默认关闭且仅支持 `http-basic-v1` 受控子集，与产品识别严格解耦。详见 [用途与策略](docs/NUCLEI_POC_CATALOG.md)、[指纹包](docs/FINGERPRINT_BUNDLES.md)、[兼容范围](docs/NUCLEI_MIGRATION_PLAN.md)。
-- **进程软内存限制与生命周期回收（PR #48–#49）**：在未显式设置 `GOMEMLIMIT` 时，默认软限制为 Agent **`128 MiB`**（`GC=50`）、Web helper **`192 MiB`**（`GC=50`）、FP **`256 MiB`**（`GC=25`，Agent 拉起 FP 时对 `<=2560 MiB` 宿主传 `GOMEMLIMIT=256MiB`，更大宿主传 `280MiB`）——软限制**不等于 RSS 硬上限**。[helper 生命周期](internal/agent/helper_lifecycle.go)优先在可用内存低于 **768 MiB** 时回收空闲浏览器，在低于 **512 MiB** 且无活动 HTTP 时回收闲置 helper；浏览器任务准入下限调整为 **`420 MiB`**（`browserMinAvailableMiB = 420`），上下文并发按 `max(1, min(4, int((availableMiB-512)/512)))` 动态伸缩；Agent 现已通过 [`browserEnvironment`](internal/agent/browser_rpc.go) 正式转发 `BROWSER_IDLE_SECONDS`（5–300 秒，默认 **15 秒**）。详见 [实现与有限本机性能验证](cmd/fingerprint-worker/PERFORMANCE.md)。
+- **被动 IR 内核与 DFA 内存消除**：[`http-ir-passive-v1`](internal/httpfpir) 将 Fingers、FPHub、EHole 与 Goby 的等价被动识别逻辑统一编译为只读 IR 索引（[`passive_runtime.go`](cmd/fingerprint-worker/passive_runtime.go)），在启用 `http-ir-passive-v1` 时由 `fingerprint-worker` 的 `NewActiveHTTPEngine` 仅装载主动模板，跳过约 **164 MiB** 的传统被动 Aho-Corasick 自动机编译，同时保留兼容的保留规则、WappalyzerGo、浏览器 JS/DOM 与 Nuclei 识别通道。
+- **离线转换、增量来源更新与本地修改保护**：提供 [`http-fp-offline`](cmd/http-fp-offline) 与 [`http-fp-incremental`](cmd/http-fp-incremental) 命令行工具；平台源更新（[`source_incremental.go`](internal/control/source_incremental.go)）通过 `shen-http-fp-incremental-shadow-v2` 与 `expected_generation` 乐观锁保护管理员本地修改/启停状态不被上游覆盖；Nuclei 上游目录同步（`shen-http-fp-file-inventory-v1`）对 `http/technologies` 与 `http/exposed-panels` 做字节摘要盘点，全部标为 `catalog_only / pending_review`，不自动激活执行。
+- **PoC 严格隔离**：[不可变指纹包](internal/control/fingerprint_bundles.go)按任务冻结摘要与快照；PoC 默认关闭且仅支持 `http-basic-v1` 受控子集，与产品识别严格解耦。详见[用途与策略](docs/NUCLEI_POC_CATALOG.md)、[指纹包](docs/FINGERPRINT_BUNDLES.md)、[兼容范围](docs/NUCLEI_MIGRATION_PLAN.md)。
+- **进程软内存限制与生命周期回收**：在未显式设置 `GOMEMLIMIT` 时，默认软限制为 Agent **`128 MiB`**（`GC=50`）、Web helper **`192 MiB`**（`GC=50`）、FP **`256 MiB`**（`GC=25`，Agent 拉起 FP 时对 `<=2560 MiB` 宿主传 `GOMEMLIMIT=256MiB`，更大宿主传 `280MiB`）——软限制**不等于 RSS 硬上限**。[helper 生命周期](internal/agent/helper_lifecycle.go)优先在可用内存低于 **768 MiB** 时回收空闲浏览器，在低于 **512 MiB** 且无活动 HTTP 时回收闲置 helper；浏览器任务准入下限为 **`420 MiB`**（`browserMinAvailableMiB = 420`），上下文并发按 `max(1, min(4, int((availableMiB-512)/512)))` 动态伸缩；Agent 通过 [`browserEnvironment`](internal/agent/browser_rpc.go) 转发 `BROWSER_IDLE_SECONDS`（5–300 秒，默认 **15 秒**）。详见[实现与有限本机性能验证](cmd/fingerprint-worker/PERFORMANCE.md)。
 
 ### SPA 渲染、WebP 截图与引擎隔离
 
-[浏览器派生逻辑](internal/control/web_browser.go)只从真实接纳的 HTTP 父观察创建 `type=http, phase=browser` 子任务，绑定父 task、attempt、completion 与 observation。结合 PR #33、#51、#54–#56 的渲染链路加固：
+[浏览器派生逻辑](internal/control/web_browser.go)只从真实接纳的 HTTP 父观察创建 `type=http, phase=browser` 子任务，绑定父 task、attempt、completion 与 observation：
 
-- **消除 Chrome 自动 HTTPS 升级与乱序淘汰（PR #55–#56）**：Chrome 启动参数显式禁用 `HttpsUpgrades`、`HttpsFirstBalancedModeAutoEnable`、`HttpsFirstModeV2ForEngagedSites` 与 `HttpsFirstModeV2ForTypicallySecureUsers`，阻止 80 端口 HTTP 目标被 Chrome 静默升至 HTTPS；配合 Agent 256 槽滑动窗口与 `httpsWriteMu`，消除跨资源竞争导致的白屏和升级错误。
-- **关键资源优先级门控与大包解码（PR #55–#56）**：[`browserResourceGate`](cmd/web-probe-worker/browser.go) 对单页最多 **8** 路并发资源（低优先级最多 6 路）实行 `Critical`（`Document` / `Script` / `Stylesheet`）> `Data`（`XHR` / `Fetch`）> `Low`（favicon/图片/字体/其它）调度，避免低价值资源挤占关键 JS/CSS 预算；允许 `GET / HEAD / OPTIONS`（支持 SPA CORS 预检）；脚本/样式等子资源单响应上限提升至 **`8 MiB`**（`webevidence.MaxBrowserResourceBody`，文档与默认仍为 `2 MiB`），支持安全解压 `gzip / deflate / br / zstd`（zstd 解码内存上限 16 MiB），同时单页内联保留正文总预算锁定为 `2 MiB`（超额在 `Fetch.fulfillRequest` 后降级为 `hash_only` 供 GC 回收）。
+- **消除 Chrome 自动 HTTPS 升级与乱序淘汰**：Chrome 启动参数显式禁用 `HttpsUpgrades`、`HttpsFirstBalancedModeAutoEnable`、`HttpsFirstModeV2ForEngagedSites` 与 `HttpsFirstModeV2ForTypicallySecureUsers`，阻止 80 端口 HTTP 目标被 Chrome 静默升至 HTTPS；配合 Agent 256 槽滑动窗口与 `httpsWriteMu`，消除跨资源竞争导致的白屏和升级错误。
+- **关键资源优先级门控与大包解码**：[`browserResourceGate`](cmd/web-probe-worker/browser.go) 对单页最多 **8** 路并发资源（低优先级最多 6 路）实行 `Critical`（`Document` / `Script` / `Stylesheet`）> `Data`（`XHR` / `Fetch`）> `Low`（favicon/图片/字体/其它）调度，避免低价值资源挤占关键 JS/CSS 预算；允许 `GET / HEAD / OPTIONS`（支持 SPA CORS 预检）；脚本/样式等子资源单响应上限为 **`8 MiB`**（`webevidence.MaxBrowserResourceBody`，文档与默认仍为 `2 MiB`），支持安全解压 `gzip / deflate / br / zstd`（zstd 解码内存上限 16 MiB），同时单页内联保留正文总预算锁定为 `2 MiB`（超额在 `Fetch.fulfillRequest` 后降级为 `hash_only` 供 GC 回收）。
 - **SPA 水合重拍、路由重采与 WAF 隔离**：[`browserCaptureReadyScreenshot`](cmd/web-probe-worker/browser_screenshot.go) 对近白色空壳自动触发有界水合等待与重拍（`blank-spa-recaptured` vs `blank-spa-shell`）；捕获中若检测到同源 SPA 路由切换，执行一次 `waitBrowserRouteSettled` 有界重采；命中 WAF 拦截页时保存原始静态体并注入惰性 CSP（`script-src 'none'; form-action 'none'`）区分原始响应与 DOM。
 - **WebP 截图与 Obscura 显式选择**：截图通过 CDP 直接编码 **`1280×720` WebP**（上限 `768 KiB`，Chrome `Quality=75`，Obscura 使用原生无损 WebP 不传 quality 参数），Control 校验像素/尺寸/摘要/dHash 后生成 PNG 缩略图并鉴权提供。`WEB_SCREENSHOT_ENGINE=obscura` 仅在 Agent 显式启用，固定 **`v0.2.8-shen.2`**，无隐式回退；生产启用前仍需完成专用 UID、防火墙与隔离实机验收。
 
@@ -113,16 +122,16 @@ Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行�
 
 [运行参数解析](internal/cloud/config.go)及[自动默认值](internal/cloud/defaults.go)从管理员 HTTPS 请求推导主控入口，自动扫描并流式计算/缓存 Agent 包 SHA-256。AK/STS 经 **AES-GCM** 加密存入数据库（独立 `0600` 密钥位于 `data/cloud-credentials.key`）。
 
-[网络与规格准备](internal/cloud/setup.go)自动创建/复用本池 VPC、vSwitch、SecurityGroup 与 Ubuntu 22.04 x86_64 cloud-init 镜像，自动发现最多 **5 种**可用 2 核 x86_64 非突发（排除 `ecs.t*` 及突发信用规格）且满足 `min_memory_gib` 的 Spot SKU；[`createInstancesLoop`](internal/cloud/aliyun.go) 跨 SKU 与可用区交换机轮询放置，优先申请 **`SpotDuration=1`**（1 小时保护期）并在遇到不支持或无库存错误时自动回退至 `SpotDuration=0`。镜像、规格、带宽、注册超时（默认 `30m`）等可在 UI 覆盖。Agent bootstrap 的浏览器安装超时边界已由 5 分钟放宽至 **15 分钟**（`SCAN_BROWSER_INSTALL_TIMEOUT` 默认 `15m`），避免慢速上游源阻断普通 Worker 注册。
+[网络与规格准备](internal/cloud/setup.go)自动创建/复用本池 VPC、vSwitch、SecurityGroup 与 Ubuntu 22.04 x86_64 cloud-init 镜像，自动发现最多 **5 种**可用 2 核 x86_64 非突发（排除 `ecs.t*` 及突发信用规格）且满足 `min_memory_gib` 的 Spot SKU；[`createInstancesLoop`](internal/cloud/aliyun.go) 跨 SKU 与可用区交换机轮询放置，优先申请 **`SpotDuration=1`**（1 小时保护期）并在遇到不支持或无库存错误时自动回退至 `SpotDuration=0`。镜像、规格、带宽、注册超时（运行时默认 `30m`）等可在 UI 覆盖。Agent bootstrap 的浏览器安装超时边界为 **15 分钟**（`SCAN_BROWSER_INSTALL_TIMEOUT` 默认 `15m`），避免慢速上游源阻断普通 Worker 注册。
 
-### 前端工作台 overhaul 与状态语义（PR #42, #47, #53）
+### 前端工作台重构与状态语义
 
-Web UI 升级为 **React 19.3 + Ant Design 6.6 + Vite 8** 四页签懒加载结构（`扫描任务` / `任务工作区` / `节点与设置` / `指纹库`），结合服务端性能改造：
+Web UI 采用 **React 19.3 + Ant Design 6.6 + Vite 8** 四页签懒加载结构（`扫描任务` / `任务工作区` / `节点与设置` / `指纹库`），结合服务端性能改造：
 
-- **终态语义解耦与 `no_progress` 协调**：运行终态 `completed` 表示全部计划任务均成功结束且无 `failed / cancelled` 步骤；目标侧的 HTTP 无响应、跨站/降级重定向阻断、WAF 拦截、`open_flood` 限流与部分覆盖由 `GET /api/runs/{id}/overview` 的 `target_alerts`（`jsonb_to_record` 单遍投影）独立呈现。主动指纹若因 `no_progress` 结束且无剩余规则，在 [`http_full.go`](internal/control/http_full.go) 升格为 `complete/identified`；若有剩余规则则保留 `coverage=partial` 与已识别结果。
-- **载荷瘦身与轮询收敛**：`/api/runs?summary=true` 配合 `run_summaries` 终态缓存消除重复资产表扫描；Control API 启用 `gzip.BestSpeed` 响应池压缩；工作区仅在运行活跃时以 **6s** 间隔轮询，终态自动停止轮询并通过 `useResultLoad` 补读最终证据。
+- **终态语义解耦与 `no_progress` 协调**：运行终态 `completed` 表示全部计划任务均成功结束且无 `failed / cancelled` 步骤；目标侧的 HTTP 无响应、跨站/降级重定向阻断、WAF 拦截、`open_flood` 限流与部分覆盖由 `GET /api/runs/{id}/overview` 的 `target_alerts`（`jsonb_to_record` 单遍投影）独立呈现。主动指纹若因 `no_progress` 结束且无剩余规则（且无失败/部分规则），在 [`http_full.go`](internal/control/http_full.go) 中升格 `coverage=complete`、`outcome` 按命中情况记为 `identified` 或 `processed`；若有剩余规则则保留 `coverage=partial` 与已识别结果（将 `incomplete` 修正为 `identified` / `processed`）。
+- **载荷瘦身与轮询收敛**：`GET /api/runs?summary=true` 配合 `run_summaries` 终态缓存消除重复资产表扫描；Control API 启用 `gzip.BestSpeed` 响应池压缩；工作区仅在运行活跃时以 **6s** 间隔轮询，终态自动停止轮询并通过 `useResultLoad` 补读最终证据。
 
-## 扫描流程、工具链与核心调度策略
+## 扫描流程与调度参数
 
 ### 从输入到结果
 
@@ -143,7 +152,7 @@ IPv4 / CIDR 的端口模式
 
 | 选项 | 新建任务默认 | 实际行为 |
 |---|---|---|
-| 被动指纹 | 开启 | 通过 `http-ir-passive-v1`（及兼容快照模式）复用响应头、HTML、标题、图标等证据匹配；基础采集仍有网络请求 |
+| 被动指纹 | 开启 | 通过 `http-ir-passive-v1`（及保留规则/兼容快照模式）复用响应头、HTML、标题、图标等证据匹配；基础采集仍有网络请求 |
 | 主动指纹 | 开启 | `NewActiveHTTPEngine` 按受控链路请求对应路径；无需先被动命中，已知产品仅提高优先级 |
 | JS/DOM | 关闭 | 采集 Wapp 运行时属性与 DOM 条件；单独开启使用 Chrome，与截图同时开启复用所选渲染器 |
 | 首页截图 | 关闭 | 保存 **1280×720 WebP**（Chrome 质量 75 / Obscura 无损，上限 768 KiB），不完整时显式标记 `partial` |
@@ -156,23 +165,23 @@ IPv4 / CIDR 的端口模式
 | 机制 | `cb183e0a` 默认值 / 规则 |
 |---|---|
 | 速度预设 `ScanSpeed` | 创建任务时冻结：`safe`（10k PPS / 5s / `safe` HTTP 10 RPS）；`fast-nomiss`（20k PPS / 5s / `fast-nomiss` 自适应最高 25 RPS）；`custom`（1k–20k PPS、2–5s、`safe` / `fast-nomiss`） |
-| 端口预算与弹性分片 | 未传 `ScanSpeed` 时，源码默认 **`20,000 PPS`**、`SCAN_PORT_SHARD_MAX` 上限 **`12 IP`**（经安全公式裁剪有效 `12 IP`）；`.env.example` 示例覆盖为 **`5,000 PPS / 4 IP`**。[`shardPortSeeds`](internal/control/admin.go) 按活跃扫描节点做单波次均衡分片（目标 `500s`，收尾等待默认 `5s`） |
-| 目标发现共享 PPS | `SCAN_TARGET_DISCOVERY_PPS` 未覆盖时跟随配置的扫描速率；在任务认领准入时读取 Control 当前配置，增加节点不突破单目标共享 PPS |
+| 端口预算与弹性分片 | 未传 `ScanSpeed` 时，源码默认 **`20,000 PPS`**、`SCAN_PORT_SHARD_MAX` 上限 **`12 IP`**（经安全公式 `(180-wait-30)*rate/(2*65535)` 裁剪后有效 `12 IP`，供 `/api/scheduler/status` 展示）；`.env.example` 覆盖 `SCAN_PORT_RATE_PPS=5000`、`SCAN_PORT_SHARD_MAX=4`。[`shardPortSeeds`](internal/control/admin.go) 按活跃扫描节点做单波次均衡分片（目标 `500s`，收尾等待默认 `5s`） |
+| 目标发现共享 PPS | `SCAN_TARGET_DISCOVERY_PPS`（`1000–200000`）未覆盖时跟随配置速率；在创建运行（上限裁剪 `rate_pps`）与任务认领配额准入（`acquireTaskQuota`）时读取 Control 当前配置，增加节点不突破单目标共享 PPS |
 | 固定服务微批 `service_batch` | 固定 **`32 端口`**微批（`fixed_microbatch`），冷启即 32 端口；单次原生探测超时 `1.5s`（含 HTTP 准入窗口 `7s`），深度 Nmap 兜底单端点上限 `4s` |
 | 服务优先 `service_pressure` | 对最旧服务队列做最多 **1,024** 候选的有界观察；等待 ≥ **30s** 且（端点 ≥ **8** 或估算工作 ≥ **90s**）时优先服务；回落条件等待 ≥ **10s** 且（端点 ≥ **4** 或估算工作 ≥ **45s**）；缓存 **5s**，Agent 偏好有效期 **20s** |
 | 任务租期与心跳 | `lease_until` 默认 **150s**，`rate_until` 默认 **105s**，`WorkerHeartbeatTimeout` **90s**；`claimTaskOnce` 支持最长 **1,000ms** 阻塞唤醒 |
 | 每 Agent 执行容量 | 总任务默认 **17**；`cmd/agent` CLI 默认 `AGENT_ENDPOINT_CONCURRENCY=16`（若直接调用 `agent.New` 且传入 `<=0` 则默认 **64**）；port **1**（connect 模式按 spec 上限 8）、service 默认 **3**（上限 **6**）、service 探测池总并发 **64 / 单 IP 4**、HTTP helper 默认 **2**（上限 **4**）、browser **1–4**（按可用内存伸缩）、PoC **1** |
-| 同目标并行额度 | `service_jobs` **4**，`web_jobs` 默认 **4**（`SCAN_TARGET_WEB_JOBS` 可选 **1–16**）；并行任务额度不突破单目标 IP 速率 |
+| 同目标并行额度 | `service_jobs` **4**，`web_jobs` 默认 **4**（`SCAN_TARGET_WEB_JOBS` 可选 **1–16**，认领配额时读取）；并行任务额度不突破单目标 IP 速率 |
 | HTTP 信用、Fetch 与许可 | 传统/fallback `http_permit`：`per_connect_ip_rps=10`、`cluster_rps=250`、`admission_burst=1`、有效期 **500ms**；信用租约：最多 **128** 槽、**15s** TTL、**110ms** 间隔、**90ms** 窗口；`agent-fetch-v1` 每活跃节点分配 **25** 条 lane（单节点 **250 RPS** 簇内共享，集群随节点扩展），`safe` 为 10 RPS / 1 并发、`fast-nomiss` 健康自适应 25 RPS / 2 并发，`maxFetchSequenceWindow=256` |
 | 完整 HTTP 预算 | 入口累计最多 **16,384** 请求、**32 段**、绝对 **20 分钟**（任务执行超时配置 1,260s），触顶记 `partial` |
 | 浏览器预算 | 累计最多 **96** 请求，入口累计 deadline **60s**；单次页面预算 JS/DOM **10s**、含截图 **25s**；资源优先级门控并发最多 **8**（低优 6），子资源单响应上限 **8 MiB**（页内保留总正文 **2 MiB**），空闲默认 **15s** 回收（`BROWSER_IDLE_SECONDS` 5–300） |
-| 高开放率 `open_flood` | 开放端口 **≥1,024** 触发且本轮粘性保留；普通目标指纹预算 **1,024**，洪泛目标默认 **64**（`SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT` 可配 **1–1,024**），`fast-nomiss` 亦遵守此上限，并在服务派生 HTTP 时过滤未知高端口 |
+| 高开放率 `open_flood` | 开放端口 **≥1,024** 触发且本轮粘性保留；普通目标指纹预算 **1,024**，洪泛目标默认 **64**（`SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT` 可配 **1–1,024**，在端口派生服务时读取），`fast-nomiss` 亦遵守此上限，并在派生 HTTP 时过滤未知高端口 |
 
 `service_pressure` 是有界积压样本，**不是总队列长度或 ETA**。HTTP 许可是协作式请求准入，不等于网络到达的精确滑动窗口 RPS；PPS 只是发包预算，不等于有效 SYN 吞吐或远端完整接收量。
 
-策略实现见 [自适应批次](internal/control/adaptive.go)、[速度档位](internal/control/scan_speed.go)、[服务压力](internal/control/service_pressure.go)、[目标策略](internal/control/target_policy.go)、[HTTP 许可](internal/control/http_budget.go)、[信用通道](internal/control/http_credit.go)、[Agent Fetch](internal/agent/http_fetch.go)。
+策略实现见[自适应批次](internal/control/adaptive.go)、[速度档位](internal/control/scan_speed.go)、[服务压力](internal/control/service_pressure.go)、[目标策略](internal/control/target_policy.go)、[HTTP 许可](internal/control/http_budget.go)、[信用通道](internal/control/http_credit.go)、[Agent Fetch](internal/agent/http_fetch.go)。
 
-## 构建、部署与快速上手
+## 快速上手与构建部署
 
 ### 环境与真实构建入口
 
@@ -199,9 +208,9 @@ go build -o bin/scan-server ./cmd/server
 sudo deploy/deploy-platform.sh --host scan.example.com
 ```
 
-`scan.example.com` 仅为控制面域名占位，部署时替换为自己的入口。脚本默认 HTTPS **`:8443`**，自动生成/保留 CA 与服务端证书、两个不同随机令牌和核心 `runtime.env`，安装 `scan-platform` systemd 服务；未传数据库连接串时尝试通过 [Compose](deploy/compose.yaml)启动 PostgreSQL 16。数据库默认仅绑定回环 **15439**，UI/API 同由 Control 托管。健康接口为 **`/api/health`**。
+`scan.example.com` 仅为控制面域名占位，部署时替换为自己的入口。脚本默认 HTTPS **`:8443`**，自动生成/保留 CA 与服务端证书、两个不同随机令牌和核心 `runtime.env`，安装 `scan-platform` systemd 服务；未传数据库连接串时尝试通过 [Compose](deploy/compose.yaml) 启动 PostgreSQL 16。数据库默认仅绑定回环 **15439**，UI/API 同由 Control 托管。健康接口为 **`/api/health`**。
 
-**“零环境变量”指无需手工注入云环境变量**；不是 Control 可以在没有数据库、认证与 TLS 配置时裸启动。部署参数、备份和原地升级语义见 [部署说明](docs/DEPLOYMENT.md)及[脚本](deploy/deploy-platform.sh)。
+**“零环境变量”指无需手工注入云环境变量**；不是 Control 可以在没有数据库、认证与 TLS 配置时裸启动。部署参数、备份和原地升级语义见[部署说明](docs/DEPLOYMENT.md)及[部署脚本](deploy/deploy-platform.sh)。
 
 ### 构建并发布 Worker 包
 
@@ -223,11 +232,11 @@ sudo deploy/deploy-platform.sh --host scan.example.com
 | `bin/masscan/masscan-source-1.3.2-scan-platform.tar.gz` 及校验文件 | 对应 Masscan 源码、补丁和分发合规材料，需与扫描器一起发布 |
 | `web/dist` | 单独通过 npm 构建的 UI，发布脚本不会替代前端构建 |
 
-发布包**不包含 Chrome 二进制**。bootstrap 先安装系统 Nmap 及数据并完成身份校验，再为可选浏览器安装设置默认 **15 分钟**（`SCAN_BROWSER_INSTALL_TIMEOUT`）进程组边界；超时或失败仅清除 `browser_ready` 标记，普通 Agent 仍可注册。Chrome 安装支持 Ubuntu 22.04+ / Debian 12+ amd64 与 systemd，最低版本由 [runtime.json](deploy/browser/runtime.json)规定。
+发布包**不包含 Chrome 二进制**。bootstrap 先安装系统 Nmap 及数据并完成身份校验，再为可选浏览器安装设置默认 **15 分钟**（`SCAN_BROWSER_INSTALL_TIMEOUT`）进程组边界；超时或失败仅清除 `browser_ready` 标记，普通 Agent 仍可注册。Chrome 安装支持 Ubuntu 22.04+ / Debian 12+ amd64 与 systemd，最低版本由 [runtime.json](deploy/browser/runtime.json) 规定。
 
 ### 平台配置阿里云与接入手动 Worker
 
-1. 在 **节点与设置（Workers）→ 阿里云账号**验证并保存 AK/SK 或 STS 凭据；默认 `auto` 模式可热切换为 `aliyun`。
+1. 在 **节点与设置 → 阿里云账号**验证并保存 AK/SK 或 STS 凭据；默认 `auto` 模式可热切换为 `aliyun`。
 2. 在资源配置中核对地域/可用区、入口、CA 与包信息，建议将**最小内存设为 `4 GiB`**（代码最低默认仍为 `2 GiB`）。
 3. 一键准备网络创建/复用 VPC、vSwitch、SecurityGroup 并发现多 SKU；设置期望节点数启动池，等待注册、工具能力与 `browser_ready` 后创建扫描任务。
 4. 停池通过平台执行，观察排空、两次直接 `DescribeInstances` 释放确认与 `target_quotas` 回收。
@@ -245,26 +254,26 @@ AGENT_CA_FILE=certs/control-ca.crt
 
 ### 常用配置与默认值
 
-下表严格区分**源码默认值**与 [`.env.example`](.env.example) 示例覆盖值：源码端口速率默认为 `20000`、片宽上限 `12`，而 `.env.example` 显式覆盖为 `5000 / 5000 / 4`，并预设 `aliyun`、`cn-hangzhou`、50 Mbps 带宽及 `12m` 注册超时。复制开发配置时请逐项核对。
+下表严格区分**源码默认值**与 [`.env.example`](.env.example) 示例覆盖值：源码端口速率默认为 `20000`、片宽上限 `12`，而 `.env.example` 显式覆盖为 `SCAN_PORT_RATE_PPS=5000`、`SCAN_TARGET_DISCOVERY_PPS=5000`、`SCAN_PORT_SHARD_MAX=4`，并预设 `aliyun`、`cn-hangzhou`、50 Mbps 带宽及 `12m` 注册超时。复制开发配置时请逐项核对。
 
 | 位置 | 配置 | 默认 / 语义 |
 |---|---|---|
 | Control | `DATABASE_URL`、`SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN` | 必填；管理与 Join 使用不同秘密 |
-| Control | `SCAN_DB_MAX_CONNS` | 源码默认 `10`（也可通过 `DATABASE_URL` 的 `pool_max_conns` 指定）；保护低内存宿主 |
+| Control | `SCAN_DB_MAX_CONNS` | 源码默认 `10`（`MinConns=2`；也可通过 `DATABASE_URL` 的 `pool_max_conns` 指定）；保护低内存宿主 |
 | Control | `SCAN_LISTEN_ADDR`、`SCAN_STATIC_DIR` | `:8080`、`web/dist`；部署脚本监听 `:8443` |
 | Control | `SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE` | TLS cert/key 成对提供；公开 CA 用于 Worker 信任，不能包含私钥 |
 | Control | `SCAN_DOWNLOAD_DIR` | 未设置时若工作目录存在 `downloads/` 则启用；自动扫描包及计算摘要 |
 | Control | `SCAN_CLOUD_PROVIDER` | 未设置或 `auto`：有已保存账号启用云模式，否则 `manual`；显式 `manual/aliyun` 锁定 |
 | Control | `SCAN_CREDENTIAL_KEY_FILE` | `data/cloud-credentials.key`，自动创建 `0600`，需与数据库一起备份 |
-| Control | `SCAN_ALI_REGION`、`SCAN_ALI_ZONE_ID` | 未覆盖时探测 metadata，再回退 `cn-beijing / cn-beijing-h`（`.env.example` 为 `cn-hangzhou`） |
+| Control | `SCAN_ALI_REGION`、`SCAN_ALI_ZONE_ID` | 未覆盖时探测 metadata，再回退 `cn-beijing / cn-beijing-h`（`.env.example` 为 `cn-hangzhou / cn-hangzhou-h`） |
 | Control | `SCAN_ALI_MIN_MEMORY_GIB`、`SCAN_ALI_PUBLIC_BANDWIDTH_MBIT` | 源码默认 `2`、`10`（`.env.example` 带宽为 `50`）；推荐扫描节点设 `4 GiB` |
-| Control | `SCAN_ALI_REGISTRATION_TIMEOUT` | 源码默认 `30m`（限 `5m–60m`，`.env.example` 为 `12m`） |
-| Control | `SCAN_PORT_RATE_PPS`、`SCAN_PORT_WAIT_SECONDS`、`SCAN_PORT_SHARD_MAX` | 未指定 `ScanSpeed` 时，源码默认 `20000 / 5 / 12`；`.env.example` 示例覆盖为 `5000 / 4`；创建任务时冻结入载荷 |
-| Control | `SCAN_TARGET_DISCOVERY_PPS`、`SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT`、`SCAN_TARGET_WEB_JOBS` | 目标 PPS 未覆盖时跟随配置速率；后两项默认 `64 / 4`。**均在认领/准入期读取 Control 当前配置** |
+| Control | `SCAN_ALI_REGISTRATION_TIMEOUT` | 运行时默认 `30m`（限 `5m–60m`，`.env.example` 与直接调用 `registrationWait()` 为 `12m`） |
+| Control | `SCAN_PORT_RATE_PPS`、`SCAN_PORT_WAIT_SECONDS`、`SCAN_PORT_SHARD_MAX` | 未指定 `ScanSpeed` 时，源码默认 `20000 / 5 / 12`；`.env.example` 覆盖为 `5000 / 未覆盖(默认 5) / 4`；创建任务时冻结入载荷 |
+| Control | `SCAN_TARGET_DISCOVERY_PPS`、`SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT`、`SCAN_TARGET_WEB_JOBS` | 目标 PPS 未覆盖时跟随配置速率（`.env.example` 设为 `5000`）；后两项默认 `64 / 4`。分别在**派生服务 / 认领准入期**读取 Control 当前配置 |
 | Control / Agent | `SCAN_ALLOW_PRIVATE_TARGETS` | 默认 `false`；私网/回环验证需两端显式开启，文档网段前缀、链路本地、组播、未指定及云 metadata 仍始终阻断（不覆盖全部 IANA 保留地址） |
 | Agent | `AGENT_MAX_TASKS`、`AGENT_ENDPOINT_CONCURRENCY`、`AGENT_MAX_SERVICE_TASKS` | CLI 默认 `17 / 16 / 3`（`agent.New` 中 `EndpointConcurrency<=0` 回落为 `64`） |
 | Agent | `HTTPX_MAX_PROCESSES`、`HTTPX_THREADS`、`SCAN_BROWSER_INSTALL_TIMEOUT` | 默认 `2 / 8 / 15m`（前两项上限 `4 / 16`） |
-| Agent | `WEB_SCREENSHOT_ENGINE`、`BROWSER_IDLE_SECONDS` | 默认 `chrome`、`15`（限 `5–300`）；Agent 现已将 `BROWSER_IDLE_SECONDS` 与 `WEB_BROWSER_*` 转发给浏览器 helper |
+| Agent | `WEB_SCREENSHOT_ENGINE`、`BROWSER_IDLE_SECONDS` | 默认 `chrome`、`15`（限 `5–300`）；Agent 将 `BROWSER_IDLE_SECONDS` 与 `WEB_BROWSER_*` 转发给浏览器 helper |
 | Agent | `WEB_PROBE_BINARY`、`FINGERPRINT_WORKER_BINARY`、`NMAP_BINARY`、`NUCLEI_BINARY` | 默认按 PATH 或约定路径发现对应可执行文件 |
 | Control | `FINGERPRINT_CHECKER_BINARY` | 默认使用 Control 同级 `tools/fingerprint-worker`，供完整规则包更新校验 |
 
@@ -273,18 +282,18 @@ AGENT_CA_FILE=certs/control-ca.crt
 | 接口 | 用途与权限 |
 |---|---|
 | `GET /api/health` | 数据库与服务健康 |
-| `POST /api/runs`、`GET /api/runs?summary=true`、`GET /api/runs/{id}` | 管理员创建、精简列表（含 `run_summaries` 缓存）与详情 |
+| `POST /api/runs`、`GET /api/runs?summary=true`、`GET /api/runs/{id}` | 管理员创建、精简列表（含 `run_summaries` 缓存）与详情（另有 `pause`/`resume`/`cancel`、`DELETE`、`poc-policy`） |
 | `GET /api/runs/{id}/overview` | 管理员分阶段执行进度、耗时、HTTP Fetch 计数及 `target_alerts` 目标告警 |
 | `GET /api/runs/{id}/results`、`/ports`、`/http`、`/findings`、`/export` | 管理员分页结果、漏洞与导出 |
-| `GET /api/observations/{id}/screenshot` | 管理员鉴权获取 WebP 原图或 PNG 缩略图（`?thumbnail=true`） |
-| `GET /api/library/sources/{id}/incremental` | 管理员查看来源增量 IR 更新与本地修改保护记录 |
+| `GET /api/observations/{id}`、`GET /api/observations/{id}/screenshot` | 管理员获取单条观察详情、WebP 原图或 PNG 缩略图（`?thumbnail=true`） |
+| `POST /api/library/sources/{id}/update`、`GET /api/library/sources/{id}/incremental`、`.../incremental/{snapshot}` | 管理员触发来源更新、查看增量 IR 更新记录与不可变快照（含本地修改保护） |
 | `GET /api/scheduler/status`、`GET /api/storage/status` | 管理员调度、共享许可（含活跃 Fetch 节点并发）与存储状态 |
-| `POST /api/workers/{id}/maintenance`、`GET/PATCH /api/worker-pool` | 管理员节点维护（带 `expected_session_id`）与池配置（带 `expected_generation`） |
-| `GET/PUT/DELETE /api/cloud/aliyun`、`POST /api/cloud/aliyun/verify`、`POST /api/worker-pool/setup-cloud` | 管理员云账号配置、验证与网络准备 |
+| `GET /api/workers`、`POST /api/workers/{id}/maintenance`、`GET/PATCH /api/worker-pool` | 管理员节点列表、维护（关闭维护必填 `expected_session_id`）与池配置（`PATCH` 必填 `expected_generation`） |
+| `GET/PUT/DELETE /api/cloud/aliyun`、`POST /api/cloud/aliyun/verify`、`GET /api/cloud/aliyun/instances`、`POST /api/worker-pool/setup-cloud` | 管理员云账号配置、验证、实例查询与网络准备 |
 | `POST /api/workers/register`、`POST /api/workers/heartbeat` | Join 引导注册与 Worker 会话心跳 |
-| `POST /api/tasks/claim`、`/api/tasks/{id}/renew`、`/http-permit`、`/http-ownership`、`/batches`、`/complete`、`/release`、`POST /api/http-clock` | Worker 会话执行、信用/所有权准入与时钟校准协议 |
+| `POST /api/tasks/claim`、`GET /api/tasks/{id}/fingerprint-bundle` 与 `/rules`、`POST /api/tasks/{id}/renew`、`/http-permit`、`/http-ownership`、`/batches`、`/complete`、`/release`、`POST /api/http-ownership/status`、`POST /api/http-clock` | Worker 任务认领/规则获取、会话续约、信用/所有权准入、批量上传与 PG 时钟查询协议 |
 
-完整接口见 [API 文档](docs/API.md)，路由以 [server.go](internal/control/server.go)为准。升级采用 **维护 → 等待 `active_tasks=0` → 确认旧进程退出 → 替换并重启 → 校验新 session、能力与自然心跳 → 恢复调度**，先小批再推进。
+完整接口见 [API 文档](docs/API.md)，路由以 [server.go](internal/control/server.go) 为准。升级采用 **维护 → 等待 `active_tasks=0` → 确认旧进程退出 → 替换并重启 → 校验新 session、能力与自然心跳 → 恢复调度**，先小批再推进。
 
 ## 脱敏实测数据与口径
 
@@ -314,11 +323,11 @@ AGENT_CA_FILE=certs/control-ca.crt
 
 阶段时间彼此重叠，不能直接相加为串行耗时。本轮共发现 **3,879** 个开放端口，`http_fetch_checkpoints` 记录 `actual_wire_requests=6,669`、`reused_requests=261`、`782` 次检查点；PG `accepted service` 原生+兜底合计识别 **621/1,199（51.8%）**，`timeout=0`、`skipped_by_policy=1`。
 
-### PR #56 SPA 渲染专项改善对比（`61d6c1a1` → `cb183e0a`）
+### SPA 渲染专项改善对比（`61d6c1a1` → `cb183e0a`）
 
 在同一授权 `/24` 环境对比 PR #55 末版（`61d6c1a1`）与 PR #56（`cb183e0a`）：
 
-| 指标（PG `browser.attempts` / API `/http`） | `61d6c1a1` | **`cb183e0a`（PR #56）** | 变化 |
+| 指标（PG `browser.attempts` / API `/http`） | `61d6c1a1` | **`cb183e0a`** | 变化 |
 |---|---:|---:|---|
 | `fetch_sequence_evicted` 失败子资源 / 受影响页面 | `269 / 69` | **`0 / 0`** | **`-100%` 彻底归零** |
 | `browser.attempts` 总失败子资源 / 总子资源 | `288 / 1,216` | **`16 / 1,306`** | **`-94.4%`** |
@@ -364,9 +373,9 @@ npm test --prefix web
 npm run build --prefix web
 ```
 
-基准对照与本地回归入口见 [bench/run_benchmark.sh](bench/run_benchmark.sh) 与 [bench/diff_baseline.go](bench/diff_baseline.go)；失败的实验境界与止损记录统一保留在 [IMPOSSIBLE.md](IMPOSSIBLE.md)。**当前代码树没有 GitHub Actions workflow**，合并前依赖本地定版测试、基准回归与人工独立审查。
+基准对照与本地回归入口见 [bench/run_benchmark.sh](bench/run_benchmark.sh) 与 [bench/diff_baseline.go](bench/diff_baseline.go)；失败的实验边界与止损记录统一保留在 [IMPOSSIBLE.md](IMPOSSIBLE.md)。**当前代码树没有 GitHub Actions workflow**，合并前依赖本地定版测试、基准回归与人工独立审查。
 
-## 当前边界与后续优化方向
+## 当前边界与后续方向
 
 以下是基于 `cb183e0a` 实现与 10 节点实测确认的剩余边界与优化方向，**不超出实测证据外推**：
 
@@ -381,13 +390,15 @@ npm run build --prefix web
 |---|---|
 | [部署与升级](docs/DEPLOYMENT.md) / [Web helpers](deploy/WEB_HELPERS.md) | 环境配置、包构建、能力协议、维护与备份 |
 | [任务管理](docs/TASK_OPERATIONS.md) / [API](docs/API.md) | 复制、导出、终态清理与接口 |
+| [前端重构记录](docs/frontend-overhaul-v2.md) / [工作台设计（早期参考）](docs/WORKBENCH.md) | React 19 + AntD 6 四页签工作台改造及早期信息组织设计 |
+| [弹性速度档位](docs/opt-scale-60s.md) / [V2 架构基线（历史设计）](docs/SCAN_ARCHITECTURE_V2.md) | 速度预设与早期架构设计背景；默认值以当前源码及本 README 为准 |
 | [HTTP 选项与截图](docs/HTTP_BROWSER.md) / [浏览器验证](docs/HTTP_BROWSER_VALIDATION.md) | 四种选项、WebP 截图持久化、鉴权与有限验证 |
 | [HTTP 执行方案](docs/HTTP_FINGERPRINT_FULL_IMPLEMENTATION.md) / [规则包](docs/FINGERPRINT_BUNDLES.md) | 快照、进度、主动/被动语义与来源；旧文档中的默认数值须结合本 README 基线与当前源码阅读 |
 | [Nuclei 目录策略](docs/NUCLEI_POC_CATALOG.md) / [规则管理](docs/RULE_LIBRARY.md) | 用途分类、执行子集、产品匹配与风险 |
-| [P1 调度](docs/P1_SCHEDULING.md) / [P2 执行资源](docs/P2_EXECUTION.md) | 调度与资源设计背景，具体默认值以当前代码为准 |
+| [P1 调度](docs/P1_SCHEDULING.md) / [P2 执行资源](docs/P2_EXECUTION.md) / [早期 1000 IP 验收](docs/SCAN_SPEED_VALIDATION.md) | 调度、资源与早期测速背景，具体默认值与最新基线以当前代码为准 |
 | [Obscura](deploy/obscura/README.md) / [整合验证](docs/validation/obscura-integration/REPORT.md) | 显式配置、兼容范围与隔离验收边界 |
 | [失败边界登记本](IMPOSSIBLE.md) / [基准套件](bench/README.md) | 已否决方案（KILL）实测记录与本地性能基准验证方法 |
 
 TCP 全端口执行器当前只支持 IPv4；受限指纹、无响应、超时和未执行分别保留覆盖状态。网页内容受同源、时间、请求与图片预算限制，不能保证任意页面完整渲染。当前不提供百万 IP 持续负载容量保证。
 
-外部工具与规则数据保留各自上游条款；Masscan 分发需同时提供对应源码与 AGPL 材料，HTTP/Fingers 来源数据不因 matcher 的许可证而自动获得统一许可。对外分发预构建 helper/规则包前核对各来源条款，参见 [第三方声明](internal/rulelib/THIRD_PARTY_NOTICES.md)与 [Masscan 源码说明](deploy/masscan/SOURCE.md)。
+外部工具与规则数据保留各自上游条款；Masscan 分发需同时提供对应源码与 AGPL 材料，HTTP/Fingers 来源数据不因 matcher 的许可证而自动获得统一许可。对外分发预构建 helper/规则包前核对各来源条款，参见[第三方声明](internal/rulelib/THIRD_PARTY_NOTICES.md)与 [Masscan 源码说明](deploy/masscan/SOURCE.md)。
