@@ -165,7 +165,7 @@ IPv4 / CIDR 的端口模式
 | 同目标并行额度 | `service_jobs` **4**，`web_jobs` 默认 **4**（`SCAN_TARGET_WEB_JOBS` 可选 **1–16**）；并行任务额度不突破单目标 IP 速率 |
 | HTTP 信用、Fetch 与许可 | 传统/fallback `http_permit`：`per_connect_ip_rps=10`、`cluster_rps=250`、`admission_burst=1`、有效期 **500ms**；信用租约：最多 **128** 槽、**15s** TTL、**110ms** 间隔、**90ms** 窗口；`agent-fetch-v1` 每活跃节点分配 **25** 条 lane（单节点 **250 RPS** 簇内共享，集群随节点扩展），`safe` 为 10 RPS / 1 并发、`fast-nomiss` 健康自适应 25 RPS / 2 并发，`maxFetchSequenceWindow=256` |
 | 完整 HTTP 预算 | 入口累计最多 **16,384** 请求、**32 段**、绝对 **20 分钟**（任务执行超时配置 1,260s），触顶记 `partial` |
-| 浏览器预算 | 累计最多 **96** 请求，入口累计 deadline **60s**；单次页面预算 JS/DOM **10s**、含截图 **20s**；资源优先级门控并发最多 **8**（低优 6），子资源单响应上限 **8 MiB**（页内保留总正文 **2 MiB**），空闲默认 **15s** 回收（`BROWSER_IDLE_SECONDS` 5–300） |
+| 浏览器预算 | 累计最多 **96** 请求，入口累计 deadline **60s**；单次页面预算 JS/DOM **10s**、含截图 **25s**；资源优先级门控并发最多 **8**（低优 6），子资源单响应上限 **8 MiB**（页内保留总正文 **2 MiB**），空闲默认 **15s** 回收（`BROWSER_IDLE_SECONDS` 5–300） |
 | 高开放率 `open_flood` | 开放端口 **≥1,024** 触发且本轮粘性保留；普通目标指纹预算 **1,024**，洪泛目标默认 **64**（`SCAN_OPEN_FLOOD_FINGERPRINT_LIMIT` 可配 **1–1,024**），`fast-nomiss` 亦遵守此上限，并在服务派生 HTTP 时过滤未知高端口 |
 
 `service_pressure` 是有界积压样本，**不是总队列长度或 ETA**。HTTP 许可是协作式请求准入，不等于网络到达的精确滑动窗口 RPS；PPS 只是发包预算，不等于有效 SYN 吞吐或远端完整接收量。
