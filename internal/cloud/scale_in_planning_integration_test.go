@@ -212,7 +212,8 @@ func (p *poolTestPoolFixture) patch(desired int, enabled bool, expected int64) {
 		p.t.Fatal(err)
 	}
 	r := httptest.NewRequest("PATCH", "/api/worker-pool", bytes.NewReader(body))
-	r.Header.Set("Authorization", "Bearer poolTest-admin")
+	r.AddCookie(loginCloudTestAdmin(p.t, p.s.Handler(), cloudTestAdminUsername, cloudTestAdminPassword))
+	r.Header.Set("X-Requested-With", "XMLHttpRequest")
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	p.s.Handler().ServeHTTP(w, r)

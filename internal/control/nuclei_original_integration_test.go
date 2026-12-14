@@ -32,7 +32,9 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 	query := parsed.Query()
 	query.Set("search_path", schemaName)
 	parsed.RawQuery = query.Encode()
-	server, err := New(ctx, parsed.String(), "admin-original", "join-original")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	server, err := New(ctx, parsed.String(), "join-original")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +44,9 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 		adminDB.Close()
 	})
 	handler := server.Handler()
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	var run Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-original", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "original capability", "targets": []string{"93.184.216.21"}, "modes": []string{"http"}, "poc_enabled": true,
 	}, http.StatusCreated, &run)
 
@@ -51,7 +54,7 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 	var imported struct {
 		Count int `json:"count"`
 	}
-	callAPI(t, handler, http.MethodPost, "/api/library/import", "admin-original", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/import", adminCookie, map[string]any{
 		"format": "nuclei", "content": template, "execution_profile": rulelib.NucleiExecutionProfileHTTPBasic,
 	}, http.StatusCreated, &imported)
 	if imported.Count != 1 {
@@ -60,16 +63,16 @@ func TestOriginalNucleiCapabilityClaim(t *testing.T) {
 	var library struct {
 		Items []ruleSummary `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?kind=poc&q=fixture-original", "admin-original", nil, http.StatusOK, &library)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?kind=poc&q=fixture-original", adminCookie, nil, http.StatusOK, &library)
 	if len(library.Items) != 1 || library.Items[0].ExecutionProfile != rulelib.NucleiExecutionProfileHTTPBasic ||
 		library.Items[0].TemplateID != "fixture-original" || library.Items[0].ContentSHA256 == "" || !library.Items[0].ExecutionAvailable {
 		t.Fatalf("unexpected imported original rule: %#v", library)
 	}
-	callAPI(t, handler, http.MethodPatch, "/api/library/"+url.PathEscape(library.Items[0].ID), "admin-original", map[string]any{
+	callAdminAPI(t, handler, http.MethodPatch, "/api/library/"+url.PathEscape(library.Items[0].ID), adminCookie, map[string]any{
 		"enabled": true, "expected_revision": 1,
 	}, http.StatusOK, nil)
 	var snapshotRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-original", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "original snapshot", "targets": []string{"93.184.216.21"}, "modes": []string{"http"}, "poc_enabled": true,
 		// The fixture has no purpose signal beyond product identity, so the
 		// conservative policy requires an explicit selection.

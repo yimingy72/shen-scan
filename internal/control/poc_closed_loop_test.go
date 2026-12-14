@@ -125,6 +125,8 @@ http:
 
 func TestNucleiPoCClosedLoopPromoteBatchAndDefaults(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "poc_closed_loop")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
+	const fixtureRev = "1111111111111111111111111111111111111111"
 
 	// Seed compatible and incompatible catalog entries directly into source catalog.
 	compatibleTemplate := `id: benign-minio-fixture
@@ -158,7 +160,7 @@ http:
 		Template:  compatibleTemplate,
 		Upstream: &rulelib.Upstream{
 			SourceID: rulesource.NucleiID,
-			Revision: "rev-1",
+			Revision: fixtureRev,
 			Path:     "http/cves/2026/benign-minio-fixture.yaml",
 			SHA256:   compatibleSHA,
 		},
@@ -194,18 +196,18 @@ http:
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO rule_sources (id, name, repository, revision, converter_version, status)
-		VALUES ('nuclei-templates', 'Nuclei Templates', 'https://github.com/projectdiscovery/nuclei-templates', 'rev-1', $1, 'ready')
+		VALUES ('nuclei-templates', 'Nuclei Templates', 'https://github.com/projectdiscovery/nuclei-templates', $1, $2, 'ready')
 		ON CONFLICT (id) DO UPDATE SET revision = EXCLUDED.revision, converter_version = EXCLUDED.converter_version, status = EXCLUDED.status`,
-		rulesource.ConverterVersion); err != nil {
+		fixtureRev, rulesource.ConverterVersion); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO rule_source_files (source_id, revision, path, sha256, data, is_template)
-		VALUES ('nuclei-templates', 'rev-1', $1, $2, $3, true)
+		VALUES ('nuclei-templates', $1, $2, $3, $4, true)
 		ON CONFLICT (source_id, revision, path) DO UPDATE SET data = EXCLUDED.data, sha256 = EXCLUDED.sha256`,
-		compatibleRule.Upstream.Path, compatibleSHA, []byte(compatibleTemplate)); err != nil {
+		fixtureRev, compatibleRule.Upstream.Path, compatibleSHA, []byte(compatibleTemplate)); err != nil {
 		t.Fatal(err)
 	}
-	if err := persistSourceCatalog(ctx, tx, "nuclei-templates", "rev-1", rulesource.ConverterVersion, "", "", []rulelib.Rule{compatibleRule, unsupportedRule}, map[string]string{}, &ruleSourceStats{}); err != nil {
+	if err := persistSourceCatalog(ctx, tx, "nuclei-templates", fixtureRev, rulesource.ConverterVersion, "", "", []rulelib.Rule{compatibleRule, unsupportedRule}, map[string]string{}, &ruleSourceStats{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -214,7 +216,7 @@ http:
 
 	// Verify filtered catalog returns only compatible PoC when requested.
 	req := httptest.NewRequest(http.MethodGet, "/api/library/sources/nuclei-templates/catalog?compatible=true&exclude_kind=http", nil)
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -244,7 +246,8 @@ http:
 		},
 	})
 	req = httptest.NewRequest(http.MethodPost, "/api/library/sources/nuclei-templates/catalog/promote", bytes.NewReader(promoteBody))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -269,7 +272,8 @@ http:
 	// Default new run must keep poc_enabled=false and poc_rules_count=0.
 	runDefaultBody := `{"name":"default-no-poc","targets":"127.0.0.1"}`
 	req = httptest.NewRequest(http.MethodPost, "/api/runs", bytes.NewReader([]byte(runDefaultBody)))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -287,7 +291,8 @@ http:
 	// Explicit poc_enabled=true freezes the promoted PoC and exposes poc_rules_count >= 1.
 	runEnabledBody := `{"name":"poc-enabled-run","targets":"127.0.0.1","poc_enabled":true}`
 	req = httptest.NewRequest(http.MethodPost, "/api/runs", bytes.NewReader([]byte(runEnabledBody)))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -308,7 +313,8 @@ http:
 		"enabled": false,
 	})
 	req = httptest.NewRequest(http.MethodPost, "/api/library/batch-enable", bytes.NewReader(batchDisable))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -334,6 +340,7 @@ func TestConverterVersionAndDeterministicDedupSQL(t *testing.T) {
 
 func TestOverviewUpstreamCompatibleCountNotClearedByWappalyzer(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "overview_compat_multi_source")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := t.Context()
 	tx, err := server.db.Begin(ctx)
 	if err != nil {
@@ -375,7 +382,7 @@ func TestOverviewUpstreamCompatibleCountNotClearedByWappalyzer(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/library/overview", nil)
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

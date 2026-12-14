@@ -21,6 +21,7 @@ func TestLiveRuleSourcesAndClaimCapacity(t *testing.T) {
 		t.Skip("RULESOURCE_LIVE_TEST is not set")
 	}
 	server, handler := newPolicyTestServer(t, "source_live_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	wappalyzer, err := rulesource.Fetch(ctx, rulesource.WappalyzerID)
@@ -51,7 +52,7 @@ func TestLiveRuleSourcesAndClaimCapacity(t *testing.T) {
 		"instance_id": "capacity-worker", "hostname": "local", "agent_version": "test", "session_id": "capacity-session", "spec": map[string]any{},
 	}, http.StatusOK, &worker)
 	var run Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "claim capacity", "targets": []string{"https://capacity.example"}, "modes": []string{"http"}, "poc_enabled": true,
 	}, http.StatusCreated, &run)
 	claimBody := map[string]any{"worker_id": worker.WorkerID, "session_id": "capacity-session", "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "fingerprint_bundle": webevidence.FingerprintBundle, "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": "capacity-claim", "types": []string{"http"}, "supports_httpx_cff": true}
@@ -82,7 +83,7 @@ func TestLiveRuleSourcesAndClaimCapacity(t *testing.T) {
 		wappalyzer.Total, len(wappalyzer.Rules), skippedCount(wappalyzer.Skipped), nuclei.Total, len(nuclei.Rules), skippedCount(nuclei.Skipped),
 		uncompressed.Body.Len(), compressedBytes)
 	var refRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "claim reference capacity", "targets": []string{"https://capacity-ref.example"}, "modes": []string{"http"}, "poc_enabled": true,
 	}, http.StatusCreated, &refRun)
 	refBody := map[string]any{"worker_id": worker.WorkerID, "session_id": "capacity-session", "service_profile": "nmap-light-v1", "web_evidence_profile": webevidence.Profile, "web_enrichment_profile": webevidence.EnrichmentProfile, "fingerprint_bundle": webevidence.FingerprintBundle, "supports_confirmed_stop": true, "supports_http_request_budget": true, "request_id": "capacity-ref-claim", "types": []string{"http"}, "use_rule_sets": true, "supports_httpx_cff": true}

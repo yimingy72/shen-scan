@@ -38,6 +38,7 @@ func TestIntegrationRendererAgentControl(t *testing.T) {
 				t.Setenv("WEB_PROBE_BINARY", helper)
 				t.Setenv("WEB_SCREENSHOT_ENGINE", engine)
 				s, h := newPolicyTestServer(t, "renderer_integration")
+				adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 				ctx := context.Background()
 				query := func(q string, args ...any) {
 					t.Helper()
@@ -153,7 +154,7 @@ func TestIntegrationRendererAgentControl(t *testing.T) {
 					t.Fatal(err)
 				}
 				var detail Observation
-				callAPI(t, h, "GET", "/api/observations/"+assetID, "admin-policy", nil, 200, &detail)
+				callAdminAPI(t, h, "GET", "/api/observations/"+assetID, adminCookie, nil, 200, &detail)
 				if detail.Screenshot == nil || detail.Screenshot.State != state || detail.Screenshot.Width != 1280 || detail.Screenshot.Height != 720 || strings.Contains(detail.Evidence, `"png"`) {
 					t.Fatalf("invalid persisted metadata: %+v", detail)
 				}
@@ -174,7 +175,7 @@ func TestIntegrationRendererAgentControl(t *testing.T) {
 					for _, authorized := range []bool{false, true} {
 						request := httptest.NewRequest("GET", path, nil)
 						if authorized {
-							request.Header.Set("Authorization", "Bearer admin-policy")
+							request.AddCookie(adminCookie)
 						}
 						response := httptest.NewRecorder()
 						h.ServeHTTP(response, request)
@@ -256,7 +257,7 @@ func TestIntegrationRendererAgentControl(t *testing.T) {
 				}
 				query(`UPDATE tasks SET accepted_attempt_no=2 WHERE id='shot-parent'`)
 				request := httptest.NewRequest("GET", "/api/observations/"+assetID+"/screenshot", nil)
-				request.Header.Set("Authorization", "Bearer admin-policy")
+				request.AddCookie(adminCookie)
 				response := httptest.NewRecorder()
 				h.ServeHTTP(response, request)
 				if response.Code != 404 {

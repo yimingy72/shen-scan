@@ -431,6 +431,20 @@ ensure_trailing_newline() {
   fi
 }
 
+write_admin_credentials_file() {
+  local admin_user="$1" admin_password="$2"
+  local cred_file="${INSTALL_DIR}/admin-credentials"
+  log "写入初始管理员凭据: ${cred_file}（0600，首次登录后请修改密码）"
+  umask 077
+  cat > "${cred_file}.next" <<EOF
+# Shen-Scan 初始管理员凭据（仅用于首次初始化；登录后建议在平台修改密码）
+SCAN_ADMIN_USERNAME=${admin_user}
+SCAN_ADMIN_PASSWORD=${admin_password}
+EOF
+  chmod 0600 "${cred_file}.next"
+  mv "${cred_file}.next" "$cred_file"
+}
+
 prepare_runtime_env() {
   local env_file="${INSTALL_DIR}/runtime.env"
   local ts
@@ -462,8 +476,24 @@ prepare_runtime_env() {
         appended=1
       fi
     done
+    # 若从旧版令牌部署升级且尚未配置初始管理员密码，则补齐以支持首次库内初始化（已有 DB 账号时不覆盖）。
+    if ! env_has_key "$env_file" "SCAN_ADMIN_PASSWORD"; then
+      local upg_user="admin" upg_password
+      if env_has_key "$env_file" "SCAN_ADMIN_USERNAME"; then
+        upg_user="$(env_get_val "$env_file" "SCAN_ADMIN_USERNAME")"
+      else
+        [[ "$appended" -eq 0 ]] && ensure_trailing_newline "$env_file"
+        printf 'SCAN_ADMIN_USERNAME=%s\n' "$upg_user" >> "$env_file"
+        appended=1
+      fi
+      upg_password="$(random_hex 16)"
+      [[ "$appended" -eq 0 ]] && ensure_trailing_newline "$env_file"
+      printf 'SCAN_ADMIN_PASSWORD=%s\n' "$upg_password" >> "$env_file"
+      appended=1
+      write_admin_credentials_file "$upg_user" "$upg_password"
+    fi
     if [[ "$appended" -eq 1 ]]; then
-      log "已补齐缺失的核心路径项到 ${env_file}"
+      log "已补齐缺失的核心配置项到 ${env_file}"
     fi
     chmod 0600 "$env_file"
     FRESH_INSTALL=0
@@ -476,16 +506,20 @@ prepare_runtime_env() {
     DATABASE_URL="postgres://scanner:change-me@127.0.0.1:15439/scanner?sslmode=disable"
   fi
 
-  local admin_token join_token
-  admin_token="$(random_hex 32)"
+  local admin_user admin_password join_token
+  admin_user="admin"
+  admin_password="$(random_hex 16)"
   join_token="$(random_hex 32)"
+
+  write_admin_credentials_file "$admin_user" "$admin_password"
 
   log "写入精简核心 ${env_file}（零云环境变量）"
   umask 077
   cat > "${env_file}.next" <<EOF
 # Shen-Scan 核心运行配置（零云环境变量：阿里云账号与资源请直接在平台 UI 配置）
 DATABASE_URL=${DATABASE_URL}
-SCAN_ADMIN_TOKEN=${admin_token}
+SCAN_ADMIN_USERNAME=${admin_user}
+SCAN_ADMIN_PASSWORD=${admin_password}
 SCAN_JOIN_TOKEN=${join_token}
 SCAN_LISTEN_ADDR=${LISTEN_ADDR}
 SCAN_TLS_CERT=${INSTALL_DIR}/tls/server.crt
@@ -563,6 +597,7 @@ fix_ownership() {
   [[ -f "${INSTALL_DIR}/tls/ca.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/ca.key"
   [[ -f "${INSTALL_DIR}/tls/server.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/server.key"
   [[ -f "${INSTALL_DIR}/runtime.env" ]] && chmod 0600 "${INSTALL_DIR}/runtime.env"
+  [[ -f "${INSTALL_DIR}/admin-credentials" ]] && chmod 0600 "${INSTALL_DIR}/admin-credentials"
   [[ -f "${INSTALL_DIR}/icw.env" ]] && chmod 0600 "${INSTALL_DIR}/icw.env"
   [[ -f "${INSTALL_DIR}/agent/agent.env" ]] && chmod 0600 "${INSTALL_DIR}/agent/agent.env"
   if [[ "$(id -u)" -ne 0 ]]; then
@@ -575,6 +610,10 @@ fix_ownership() {
   chown -R "${SERVICE_USER}:${SERVICE_USER}" "$INSTALL_DIR/data"
   chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/runtime.env"
   chmod 0600 "${INSTALL_DIR}/runtime.env"
+  if [[ -f "${INSTALL_DIR}/admin-credentials" ]]; then
+    chown root:root "${INSTALL_DIR}/admin-credentials"
+    chmod 0600 "${INSTALL_DIR}/admin-credentials"
+  fi
   if [[ -f "${INSTALL_DIR}/icw.env" ]]; then
     chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/icw.env"
     chmod 0600 "${INSTALL_DIR}/icw.env"
@@ -1313,6 +1352,12 @@ print_summary() {
     icw_summary="已安装 (shen-icw-api, shen-icw-worker, shen-ymicp; 配置文件: ${INSTALL_DIR}/icw.env)"
   fi
 
+  local cred_file="${INSTALL_DIR}/admin-credentials"
+  local cred_summary="${cred_file}（未生成，沿用既有数据库管理员账号）"
+  if [[ -f "$cred_file" ]]; then
+    cred_summary="${cred_file}（权限 0600；仅包含初始密码，如已在平台改密请以新密码为准）"
+  fi
+
   cat <<EOF
 
 ============================================================
@@ -1321,13 +1366,14 @@ Shen-Scan 平台部署完成
 访问地址:   ${access_url}
 安装目录:   ${INSTALL_DIR}
 运行配置:   ${env_file}（未包含任何云环境变量）
+初始凭据:   ${cred_summary}
 信息收集:   ${icw_summary}
 本机 Agent: ${agent_summary}
 公开 CA:    ${INSTALL_DIR}/downloads/shen-scan-ca.crt
 下载目录:   ${INSTALL_DIR}/downloads
 
 下一步:
-1. 从 ${env_file} 中读取 SCAN_ADMIN_TOKEN 登录工作台。
+1. 打开工作台使用用户名与密码登录（首次安装初始凭据保存在 ${cred_file}；升级沿用既有数据库账号）。
 2. 如已安装本机 Agent，可在「Workers -> 节点」直接启用调度并开始本机扫描。
 3. 如需阿里云弹性扩容，进入「Workers -> 阿里云账号」输入 AK/SK 验证保存，
    并在「Workers -> 资源配置」点击「一键准备网络」即可就绪。

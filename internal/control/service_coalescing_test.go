@@ -15,6 +15,7 @@ func TestEarlyQueuedServiceCoalescing(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	type worker struct {
 		ID    string `json:"worker_id"`
 		Token string `json:"worker_token"`
@@ -28,7 +29,7 @@ func TestEarlyQueuedServiceCoalescing(t *testing.T) {
 		call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": instance, "hostname": "fixture", "session_id": "session"}, 200, &workers[i])
 	}
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "queued coalescing fixture", "targets": []string{"93.184.216.63"}, "modes": []string{"port"}}, 201, &run)
+	adminCall("POST", "/api/runs", map[string]any{"name": "queued coalescing fixture", "targets": []string{"93.184.216.63"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(i int, stage string) *Task {
 		var out struct {
 			Task *Task `json:"task"`
@@ -104,9 +105,10 @@ func TestEarlyQueuedServiceCoalescing(t *testing.T) {
 
 func TestQueuedServiceCoalescingProfileAndCapacity(t *testing.T) {
 	s, _ := newPolicyTestServer(t, "queued_service_isolation")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	var run Run
-	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "coalescing isolation fixture", "targets": []string{"93.184.216.64"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, s.Handler(), "POST", "/api/runs", adminCookie, map[string]any{"name": "coalescing isolation fixture", "targets": []string{"93.184.216.64"}, "modes": []string{"port"}}, 201, &run)
 	var parentID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&parentID); err != nil {
 		t.Fatal(err)

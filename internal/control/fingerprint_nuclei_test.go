@@ -52,6 +52,7 @@ func TestNucleiIdentificationSnapshotRetainsOriginalAndSource(t *testing.T) {
 
 func TestFingerprintNucleiCatalogImportKeepsSource(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "fingerprint_catalog_import")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	catalog, err := rulesource.ConvertNuclei(map[string][]byte{"LICENSE.md": []byte("MIT License"), "http/technologies/acme.yaml": []byte(fingerprintNucleiFixture)})
 	if err != nil || len(catalog.Rules) != 1 {
@@ -63,18 +64,18 @@ func TestFingerprintNucleiCatalogImportKeepsSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	var original rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog/"+catalog.Rules[0].ID, "admin-policy", nil, http.StatusOK, &original)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog/"+catalog.Rules[0].ID, adminCookie, nil, http.StatusOK, &original)
 	if original.Template != fingerprintNucleiFixture || original.Upstream == nil || original.Upstream.Revision != catalog.Revision || original.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileFingerprint {
 		t.Fatalf("lost catalog provenance: %+v", original)
 	}
 	raw, _ := json.Marshal(original)
-	callAPI(t, handler, http.MethodPost, "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(raw)}, http.StatusCreated, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(raw)}, http.StatusCreated, nil)
 	var stored rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/"+original.ID, "admin-policy", nil, http.StatusOK, &stored)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+original.ID, adminCookie, nil, http.StatusOK, &stored)
 	if stored.Enabled || stored.Template != original.Template || stored.Source != original.Source || *stored.Upstream != *original.Upstream {
 		t.Fatalf("import lost source or enabled without selection: %+v", stored)
 	}
-	callAPI(t, handler, http.MethodPatch, "/api/library/"+original.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": stored.Revision}, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPatch, "/api/library/"+original.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": stored.Revision}, http.StatusOK, nil)
 	tx, err := server.db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

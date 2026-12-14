@@ -344,7 +344,7 @@ export function Workspace({
             <span className="avatar" aria-hidden="true">{avatarText}</span>
             <div className="sidebar-user-meta">
               <span className="sidebar-username">{user.username}</span>
-              <span className="sidebar-auth-mode">{user.auth_mode === 'token' ? '令牌会话' : '安全会话'}</span>
+              <span className="sidebar-auth-mode">安全会话</span>
             </div>
           </div>
           <div className="sidebar-account-actions">

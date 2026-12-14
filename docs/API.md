@@ -1,6 +1,6 @@
 # API 摘要
 
-API 前缀为 `/api`，请求及响应使用 JSON。除健康检查外，管理员接口需要 `Authorization: Bearer <SCAN_ADMIN_TOKEN>`。错误响应为 `{"error":"原因"}`。
+API 前缀为 `/api`，请求及响应使用 JSON。除健康检查（`GET /api/health`）和登录（`POST /api/auth/login`）外，管理员接口统一校验 `HttpOnly; SameSite=Lax` `shen_session` Cookie 会话（变更请求需携带同源校验头 `X-Requested-With: XMLHttpRequest`；不再接受静态 `Authorization: Bearer` 管理令牌）。错误响应为 `{"error":"原因"}`。
 
 ## 管理接口
 

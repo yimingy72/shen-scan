@@ -96,12 +96,14 @@ func TestDocumentationTargetSeeds(t *testing.T) {
 func TestPostgresDocumentationIntake(t *testing.T) {
 	t.Setenv("SCAN_ALLOW_PRIVATE_TARGETS", "false")
 	s, handler := newPolicyTestServer(t, "documentation_intake")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	for _, target := range documentationTargets() {
 		t.Run(target, func(t *testing.T) {
 			body, _ := json.Marshal(map[string]any{"name": "guard", "targets": []string{"93.184.216.34", target}, "modes": []string{"http"}})
 			req := httptest.NewRequest("POST", "/api/runs", bytes.NewReader(body))
-			req.Header.Set("Authorization", "Bearer admin-policy")
+			req.AddCookie(adminCookie)
+			req.Header.Set("X-Requested-With", "XMLHttpRequest")
 			out := httptest.NewRecorder()
 			handler.ServeHTTP(out, req)
 			var runs, tasks int
@@ -121,7 +123,7 @@ func TestPostgresDocumentationIntake(t *testing.T) {
 	// Declarations only: these APIs create pending tasks, never execute scans.
 	for _, target := range []string{"93.184.216.34", "93.184.216.32/30", "2606:4700:4700::1111", "https://[2606:4700:4700::1111]/", "http://public.example.test/", "public.example.test"} {
 		var run Run
-		callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "declaration only", "targets": []string{target}, "modes": []string{"http"}}, 201, &run)
+		callAdminAPI(t, handler, "POST", "/api/runs", adminCookie, map[string]any{"name": "declaration only", "targets": []string{target}, "modes": []string{"http"}}, 201, &run)
 		if run.TaskTotal == 0 {
 			t.Fatalf("valid declaration produced no tasks: %s", target)
 		}
@@ -130,10 +132,10 @@ func TestPostgresDocumentationIntake(t *testing.T) {
 	// declarations, while documentation and metadata never receive that opt-in.
 	s.allowLocal = true
 	for _, target := range []string{"127.0.0.1", "10.0.0.1", "::1", "fd00::1"} {
-		callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "private declaration", "targets": []string{target}, "modes": []string{"http"}}, 201, nil)
+		callAdminAPI(t, handler, "POST", "/api/runs", adminCookie, map[string]any{"name": "private declaration", "targets": []string{target}, "modes": []string{"http"}}, 201, nil)
 	}
 	for _, target := range append(documentationTargets(), "169.254.169.254", "fe80::1", "224.0.0.1", "0.0.0.0") {
-		callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "still protected", "targets": []string{target}, "modes": []string{"http"}}, 400, nil)
+		callAdminAPI(t, handler, "POST", "/api/runs", adminCookie, map[string]any{"name": "still protected", "targets": []string{target}, "modes": []string{"http"}}, 400, nil)
 	}
 }
 

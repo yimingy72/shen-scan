@@ -60,6 +60,7 @@ func TestPostgresScreenshotArtifactServing(t *testing.T) {
 
 func testScreenshotArtifactServing(t *testing.T, webp bool) {
 	s, h := newPolicyTestServer(t, "obscura_screenshot")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	query := func(sql string) {
 		t.Helper()
@@ -109,12 +110,13 @@ func testScreenshotArtifactServing(t *testing.T, webp bool) {
 		t.Fatal("legacy image storage/idempotency changed", stored, err)
 	}
 	for _, test := range []struct {
-		query, token string
-		want         int
-	}{{"", "", 401}, {"", "admin-policy", 200}, {"?thumbnail=true", "admin-policy", 200}} {
+		query string
+		auth  bool
+		want  int
+	}{{"", false, 401}, {"", true, 200}, {"?thumbnail=true", true, 200}} {
 		request := httptest.NewRequest("GET", "/api/observations/child-asset/screenshot"+test.query, nil)
-		if test.token != "" {
-			request.Header.Set("Authorization", "Bearer "+test.token)
+		if test.auth {
+			request.AddCookie(adminCookie)
 		}
 		response := httptest.NewRecorder()
 		h.ServeHTTP(response, request)
@@ -147,7 +149,7 @@ func testScreenshotArtifactServing(t *testing.T, webp bool) {
 	}
 	query(`UPDATE tasks SET accepted_attempt_no=2 WHERE id='parent'`)
 	request := httptest.NewRequest("GET", "/api/observations/child-asset/screenshot", nil)
-	request.Header.Set("Authorization", "Bearer admin-policy")
+	request.AddCookie(adminCookie)
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	if response.Code != 404 {

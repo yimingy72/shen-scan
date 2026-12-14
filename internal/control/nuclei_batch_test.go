@@ -26,6 +26,7 @@ func controlBatchRule(t *testing.T, id string) rulelib.Rule {
 
 func TestPostgresNucleiBatchReceiptsResumeVisibility(t *testing.T) {
 	server, baseHandler := newPolicyTestServer(t, "nuclei_batch")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	var evidence bytes.Buffer
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +105,7 @@ func TestPostgresNucleiBatchReceiptsResumeVisibility(t *testing.T) {
 		Total int           `json:"total"`
 		Items []Observation `json:"items"`
 	}
-	callAPI(t, handler, "GET", "/api/runs/batch-run/findings", "admin-policy", nil, 200, &findings)
+	callAdminAPI(t, handler, "GET", "/api/runs/batch-run/findings", adminCookie, nil, 200, &findings)
 	if findings.Total != 1 || findings.Items[0].RuleID != rules[0].ID {
 		t.Fatalf("live receipt invisible: %+v", findings)
 	}
@@ -147,7 +148,7 @@ func TestPostgresNucleiBatchReceiptsResumeVisibility(t *testing.T) {
 	identity["last_batch_seq"] = -1
 	callAPI(t, handler, "POST", "/api/tasks/batch-task/complete", worker.WorkerToken, identity, 200, nil)
 	findings.Total = 0
-	callAPI(t, handler, "GET", "/api/runs/batch-run/findings", "admin-policy", nil, 200, &findings)
+	callAdminAPI(t, handler, "GET", "/api/runs/batch-run/findings", adminCookie, nil, 200, &findings)
 	if findings.Total != 3 {
 		t.Fatalf("accepted template attempts lost/duplicated: %+v", findings)
 	}

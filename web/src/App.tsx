@@ -33,7 +33,7 @@ export default function App() {
   const establishSession = useCallback((user: AuthUser) => {
     activeClient.current?.dispose()
     clearLoadCache()
-    const client = new ApiClient('/api', '', () => {
+    const client = new ApiClient('/api', () => {
       if (activeClient.current === client) {
         transitionUnauthenticated('登录会话已失效，请重新登录')
       }

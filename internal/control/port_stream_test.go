@@ -13,13 +13,14 @@ func TestStreamingNonstandardPortsReserveLatePriorityOnFlood(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	var worker struct {
 		ID    string `json:"worker_id"`
 		Token string `json:"worker_token"`
 	}
 	call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "stream-fixture", "hostname": "fixture", "session_id": "session"}, 200, &worker)
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "stream fixture", "targets": []string{"127.0.0.2"}, "modes": []string{"port"}}, 201, &run)
+	adminCall("POST", "/api/runs", map[string]any{"name": "stream fixture", "targets": []string{"127.0.0.2"}, "modes": []string{"port"}}, 201, &run)
 	var claim struct {
 		Task *Task `json:"task"`
 	}

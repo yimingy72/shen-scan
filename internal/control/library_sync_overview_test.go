@@ -3,7 +3,6 @@ package control
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,17 +18,17 @@ import (
 
 func TestSyncJobLifecycleAndDoubleSyncGuard(t *testing.T) {
 	s := &Server{
-		adminHash:     sha256.Sum256([]byte("test-admin")),
 		sourceRunning: map[string]bool{},
 	}
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	h := s.Handler()
 
 	// Bad scope or unknown source rejected cleanly.
-	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"scope": "invalid"}, http.StatusBadRequest, nil)
-	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"source_ids": []string{"unknown-src"}}, http.StatusBadRequest, nil)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", adminCookie, map[string]any{"scope": "invalid"}, http.StatusBadRequest, nil)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", adminCookie, map[string]any{"source_ids": []string{"unknown-src"}}, http.StatusBadRequest, nil)
 
 	// Missing job returns 404.
-	callAPI(t, h, http.MethodGet, "/api/library/sync-jobs/missing-job", "test-admin", nil, http.StatusNotFound, nil)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/sync-jobs/missing-job", adminCookie, nil, http.StatusNotFound, nil)
 
 	// Simulate an active sync_all job and verify double-click returns 202 already_running=true.
 	job := s.createSyncJob("sync_all", "http", []string{rulesource.FingersID, rulesource.WappalyzerID})
@@ -39,7 +38,7 @@ func TestSyncJobLifecycleAndDoubleSyncGuard(t *testing.T) {
 		Job            *SyncJob `json:"job"`
 		AlreadyRunning bool     `json:"already_running"`
 	}
-	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"scope": "http"}, http.StatusAccepted, &dupResp)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", adminCookie, map[string]any{"scope": "http"}, http.StatusAccepted, &dupResp)
 	if !dupResp.AlreadyRunning || dupResp.Job == nil || dupResp.Job.ID != job.ID {
 		t.Fatalf("expected active job reuse on duplicate sync-all, got %+v", dupResp)
 	}
@@ -51,7 +50,7 @@ func TestSyncJobLifecycleAndDoubleSyncGuard(t *testing.T) {
 		ActiveJob *SyncJob `json:"active_job"`
 		LatestJob *SyncJob `json:"latest_job"`
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/sync-status", "test-admin", nil, http.StatusOK, &statusResp)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/sync-status", adminCookie, nil, http.StatusOK, &statusResp)
 	if statusResp.ActiveJob == nil || statusResp.ActiveJob.ID != job.ID {
 		t.Fatalf("sync-status active_job mismatch: %+v", statusResp)
 	}
@@ -79,7 +78,7 @@ func TestSyncJobLifecycleAndDoubleSyncGuard(t *testing.T) {
 	var jobDetail struct {
 		Job *SyncJob `json:"job"`
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/sync-jobs/"+job.ID, "test-admin", nil, http.StatusOK, &jobDetail)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/sync-jobs/"+job.ID, adminCookie, nil, http.StatusOK, &jobDetail)
 	if jobDetail.Job == nil || jobDetail.Job.Status != "completed_with_errors" || jobDetail.Job.Succeeded != 1 || jobDetail.Job.Failed != 1 {
 		t.Fatalf("unexpected completed job state: %+v", jobDetail.Job)
 	}
@@ -94,9 +93,9 @@ func TestSyncJobLifecycleAndDoubleSyncGuard(t *testing.T) {
 
 func TestConcurrentSingleAndSyncAllActiveGuard(t *testing.T) {
 	s := &Server{
-		adminHash:     sha256.Sum256([]byte("test-admin")),
 		sourceRunning: map[string]bool{},
 	}
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	h := s.Handler()
 
 	// Start sync-all job first, then concurrently start and finish a single job.
@@ -111,7 +110,7 @@ func TestConcurrentSingleAndSyncAllActiveGuard(t *testing.T) {
 		Job            *SyncJob `json:"job"`
 		AlreadyRunning bool     `json:"already_running"`
 	}
-	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"scope": "http"}, http.StatusAccepted, &guardResp)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", adminCookie, map[string]any{"scope": "http"}, http.StatusAccepted, &guardResp)
 	if !guardResp.AlreadyRunning || guardResp.Job == nil || guardResp.Job.ID != syncAllJob.ID {
 		t.Fatalf("sync-all guard bypassed while single job running: %+v", guardResp)
 	}
@@ -123,7 +122,7 @@ func TestConcurrentSingleAndSyncAllActiveGuard(t *testing.T) {
 		ActiveJob  *SyncJob   `json:"active_job"`
 		ActiveJobs []*SyncJob `json:"active_jobs"`
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/sync-status", "test-admin", nil, http.StatusOK, &statusResp)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/sync-status", adminCookie, nil, http.StatusOK, &statusResp)
 	if statusResp.ActiveJob == nil || statusResp.ActiveJob.ID != syncAllJob.ID || len(statusResp.ActiveJobs) != 1 {
 		t.Fatalf("single job completion cleared syncAllJob: %+v", statusResp)
 	}
@@ -132,7 +131,7 @@ func TestConcurrentSingleAndSyncAllActiveGuard(t *testing.T) {
 		Job            *SyncJob `json:"job"`
 		AlreadyRunning bool     `json:"already_running"`
 	}{}
-	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"scope": "http"}, http.StatusAccepted, &guardResp)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", adminCookie, map[string]any{"scope": "http"}, http.StatusAccepted, &guardResp)
 	if !guardResp.AlreadyRunning || guardResp.Job == nil || guardResp.Job.ID != syncAllJob.ID {
 		t.Fatalf("sync-all guard failed after single job finished: %+v", guardResp)
 	}
@@ -201,6 +200,7 @@ func TestHTTPExecutionModeAndDiffFilterHelpers(t *testing.T) {
 
 func TestLibraryOverviewAndResetPG(t *testing.T) {
 	s, h := newPolicyTestServer(t, "library_overview_pg")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 
 	// Seed a wappalyzer source catalog + library rule, then locally edit it and reset it.
@@ -219,13 +219,13 @@ func TestLibraryOverviewAndResetPG(t *testing.T) {
 
 	// Modify wa-demo locally and disable via patch.
 	var stored rulelib.Rule
-	callAPI(t, h, http.MethodGet, "/api/library/wa-demo", "admin-policy", nil, http.StatusOK, &stored)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/wa-demo", adminCookie, nil, http.StatusOK, &stored)
 	stored.Description = "locally customized"
-	callAPI(t, h, http.MethodPut, "/api/library/wa-demo", "admin-policy", struct {
+	callAdminAPI(t, h, http.MethodPut, "/api/library/wa-demo", adminCookie, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{Rule: stored, ExpectedRevision: stored.Revision}, http.StatusOK, &stored)
-	callAPI(t, h, http.MethodPatch, "/api/library/wa-demo", "admin-policy", map[string]any{"enabled": false, "expected_revision": stored.Revision}, http.StatusOK, &stored)
+	callAdminAPI(t, h, http.MethodPatch, "/api/library/wa-demo", adminCookie, map[string]any{"enabled": false, "expected_revision": stored.Revision}, http.StatusOK, &stored)
 
 	// Overview reflects accurate port probe catalog (not 22) + funnel + local overrides.
 	var overview struct {
@@ -233,7 +233,7 @@ func TestLibraryOverviewAndResetPG(t *testing.T) {
 		PortService portServiceOverview   `json:"port_service"`
 		Sources     []sourceOverviewCard  `json:"sources"`
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/overview", "admin-policy", nil, http.StatusOK, &overview)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/overview", adminCookie, nil, http.StatusOK, &overview)
 	if overview.PortService.ActiveProbesCount != len(servicecatalog.ActiveProbes()) || overview.PortService.TotalNativeProbes != len(servicecatalog.AllProbes()) {
 		t.Fatalf("unexpected port_service counts: %+v", overview.PortService)
 	}
@@ -249,25 +249,25 @@ func TestLibraryOverviewAndResetPG(t *testing.T) {
 		Items []httpCatalogItem `json:"items"`
 		Total int64             `json:"total"`
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/http-fingerprints?local_state=modified", "admin-policy", nil, http.StatusOK, &listed)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/http-fingerprints?local_state=modified", adminCookie, nil, http.StatusOK, &listed)
 	if listed.Total != 1 || len(listed.Items) != 1 || listed.Items[0].ID != "wa-demo" || !listed.Items[0].LocalModified || !listed.Items[0].HasEnabledOverride {
 		t.Fatalf("local_state=modified filter failed: %+v", listed)
 	}
 
 	// Reset wa-demo back to upstream catalog definition.
 	var reset rulelib.Rule
-	callAPI(t, h, http.MethodPost, "/api/library/wa-demo/reset", "admin-policy", nil, http.StatusOK, &reset)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/wa-demo/reset", adminCookie, nil, http.StatusOK, &reset)
 	if reset.Description != "" || !reset.Enabled {
 		t.Fatalf("reset did not restore upstream rule: %+v", reset)
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/http-fingerprints?local_state=modified", "admin-policy", nil, http.StatusOK, &listed)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/http-fingerprints?local_state=modified", adminCookie, nil, http.StatusOK, &listed)
 	if listed.Total != 0 {
 		t.Fatalf("expected 0 local_modified after reset, got %+v", listed)
 	}
 
 	// Verify snapshot detail endpoint works cleanly on stored IR snapshots if present, or returns 404 when missing.
 	req := httptest.NewRequest(http.MethodGet, "/api/library/sources/wappalyzer/incremental/"+strings.Repeat("0", 64)+"/detail", nil)
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {

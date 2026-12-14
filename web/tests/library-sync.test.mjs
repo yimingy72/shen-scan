@@ -302,7 +302,7 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
 
       if (path === '/api/auth/me') {
-        return ok({ authenticated: true, username: 'admin', auth_mode: 'session', must_change_password: false })
+        return ok({ authenticated: true, username: 'admin', must_change_password: false })
       }
       if (path === '/api/worker-pool') {
         return ok({ enabled: false, desired_workers: 0, healthy_workers: 0, starting_workers: 0, draining_workers: 0, generation: 1, provider: 'manual', configured: false })
@@ -432,9 +432,6 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       return ok({})
     })
 
-    await page.addInitScript(() => {
-      sessionStorage.setItem('scan-platform-connection', JSON.stringify({ base: '/api', token: 'preview-token' }))
-    })
     await page.goto(`http://127.0.0.1:${port}/#library`)
     await page.waitForSelector('text=上游来源原始条目')
     await page.waitForSelector('text=6,680')

@@ -40,13 +40,14 @@ func TestServiceTailStreamingDiscovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			call := earlyEvidenceCaller(t, h)
+			adminCall := earlyEvidenceAdminCaller(t, s, h)
 			var worker struct {
 				ID    string `json:"worker_id"`
 				Token string `json:"worker_token"`
 			}
 			call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "tail", "hostname": "fixture", "session_id": "session"}, 200, &worker)
 			var run Run
-			call("POST", "/api/runs", "admin-policy", map[string]any{"name": tc.name, "targets": []string{"93.184.216.70"}, "modes": []string{"port"}}, 201, &run)
+			adminCall("POST", "/api/runs", map[string]any{"name": tc.name, "targets": []string{"93.184.216.70"}, "modes": []string{"port"}}, 201, &run)
 			claim := func(stage string) *Task {
 				var out struct {
 					Task *Task `json:"task"`
@@ -95,7 +96,7 @@ func TestServiceTailStreamingDiscovery(t *testing.T) {
 					ServiceID string `json:"service_observation_id"`
 				} `json:"items"`
 			}
-			call("GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.70", "admin-policy", nil, 200, &page)
+			adminCall("GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.70", nil, 200, &page)
 			if page.Total != receipts {
 				t.Fatal("lost visible evidence", page.Total, receipts)
 			}
@@ -144,8 +145,9 @@ func TestServiceTailConcurrentSlices(t *testing.T) {
 	s, h := newPolicyTestServer(t, "tail_slices")
 	ctx := context.Background()
 	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "concurrent slices", "targets": []string{"93.184.216.72"}, "modes": []string{"port"}}, 201, &run)
+	adminCall("POST", "/api/runs", map[string]any{"name": "concurrent slices", "targets": []string{"93.184.216.72"}, "modes": []string{"port"}}, 201, &run)
 	var source string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&source); err != nil {
 		t.Fatal(err)
@@ -244,7 +246,7 @@ func TestServiceTailConcurrentSlices(t *testing.T) {
 	if leased.Task == nil {
 		t.Fatal("service not claimed")
 	}
-	call("POST", "/api/runs/"+run.ID+"/cancel", "admin-policy", nil, 200, nil)
+	adminCall("POST", "/api/runs/"+run.ID+"/cancel", nil, 200, nil)
 	call("POST", "/api/tasks/"+leased.Task.ID+"/complete", workers[low].Token, map[string]any{"worker_id": workers[low].ID, "session_id": "session", "attempt_no": leased.Task.AttemptNo, "last_batch_seq": -1}, 409, nil)
 	call("POST", "/api/tasks/"+leased.Task.ID+"/release", workers[low].Token, map[string]any{"worker_id": workers[low].ID, "session_id": "session", "attempt_no": leased.Task.AttemptNo, "reason": "fixture child exited", "retryable": true, "stopped": true}, 200, nil)
 	var pending, held int
@@ -257,6 +259,7 @@ func TestServiceTailQuotaAndFairness(t *testing.T) {
 	s, h := newPolicyTestServer(t, "tail_fairness")
 	ctx := context.Background()
 	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true;
  INSERT INTO runs(id,name,targets,modes,status) VALUES('fairness','fairness','["192.0.2.80","192.0.2.81"]','{port}','running');
  INSERT INTO tasks(id,run_id,type,derived_key,target_key,payload)
@@ -288,7 +291,7 @@ func TestServiceTailQuotaAndFairness(t *testing.T) {
 	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM tasks WHERE run_id='fairness' AND state='leased' AND target_key='192.0.2.80'`).Scan(&held); err != nil || held != 4 {
 		t.Fatal("per-target service limit changed", held, err)
 	}
-	call("POST", "/api/runs/fairness/cancel", "admin-policy", nil, 200, nil)
+	adminCall("POST", "/api/runs/fairness/cancel", nil, 200, nil)
 	for i, task := range claimed {
 		if task != nil {
 			call("POST", "/api/tasks/"+task.ID+"/release", workers[i].Token, map[string]any{"worker_id": workers[i].ID, "session_id": "session", "attempt_no": task.AttemptNo, "stopped": true, "retryable": true, "reason": "fixture process stopped"}, 200, nil)
@@ -305,8 +308,8 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 			s, h := newPolicyTestServer(t, "tail_terminal")
 			ctx := context.Background()
 			var run Run
-			call := earlyEvidenceCaller(t, h)
-			call("POST", "/api/runs", "admin-policy", map[string]any{"name": terminal, "targets": []string{"93.184.216.71"}, "modes": []string{"port"}}, 201, &run)
+			adminCall := earlyEvidenceAdminCaller(t, s, h)
+			adminCall("POST", "/api/runs", map[string]any{"name": terminal, "targets": []string{"93.184.216.71"}, "modes": []string{"port"}}, 201, &run)
 			// Two discovery slices for the same target. Accepted nonstandard
 			// positives stream before the last slice settles and survive failure.
 			var source string
@@ -355,7 +358,7 @@ func TestServiceTailPendingDiscoveryTermination(t *testing.T) {
 				t.Fatal(err)
 			}
 			if terminal == "cancelled" {
-				call("POST", "/api/runs/"+run.ID+"/cancel", "admin-policy", nil, 200, nil)
+				adminCall("POST", "/api/runs/"+run.ID+"/cancel", nil, 200, nil)
 			} else if terminal == "exhausted" {
 				if _, err = s.db.Exec(ctx, `UPDATE tasks SET attempt_no=6,first_started_at=now()-interval '31 minutes' WHERE id='sibling'`); err != nil {
 					t.Fatal(err)

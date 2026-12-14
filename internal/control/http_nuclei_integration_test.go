@@ -41,6 +41,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 		t.Skip("real binary required")
 	}
 	s, h := newPolicyTestServer(t, "review_real")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	t.Setenv("WEB_PROBE_BINARY", os.Getenv("TEST_WEB_PROBE_BINARY"))
 	t.Setenv("FINGERPRINT_WORKER_BINARY", os.Getenv("TEST_FINGERPRINT_BINARY"))
 	t.Setenv("FINGERPRINT_CACHE_DIR", t.TempDir())
@@ -86,7 +87,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 			src = strings.Replace(src, "type: word", "type: regex", 1)
 			src = strings.Replace(src, "words:", "regex:", 1)
 		}
-		callAPI(t, h, "POST", "/api/library/import", "admin-policy", map[string]any{"format": "nuclei", "content": src, "execution_profile": "http-basic-v1"}, 201, nil)
+		callAdminAPI(t, h, "POST", "/api/library/import", adminCookie, map[string]any{"format": "nuclei", "content": src, "execution_profile": "http-basic-v1"}, 201, nil)
 		r, err := rulelib.ParseNucleiOriginal(src)
 		if err != nil {
 			t.Fatal(err)
@@ -94,7 +95,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 		if spec.id == "review-positive" || spec.id == "review-negative" {
 			explicitIDs = append(explicitIDs, r.ID)
 		}
-		callAPI(t, h, "PATCH", "/api/library/"+r.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": 1}, 200, nil)
+		callAdminAPI(t, h, "PATCH", "/api/library/"+r.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": 1}, 200, nil)
 	}
 	// Use actual catalog conversion/import to retain provenance in the HTTP snapshot.
 	catalog, err := rulesource.ConvertNuclei(map[string][]byte{"LICENSE.md": []byte("MIT License"), "http/technologies/acme.yaml": []byte(fingerprintNucleiFixture)})
@@ -107,20 +108,21 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 		t.Fatal(err)
 	}
 	var fp rulelib.Rule
-	callAPI(t, h, "GET", "/api/library/sources/nuclei-templates/catalog/"+catalog.Rules[0].ID, "admin-policy", nil, 200, &fp)
+	callAdminAPI(t, h, "GET", "/api/library/sources/nuclei-templates/catalog/"+catalog.Rules[0].ID, adminCookie, nil, 200, &fp)
 	fpRaw, _ := json.Marshal(fp)
-	callAPI(t, h, "POST", "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(fpRaw)}, 201, nil)
-	callAPI(t, h, "PATCH", "/api/library/"+fp.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": 1}, 200, &fp)
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://declared.example.test/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
+	callAdminAPI(t, h, "POST", "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(fpRaw)}, 201, nil)
+	callAdminAPI(t, h, "PATCH", "/api/library/"+fp.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": 1}, 200, &fp)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://declared.example.test/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
 	// Production run API protection remains enabled.
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "reject loopback", "targets": []string{fixture.URL}, "modes": []string{"http"}}, 400, nil)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "reject loopback", "targets": []string{fixture.URL}, "modes": []string{"http"}}, 400, nil)
 	// Publish a real, small historical package through the existing import API.
 	packageBytes, err := os.ReadFile("../fingerprintbundle/testdata/baseline-v2.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest("POST", "/api/library/fingerprint-bundles/import", bytes.NewReader(packageBytes))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	receipt := httptest.NewRecorder()
 	h.ServeHTTP(receipt, req)
@@ -134,10 +136,10 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	if !automatic {
 		runRequest["poc_rule_ids"] = explicitIDs
 	}
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", runRequest, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, runRequest, 201, &run)
 	callAPI(t, h, "GET", "/api/runs/"+run.ID+"/poc-policy", "", nil, 401, nil)
-	callAPI(t, h, "GET", "/api/runs/not-found/poc-policy", "admin-policy", nil, 404, nil)
-	callAPI(t, h, "GET", "/api/library?purpose_class=oops", "admin-policy", nil, 400, nil)
+	callAdminAPI(t, h, "GET", "/api/runs/not-found/poc-policy", adminCookie, nil, 404, nil)
+	callAdminAPI(t, h, "GET", "/api/library?purpose_class=oops", adminCookie, nil, 400, nil)
 	var snapRaw []byte
 	if err := s.db.QueryRow(ctx, `SELECT rules_snapshot FROM runs WHERE id=$1`, run.ID).Scan(&snapRaw); err != nil {
 		t.Fatal(err)
@@ -152,7 +154,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	var policy struct {
 		Decisions []pocpolicy.Decision `json:"decisions"`
 	}
-	callAPI(t, h, "GET", "/api/runs/"+run.ID+"/poc-policy", "admin-policy", nil, 200, &policy)
+	callAdminAPI(t, h, "GET", "/api/runs/"+run.ID+"/poc-policy", adminCookie, nil, 200, &policy)
 	if !reflect.DeepEqual(policy.Decisions, snap.POCDecisions) {
 		t.Fatal("API decisions differ from frozen snapshot")
 	}
@@ -193,7 +195,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	current := frozen
 	current.Template = strings.ReplaceAll(current.Template, "/positive", "/changed-after-freeze")
 	current.Description = "edited after run freeze"
-	callAPI(t, h, "PUT", "/api/library/"+current.ID, "admin-policy", struct {
+	callAdminAPI(t, h, "PUT", "/api/library/"+current.ID, adminCookie, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{current, current.Revision}, 200, nil)
@@ -267,7 +269,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 			MatchedProducts []string `json:"matched_products"`
 		} `json:"items"`
 	}
-	callAPI(t, h, "GET", "/api/runs/"+run.ID+"/findings?status=all", "admin-policy", nil, 200, &findings)
+	callAdminAPI(t, h, "GET", "/api/runs/"+run.ID+"/findings?status=all", adminCookie, nil, 200, &findings)
 	mu.Lock()
 	recordHits := make(map[string]int)
 	for k, v := range hits {
@@ -302,7 +304,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 	}
 	seen := map[string]string{}
 	for i := range findings.Items {
-		callAPI(t, h, "GET", "/api/observations/"+findings.Items[i].ID, "admin-policy", nil, 200, &findings.Items[i])
+		callAdminAPI(t, h, "GET", "/api/observations/"+findings.Items[i].ID, adminCookie, nil, 200, &findings.Items[i])
 		o := findings.Items[i]
 		seen[o.TemplateID] = o.FindingStatus
 		var expected rulelib.Rule
@@ -400,6 +402,7 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 // actual PG rows, then exercise its JSON import and the execution-library filter.
 func TestIntegrationCatalogAndLibraryPurpose(t *testing.T) {
 	s, h := newPolicyTestServer(t, "integration_catalog")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	files := map[string][]byte{"LICENSE.md": []byte("MIT License")}
 	for _, spec := range []struct{ path, id, tags, word string }{
@@ -450,7 +453,7 @@ func TestIntegrationCatalogAndLibraryPurpose(t *testing.T) {
 			Revision  string        `json:"revision"`
 			Converter string        `json:"converter_version"`
 		}
-		callAPI(t, h, "GET", prefix+"?"+tc.query, "admin-policy", nil, 200, &listed)
+		callAdminAPI(t, h, "GET", prefix+"?"+tc.query, adminCookie, nil, 200, &listed)
 		if listed.Total != tc.total || len(listed.Items) != tc.n || listed.Revision != catalog.Revision || listed.Converter != rulesource.ConverterVersion {
 			t.Fatalf("query %s: %+v", tc.query, listed)
 		}
@@ -461,11 +464,11 @@ func TestIntegrationCatalogAndLibraryPurpose(t *testing.T) {
 		}
 		transcript[tc.query] = listed
 	}
-	callAPI(t, h, "GET", prefix+"?purpose_class=invalid-value", "admin-policy", nil, 400, nil)
+	callAdminAPI(t, h, "GET", prefix+"?purpose_class=invalid-value", adminCookie, nil, 400, nil)
 	var sources struct {
 		Items []ruleSourceStatus `json:"items"`
 	}
-	callAPI(t, h, "GET", "/api/library/sources", "admin-policy", nil, 200, &sources)
+	callAdminAPI(t, h, "GET", "/api/library/sources", adminCookie, nil, 200, &sources)
 	for _, source := range sources.Items {
 		if source.ID == rulesource.NucleiID {
 			a := source.Stats.Catalog
@@ -478,18 +481,18 @@ func TestIntegrationCatalogAndLibraryPurpose(t *testing.T) {
 	var original rulelib.Rule
 	for _, r := range catalog.Rules {
 		if r.Nuclei.TemplateID == "acme-detect" {
-			callAPI(t, h, "GET", prefix+"/"+r.ID, "admin-policy", nil, 200, &original)
+			callAdminAPI(t, h, "GET", prefix+"/"+r.ID, adminCookie, nil, 200, &original)
 		}
 	}
 	raw, _ := json.Marshal(original)
-	callAPI(t, h, "POST", "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(raw)}, 201, nil)
+	callAdminAPI(t, h, "POST", "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(raw)}, 201, nil)
 	var stored rulelib.Rule
-	callAPI(t, h, "GET", "/api/library/"+original.ID, "admin-policy", nil, 200, &stored)
+	callAdminAPI(t, h, "GET", "/api/library/"+original.ID, adminCookie, nil, 200, &stored)
 	if stored.Enabled || stored.Template != original.Template || *stored.Upstream != *original.Upstream {
 		t.Fatalf("import: %+v", stored)
 	}
-	callAPI(t, h, "PATCH", "/api/library/"+stored.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": stored.Revision}, 200, &stored)
-	callAPI(t, h, "PATCH", "/api/library/"+stored.ID, "admin-policy", map[string]any{"enabled": false, "expected_revision": stored.Revision}, 200, &stored)
+	callAdminAPI(t, h, "PATCH", "/api/library/"+stored.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": stored.Revision}, 200, &stored)
+	callAdminAPI(t, h, "PATCH", "/api/library/"+stored.ID, adminCookie, map[string]any{"enabled": false, "expected_revision": stored.Revision}, 200, &stored)
 	// A client may retain PoC-derived fields while editing/importing a fingerprint.
 	// They must not override the HTTP classification in SQL filtering.
 	stored.PolicyClass = "vulnerability"
@@ -501,7 +504,7 @@ func TestIntegrationCatalogAndLibraryPurpose(t *testing.T) {
 	stored.PolicyRiskFlags = []string{"intrusive"}
 	stored.Template += "# local legitimate edit\n"
 	var edited rulelib.Rule
-	callAPI(t, h, "PUT", "/api/library/"+stored.ID, "admin-policy", struct {
+	callAdminAPI(t, h, "PUT", "/api/library/"+stored.ID, adminCookie, struct {
 		rulelib.Rule
 		Expected int `json:"expected_revision"`
 	}{stored, stored.Revision}, 200, &edited)
@@ -513,7 +516,7 @@ func TestIntegrationCatalogAndLibraryPurpose(t *testing.T) {
 		Items []ruleSummary `json:"items"`
 		Total int           `json:"total"`
 	}
-	callAPI(t, h, "GET", "/api/library?kind=http&purpose_class=fingerprint&q="+stored.ID, "admin-policy", nil, 200, &library)
+	callAdminAPI(t, h, "GET", "/api/library?kind=http&purpose_class=fingerprint&q="+stored.ID, adminCookie, nil, 200, &library)
 	if library.Total != 1 || len(library.Items) != 1 || library.Items[0].PurposeClass != "fingerprint" {
 		t.Fatalf("execution library filter: %+v", library)
 	}

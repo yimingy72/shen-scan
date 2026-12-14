@@ -31,13 +31,16 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 	q := u.Query()
 	q.Set("search_path", schemaName)
 	u.RawQuery = q.Encode()
-	s, err := New(ctx, u.String(), "admin-results", "join-results")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	s, err := New(ctx, u.String(), "join-results")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close(); _, _ = db.Exec(ctx, `DROP SCHEMA `+schemaName+` CASCADE`) })
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	var run Run
-	callAPI(t, s.Handler(), http.MethodPost, "/api/runs", "admin-results", map[string]any{"name": "grouping", "targets": []string{"93.184.216.10", "93.184.216.11", "example.com"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAdminAPI(t, s.Handler(), http.MethodPost, "/api/runs", adminCookie, map[string]any{"name": "grouping", "targets": []string{"93.184.216.10", "93.184.216.11", "example.com"}, "modes": []string{"port", "http"}}, 201, &run)
 	var portID, httpID string
 	if err = s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND target_key='93.184.216.10'`, run.ID).Scan(&portID); err != nil {
 		t.Fatal(err)
@@ -80,7 +83,7 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 	if err = s.db.QueryRow(ctx, targetResults+` SELECT count(*) FROM filtered`, run.ID, "", "").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/results", "admin-results", nil, 200, &result)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/results", adminCookie, nil, 200, &result)
 	if result.Total != 3 {
 		t.Fatalf("target total=%d", result.Total)
 	}
@@ -107,7 +110,7 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 		}
 		Total int
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.10", "admin-results", nil, 200, &ports)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.10", adminCookie, nil, 200, &ports)
 	if ports.Total != 1 || ports.Items[0].Product != "nginx" {
 		t.Fatalf("ports=%+v", ports)
 	}
@@ -115,7 +118,7 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 		Items []map[string]any
 		Total int
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/http", "admin-results", nil, 200, &httpResults)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/http", adminCookie, nil, 200, &httpResults)
 	if httpResults.Total != 2 {
 		t.Fatalf("http total=%d", httpResults.Total)
 	}
@@ -124,29 +127,29 @@ func TestResultGroupingAndAttemptFence(t *testing.T) {
 			t.Fatal("HTTP source or lazy evidence is wrong")
 		}
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/http?status=responded", "admin-results", nil, 200, &httpResults)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/http?status=responded", adminCookie, nil, 200, &httpResults)
 	if httpResults.Total != 1 {
 		t.Fatal("successful HTTP endpoints include failed probes")
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/results?filter=errors", "admin-results", nil, 200, &result)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID+"/results?filter=errors", adminCookie, nil, 200, &result)
 	if result.Total != 1 || result.Items[0].Target != "example.com" {
 		t.Fatalf("expected filter=errors to match error_count>0 target example.com, got %+v", result)
 	}
 	var evidence Asset
-	callAPI(t, s.Handler(), "GET", "/api/observations/"+httpObservation, "admin-results", nil, 200, &evidence)
+	callAdminAPI(t, s.Handler(), "GET", "/api/observations/"+httpObservation, adminCookie, nil, 200, &evidence)
 	if !strings.HasSuffix(evidence.ResponseRaw, "full body") {
 		t.Fatal("evidence was lost")
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID, "admin-results", nil, 200, &run)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs/"+run.ID, adminCookie, nil, 200, &run)
 	if run.TargetCount != 3 || run.InputCount != 3 || run.OpenPortCount != 1 || run.HTTPCount != 1 {
 		t.Fatalf("run counts=%+v", run)
 	}
 	var runs struct{ Items []Run }
-	callAPI(t, s.Handler(), "GET", "/api/runs", "admin-results", nil, 200, &runs)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs", adminCookie, nil, 200, &runs)
 	if len(runs.Items) != 1 || len(runs.Items[0].Targets) != 3 {
 		t.Fatalf("full run list=%+v", runs.Items)
 	}
-	callAPI(t, s.Handler(), "GET", "/api/runs?summary=true", "admin-results", nil, 200, &runs)
+	callAdminAPI(t, s.Handler(), "GET", "/api/runs?summary=true", adminCookie, nil, 200, &runs)
 	if len(runs.Items) != 1 || runs.Items[0].InputCount != 3 || len(runs.Items[0].Targets) != 2 {
 		t.Fatalf("run summary=%+v", runs.Items)
 	}

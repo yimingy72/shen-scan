@@ -3,7 +3,6 @@ package control
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -20,10 +19,7 @@ import (
 
 func newICWProxyTestServer(t *testing.T, upstreamURL, secret string) *Server {
 	t.Helper()
-	s := &Server{
-		adminHash:        sha256.Sum256([]byte("icw-admin-token")),
-		defaultAdminUser: "admin",
-	}
+	s := &Server{}
 	if err := s.ConfigureICW(ServerConfig{
 		ICWUpstreamURL:        upstreamURL,
 		ICWInternalAuthSecret: secret,
@@ -38,16 +34,22 @@ func TestICWProxyDisabledAndUnavailable(t *testing.T) {
 	disabledSrv := newICWProxyTestServer(t, "", "secret-xyz")
 	h := disabledSrv.Handler()
 
-	// Unauthenticated requests are rejected with 401.
+	// Unauthenticated and Bearer-only requests are rejected with 401.
 	for _, path := range []string{"/api/icw/health", "/api/icw/overview"} {
 		rec := recordAPI(h, http.MethodGet, path, "", nil)
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("GET %s unauth = %d, want 401", path, rec.Code)
 		}
+		bearerRec := recordAPI(h, http.MethodGet, path, "icw-admin-token", nil)
+		if bearerRec.Code != http.StatusUnauthorized {
+			t.Fatalf("GET %s bearer = %d, want 401", path, bearerRec.Code)
+		}
 	}
 
+	cookie := issueTestSessionCookie(t, disabledSrv, "admin")
+
 	// Authenticated /api/icw/health reports disabled cleanly.
-	healthRec := recordAPI(h, http.MethodGet, "/api/icw/health", "icw-admin-token", nil)
+	healthRec := recordAdminAPI(h, http.MethodGet, "/api/icw/health", cookie, nil)
 	if healthRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/icw/health disabled = %d %s, want 200", healthRec.Code, healthRec.Body.String())
 	}
@@ -63,7 +65,7 @@ func TestICWProxyDisabledAndUnavailable(t *testing.T) {
 	}
 
 	// Non-health routes return 503 when not configured.
-	overviewRec := recordAPI(h, http.MethodGet, "/api/icw/overview", "icw-admin-token", nil)
+	overviewRec := recordAdminAPI(h, http.MethodGet, "/api/icw/overview", cookie, nil)
 	if overviewRec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("GET /api/icw/overview disabled = %d, want 503", overviewRec.Code)
 	}
@@ -77,7 +79,8 @@ func TestICWProxyDisabledAndUnavailable(t *testing.T) {
 	deadUpstream.Close()
 
 	downSrv := newICWProxyTestServer(t, deadURL, "secret-xyz")
-	downRec := recordAPI(downSrv.Handler(), http.MethodGet, "/api/icw/overview", "icw-admin-token", nil)
+	downCookie := issueTestSessionCookie(t, downSrv, "admin")
+	downRec := recordAdminAPI(downSrv.Handler(), http.MethodGet, "/api/icw/overview", downCookie, nil)
 	if downRec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("GET /api/icw/overview dead upstream = %d, want 503", downRec.Code)
 	}
@@ -122,12 +125,13 @@ func TestICWProxyAuthRewriteAndHeaderSanitization(t *testing.T) {
 	defer upstream.Close()
 
 	srv := newICWProxyTestServer(t, upstream.URL, "top-secret-internal-key")
+	cookie := issueTestSessionCookie(t, srv, "admin")
 	h := srv.Handler()
 
-	// 1. /api/icw/health -> /api/health
+	// 1. /api/icw/health -> /api/health (also verify incoming Authorization and Cookie are stripped upstream)
 	reqHealth := httptest.NewRequest(http.MethodGet, "/api/icw/health", nil)
-	reqHealth.Header.Set("Authorization", "Bearer icw-admin-token")
-	reqHealth.Header.Set("Cookie", "shen_session=should-be-stripped")
+	reqHealth.AddCookie(cookie)
+	reqHealth.Header.Set("Authorization", "Bearer should-be-stripped")
 	reqHealth.Header.Set("X-Shen-Internal-Auth", "forged-secret")
 	recHealth := httptest.NewRecorder()
 	h.ServeHTTP(recHealth, reqHealth)
@@ -137,9 +141,10 @@ func TestICWProxyAuthRewriteAndHeaderSanitization(t *testing.T) {
 
 	// 2. /api/icw/collection-runs?limit=25&offset=50 -> /api/v1/collection-runs?limit=25&offset=50
 	reqRuns := httptest.NewRequest(http.MethodPost, "/api/icw/collection-runs?limit=25&offset=50", strings.NewReader(`{"keyword":"example"}`))
-	reqRuns.Header.Set("Authorization", "Bearer icw-admin-token")
+	reqRuns.AddCookie(cookie)
+	reqRuns.Header.Set("X-Requested-With", "XMLHttpRequest")
+	reqRuns.Header.Set("Authorization", "Bearer should-be-stripped")
 	reqRuns.Header.Set("Content-Type", "application/json")
-	reqRuns.Header.Set("Cookie", "shen_session=forged-cookie")
 	reqRuns.Header.Set("X-Shen-Internal-Auth", "attacker-forged")
 	recRuns := httptest.NewRecorder()
 	h.ServeHTTP(recRuns, reqRuns)
@@ -212,6 +217,7 @@ func TestICWProxyAuthAndSSEStreaming(t *testing.T) {
 	defer upstream.Close()
 
 	srv := newICWProxyTestServer(t, upstream.URL, "sse-internal-secret")
+	cookie := issueTestSessionCookie(t, srv, "admin")
 	proxyHTTP := httptest.NewServer(srv.Handler())
 	defer proxyHTTP.Close()
 
@@ -232,7 +238,7 @@ func TestICWProxyAuthAndSSEStreaming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer icw-admin-token")
+	req.AddCookie(cookie)
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Accept-Encoding", "gzip")
 	req.Header.Set("X-Shen-Internal-Auth", "forged")
@@ -328,7 +334,7 @@ func TestICWProxyCookieSessionAndCSRFPG(t *testing.T) {
 	q := u.Query()
 	q.Set("search_path", schemaName)
 	u.RawQuery = q.Encode()
-	server, err := New(ctx, u.String(), "admin-token-icw", "join-token-icw")
+	server, err := New(ctx, u.String(), "join-token-icw")
 	if err != nil {
 		adminDB.Close()
 		t.Fatal(err)

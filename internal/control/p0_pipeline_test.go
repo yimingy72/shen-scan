@@ -53,6 +53,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	t.Setenv("SCAN_CALIBRATED_SYN_RATE", "5000")
 	t.Setenv("SCAN_CALIBRATED_PPS", "5000")
 	s, h := newPolicyTestServer(t, "p0_core")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 		callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": fmt.Sprintf("fixture-%d", i), "hostname": "local", "agent_version": "p0", "session_id": "s1", "spec": map[string]any{"port_profile": "local-fixture"}}, 200, &workers[i])
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "P0 closure", "targets": []string{"93.184.216.1"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "P0 closure", "targets": []string{"93.184.216.1"}, "modes": []string{"port", "http"}}, 201, &run)
 	claims := make([]*Task, 4)
 	errors := make([]string, 4)
 	var wg sync.WaitGroup
@@ -189,7 +190,7 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 	}
 	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "batch_seq": 0, "items": []Observation{{Kind: "http", IP: "93.184.216.1", Target: "93.184.216.1", Port: 80, URL: "http://93.184.216.1:80/", Error: "fixture timeout", Outcome: "error", Coverage: "partial"}}}, 200, nil)
 	callAPI(t, h, "POST", "/api/tasks/"+httpTask.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": httpTask.AttemptNo, "last_batch_seq": 0}, 200, nil)
-	callAPI(t, h, "GET", "/api/runs/"+run.ID, "admin-policy", nil, 200, &run)
+	callAdminAPI(t, h, "GET", "/api/runs/"+run.ID, adminCookie, nil, 200, &run)
 	if run.Status != "completed" || run.TaskDone != run.TaskTotal || run.TaskFailed != 0 {
 		t.Fatalf("all-tasks-completed run with target timeout reported %+v", run)
 	}
@@ -199,13 +200,13 @@ func TestP0CorePipelineAndQuotaRecovery(t *testing.T) {
 			TargetsWithNoResponse int `json:"targets_with_no_response"`
 		} `json:"summary"`
 	}
-	callAPI(t, h, "GET", "/api/runs/"+run.ID+"/results", "admin-policy", nil, 200, &targetPage)
+	callAdminAPI(t, h, "GET", "/api/runs/"+run.ID+"/results", adminCookie, nil, 200, &targetPage)
 	if targetPage.Summary.TargetsWithErrors != 1 || targetPage.Summary.TargetsWithNoResponse != 1 {
 		t.Fatalf("target timeout alert counts lost on completed run: %+v", targetPage.Summary)
 	}
 	// An expired external process is not made safe by an expired lease or cancel.
 	var run2 Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "quota recovery", "targets": []string{"93.184.216.2"}, "modes": []string{"port"}}, 201, &run2)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "quota recovery", "targets": []string{"93.184.216.2"}, "modes": []string{"port"}}, 201, &run2)
 	old := claim("port")
 	if old == nil {
 		t.Fatal("port start missing")
@@ -339,9 +340,10 @@ func TestServiceWebDispatchHonoursAgentProtocolRejection(t *testing.T) {
 
 func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
 	s, _ := newPolicyTestServer(t, "p0_flood_web")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	var run Run
-	callAPI(t, s.Handler(), "POST", "/api/runs", "admin-policy", map[string]any{"name": "flood web dispatch", "targets": []string{"93.184.216.21", "93.184.216.22"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAdminAPI(t, s.Handler(), "POST", "/api/runs", adminCookie, map[string]any{"name": "flood web dispatch", "targets": []string{"93.184.216.21", "93.184.216.22"}, "modes": []string{"port", "http"}}, 201, &run)
 	var parentID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND type='port' ORDER BY target_key LIMIT 1`, run.ID).Scan(&parentID); err != nil {
 		t.Fatal(err)
@@ -414,6 +416,7 @@ func TestServiceWebDispatchFiltersOpenFloodUnknownPorts(t *testing.T) {
 
 func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
 	s, h := newPolicyTestServer(t, "p0_takeover")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -427,7 +430,7 @@ func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
 		callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": fmt.Sprintf("takeover-%d", i), "hostname": "local", "session_id": "s1"}, 200, w)
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "expired startup", "targets": []string{"93.184.216.9"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "expired startup", "targets": []string{"93.184.216.9"}, "modes": []string{"port"}}, 201, &run)
 	var taskID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&taskID); err != nil {
 		t.Fatal(err)
@@ -497,6 +500,7 @@ func TestP0ExpiredStartupReservationDoesNotPoisonNewExecution(t *testing.T) {
 
 func TestP0IndependentWebEntriesShareTargetSlots(t *testing.T) {
 	s, h := newPolicyTestServer(t, "p0_web_slots")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -509,7 +513,7 @@ func TestP0IndependentWebEntriesShareTargetSlots(t *testing.T) {
 	create := func(path string) Run {
 		t.Helper()
 		var run Run
-		callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": path, "targets": []string{"http://example.com/" + path}, "modes": []string{"http"}}, 201, &run)
+		callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": path, "targets": []string{"http://example.com/" + path}, "modes": []string{"http"}}, 201, &run)
 		return run
 	}
 	request := 0
@@ -559,9 +563,10 @@ func TestP0IndependentWebEntriesShareTargetSlots(t *testing.T) {
 
 func TestP0ServiceWebDispatchPreservesSchemeEvidence(t *testing.T) {
 	s, h := newPolicyTestServer(t, "p0_web_scheme")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "scheme evidence", "targets": []string{"93.184.216.19"}, "modes": []string{"port", "http"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "scheme evidence", "targets": []string{"93.184.216.19"}, "modes": []string{"port", "http"}}, 201, &run)
 	var parentID string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1`, run.ID).Scan(&parentID); err != nil {
 		t.Fatal(err)
@@ -607,9 +612,10 @@ func TestP0ServiceWebDispatchPreservesSchemeEvidence(t *testing.T) {
 
 func TestFastNoMissOpenFloodAndServiceWebBlackholeFiltering(t *testing.T) {
 	s, h := newPolicyTestServer(t, "fast_nomiss_flood_web")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{
 		"name":               "fast-nomiss flood guard",
 		"targets":            []string{"93.184.216.85", "93.184.216.75"},
 		"modes":              []string{"port", "http"},

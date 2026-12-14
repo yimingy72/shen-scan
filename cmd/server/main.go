@@ -32,7 +32,7 @@ func main() {
 	defer stop()
 
 	databaseURL := os.Getenv("DATABASE_URL")
-	server, err := control.New(ctx, databaseURL, os.Getenv("SCAN_ADMIN_TOKEN"), os.Getenv("SCAN_JOIN_TOKEN"))
+	server, err := control.New(ctx, databaseURL, os.Getenv("SCAN_JOIN_TOKEN"))
 	if err != nil {
 		slog.Error("initialize control plane", "error", err)
 		os.Exit(1)

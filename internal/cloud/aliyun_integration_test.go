@@ -42,7 +42,9 @@ func TestCreateRetryWarningsDoNotExposeSDKResponses(t *testing.T) {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	server, err := control.New(ctx, u.String(), "fixture-admin", "fixture-join")
+	t.Setenv("SCAN_ADMIN_USERNAME", cloudTestAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", cloudTestAdminPassword)
+	server, err := control.New(ctx, u.String(), "fixture-join")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,8 +197,9 @@ func TestCreateRetryWarningsDoNotExposeSDKResponses(t *testing.T) {
 						}
 					}
 				}
+				adminCookie := loginCloudTestAdmin(t, server.Handler(), cloudTestAdminUsername, cloudTestAdminPassword)
 				r := httptest.NewRequest("GET", "/api/worker-pool", nil)
-				r.Header.Set("Authorization", "Bearer fixture-admin")
+				r.AddCookie(adminCookie)
 				w := httptest.NewRecorder()
 				server.Handler().ServeHTTP(w, r)
 				if w.Code != http.StatusOK {

@@ -10,14 +10,14 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 
 脚本会自动完成：
 1. 若 `/opt/scan-platform/tls/` 下尚无证书，则自动生成 Root CA 与带 `--host` SAN 的 HTTPS 服务端证书，并校验后将公开 CA 同步到 `downloads/shen-scan-ca.crt`（原地升级时自动保留已有证书与私钥）。
-2. 仅生成/保留精简核心 `runtime.env`（`DATABASE_URL`、`SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN`、`SCAN_LISTEN_ADDR`、`SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE`、`SCAN_DOWNLOAD_DIR`、`SCAN_STATIC_DIR`），**不写入任何 `SCAN_CLOUD_*` / `SCAN_POOL_ID` / `SCAN_AGENT_PACKAGE_*` 云环境变量**；原地升级会备份并完整保留已有配置、令牌与数据库数据。
+2. 仅生成/保留精简核心 `runtime.env`（`DATABASE_URL`、`SCAN_ADMIN_USERNAME`、`SCAN_ADMIN_PASSWORD`、`SCAN_JOIN_TOKEN`、`SCAN_LISTEN_ADDR`、`SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE`、`SCAN_DOWNLOAD_DIR`、`SCAN_STATIC_DIR`），并将初始账号密码写入 `0600` 的 `/opt/scan-platform/admin-credentials`，**不写入任何 `SCAN_CLOUD_*` / `SCAN_POOL_ID` / `SCAN_AGENT_PACKAGE_*` 云环境变量**；原地升级会备份并完整保留已有配置、管理员账号与数据库数据。
 3. 原子部署 `scan-server`、`tools/fingerprint-worker`、`web/dist` 与 `downloads/scan-agent-linux-amd64.tar.gz`，安装 `scan-platform.service` 并检查 `/api/health`。
 4. **默认安装本机 Worker（`scan-agent.service`）与 Chrome 隔离运行环境**（在 Linux amd64 + root/systemd 环境下默认开启）：
    - 按顺序查找本机 Agent 产物：**① `<release-dir>/scan-agent-linux-amd64.tar.gz`** → **② `<install-dir>/downloads/scan-agent-linux-amd64.tar.gz`** → **③ 本地构建二进制**（`bin/scan-agent`、`bin/web-probe-worker`、`bin/fingerprint-worker` 及可选 `bin/masscan/masscan`、`bin/nuclei/nuclei`、`bin/httpx/httpx`）。
    - 安装系统 `nmap`（若缺失），并在 `/opt/scan-platform/agent/agent.env`（`0600`）写入 `AGENT_CONTROL_URL`、`AGENT_CA_FILE`（公开 Root CA）、与控制面同步的 `SCAN_JOIN_TOKEN`、`AGENT_METADATA_URL=off`、`AGENT_INSTANCE_ID` 回退标识及工具路径。
    - 调用仓库官方浏览器隔离安装器 `deploy/browser/install.sh` 安装 Chrome、中文字体与 `/usr/local/libexec/shen-browser-chrome`（受 `SCAN_BROWSER_INSTALL_TIMEOUT` 限制，默认 `15m`），使本机节点开箱即以 `browser_ready=true` 注册；若浏览器安装失败或超时，将降级输出警告，**不会阻塞控制面或本机 Agent 启动**。
    - 可选跳过参数：`--skip-local-agent`（仅部署控制面，不安装本机 `scan-agent.service`）和 `--skip-local-browser`（安装本机 `scan-agent.service`，但跳过 Chrome 与隔离启动器安装）。
-   - 原地升级会完整保留已有 `SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启 `scan-agent.service`（若已安装）。
+   - 原地升级会完整保留已有数据库管理员账号、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启 `scan-agent.service`（若已安装）。
 
 部署完成后直接通过 HTTPS 打开平台工作台 -> **Workers -> 节点**：
 - **手动节点模式（默认）**：已注册的本机节点在 **Workers -> 节点** 中可见，点击「**启用调度**」即可立即开始本机扫描。
@@ -30,8 +30,9 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 | 变量 | 说明 |
 |---|---|
 | `DATABASE_URL` | PostgreSQL 连接字符串 |
-| `SCAN_ADMIN_TOKEN` | 管理 API / 工作台令牌 |
-| `SCAN_JOIN_TOKEN` | Worker 注册引导令牌，须与管理员令牌不同 |
+| `SCAN_ADMIN_USERNAME` | 可选：首次初始化创建的管理员用户名，默认 `admin`（工作台统一使用用户名密码登录 + `shen_session` Cookie 会话） |
+| `SCAN_ADMIN_PASSWORD` | 首次启动（数据库 `admin_users` 为空时）必填的初始管理员密码；已初始化后的重启不再依赖该变量 |
+| `SCAN_JOIN_TOKEN` | Worker 注册引导令牌（`POST /api/workers/register`），不得用于管理员登录 |
 | `SCAN_LISTEN_ADDR` | 监听地址；默认 `:8080`，一键脚本默认 `:8443` |
 | `SCAN_STATIC_DIR` | 前端构建目录，默认 `web/dist` |
 | `SCAN_DOWNLOAD_DIR` | Agent 包和对应扫描器源码的下载目录（未设置时若工作目录存在 `downloads/` 则自动启用） |

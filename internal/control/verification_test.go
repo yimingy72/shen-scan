@@ -16,6 +16,7 @@ func verificationResponse(status int, text, body string) string {
 
 func TestVerificationFindingPurposeDB(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "verification_results_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	runID := newID()
 	if _, err := server.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,poc_enabled)
@@ -46,7 +47,7 @@ func TestVerificationFindingPurposeDB(t *testing.T) {
 	insert(verificationRule, "verification", verificationRule.Verification, 0)
 	insert(discoveryRule, "discovery", nil, 1)
 	var run Run
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+runID, "admin-policy", nil, http.StatusOK, &run)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+runID, adminCookie, nil, http.StatusOK, &run)
 	if run.FindingCount != 2 || run.VerificationFindingCount != 1 || run.DiscoveryMatchCount != 1 {
 		t.Fatalf("run purpose counts=%+v", run)
 	}
@@ -55,7 +56,7 @@ func TestVerificationFindingPurposeDB(t *testing.T) {
 		Total   int64            `json:"total"`
 		Summary map[string]int64 `json:"summary"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+runID+"/findings?purpose=verification", "admin-policy", nil, http.StatusOK, &findings)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+runID+"/findings?purpose=verification", adminCookie, nil, http.StatusOK, &findings)
 	if findings.Total != 1 || len(findings.Items) != 1 || findings.Items[0].Purpose != "verification" || findings.Items[0].Verification == nil ||
 		findings.Summary["matched"] != 2 || findings.Summary["verification_matched"] != 1 || findings.Summary["discovery_matched"] != 1 {
 		t.Fatalf("verification findings=%+v", findings)

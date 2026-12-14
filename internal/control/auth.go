@@ -35,7 +35,6 @@ const (
 
 type adminIdentity struct {
 	Username           string
-	AuthMode           string
 	MustChangePassword bool
 	TokenHash          [32]byte
 }
@@ -170,62 +169,32 @@ func dummyPasswordWork(password string) {
 	_, _ = pbkdf2.Key(sha256.New, password, dummySalt, passwordHashIterations, passwordKeyBytes)
 }
 
-func seedAdminUser(ctx context.Context, db *pgxpool.Pool, adminToken string) (string, error) {
+func seedAdminUser(ctx context.Context, db *pgxpool.Pool) error {
 	username := strings.TrimSpace(os.Getenv("SCAN_ADMIN_USERNAME"))
 	if username == "" {
 		username = "admin"
 	}
 	var count int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM admin_users`).Scan(&count); err != nil {
-		return "", err
+		return err
 	}
 	if count > 0 {
-		return username, nil
+		return nil
 	}
 	initialPassword := os.Getenv("SCAN_ADMIN_PASSWORD")
-	if initialPassword == "" {
-		initialPassword = adminToken
+	if strings.TrimSpace(initialPassword) == "" {
+		return errors.New("SCAN_ADMIN_PASSWORD is required when admin_users is empty on first startup")
 	}
 	passwordHash, err := hashPassword(initialPassword)
 	if err != nil {
-		return "", err
+		return err
 	}
 	_, err = db.Exec(ctx, `INSERT INTO admin_users (username, password_hash, must_change_password)
 		VALUES ($1, $2, false) ON CONFLICT (username) DO NOTHING`, username, passwordHash)
-	if err != nil {
-		return "", err
-	}
-	return username, nil
-}
-
-func (s *Server) resolveAdminUsername(ctx context.Context) string {
-	preferred := strings.TrimSpace(s.defaultAdminUser)
-	if preferred == "" {
-		preferred = "admin"
-	}
-	if s.db == nil {
-		return preferred
-	}
-	var username string
-	if err := s.db.QueryRow(ctx, `SELECT username FROM admin_users WHERE username=$1`, preferred).Scan(&username); err == nil && username != "" {
-		return username
-	}
-	if err := s.db.QueryRow(ctx, `SELECT username FROM admin_users ORDER BY created_at ASC, username ASC LIMIT 1`).Scan(&username); err == nil && username != "" {
-		return username
-	}
-	return preferred
+	return err
 }
 
 func (s *Server) authenticateAdmin(r *http.Request) (adminIdentity, bool) {
-	if tokenMatches(r, s.adminHash) {
-		return adminIdentity{
-			Username: s.resolveAdminUsername(r.Context()),
-			AuthMode: "token",
-		}, true
-	}
-	if s.db == nil {
-		return adminIdentity{}, false
-	}
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		return adminIdentity{}, false
@@ -238,6 +207,12 @@ func (s *Server) authenticateAdmin(r *http.Request) (adminIdentity, bool) {
 		return adminIdentity{}, false
 	}
 	tokenHash := sha256.Sum256([]byte(raw))
+	if s.db == nil {
+		s.testSessionsMu.RLock()
+		identity, ok := s.testSessions[tokenHash]
+		s.testSessionsMu.RUnlock()
+		return identity, ok
+	}
 	var username string
 	var mustChange bool
 	var lastSeen time.Time
@@ -253,7 +228,6 @@ func (s *Server) authenticateAdmin(r *http.Request) (adminIdentity, bool) {
 	}
 	return adminIdentity{
 		Username:           username,
-		AuthMode:           "session",
 		MustChangePassword: mustChange,
 		TokenHash:          tokenHash,
 	}, true
@@ -354,7 +328,6 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
-		Token    string `json:"token"`
 	}
 	if err := decodeJSONLimit(w, r, &req, 4096); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -366,50 +339,31 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "登录失败次数过多，请稍后再试")
 		return
 	}
-	var username string
-	var mustChange bool
-	token := strings.TrimSpace(req.Token)
-	if token != "" {
-		got := sha256.Sum256([]byte(token))
-		if subtle.ConstantTimeCompare(got[:], s.adminHash[:]) != 1 {
-			s.authRate.recordFailure(ip, now)
-			writeError(w, http.StatusUnauthorized, "访问令牌不正确")
-			return
-		}
-		username = s.resolveAdminUsername(r.Context())
-		if s.db != nil {
-			_ = s.db.QueryRow(r.Context(), `SELECT must_change_password FROM admin_users WHERE username=$1`, username).Scan(&mustChange)
-		}
-	} else {
-		username = strings.TrimSpace(req.Username)
-		if username == "" || req.Password == "" {
-			writeError(w, http.StatusBadRequest, "请输入用户名和密码")
-			return
-		}
-		if s.db == nil {
-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
-			return
-		}
-		var storedHash string
-		err := s.db.QueryRow(r.Context(), `SELECT password_hash, must_change_password FROM admin_users WHERE username=$1`, username).
-			Scan(&storedHash, &mustChange)
-		if errors.Is(err, pgx.ErrNoRows) {
-			dummyPasswordWork(req.Password)
-			s.authRate.recordFailure(ip, now)
-			writeError(w, http.StatusUnauthorized, "用户名或密码错误")
-			return
-		} else if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "database unavailable")
-			return
-		}
-		if !verifyPassword(req.Password, storedHash) {
-			s.authRate.recordFailure(ip, now)
-			writeError(w, http.StatusUnauthorized, "用户名或密码错误")
-			return
-		}
+	username := strings.TrimSpace(req.Username)
+	if username == "" || req.Password == "" {
+		writeError(w, http.StatusBadRequest, "请输入用户名和密码")
+		return
 	}
 	if s.db == nil {
 		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	var storedHash string
+	var mustChange bool
+	err := s.db.QueryRow(r.Context(), `SELECT password_hash, must_change_password FROM admin_users WHERE username=$1`, username).
+		Scan(&storedHash, &mustChange)
+	if errors.Is(err, pgx.ErrNoRows) {
+		dummyPasswordWork(req.Password)
+		s.authRate.recordFailure(ip, now)
+		writeError(w, http.StatusUnauthorized, "用户名或密码错误")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	if !verifyPassword(req.Password, storedHash) {
+		s.authRate.recordFailure(ip, now)
+		writeError(w, http.StatusUnauthorized, "用户名或密码错误")
 		return
 	}
 	s.authRate.reset(ip)
@@ -426,7 +380,6 @@ func (s *Server) loginHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated":        true,
 		"username":             username,
-		"auth_mode":            "session",
 		"must_change_password": mustChange,
 	})
 }
@@ -435,13 +388,18 @@ func (s *Server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	cookie, err := r.Cookie(sessionCookieName)
 	if err == nil && strings.TrimSpace(cookie.Value) != "" {
-		if !tokenMatches(r, s.adminHash) && !validCookieCSRF(r) {
+		if !validCookieCSRF(r) {
 			writeError(w, http.StatusForbidden, "cross-site request rejected")
 			return
 		}
+		raw := strings.TrimSpace(cookie.Value)
+		hash := sha256.Sum256([]byte(raw))
 		if s.db != nil {
-			hash := sha256.Sum256([]byte(strings.TrimSpace(cookie.Value)))
 			_, _ = s.db.Exec(r.Context(), `DELETE FROM admin_sessions WHERE token_hash=$1`, hash[:])
+		} else {
+			s.testSessionsMu.Lock()
+			delete(s.testSessions, hash)
+			s.testSessionsMu.Unlock()
 		}
 	}
 	clearSessionCookie(w, r)
@@ -458,7 +416,6 @@ func (s *Server) authMeHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated":        true,
 		"username":             identity.Username,
-		"auth_mode":            identity.AuthMode,
 		"must_change_password": identity.MustChangePassword,
 	})
 }
@@ -521,24 +478,19 @@ func (s *Server) changePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "撤销旧会话失败")
 		return
 	}
-	var rotatedToken string
-	if identity.AuthMode == "session" {
-		rotatedToken = newToken()
-		rotatedHash := sha256.Sum256([]byte(rotatedToken))
-		expiresAt := time.Now().UTC().Add(sessionTTL)
-		if _, err := tx.Exec(r.Context(), `INSERT INTO admin_sessions (token_hash, username, expires_at, user_agent)
-			VALUES ($1, $2, $3, $4)`, rotatedHash[:], identity.Username, expiresAt, truncateUserAgent(r.UserAgent())); err != nil {
-			writeError(w, http.StatusServiceUnavailable, "轮换登录会话失败")
-			return
-		}
+	rotatedToken := newToken()
+	rotatedHash := sha256.Sum256([]byte(rotatedToken))
+	expiresAt := time.Now().UTC().Add(sessionTTL)
+	if _, err := tx.Exec(r.Context(), `INSERT INTO admin_sessions (token_hash, username, expires_at, user_agent)
+		VALUES ($1, $2, $3, $4)`, rotatedHash[:], identity.Username, expiresAt, truncateUserAgent(r.UserAgent())); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "轮换登录会话失败")
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "保存密码失败")
 		return
 	}
-	if rotatedToken != "" {
-		setSessionCookie(w, r, rotatedToken)
-	}
+	setSessionCookie(w, r, rotatedToken)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"changed":  true,
 		"username": identity.Username,

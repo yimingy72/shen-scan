@@ -100,7 +100,7 @@ func TestPostgresHTTPPermitBatches(t *testing.T) {
 	}
 	// Simulate upgrade from the existing receipt table, retaining its old row.
 	exec(`ALTER TABLE http_permit_receipts DROP COLUMN grant_count`)
-	upgraded, err := New(ctx, s.db.Config().ConnString(), "admin-policy", "join-policy")
+	upgraded, err := New(ctx, s.db.Config().ConnString(), "join-policy")
 	if err != nil {
 		t.Fatal(err)
 	}

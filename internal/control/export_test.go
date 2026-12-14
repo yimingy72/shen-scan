@@ -97,13 +97,14 @@ func (w *exportMutatingWriter) Write(p []byte) (int, error) {
 
 func TestRunExportPostgresSnapshotAndPagination(t *testing.T) {
 	s, handler := newPolicyTestServer(t, "export_test")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	targets := make([]string, exportPageSize+5)
 	for i := range targets {
 		targets[i] = fmt.Sprintf("target-%03d.example.com", i)
 	}
 	var run Run
-	callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "=export", "targets": targets, "modes": []string{"http"}}, 201, &run)
+	callAdminAPI(t, handler, "POST", "/api/runs", adminCookie, map[string]any{"name": "=export", "targets": targets, "modes": []string{"http"}}, 201, &run)
 	var task, receiptTask string
 	if err := s.db.QueryRow(ctx, `SELECT id FROM tasks WHERE run_id=$1 AND target_key=$2 LIMIT 1`, run.ID, targets[0]).Scan(&task); err != nil {
 		t.Fatal(err)
@@ -142,7 +143,7 @@ func TestRunExportPostgresSnapshotAndPagination(t *testing.T) {
 	}
 	for kind, want := range map[string]int{"targets": 0, "http": 201, "ports": 202, "findings": 202} {
 		req := httptest.NewRequest("GET", "/api/runs/"+run.ID+"/export?format=json&kind="+kind, nil)
-		req.Header.Set("Authorization", "Bearer admin-policy")
+		req.AddCookie(adminCookie)
 		req.Header.Set("Accept-Encoding", "gzip")
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, req)
@@ -191,14 +192,19 @@ func TestRunExportPostgresSnapshotAndPagination(t *testing.T) {
 		t.Fatal("preparation accepted failed output")
 	}
 	for _, test := range []struct {
-		path, token string
-		status      int
+		path   string
+		auth   bool
+		status int
 	}{
-		{"/api/runs/" + run.ID + "/export?format=json&kind=http", "", 401},
-		{"/api/runs/" + run.ID + "/export?format=bad&kind=http", "admin-policy", 400},
-		{"/api/runs/missing/export?format=csv&kind=targets", "admin-policy", 404},
+		{"/api/runs/" + run.ID + "/export?format=json&kind=http", false, 401},
+		{"/api/runs/" + run.ID + "/export?format=bad&kind=http", true, 400},
+		{"/api/runs/missing/export?format=csv&kind=targets", true, 404},
 	} {
-		callAPI(t, handler, http.MethodGet, test.path, test.token, nil, test.status, nil)
+		var cookie *http.Cookie
+		if test.auth {
+			cookie = adminCookie
+		}
+		callAdminAPI(t, handler, http.MethodGet, test.path, cookie, nil, test.status, nil)
 	}
 	var csvOut bytes.Buffer
 	if _, _, err := s.prepareRunExport(ctx, &csvOut, run.ID, "csv", "findings"); err != nil {
@@ -230,7 +236,7 @@ func TestRunExportPostgresSnapshotAndPagination(t *testing.T) {
 	}
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/api/runs/"+run.ID+"/export?format=json&kind=http", nil)
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
 	handler.ServeHTTP(rr, req)
 	if rr.Code != 500 || rr.Header().Get("Content-Disposition") != "" || strings.Contains(rr.Body.String(), `"complete":true`) {
 		t.Fatalf("failed preparation served attachment: %d %s", rr.Code, rr.Body.String())

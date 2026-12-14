@@ -132,7 +132,8 @@ func sourceIRUpstream(t *testing.T) func(string, map[string][]byte) {
 
 func sourceIRUpdateAPI(t *testing.T, s *Server, h http.Handler, id string) ruleSourceStatus {
 	t.Helper()
-	callAPI(t, h, http.MethodPost, "/api/library/sources/"+id+"/update", "admin-policy", nil, 202, nil)
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/"+id+"/update", adminCookie, nil, 202, nil)
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		status, err := s.loadRuleSource(context.Background(), id)
@@ -153,9 +154,10 @@ func sourceIRUpdateAPI(t *testing.T, s *Server, h http.Handler, id string) ruleS
 	return ruleSourceStatus{}
 }
 
-func sourceIRReadSnapshot(t *testing.T, h http.Handler, id, ref string) *ir.IncrementalSnapshot {
+func sourceIRReadSnapshot(t *testing.T, s *Server, h http.Handler, id, ref string) *ir.IncrementalSnapshot {
 	t.Helper()
-	response := recordAPI(h, http.MethodGet, "/api/library/sources/"+id+"/incremental/"+ref, "admin-policy", nil)
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
+	response := recordAdminAPI(h, http.MethodGet, "/api/library/sources/"+id+"/incremental/"+ref, adminCookie, nil)
 	if response.Code != 200 {
 		t.Fatalf("snapshot read: %d %s", response.Code, response.Body.String())
 	}
@@ -187,6 +189,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	}
 	t.Setenv("SOURCE_IR_COMPILER_BINARY", binary)
 	s, h := newPolicyTestServer(t, "source_ir_api")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	set := sourceIRUpstream(t)
 	document := func(e string, bad bool) []byte {
 		apps := map[string]any{"A": map[string]any{"headers": map[string]string{"server": "^A1"}}, "B": map[string]any{"headers": map[string]string{"server": "^B1"}}, "C": map[string]any{"headers": map[string]string{"server": "^C1"}}}
@@ -214,7 +217,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 		t.Fatalf("first=%+v", first)
 	}
 	var oldRun Run
-	callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "old source snapshot", "targets": []string{"source-ir.example"}, "modes": []string{"http"}}, 201, &oldRun)
+	callAdminAPI(t, h, http.MethodPost, "/api/runs", adminCookie, map[string]any{"name": "old source snapshot", "targets": []string{"source-ir.example"}, "modes": []string{"http"}}, 201, &oldRun)
 	var oldRunJSON []byte
 	if err := s.db.QueryRow(context.Background(), `SELECT rules_snapshot FROM runs WHERE id=$1`, oldRun.ID).Scan(&oldRunJSON); err != nil {
 		t.Fatal(err)
@@ -228,7 +231,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	if second.Status != "ready" || second.Incremental.Result.Stats.AdapterCalls != 0 || second.Incremental.Result.Stats.Reused != 4 {
 		t.Fatalf("unchanged=%+v", second)
 	}
-	old := sourceIRReadSnapshot(t, h, "wappalyzer", first.IRSnapshot)
+	old := sourceIRReadSnapshot(t, s, h, "wappalyzer", first.IRSnapshot)
 	ids := map[string]string{}
 	for _, row := range old.Records {
 		for _, rule := range frozen.HTTP {
@@ -238,14 +241,14 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 		}
 	}
 	var a, b rulelib.Rule
-	callAPI(t, h, http.MethodGet, "/api/library/"+ids["A"], "admin-policy", nil, 200, &a)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/"+ids["A"], adminCookie, nil, 200, &a)
 	a.Fingerprint = json.RawMessage(`{"headers":{"server":"^LOCAL-A"}}`)
-	callAPI(t, h, http.MethodPut, "/api/library/"+a.ID, "admin-policy", struct {
+	callAdminAPI(t, h, http.MethodPut, "/api/library/"+a.ID, adminCookie, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{a, a.Revision}, 200, &a)
-	callAPI(t, h, http.MethodPatch, "/api/library/"+ids["B"], "admin-policy", map[string]any{"enabled": false, "expected_revision": 1}, 200, &b)
-	callAPI(t, h, http.MethodDelete, "/api/library/"+ids["C"]+"?expected_revision=1", "admin-policy", nil, 200, nil)
+	callAdminAPI(t, h, http.MethodPatch, "/api/library/"+ids["B"], adminCookie, map[string]any{"enabled": false, "expected_revision": 1}, 200, &b)
+	callAdminAPI(t, h, http.MethodDelete, "/api/library/"+ids["C"]+"?expected_revision=1", adminCookie, nil, 200, nil)
 	status, _ := s.loadRuleSource(context.Background(), "wappalyzer")
 	if status.IRCurrent {
 		t.Fatal("local edits left IR marked current")
@@ -256,7 +259,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	if modified.Status != "ready" || !modified.IRCurrent || modified.Incremental.Result.Stats.Added != 1 || modified.Incremental.Result.Stats.Removed != 1 || modified.Stats.Preserved != 2 {
 		t.Fatalf("modified=%+v", modified)
 	}
-	current := sourceIRReadSnapshot(t, h, "wappalyzer", modified.IRSnapshot)
+	current := sourceIRReadSnapshot(t, s, h, "wappalyzer", modified.IRSnapshot)
 	for _, row := range current.Records {
 		program, _ := json.Marshal(current.Artifacts[row.Candidate].Program)
 		switch row.Input.Name {
@@ -284,7 +287,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	if failed.Status != "failed" || failed.IRSnapshot != modified.IRSnapshot || failed.IRCandidate == failed.IRSnapshot || failed.Incremental.Result.Stats.KeptLastGood != 1 {
 		t.Fatalf("failure did not preserve valid version: %+v", failed)
 	}
-	candidate := sourceIRReadSnapshot(t, h, "wappalyzer", failed.IRCandidate)
+	candidate := sourceIRReadSnapshot(t, s, h, "wappalyzer", failed.IRCandidate)
 	for _, row := range candidate.Records {
 		if row.Input.Name == "E" && (row.LastGood == nil || !strings.Contains(candidate.Artifacts[row.Candidate].Reason, "future_unknown_field")) {
 			t.Fatal("failure reason/last-good missing")
@@ -311,7 +314,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	if err := s.db.QueryRow(context.Background(), `SELECT rules_snapshot FROM runs WHERE id=$1`, oldRun.ID).Scan(&after); err != nil || !bytes.Equal(after, oldRunJSON) {
 		t.Fatal("historical run changed")
 	}
-	if got := sourceIRReadSnapshot(t, h, "wappalyzer", first.IRSnapshot); got.ID != old.ID {
+	if got := sourceIRReadSnapshot(t, s, h, "wappalyzer", first.IRSnapshot); got.ID != old.ID {
 		t.Fatal("old immutable IR unreadable")
 	}
 	if _, err := s.db.Exec(context.Background(), `UPDATE rule_source_ir_snapshots SET ledger='bad' WHERE id=$1`, first.IRSnapshot); err == nil {
@@ -320,7 +323,7 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	var history struct {
 		Items []sourceIRUpdate `json:"items"`
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/sources/wappalyzer/incremental", "admin-policy", nil, 200, &history)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/sources/wappalyzer/incremental", adminCookie, nil, 200, &history)
 	if len(history.Items) != 6 {
 		t.Fatalf("history=%+v", history)
 	}
@@ -374,12 +377,12 @@ func TestSourceIRNormalAPIAndPublication(t *testing.T) {
 	if err = s.prepareSourceIR(context.Background(), p3, cat.Revision, stored, nil); err != nil {
 		t.Fatal(err)
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/"+ids["B"], "admin-policy", nil, 200, &b)
-	callAPI(t, h, http.MethodPatch, "/api/library/"+b.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": b.Revision}, 200, &b)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/"+ids["B"], adminCookie, nil, 200, &b)
+	callAdminAPI(t, h, http.MethodPatch, "/api/library/"+b.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": b.Revision}, 200, &b)
 	if err = s.applyRuleSourceCatalogPrepared(context.Background(), "wappalyzer", cat, p3); !errors.Is(err, errSourceGeneration) {
 		t.Fatalf("local edit overwritten: %v", err)
 	}
-	callAPI(t, h, http.MethodGet, "/api/library/"+b.ID, "admin-policy", nil, 200, &b)
+	callAdminAPI(t, h, http.MethodGet, "/api/library/"+b.ID, adminCookie, nil, 200, &b)
 	if !b.Enabled {
 		t.Fatal("local enable was lost")
 	}
@@ -395,6 +398,7 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 	t.Setenv("SOURCE_IR_COMPILER_BINARY", binary)
 	t.Setenv("FINGERPRINT_CHECKER_BINARY", checker)
 	s, h := newPolicyTestServer(t, "source_ir_other_api")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	set := sourceIRUpstream(t)
 	input, _ := fingerprintStorageFixture(t, strings.Repeat("a", 40))
 	set(input.SourceRevision, input.Files)
@@ -409,7 +413,7 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 		t.Fatalf("fingers second=%+v", second)
 	}
 	_, data := fingerprintStorageFixture(t, input.SourceRevision)
-	callAPI(t, h, http.MethodPost, "/api/library/fingerprint-bundles/import", "admin-policy", json.RawMessage(data), 200, nil)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/fingerprint-bundles/import", adminCookie, json.RawMessage(data), 200, nil)
 	imported, err := s.loadRuleSource(context.Background(), "fingers")
 	if err != nil {
 		t.Fatal(err)
@@ -426,7 +430,7 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 	if alias.Status != "ready" || alias.Incremental.Result.Stats.Invalidated != 1 || alias.Incremental.Result.Stats.AdapterCalls != 1 {
 		t.Fatalf("alias=%+v", alias)
 	}
-	oldBundle := recordAPI(h, http.MethodGet, "/api/library/fingerprint-bundles/"+first.Stats.Bundle, "admin-policy", nil)
+	oldBundle := recordAdminAPI(h, http.MethodGet, "/api/library/fingerprint-bundles/"+first.Stats.Bundle, adminCookie, nil)
 	if oldBundle.Code != 200 || fb.Digest(oldBundle.Body.Bytes()) != first.Stats.Bundle {
 		t.Fatal("old bundle unavailable")
 	}
@@ -487,16 +491,17 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 
 func TestSourceIRPassiveProfileFreezingAndClaim(t *testing.T) {
 	s, h := newPolicyTestServer(t, "source_ir_profile")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
 	}
 	for _, options := range []webevidence.WebScanOptions{{Passive: true, PassiveMatcherProfile: "unknown"}, {PassiveMatcherProfile: webevidence.PassiveIRProfile}} {
-		callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "invalid profile", "targets": []string{"profile.example"}, "modes": []string{"http"}, "web_scan_options": options}, 400, nil)
+		callAdminAPI(t, h, http.MethodPost, "/api/runs", adminCookie, map[string]any{"name": "invalid profile", "targets": []string{"profile.example"}, "modes": []string{"http"}, "web_scan_options": options}, 400, nil)
 	}
 	var fresh, legacy Run
 	for name, destination := range map[string]*Run{"new-profile": &fresh, "historical-fixture": &legacy} {
-		callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": name, "targets": []string{name + ".example"}, "modes": []string{"http"}}, 201, destination)
+		callAdminAPI(t, h, http.MethodPost, "/api/runs", adminCookie, map[string]any{"name": name, "targets": []string{name + ".example"}, "modes": []string{"http"}}, 201, destination)
 		if destination.WebScanOptions == nil || destination.WebScanOptions.PassiveMatcherProfile != webevidence.PassiveIRProfile {
 			t.Fatal("new passive run did not freeze profile")
 		}
@@ -567,6 +572,7 @@ func TestSourceIRBootstrapExistingLocalRules(t *testing.T) {
 	}
 	t.Setenv("SOURCE_IR_COMPILER_BINARY", binary)
 	s, h := newPolicyTestServer(t, "source_ir_bootstrap")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	set := sourceIRUpstream(t)
 	data := []byte(`{"apps":{"A":{"headers":{"server":"^A"}},"B":{"headers":{"server":"^B"}},"C":{"headers":{"server":"^C"}}}}`)
 	catalog, err := rulesource.ConvertWappalyzer(data)
@@ -586,20 +592,20 @@ func TestSourceIRBootstrapExistingLocalRules(t *testing.T) {
 	}
 	a := byName["A"]
 	a.Fingerprint = json.RawMessage(`{"headers":{"server":"^BOOTSTRAP-LOCAL"}}`)
-	callAPI(t, h, http.MethodPut, "/api/library/"+a.ID, "admin-policy", struct {
+	callAdminAPI(t, h, http.MethodPut, "/api/library/"+a.ID, adminCookie, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{a, 1}, 200, &a)
-	callAPI(t, h, http.MethodPatch, "/api/library/"+byName["B"].ID, "admin-policy", map[string]any{"enabled": false, "expected_revision": 1}, 200, nil)
-	callAPI(t, h, http.MethodDelete, "/api/library/"+byName["C"].ID+"?expected_revision=1", "admin-policy", nil, 200, nil)
+	callAdminAPI(t, h, http.MethodPatch, "/api/library/"+byName["B"].ID, adminCookie, map[string]any{"enabled": false, "expected_revision": 1}, 200, nil)
+	callAdminAPI(t, h, http.MethodDelete, "/api/library/"+byName["C"].ID+"?expected_revision=1", adminCookie, nil, 200, nil)
 	set(strings.Repeat("b", 40), map[string][]byte{"fingerprints_data.json": data, "LICENSE.md": []byte(catalog.LicenseText)})
 	status := sourceIRUpdateAPI(t, s, h, "wappalyzer")
 	sourceIREvidence(t, "existing-source-bootstrap", status)
 	if status.Status != "ready" || status.Incremental.Result.BootstrapAdapterCalls != 3 || status.Incremental.Result.Bootstrap == nil {
 		t.Fatalf("bootstrap=%+v", status)
 	}
-	current := sourceIRReadSnapshot(t, h, "wappalyzer", status.IRSnapshot)
-	parent := sourceIRReadSnapshot(t, h, "wappalyzer", current.Previous)
+	current := sourceIRReadSnapshot(t, s, h, "wappalyzer", status.IRSnapshot)
+	parent := sourceIRReadSnapshot(t, s, h, "wappalyzer", current.Previous)
 	if parent.ID != status.Incremental.Result.Bootstrap.SnapshotID || parent.Previous != "" {
 		t.Fatal("first complete trusted snapshot is not retrievable")
 	}

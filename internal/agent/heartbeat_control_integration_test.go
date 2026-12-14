@@ -49,7 +49,9 @@ func TestAgentHeartbeatControlContract(t *testing.T) {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	s, err := control.New(ctx, u.String(), "fixture-admin", "fixture-join")
+	t.Setenv("SCAN_ADMIN_USERNAME", "admin")
+	t.Setenv("SCAN_ADMIN_PASSWORD", "agent-fixture-admin-pass-123")
+	s, err := control.New(ctx, u.String(), "fixture-join")
 	if err != nil {
 		t.Fatal(err)
 	}

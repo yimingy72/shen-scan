@@ -270,7 +270,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 
 | 位置 | 配置 | 默认 / 语义 |
 |---|---|---|
-| Control | `DATABASE_URL`、`SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN` | 必填；管理与 Join 使用不同秘密 |
+| Control | `DATABASE_URL`、`SCAN_JOIN_TOKEN`（首次初始化另需 `SCAN_ADMIN_PASSWORD`） | 必填；管理采用账号密码 + `HttpOnly` Cookie 会话，Worker 注册使用 `SCAN_JOIN_TOKEN` |
 | Control | `SCAN_DB_MAX_CONNS` | 源码默认 `10`（`MinConns=2`；也可通过 `DATABASE_URL` 的 `pool_max_conns` 指定）；保护低内存宿主 |
 | Control | `SCAN_LISTEN_ADDR`、`SCAN_STATIC_DIR` | `:8080`、`web/dist`；部署脚本监听 `:8443` |
 | Control | `SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE` | TLS cert/key 成对提供；公开 CA 用于 Worker 信任，不能包含私钥 |

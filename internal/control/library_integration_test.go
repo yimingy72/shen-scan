@@ -35,7 +35,9 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 	query := u.Query()
 	query.Set("search_path", schemaName)
 	u.RawQuery = query.Encode()
-	server, err := New(ctx, u.String(), "admin-library", "join-library")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	server, err := New(ctx, u.String(), "join-library")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +47,14 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		adminDB.Close()
 	})
 	handler := server.Handler()
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 
 	var listed struct {
 		Items         []ruleSummary    `json:"items"`
 		Counts        map[string]int64 `json:"counts"`
 		PurposeCounts map[string]int64 `json:"purpose_counts"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?kind=poc&enabled=true", "admin-library", nil, http.StatusOK, &listed)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?kind=poc&enabled=true", adminCookie, nil, http.StatusOK, &listed)
 	builtinCounts := map[string]int64{}
 	purposeCounts := map[string]int64{}
 	for _, rule := range rulelib.Builtins() {
@@ -81,7 +84,7 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		Items []ruleSummary `json:"items"`
 		Total int64         `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?kind=poc&purpose=verification&limit=500", "admin-library", nil, http.StatusOK, &verifications)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?kind=poc&purpose=verification&limit=500", adminCookie, nil, http.StatusOK, &verifications)
 	if verifications.Total != 1 || len(verifications.Items) != 1 {
 		t.Fatalf("verification library filter=%+v", verifications)
 	}
@@ -90,16 +93,16 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		t.Fatalf("verification summary is incomplete: %+v", verifications.Items)
 	}
 	var verificationExport ruleExportPackage
-	callAPI(t, handler, http.MethodGet, "/api/library/export?kind=poc&purpose=verification", "admin-library", nil, http.StatusOK, &verificationExport)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/export?kind=poc&purpose=verification", adminCookie, nil, http.StatusOK, &verificationExport)
 	if len(verificationExport.Items) != 1 || len(verificationExport.Licenses) != 1 || len(verificationExport.Notices) == 0 {
 		t.Fatalf("verification export items/notices=%d/%d", len(verificationExport.Items), len(verificationExport.Notices))
 	}
 	var nuclei rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/poc-security-txt", "admin-library", nil, http.StatusOK, &nuclei)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/poc-security-txt", adminCookie, nil, http.StatusOK, &nuclei)
 	nuclei.Definition = rulelib.Definition{}
 	nuclei.Template = "\n" + nuclei.Template
 	var normalizedNuclei rulelib.Rule
-	callAPI(t, handler, http.MethodPut, "/api/library/poc-security-txt", "admin-library", struct {
+	callAdminAPI(t, handler, http.MethodPut, "/api/library/poc-security-txt", adminCookie, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{Rule: nuclei, ExpectedRevision: 1}, http.StatusOK, &normalizedNuclei)
@@ -110,7 +113,7 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 	custom := rulelib.Rule{ID: "custom-control-http", Kind: "http", Name: "Custom control rule", Engine: "native", Severity: "info", Enabled: true,
 		Definition: rulelib.Definition{Matchers: []rulelib.Matcher{{Part: "status", Type: "status", Status: []int{204}}}}}
 	var created rulelib.Rule
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-library", custom, http.StatusCreated, &created)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, custom, http.StatusCreated, &created)
 	if created.Revision != 1 || created.Builtin {
 		t.Fatalf("created custom rule=%+v", created)
 	}
@@ -120,8 +123,8 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		ExpectedRevision int `json:"expected_revision"`
 	}{Rule: created, ExpectedRevision: 1}
 	var updated rulelib.Rule
-	callAPI(t, handler, http.MethodPut, "/api/library/"+created.ID, "admin-library", update, http.StatusOK, &updated)
-	callAPI(t, handler, http.MethodPut, "/api/library/"+created.ID, "admin-library", update, http.StatusConflict, nil)
+	callAdminAPI(t, handler, http.MethodPut, "/api/library/"+created.ID, adminCookie, update, http.StatusOK, &updated)
+	callAdminAPI(t, handler, http.MethodPut, "/api/library/"+created.ID, adminCookie, update, http.StatusConflict, nil)
 
 	importRule := custom
 	importRule.ID, importRule.Name, importRule.Enabled = "imported-control-http", "Imported control rule", true
@@ -130,32 +133,32 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		Items []rulelib.Rule `json:"items"`
 		Count int            `json:"count"`
 	}
-	callAPI(t, handler, http.MethodPost, "/api/library/import", "admin-library", map[string]any{"format": "json", "content": string(content)}, http.StatusCreated, &imported)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(content)}, http.StatusCreated, &imported)
 	if imported.Count != 1 || imported.Items[0].Enabled {
 		t.Fatalf("import must default disabled: %+v", imported)
 	}
-	callAPI(t, handler, http.MethodDelete, "/api/library/imported-control-http?expected_revision=1", "admin-library", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodDelete, "/api/library/imported-control-http?expected_revision=1", adminCookie, nil, http.StatusOK, nil)
 	var exported struct {
 		Items []rulelib.Rule `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/export?kind=http", "admin-library", nil, http.StatusOK, &exported)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/export?kind=http", adminCookie, nil, http.StatusOK, &exported)
 	if int64(len(exported.Items)) != builtinCounts["http"]+1 {
 		t.Fatalf("exported HTTP rules=%d", len(exported.Items))
 	}
 
 	var run Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-library", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "poc closure", "targets": []string{"https://example.com"}, "modes": []string{"http"},
 		"poc_enabled": true, "poc_rule_ids": []string{"poc-exposed-git-head"},
 	}, http.StatusCreated, &run)
 	if !run.POCEnabled {
 		t.Fatal("created run did not preserve explicit PoC opt-in")
 	}
-	callAPI(t, handler, http.MethodDelete, "/api/library/poc-exposed-git-head?expected_revision=1", "admin-library", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodDelete, "/api/library/poc-exposed-git-head?expected_revision=1", adminCookie, nil, http.StatusOK, nil)
 	if err = seedRuleLibrary(ctx, server.db); err != nil {
 		t.Fatal(err)
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/poc-exposed-git-head", "admin-library", nil, http.StatusNotFound, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/poc-exposed-git-head", adminCookie, nil, http.StatusNotFound, nil)
 
 	if _, err = server.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -187,7 +190,7 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		t.Fatalf("claim did not use immutable rules snapshot: %+v", httpPayload)
 	}
 	var refRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-library", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "rule set ref", "targets": []string{"ref.example.com"}, "modes": []string{"http"},
 	}, http.StatusCreated, &refRun)
 	var refClaim struct {
@@ -279,7 +282,7 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		Total   int64            `json:"total"`
 		Summary map[string]int64 `json:"summary"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+run.ID+"/findings?status=matched", "admin-library", nil, http.StatusOK, &findings)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+run.ID+"/findings?status=matched", adminCookie, nil, http.StatusOK, &findings)
 	if findings.Total != 1 || findings.Summary["matched"] != 1 || findings.Summary["discovery_matched"] != 1 || findings.Summary["verification_matched"] != 0 {
 		t.Fatalf("findings included stale attempt: %+v", findings)
 	}
@@ -293,11 +296,11 @@ func TestRuleLibraryAndPOCClosure(t *testing.T) {
 		MatchedProducts []string `json:"matched_products"`
 		TriggerReason   string   `json:"trigger_reason"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/observations/"+findings.Items[0].ID, "admin-library", nil, http.StatusOK, &detail)
+	callAdminAPI(t, handler, http.MethodGet, "/api/observations/"+findings.Items[0].ID, adminCookie, nil, http.StatusOK, &detail)
 	if detail.TriggerReason != "explicit_unbound_rule" || len(detail.MatchedProducts) != 0 {
 		t.Fatalf("observation trigger trace=%+v", detail)
 	}
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+run.ID, "admin-library", nil, http.StatusOK, &run)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+run.ID, adminCookie, nil, http.StatusOK, &run)
 	if run.FindingCount != 1 || run.DiscoveryMatchCount != 1 || run.VerificationFindingCount != 0 || run.POCCheckedCount != 1 || run.Status != "completed" {
 		t.Fatalf("run PoC stats=%+v", run)
 	}
@@ -322,7 +325,9 @@ func TestLegacyTypeCheckMigration(t *testing.T) {
 	query := u.Query()
 	query.Set("search_path", schemaName)
 	u.RawQuery = query.Encode()
-	first, err := New(ctx, u.String(), "admin-typecheck", "join-typecheck")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	first, err := New(ctx, u.String(), "join-typecheck")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +337,7 @@ func TestLegacyTypeCheckMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.Close()
-	second, err := New(ctx, u.String(), "admin-typecheck", "join-typecheck")
+	second, err := New(ctx, u.String(), "join-typecheck")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +365,8 @@ func TestLegacyTypeCheckMigration(t *testing.T) {
 }
 
 func TestJSONImportOverLegacyLimit(t *testing.T) {
-	_, handler := newPolicyTestServer(t, "large_import_test")
+	server, handler := newPolicyTestServer(t, "large_import_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	rules := make([]rulelib.Rule, 1001)
 	for index := range rules {
 		rules[index] = rulelib.Rule{ID: fmt.Sprintf("bulk-http-%04d", index), Kind: "http", Name: fmt.Sprintf("Bulk %d", index),
@@ -373,7 +379,7 @@ func TestJSONImportOverLegacyLimit(t *testing.T) {
 		Items []rulelib.Rule `json:"items"`
 		Count int            `json:"count"`
 	}
-	callAPI(t, handler, http.MethodPost, "/api/library/import", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/import", adminCookie, map[string]any{
 		"format": "json", "content": string(content),
 	}, http.StatusCreated, &imported)
 	if imported.Count != len(rules) || len(imported.Items) != len(rules) || imported.Items[1000].Enabled {

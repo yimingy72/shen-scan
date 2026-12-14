@@ -37,13 +37,14 @@ func sourceCatalog(revision string, rules ...rulelib.Rule) rulesource.Catalog {
 
 func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "source_sync_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	a := sourceHTTPRule("wa-a", "A", "a1")
 	b := sourceHTTPRule("wa-b", "B", "b1")
 	c := sourceHTTPRule("wa-c", "C", "c1")
 	c.Enabled = false
 	conflict := sourceHTTPRule("wa-conflict", "Local", "local")
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-policy", conflict, http.StatusCreated, &conflict)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, conflict, http.StatusCreated, &conflict)
 	if err := server.applyRuleSourceCatalog(ctx, rulesource.WappalyzerID, sourceCatalog("r1", a, b, c, sourceHTTPRule("wa-conflict", "Upstream", "upstream"))); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 		t.Fatalf("first sync status=%+v err=%v", status, err)
 	}
 	var defaultDisabled rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/wa-c", "admin-policy", nil, http.StatusOK, &defaultDisabled)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/wa-c", adminCookie, nil, http.StatusOK, &defaultDisabled)
 	if defaultDisabled.Enabled {
 		t.Fatal("source default-disabled rule was enabled during publish")
 	}
@@ -82,7 +83,7 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 		LicenseText string `json:"license_text"`
 		Revision    string `json:"revision"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/wappalyzer/license", "admin-policy", nil, http.StatusOK, &license)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/wappalyzer/license", adminCookie, nil, http.StatusOK, &license)
 	if license.License != "MIT" || license.LicenseText == "" || license.Revision != "r1" {
 		t.Fatalf("source license=%+v", license)
 	}
@@ -100,14 +101,14 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 	var sources struct {
 		Items []ruleSourceStatus `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/sources", "admin-policy", nil, http.StatusOK, &sources)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources", adminCookie, nil, http.StatusOK, &sources)
 	if len(sources.Items) != len(rulesource.Sources()) {
 		t.Fatalf("source items=%+v", sources.Items)
 	}
 	server.sourceMu.Lock()
 	server.sourceRunning[rulesource.WappalyzerID] = true
 	server.sourceMu.Unlock()
-	callAPI(t, handler, http.MethodPost, "/api/library/sources/wappalyzer/update", "admin-policy", nil, http.StatusAccepted, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/sources/wappalyzer/update", adminCookie, nil, http.StatusAccepted, nil)
 	server.finishSourceRun(rulesource.WappalyzerID)
 	if err = server.applyRuleSourceCatalog(ctx, rulesource.WappalyzerID, sourceCatalog("r2", a, b, c, sourceHTTPRule("wa-conflict", "Upstream", "upstream"))); err != nil {
 		t.Fatal(err)
@@ -116,15 +117,15 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 	if status.Stats.Unchanged != 3 || status.Stats.Preserved != 1 {
 		t.Fatalf("idempotent sync status=%+v", status)
 	}
-	callAPI(t, handler, http.MethodPatch, "/api/library/wa-a", "admin-policy", map[string]any{"enabled": false, "expected_revision": 1}, http.StatusOK, &a)
+	callAdminAPI(t, handler, http.MethodPatch, "/api/library/wa-a", adminCookie, map[string]any{"enabled": false, "expected_revision": 1}, http.StatusOK, &a)
 	var localB rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/wa-b", "admin-policy", nil, http.StatusOK, &localB)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/wa-b", adminCookie, nil, http.StatusOK, &localB)
 	localB.Description = "local edit"
-	callAPI(t, handler, http.MethodPut, "/api/library/wa-b", "admin-policy", struct {
+	callAdminAPI(t, handler, http.MethodPut, "/api/library/wa-b", adminCookie, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{Rule: localB, ExpectedRevision: localB.Revision}, http.StatusOK, &localB)
-	callAPI(t, handler, http.MethodDelete, "/api/library/wa-c?expected_revision=1", "admin-policy", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodDelete, "/api/library/wa-c?expected_revision=1", adminCookie, nil, http.StatusOK, nil)
 	d := sourceHTTPRule("wa-d", "D", "d1")
 	invalid := sourceHTTPRule("invalid-id", "Invalid", "invalid")
 	if err = server.applyRuleSourceCatalog(ctx, rulesource.WappalyzerID, sourceCatalog("broken", a, b, c, d, invalid)); err == nil {
@@ -149,9 +150,9 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 		t.Fatalf("update sync status=%+v", status)
 	}
 	var gotA, gotB rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/wa-a", "admin-policy", nil, http.StatusOK, &gotA)
-	callAPI(t, handler, http.MethodGet, "/api/library/wa-b", "admin-policy", nil, http.StatusOK, &gotB)
-	callAPI(t, handler, http.MethodGet, "/api/library/wa-c", "admin-policy", nil, http.StatusNotFound, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/wa-a", adminCookie, nil, http.StatusOK, &gotA)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/wa-b", adminCookie, nil, http.StatusOK, &gotB)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/wa-c", adminCookie, nil, http.StatusNotFound, nil)
 	if gotA.Enabled || gotA.Definition.Matchers[0].Words[0] != "a2" || gotB.Description != "local edit" {
 		t.Fatalf("local choices were not preserved: A=%+v B=%+v", gotA, gotB)
 	}
@@ -162,14 +163,14 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 	if status.Stats.Retired != 1 || status.Stats.Preserved < 2 {
 		t.Fatalf("retirement sync status=%+v", status)
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/wa-a", "admin-policy", nil, http.StatusOK, &gotA)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/wa-a", adminCookie, nil, http.StatusOK, &gotA)
 	if gotA.Enabled {
 		t.Fatal("removed upstream rule remained enabled")
 	}
 	var listed struct {
 		Items []ruleSummary `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?source_id=wappalyzer&limit=500", "admin-policy", nil, http.StatusOK, &listed)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?source_id=wappalyzer&limit=500", adminCookie, nil, http.StatusOK, &listed)
 	for _, item := range listed.Items {
 		if item.SourceID != rulesource.WappalyzerID {
 			t.Fatalf("source filter leaked item %+v", item)
@@ -197,6 +198,7 @@ func TestRuleSourceAtomicSyncAndLocalPreservation(t *testing.T) {
 
 func TestNucleiCatalogDoesNotReplaceExecutableLibrary(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "nuclei_catalog_isolation_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	var oldRaw []byte
 	if err := server.db.QueryRow(ctx, `UPDATE rule_library SET source_id=$1 WHERE id='poc-security-txt' RETURNING rule`,
@@ -263,7 +265,7 @@ http:
 		Items []ruleSummary `json:"items"`
 		Total int64         `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog?runtime=catalog_only", "admin-policy", nil, http.StatusOK, &listed)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog?runtime=catalog_only", adminCookie, nil, http.StatusOK, &listed)
 	if listed.Total != 1 || len(listed.Items) != 1 || listed.Items[0].ID != rule.ID || listed.Items[0].ExecutionAvailable ||
 		len(listed.Items[0].CatalogSanitizedFields) == 0 {
 		t.Fatalf("catalog list=%+v", listed)
@@ -272,7 +274,7 @@ http:
 		rulelib.Rule
 		CatalogSanitizedFields []string `json:"catalog_sanitized_fields"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog/"+rule.ID, "admin-policy", nil, http.StatusOK, &detail)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog/"+rule.ID, adminCookie, nil, http.StatusOK, &detail)
 	if detail.Template != rule.Template || detail.Upstream == nil || detail.Upstream.Path != rule.Upstream.Path {
 		t.Fatalf("catalog detail lost raw source: %+v", detail)
 	}
@@ -285,10 +287,10 @@ http:
 		rulesource.NucleiID, nextCatalog.Revision, rule.ID).Scan(&storedTemplate); err != nil || storedTemplate {
 		t.Fatalf("catalog JSONB duplicated the template: stored=%t err=%v", storedTemplate, err)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-policy", detail.Rule, http.StatusBadRequest, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, detail.Rule, http.StatusBadRequest, nil)
 	var historical rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog/"+rule.ID+"?revision="+previousRevision,
-		"admin-policy", nil, http.StatusOK, &historical)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/catalog/"+rule.ID+"?revision="+previousRevision,
+		adminCookie, nil, http.StatusOK, &historical)
 	if historical.Upstream == nil || historical.Upstream.Revision != previousRevision {
 		t.Fatalf("historical catalog revision was not immutable: %+v", historical.Upstream)
 	}
@@ -296,12 +298,12 @@ http:
 		Items []sourceFileSummary `json:"items"`
 		Total int64               `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/files?limit=100", "admin-policy", nil, http.StatusOK, &files)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/nuclei-templates/files?limit=100", adminCookie, nil, http.StatusOK, &files)
 	if files.Total != 3 || len(files.Items) != 3 {
 		t.Fatalf("source files=%+v", files)
 	}
 	rawRequest := httptest.NewRequest(http.MethodGet, "/api/library/sources/nuclei-templates/files/raw?path=helpers/large.txt", nil)
-	rawRequest.Header.Set("Authorization", "Bearer admin-policy")
+	rawRequest.AddCookie(adminCookie)
 	rawResponse := httptest.NewRecorder()
 	handler.ServeHTTP(rawResponse, rawRequest)
 	if rawResponse.Code != http.StatusOK || !bytes.Equal(rawResponse.Body.Bytes(), largeFile) || rawResponse.Header().Get("X-Content-SHA256") != testSHA256(largeFile) {
@@ -309,7 +311,7 @@ http:
 			rawResponse.Header().Get("X-Content-SHA256"), rawResponse.Body.Len())
 	}
 	request := httptest.NewRequest(http.MethodGet, "/api/library/sources/nuclei-templates/export", nil)
-	request.Header.Set("Authorization", "Bearer admin-policy")
+	request.AddCookie(adminCookie)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -346,6 +348,7 @@ http:
 
 func TestWappalyzerFingerprintIsFrozenInHTTPRuleSet(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "wappalyzer_snapshot_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	data := []byte(`{"apps":{"Header Tech":{"headers":{"server":"^HeaderTech"}}}}`)
 	catalog, err := rulesource.ConvertWappalyzer(data)
 	if err != nil || len(catalog.Rules) != 1 {
@@ -362,12 +365,12 @@ func TestWappalyzerFingerprintIsFrozenInHTTPRuleSet(t *testing.T) {
 		Items []ruleSummary `json:"items"`
 		Total int64         `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/sources/wappalyzer/catalog", "admin-policy", nil, http.StatusOK, &upstream)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/sources/wappalyzer/catalog", adminCookie, nil, http.StatusOK, &upstream)
 	if upstream.Total != 1 || len(upstream.Items) != 1 || upstream.Items[0].Engine != "httpx-cff" || !upstream.Items[0].ExecutionAvailable {
 		t.Fatalf("Wappalyzer upstream catalog=%+v", upstream)
 	}
 	var run Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "Wappalyzer capability", "targets": []string{"wapp.example"}, "modes": []string{"http"},
 	}, http.StatusCreated, &run)
 	var requiresHTTPXCFF bool

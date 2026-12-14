@@ -51,11 +51,11 @@ func TestSchedulerStatusServiceBatchMatchesDispatch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			call := earlyEvidenceCaller(t, h)
+			adminCall := earlyEvidenceAdminCaller(t, s, h)
 			var status struct {
 				ServiceBatch BatchTuning `json:"service_batch"`
 			}
-			call(http.MethodGet, "/api/scheduler/status", "admin-policy", nil, http.StatusOK, &status)
+			adminCall(http.MethodGet, "/api/scheduler/status", nil, http.StatusOK, &status)
 			if status.ServiceBatch != dispatch {
 				t.Fatalf("status batch %+v disagrees with dispatch %+v", status.ServiceBatch, dispatch)
 			}

@@ -15,6 +15,7 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 	t.Setenv("SCAN_CALIBRATED_SYN_RATE", "5000")
 	t.Setenv("SCAN_CALIBRATED_PPS", "5000")
 	s, h := newPolicyTestServer(t, "maintenance")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true,desired_workers=1`); err != nil {
 		t.Fatal(err)
@@ -29,7 +30,7 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 	}
 	register("s1")
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "maintenance", "targets": []string{"93.184.216.80"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "maintenance", "targets": []string{"93.184.216.80"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(request string, capable bool) *Task {
 		t.Helper()
 		body := map[string]any{"worker_id": worker.ID, "session_id": "s1", "request_id": request, "types": []string{"port"}, "supports_port_ranges": true, "port_start_reserved": true}
@@ -62,7 +63,7 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 		SessionID   string `json:"session_id"`
 		Active      int    `json:"active_tasks"`
 	}
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": true}, 200, &response)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": true}, 200, &response)
 	if !response.Maintenance || response.SessionID != "s1" || response.Active != 0 {
 		t.Fatalf("unexpected maintenance response: %+v", response)
 	}
@@ -80,7 +81,7 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 		t.Fatalf("maintenance changed cloud health or heartbeat cleared it: %+v", w)
 	}
 	var listed struct{ Items []Worker }
-	callAPI(t, h, "GET", "/api/workers", "admin-policy", nil, 200, &listed)
+	callAdminAPI(t, h, "GET", "/api/workers", adminCookie, nil, 200, &listed)
 	if len(listed.Items) != 1 || !listed.Items[0].Maintenance {
 		t.Fatal("worker list omitted maintenance")
 	}
@@ -90,16 +91,16 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 	if err := s.db.QueryRow(ctx, `SELECT p.enabled,p.desired_workers,COALESCE(w.spec->>'drain_reason','') FROM worker_pool p CROSS JOIN workers w`).Scan(&enabled, &desired, &drainReason); err != nil || !enabled || desired != 1 || drainReason != "" {
 		t.Fatalf("maintenance changed pool/drain state: %v %d %q %v", enabled, desired, drainReason, err)
 	}
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": false}, 400, nil)
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": false, "expected_session_id": "stale"}, 409, nil)
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": false, "expected_session_id": "s1"}, 200, nil)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": false}, 400, nil)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": false, "expected_session_id": "stale"}, 409, nil)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": false, "expected_session_id": "s1"}, 200, nil)
 	// No calibration is needed to test the normal complete-range execution.
 	t.Setenv("SCAN_CALIBRATED_PORT_PROFILE", "")
 	task := claim("capable", true)
 	if task == nil {
 		t.Fatal("capable Agent could not claim after maintenance")
 	}
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": true, "expected_session_id": "s1"}, 200, &response)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": true, "expected_session_id": "s1"}, 200, &response)
 	if response.Active != 1 {
 		t.Fatalf("maintenance lost in-flight execution: %+v", response)
 	}
@@ -113,12 +114,12 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 	}
 	callAPI(t, h, "POST", "/api/tasks/"+task.ID+"/complete", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "s1", "attempt_no": task.AttemptNo, "last_batch_seq": -1}, 200, nil)
 	register("s2")
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": false, "expected_session_id": "s1"}, 409, nil)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": false, "expected_session_id": "s1"}, 409, nil)
 	workers, err = s.WorkerInstances(ctx)
 	if err != nil || !workers["maintenance-fixture"].Maintenance {
 		t.Fatal("registration cleared maintenance")
 	}
-	callAPI(t, h, "POST", path, "admin-policy", map[string]any{"enabled": false, "expected_session_id": "s2"}, 200, &response)
+	callAdminAPI(t, h, "POST", path, adminCookie, map[string]any{"enabled": false, "expected_session_id": "s2"}, 200, &response)
 	if response.Active != 0 || response.Maintenance {
 		t.Fatalf("completed execution still active: %+v", response)
 	}
@@ -126,6 +127,7 @@ func TestWorkerMaintenanceAndConfirmedStopCompatibility(t *testing.T) {
 
 func TestUnknownQuotaSurvivesRunDeletion(t *testing.T) {
 	s, h := newPolicyTestServer(t, "quota_retention")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	// Exercise upgrading a database with the original cascading constraint.
 	if _, err := s.db.Exec(ctx, `ALTER TABLE target_quotas ADD CONSTRAINT target_quotas_task_id_fkey FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE`); err != nil {
@@ -142,7 +144,7 @@ func TestUnknownQuotaSurvivesRunDeletion(t *testing.T) {
 	}
 	callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "retained-instance", "hostname": "local", "session_id": "retained-session"}, 200, &worker)
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "retention", "targets": []string{"93.184.216.90"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "retention", "targets": []string{"93.184.216.90"}, "modes": []string{"port"}}, 201, &run)
 	if _, err := s.db.Exec(ctx, `INSERT INTO target_quotas(epoch,task_id,attempt_no,worker_id,instance_id,session_id,scope,dimension,amount,state,valid_until,suspect_since,revoke_deadline)
 	 SELECT 'retained-quota',id,1,$2,'retained-instance','retained-session','93.184.216.90','discovery_pps',5000,'suspect',now()-interval '1 second',now(),now()+interval '90 seconds' FROM tasks WHERE run_id=$1`, run.ID, worker.ID); err != nil {
 		t.Fatal(err)
@@ -157,7 +159,7 @@ func TestUnknownQuotaSurvivesRunDeletion(t *testing.T) {
 	var response struct {
 		Active int `json:"active_tasks"`
 	}
-	callAPI(t, h, "POST", "/api/workers/"+worker.ID+"/maintenance", "admin-policy", map[string]any{"enabled": true}, 200, &response)
+	callAdminAPI(t, h, "POST", "/api/workers/"+worker.ID+"/maintenance", adminCookie, map[string]any{"enabled": true}, 200, &response)
 	if response.Active != 1 {
 		t.Fatal("deleted task's unknown executor was reported idle")
 	}
@@ -173,6 +175,7 @@ func TestUnknownQuotaSurvivesRunDeletion(t *testing.T) {
 func TestWorkerMaintenanceSerializesWithConcurrentClaim(t *testing.T) {
 	t.Setenv("SCAN_CALIBRATED_PORT_PROFILE", "")
 	s, h := newPolicyTestServer(t, "maintenance_race")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
@@ -184,7 +187,7 @@ func TestWorkerMaintenanceSerializesWithConcurrentClaim(t *testing.T) {
 	}
 	callAPI(t, h, "POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "race-worker", "hostname": "local", "session_id": "s1"}, 200, &worker)
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "race", "targets": []string{"93.184.216.81"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "race", "targets": []string{"93.184.216.81"}, "modes": []string{"port"}}, 201, &run)
 	guard, err := s.db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +206,7 @@ func TestWorkerMaintenanceSerializesWithConcurrentClaim(t *testing.T) {
 		claimDone <- result{rr.Code, rr.Body.Bytes()}
 	}()
 	go func() {
-		rr := recordAPI(h, "POST", "/api/workers/"+worker.ID+"/maintenance", "admin-policy", map[string]any{"enabled": true})
+		rr := recordAdminAPI(h, "POST", "/api/workers/"+worker.ID+"/maintenance", adminCookie, map[string]any{"enabled": true})
 		maintenanceDone <- result{rr.Code, rr.Body.Bytes()}
 	}()
 	// Verify both actual handlers reached the shared lock before releasing it.

@@ -26,6 +26,7 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 	}{{"complete", true, false, false}, {"browser-unavailable", false, false, false}, {"base-error-preserved", true, true, false}, {"cross-origin", false, false, true}, {"cross-origin-base-error", false, true, true}, {"waf-blocked", false, false, false}} {
 		t.Run(variant.name, func(t *testing.T) {
 			s, h := newPolicyTestServer(t, "browser_phase")
+			adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 			ctx := context.Background()
 			_, _ = s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`)
 			var transcript bytes.Buffer
@@ -40,7 +41,12 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 				raw, _ := json.Marshal(body)
 				r := httptest.NewRequest(method, "http://control.test"+path, bytes.NewReader(raw))
 				r.Header.Set("Content-Type", "application/json")
-				r.Header.Set("Authorization", "Bearer "+token)
+				if token == "admin-cookie" {
+					r.AddCookie(adminCookie)
+					r.Header.Set("X-Requested-With", "XMLHttpRequest")
+				} else if token != "" {
+					r.Header.Set("Authorization", "Bearer "+token)
+				}
 				dump, _ := httputil.DumpRequest(r, true)
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, r)
@@ -135,7 +141,7 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 					} `json:"items"`
 					Total int `json:"total"`
 				}
-				_ = json.Unmarshal(call("visible-http", "GET", "/api/runs/browser-run/http", "admin-policy", nil, 200), &out)
+				_ = json.Unmarshal(call("visible-http", "GET", "/api/runs/browser-run/http", "admin-cookie", nil, 200), &out)
 				if out.Total != 1 || out.Items[0].Title != "Parent" {
 					t.Fatalf("base result lost or duplicated: %+v", out)
 				}
@@ -306,6 +312,7 @@ func TestPostgresBrowserPhaseMergeBudgetAndFence(t *testing.T) {
 
 func TestPostgresBrowserMetadataFrozenForMultipleEntries(t *testing.T) {
 	s, h := newPolicyTestServer(t, "browser_metadata")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	var transcript bytes.Buffer
 	originalHandler := h
 	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -330,9 +337,9 @@ func TestPostgresBrowserMetadataFrozenForMultipleEntries(t *testing.T) {
 	})
 	ctx := context.Background()
 	rule := rulelib.Rule{ID: "browser-metadata-source", Kind: "http", Name: "Browser metadata fixture", Engine: "httpx-cff", Severity: "info", Enabled: true, Definition: rulelib.Definition{Service: "http", Product: "BrowserMetadataFixture"}, Fingerprint: json.RawMessage(`{"js":{"fixture.version":"^1$"}}`)}
-	callAPI(t, h, "POST", "/api/library", "admin-policy", rule, 201, nil)
+	callAdminAPI(t, h, "POST", "/api/library", adminCookie, rule, 201, nil)
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "same frozen selection, two entries", "targets": []string{"http://example.test/first", "http://example.test/second"}, "modes": []string{"http"}, "web_scan_options": webevidence.WebScanOptions{Passive: true, Active: true, JSDOM: true}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "same frozen selection, two entries", "targets": []string{"http://example.test/first", "http://example.test/second"}, "modes": []string{"http"}, "web_scan_options": webevidence.WebScanOptions{Passive: true, Active: true, JSDOM: true}}, 201, &run)
 	var raw []byte
 	if err := s.db.QueryRow(ctx, `SELECT rules_snapshot FROM runs WHERE id=$1`, run.ID).Scan(&raw); err != nil {
 		t.Fatal(err)

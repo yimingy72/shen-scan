@@ -15,6 +15,20 @@ import (
 )
 
 func earlyEvidenceCaller(t *testing.T, h http.Handler) func(string, string, string, any, int, any) {
+	return earlyRecordedCaller(t, h, nil)
+}
+
+func earlyEvidenceAdminCaller(t *testing.T, s *Server, h http.Handler) func(string, string, any, int, any) {
+	t.Helper()
+	cookie := issueTestSessionCookie(t, s, testAdminUsername)
+	call := earlyRecordedCaller(t, h, cookie)
+	return func(method, path string, body any, want int, out any) {
+		t.Helper()
+		call(method, path, "", body, want, out)
+	}
+}
+
+func earlyRecordedCaller(t *testing.T, h http.Handler, adminCookie *http.Cookie) func(string, string, string, any, int, any) {
 	t.Helper()
 	var transcript strings.Builder
 	t.Cleanup(func() {
@@ -35,7 +49,12 @@ func earlyEvidenceCaller(t *testing.T, h http.Handler) func(string, string, stri
 			encoded = nil
 		}
 		req := httptest.NewRequest(method, "http://example.com"+path, bytes.NewReader(encoded))
-		req.Header.Set("Authorization", "Bearer "+token)
+		if adminCookie != nil {
+			req.AddCookie(adminCookie)
+			req.Header.Set("X-Requested-With", "XMLHttpRequest")
+		} else if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
 		req.Header.Set("Content-Type", "application/json")
 		requestDump, _ := httputil.DumpRequest(req, true)
 		rr := httptest.NewRecorder()
@@ -61,6 +80,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	type worker struct {
 		ID    string `json:"worker_id"`
 		Token string `json:"worker_token"`
@@ -70,7 +90,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 		call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": fmt.Sprintf("early-%d", i), "hostname": "fixture", "session_id": "session"}, 200, &workers[i])
 	}
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "early positive evidence fixture", "targets": []string{"93.184.216.61"}, "modes": []string{"port"}}, 201, &run)
+	adminCall("POST", "/api/runs", map[string]any{"name": "early positive evidence fixture", "targets": []string{"93.184.216.61"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(i int, stage, request string) *Task {
 		var out struct {
 			Task *Task `json:"task"`
@@ -144,7 +164,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 		t.Fatal("new port not scheduled")
 	}
 	completeService(next)
-	call("GET", "/api/runs/"+run.ID, "admin-policy", nil, 200, &run)
+	adminCall("GET", "/api/runs/"+run.ID, nil, 200, &run)
 	if run.Status != "partial" || run.OpenPortCount != 3 {
 		t.Fatal(run)
 	}
@@ -155,7 +175,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 			Coverage  string `json:"port_coverage"`
 		} `json:"items"`
 	}
-	call("GET", "/api/runs/"+run.ID+"/results", "admin-policy", nil, 200, &targets)
+	adminCall("GET", "/api/runs/"+run.ID+"/results", nil, 200, &targets)
 	if len(targets.Items) != 1 || targets.Items[0].OpenPorts != 3 || targets.Items[0].PortState != "failed" || targets.Items[0].Coverage != "partial" {
 		t.Fatal(targets)
 	}
@@ -166,7 +186,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 			ObservationID string `json:"port_observation_id"`
 		} `json:"items"`
 	}
-	call("GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.61", "admin-policy", nil, 200, &ports)
+	adminCall("GET", "/api/runs/"+run.ID+"/ports?target=93.184.216.61", nil, 200, &ports)
 	if ports.Total != 3 {
 		t.Fatal(ports)
 	}
@@ -182,7 +202,7 @@ func TestEarlyPortReceiptsAndRetry(t *testing.T) {
 			Independent   bool   `json:"coverage_independent"`
 		} `json:"positive_port_receipt"`
 	}
-	call("GET", "/api/observations/"+ports.Items[0].ObservationID, "admin-policy", nil, 200, &detail)
+	adminCall("GET", "/api/observations/"+ports.Items[0].ObservationID, nil, 200, &detail)
 	if detail.Receipt.SourceAttempt != 1 || len(detail.Receipt.BatchHash) != 64 || !detail.Receipt.Independent {
 		t.Fatal(detail)
 	}
@@ -200,13 +220,14 @@ func TestEarlyPortSharedFingerprintBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	var worker struct {
 		ID    string `json:"worker_id"`
 		Token string `json:"worker_token"`
 	}
 	call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "early-dense", "hostname": "fixture", "session_id": "session"}, 200, &worker)
 	var run Run
-	call("POST", "/api/runs", "admin-policy", map[string]any{"name": "dense accepted positive fixture", "targets": []string{"93.184.216.62"}, "modes": []string{"port"}}, 201, &run)
+	adminCall("POST", "/api/runs", map[string]any{"name": "dense accepted positive fixture", "targets": []string{"93.184.216.62"}, "modes": []string{"port"}}, 201, &run)
 	var claim struct {
 		Task *Task `json:"task"`
 	}
