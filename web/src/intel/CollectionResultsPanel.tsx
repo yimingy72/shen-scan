@@ -17,7 +17,7 @@ import { ArrowRightOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from
 import { CopyValue, LoadError, NoData, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
-import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
+import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
 import {
   filterAndSortInvestments,
   formatHoldingPercent,
@@ -800,7 +800,7 @@ export function CollectionResultsPanel({
         </section>
       )}
       {!onSendToScan && (
-        <SendToScanDrawer
+        <SendToScanModal
           open={!!localSendSource}
           icw={icw}
           source={localSendSource}

@@ -51,7 +51,7 @@ import {
   regionLabel,
   summarizeProxyImport,
 } from './infraApi'
-import { ProxySettingsDrawers, type ProxyDrawerSection } from './ProxySettingsDrawers'
+import { ProxySettingsModal, type ProxySettingsSection } from './ProxySettingsModal'
 import type {
   HunterQuery,
   InfraSettingsResponse,
@@ -201,6 +201,7 @@ function ManualProxyEditorModal({
     <Modal
       title={isNew ? '新增手动代理节点' : `编辑手动代理 · ${hostForUrl(node.host)}:${node.port}`}
       open
+      centered
       onCancel={onClose}
       onOk={() => form.submit()}
       okText="保存节点"
@@ -411,6 +412,7 @@ function BatchImportModal({
     <Modal
       title={isManual ? '批量导入手动代理（TXT / JSON）' : '手动加入自动代理池（TXT / JSON）'}
       open
+      centered
       onCancel={onClose}
       width={600}
       footer={
@@ -558,7 +560,7 @@ export function ProxyPoolTab({
 }) {
   const { message } = AntApp.useApp()
   const [origin, setOrigin] = useState<PoolOrigin>('pool')
-  const [drawerSection, setDrawerSection] = useState<ProxyDrawerSection | null>(null)
+  const [settingsSection, setSettingsSection] = useState<ProxySettingsSection | null>(null)
   const [overview, setOverview] = useState<OverviewResponse>()
   const [settings, setSettings] = useState<InfraSettingsResponse>()
   const [poolData, setPoolData] = useState<ProxyPoolNodeList>()
@@ -627,8 +629,8 @@ export function ProxyPoolTab({
         setSettings(setRes)
         setPoolData(poolRes)
         if (psRes) setPoolSettings(psRes)
-        if (hqRes) setHunterQueries(hqRes.items)
-        if (srcRes) setProxySources(srcRes.items)
+        if (Array.isArray(hqRes?.items)) setHunterQueries(hqRes.items)
+        if (Array.isArray(srcRes?.items)) setProxySources(srcRes.items)
         setError('')
       } catch (err) {
         if (!mounted || controller.signal.aborted) return
@@ -1143,42 +1145,41 @@ export function ProxyPoolTab({
 
   return (
     <>
-      <section className="metric-grid" aria-label="代理池核心指标">
-        <div className="metric-card infra-kpi-card">
+      <section className="wb-summary-strip" aria-label="代理池核心指标">
+        <div className="wb-summary-item">
           <span>就绪代理总数</span>
-          <b>{number(readyTotal)}</b>
-          <small>
-            可路由 {number(routableTotal)} · 手动 {number(manualReadyCount)}/{number(manualProxies.length)} · 自动池 {number(poolActiveCount)}/{number(poolTotalCount)}
-          </small>
+          <div>
+            <b>{number(readyTotal)}</b>
+            <small>可路由 {number(routableTotal)} · 自动 {number(poolActiveCount)} / 手动 {number(manualReadyCount)}</small>
+          </div>
         </div>
-        <div className="metric-card infra-kpi-card">
-          <span>国内工信部可用 (icp_ok)</span>
-          <b>{number(cnReady)}</b>
-          <small>国内合规出口 · 全局可用 {number(globalReady)} 个</small>
+        <div className="wb-summary-item">
+          <span>国内工信部 (icp_ok)</span>
+          <div>
+            <b>{number(cnReady)}</b>
+            <small>全局可用 {number(globalReady)}</small>
+          </div>
         </div>
-        <div className="metric-card infra-kpi-card">
-          <span>天眼查可用 (tyc_ok)</span>
-          <b>{number(totalTycCount)}</b>
-          <small>
-            手动就绪 {number(manualTycCount)} · 当前页自动池 {number(poolTycOkCount)}
-          </small>
+        <div className="wb-summary-item">
+          <span>天眼查 (tyc_ok)</span>
+          <div>
+            <b>{number(totalTycCount)}</b>
+            <small>手动 {number(manualTycCount)} · 自动 {number(poolTycOkCount)}</small>
+          </div>
         </div>
-        <div className="metric-card infra-kpi-card">
-          <span>Hunter 代理池 / 积分状态</span>
-          <b>{poolSettings?.has_hunter_key ? `${number(enabledHunterRules)} 规则` : '未配置 Key'}</b>
-          <small>
-            {poolSettings?.has_hunter_key
-              ? `共享 Hunter Key 已配置（共 ${number(hunterQueries.length)} 条语法）`
-              : '点击下方管理 Hunter Key 与查询规则'}
-          </small>
-          <Button
-            type="link"
-            size="small"
-            className="infra-kpi-action"
-            onClick={() => setDrawerSection('hunter')}
-          >
-            打开 Hunter 规则与积分 →
-          </Button>
+        <div className="wb-summary-item">
+          <span>Hunter 采集</span>
+          <div>
+            <b>{poolSettings?.has_hunter_key ? `${number(enabledHunterRules)} 规则` : '未配置'}</b>
+            <button
+              type="button"
+              className="text-link"
+              style={{ fontSize: 11 }}
+              onClick={() => setSettingsSection('hunter')}
+            >
+              管理积分与语法 →
+            </button>
+          </div>
         </div>
       </section>
 
@@ -1201,43 +1202,43 @@ export function ProxyPoolTab({
             onChange={(v) => switchOrigin(v as PoolOrigin)}
             options={[
               {
-                label: `自动代理池节点 (${number(poolTotalCount)})`,
+                label: `自动代理池 (${number(poolTotalCount)})`,
                 value: 'pool',
               },
               {
-                label: `手动代理节点 (${number(manualProxies.length)})`,
+                label: `手动代理 (${number(manualProxies.length)})`,
                 value: 'manual',
               },
             ]}
           />
-          <div className="infra-drawer-trigger-bar" aria-label="抽屉式设置">
+          <div className="infra-drawer-trigger-bar" aria-label="代理池设置">
             <Button
               size="small"
               icon={<ApiOutlined />}
-              onClick={() => setDrawerSection('channels')}
+              onClick={() => setSettingsSection('channels')}
             >
-              代理来源渠道
+              来源渠道
             </Button>
             <Button
               size="small"
               icon={<KeyOutlined />}
-              onClick={() => setDrawerSection('hunter')}
+              onClick={() => setSettingsSection('hunter')}
             >
-              Hunter 规则与积分
+              Hunter 采集
             </Button>
             <Button
               size="small"
               icon={<SettingOutlined />}
-              onClick={() => setDrawerSection('policy')}
+              onClick={() => setSettingsSection('policy')}
             >
-              探测与调度策略
+              代理池设置
             </Button>
             <Button
               size="small"
               icon={<SafetyCertificateOutlined />}
-              onClick={() => setDrawerSection('inventory')}
+              onClick={() => setSettingsSection('inventory')}
             >
-              只读授权清单状态
+              授权清单
             </Button>
           </div>
         </div>
@@ -1551,11 +1552,11 @@ export function ProxyPoolTab({
         />
       )}
 
-      <ProxySettingsDrawers
+      <ProxySettingsModal
         infra={infra}
-        section={drawerSection}
-        onChangeSection={setDrawerSection}
-        onClose={() => setDrawerSection(null)}
+        section={settingsSection}
+        onChangeSection={setSettingsSection}
+        onClose={() => setSettingsSection(null)}
         onChanged={reload}
       />
     </>

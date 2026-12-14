@@ -270,35 +270,51 @@ test('unknown holding-percent rendering, filtering, tree construction, and domai
   assert.equal(parsed.invalid.length, 1)
 })
 
-test('route parsing and building covers all 8 Intel and Asset Discovery routes cleanly', () => {
+test('route parsing and building covers all 6 workbench routes and legacy bookmark redirects cleanly', () => {
   assert.deepEqual(parseAppHash(''), {
-    page: 'runs',
+    page: 'icp',
     runId: '',
     intelKind: 'collection',
     intelId: '',
     infraTab: 'proxies',
     query: '',
   })
-  assert.equal(parseAppHash('#results?run=run-42').runId, 'run-42')
-  assert.equal(parseAppHash('#intel-overview').page, 'intel-overview')
-  assert.equal(parseAppHash('#intel-tasks?status=running&kind=subdomain').page, 'intel-tasks')
+  assert.equal(parseAppHash('#icp/col-1').page, 'icp')
+  assert.equal(parseAppHash('#icp/col-1').intelId, 'col-1')
+  assert.equal(parseAppHash('#subdomain/sub-1').page, 'subdomain')
+  assert.equal(parseAppHash('#subdomain/sub-1').intelId, 'sub-1')
+  assert.equal(parseAppHash('#scans/run-42').page, 'scans')
+  assert.equal(parseAppHash('#scans/run-42').runId, 'run-42')
+  assert.equal(parseAppHash('#intel-config?tab=sources').page, 'intel-config')
+  assert.equal(parseAppHash('#intel-config?tab=sources').infraTab, 'sources')
+
+  // Legacy bookmark compatibility
+  assert.equal(parseAppHash('#intel-overview').page, 'icp')
+  assert.equal(parseAppHash('#intel-overview').legacyRedirectHash, '#icp')
+  assert.equal(parseAppHash('#intel-tasks?status=running&kind=subdomain').page, 'subdomain')
+  assert.equal(parseAppHash('#intel-tasks?status=running&kind=subdomain').legacyRedirectHash, '#subdomain?status=running')
   assert.deepEqual(parseAppHash('#intel-detail?kind=subdomain&id=abc-123'), {
-    page: 'intel-detail',
+    page: 'subdomain',
     runId: '',
     intelKind: 'subdomain',
     intelId: 'abc-123',
     infraTab: 'proxies',
-    query: 'kind=subdomain&id=abc-123',
+    query: '',
+    legacyRedirectHash: '#subdomain/abc-123',
   })
-  assert.equal(parseAppHash('#intel-infra?tab=sources').infraTab, 'sources')
-  assert.equal(isIntelPage('intel-overview'), true)
-  assert.equal(isIntelPage('runs'), false)
-  assert.equal(
-    buildAppHash('intel-detail', { intelKind: 'collection', intelId: 'run-9' }),
-    '#intel-detail?kind=collection&id=run-9',
-  )
-  assert.equal(buildAppHash('results', { runId: 'r1' }), '#results?run=r1')
-  assert.equal(buildAppHash('intel-infra', { infraTab: 'sources' }), '#intel-infra?tab=sources')
+  assert.equal(parseAppHash('#intel-detail/legacy-9').legacyResolveId, 'legacy-9')
+  assert.equal(parseAppHash('#intel-infra?tab=sources').legacyRedirectHash, '#intel-config?tab=sources')
+  assert.equal(parseAppHash('#runs').legacyRedirectHash, '#scans')
+  assert.equal(parseAppHash('#results?run=run-42').legacyRedirectHash, '#scans/run-42')
+
+  assert.equal(isIntelPage('icp'), true)
+  assert.equal(isIntelPage('subdomain'), true)
+  assert.equal(isIntelPage('intel-config'), true)
+  assert.equal(isIntelPage('scans'), false)
+  assert.equal(buildAppHash('icp', { intelId: 'run-9' }), '#icp/run-9')
+  assert.equal(buildAppHash('subdomain', { intelId: 'sub-9' }), '#subdomain/sub-9')
+  assert.equal(buildAppHash('scans', { runId: 'r1' }), '#scans/r1')
+  assert.equal(buildAppHash('intel-config', { infraTab: 'sources' }), '#intel-config?tab=sources')
 })
 
 test('safeHttpUrl allows http/https URLs and blocks javascript:/data:/invalid schemes', () => {

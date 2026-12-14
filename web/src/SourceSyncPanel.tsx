@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, App, Button, Drawer, Input, Progress, Segmented, Space, Table, Tag, Tooltip } from 'antd'
+import { Alert, App, Button, Input, Modal, Progress, Segmented, Space, Table, Tag, Tooltip } from 'antd'
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -127,49 +127,77 @@ export function SyncJobBanner({
   )
 }
 
-export function MergeFunnelStrip({ overview }: { overview?: LibraryOverviewData }) {
+export function MergeFunnelStrip({
+  overview,
+  onSelectSourcesTab,
+}: {
+  overview?: LibraryOverviewData
+  onSelectSourcesTab?: () => void
+}) {
   const f = overview?.funnel
   const poc = overview?.poc_templates
+  const ps = overview?.port_service
+  const sources = overview?.sources || []
+  const syncingCount = sources.filter(s => s.status === 'updating').length
+  const failedCount = sources.filter(s => s.status === 'failed').length
+  const readyCount = sources.filter(s => s.status === 'ready').length
+
   return (
-    <section className="fp-funnel-grid" aria-label="指纹合并与去重漏斗">
-      <div className="metric-card">
-        <span>上游来源原始条目</span>
-        <b>{overview ? number(f?.raw_upstream_records) : '—'}</b>
-        <small>Fingers · Hub · EHole · Goby · Wappalyzer</small>
+    <section className="wb-summary-strip" aria-label="指纹库核心指标">
+      <div className="wb-summary-item">
+        <span>去重 HTTP 指纹</span>
+        <div>
+          <b>{overview ? number(f?.unique_http_catalog ?? f?.merged_http_catalog) : '—'}</b>
+          <small>
+            生效 {number(f?.active_http_enabled || 0)} · 去重 {f?.dedup_rate_pct ?? 0}%
+          </small>
+        </div>
       </div>
-      <div className="metric-card">
-        <span>合并去重后统一指纹</span>
-        <b>{overview ? number(f?.unique_http_catalog ?? f?.merged_http_catalog) : '—'}</b>
-        <small>
-          合并目录 {number(f?.merged_http_catalog || 0)} · 精确去重 {number(f?.exact_duplicates || 0)}（{f?.dedup_rate_pct ?? 0}%）· 相似组 {number(f?.similar_records || 0)}
-        </small>
+      <div className="wb-summary-item">
+        <span>已启用 Nuclei PoC / 兼容</span>
+        <div>
+          <b>{overview ? number(poc?.library_enabled || 0) : '—'}</b>
+          <small>
+            兼容 {number(poc?.http_basic_enabled ?? poc?.upstream_compatible_count ?? 0)} · 待审 {number(poc?.upstream_catalog_total || 0)}
+          </small>
+        </div>
       </div>
-      <div className="metric-card">
-        <span>当前生效 HTTP 规则</span>
-        <b>{overview ? number(f?.active_http_enabled) : '—'}</b>
-        <small>
-          被动 IR {number(f?.passive_ir_equivalent || 0)} · 主动 {number(f?.active_http_capable || 0)} · Wapp {number(f?.wappalyzer_rules || 0)}
-        </small>
+      <div className="wb-summary-item">
+        <span>端口服务探针</span>
+        <div>
+          <b>{overview ? number(ps?.total_native_capabilities || 0) : '—'}</b>
+          <small>
+            主动 {number(ps?.active_probes_count || 0)} + 被动 {number(ps?.passive_tls_parsers_count || 0)}
+          </small>
+        </div>
       </div>
-      <div className={`metric-card ${(f?.conflicts_or_pending || 0) > 0 ? 'amber' : ''}`}>
-        <span>本地修改保护</span>
-        <b>{overview ? number(f?.local_overrides) : '—'}</b>
-        <small>
-          自定义 {number(f?.local_custom || 0)} · 冲突/待审 {number(f?.conflicts_or_pending || 0)}
-        </small>
-      </div>
-      <div className="metric-card fp-poc-metric">
-        <span>独立 PoC 漏洞模板</span>
-        <b>{overview ? number(poc?.library_total) : '—'}</b>
-        <small>
-          已启用 {number(poc?.library_enabled || 0)} · 上游隔离目录 {number(poc?.upstream_catalog_total || 0)}
-        </small>
+      <div className="wb-summary-item">
+        <span>来源同步状态</span>
+        <div>
+          <b>
+            {syncingCount > 0
+              ? `同步中 ${syncingCount}`
+              : failedCount > 0
+                ? `${failedCount} 个失败`
+                : `${readyCount}/${sources.length || 0} 就绪`}
+          </b>
+          {onSelectSourcesTab && (
+            <button
+              type="button"
+              className="text-link"
+              style={{ fontSize: 11 }}
+              onClick={onSelectSourcesTab}
+            >
+              查看来源 →
+            </button>
+          )}
+        </div>
       </div>
     </section>
   )
 }
 
-export function SyncDiffDrawer({
+export function SyncDiffModal({
   api,
   target,
   close,
@@ -212,14 +240,17 @@ export function SyncDiffDrawer({
   }
 
   return (
-    <Drawer
+    <Modal
       title={target ? `同步详情与增量差异 · ${SOURCE_DISPLAY_NAMES[target.source.id] || target.source.name}` : '同步详情'}
       open={!!target}
-      onClose={close}
-      size={960}
+      centered
+      width={940}
+      footer={null}
+      onCancel={close}
       destroyOnHidden
     >
-      <LoadError error={detail.error} retry={() => void detail.reload()} />
+      <div className="wb-modal-body-scroll">
+        <LoadError error={detail.error} retry={() => void detail.reload()} />
       {target && (
         <>
           <div className="fp-diff-meta">
@@ -358,7 +389,8 @@ export function SyncDiffDrawer({
           </div>
         </>
       )}
-    </Drawer>
+      </div>
+    </Modal>
   )
 }
 
@@ -535,7 +567,7 @@ export function SourceSyncPanel({
           )
         })}
       </section>
-      <SyncDiffDrawer api={api} target={diffTarget} close={() => setDiffTarget(null)} />
+      <SyncDiffModal api={api} target={diffTarget} close={() => setDiffTarget(null)} />
     </>
   )
 }

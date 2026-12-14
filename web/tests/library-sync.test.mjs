@@ -433,9 +433,8 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     })
 
     await page.goto(`http://127.0.0.1:${port}/#library`)
-    await page.waitForSelector('text=上游来源原始条目')
+    await page.waitForSelector('text=去重 HTTP 指纹')
     await page.waitForSelector('text=6,680')
-    await page.waitForSelector('text=合并目录 6,910')
     await page.waitForSelector('text=Nginx')
 
     const previewDir = process.env.PREVIEW_DIR
@@ -444,12 +443,13 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       await page.screenshot({ path: join(previewDir, 'library-http.png'), fullPage: true })
     }
 
-    // Trigger 一键同步全部来源 and confirm polling reaches completion and stops.
-    await page.getByRole('button', { name: /一键同步全部来源/ }).click()
+    // Trigger 同步全部来源 and confirm polling reaches completion and stops.
+    await page.getByRole('button', { name: /同步全部来源/ }).click()
     await page.waitForSelector('text=同步完成（成功 2/2）')
     assert.equal(syncAllCalled, true)
 
-    // Open 同步详情 drawer on Wappalyzer card.
+    // Switch to 数据来源 tab and open 同步详情 modal on Wappalyzer card.
+    await page.getByRole('tab', { name: /数据来源/ }).click()
     const diffButtons = page.getByRole('button', { name: '同步详情' })
     await diffButtons.nth(1).click()
     await page.waitForSelector('text=同步详情与增量差异')
@@ -460,23 +460,23 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     }
     await page.keyboard.press('Escape')
 
-    // Switch to 端口服务指纹 tab and verify 53 (accurate go-fastpath-v1 catalog, not 22).
-    await page.getByRole('tab', { name: /端口服务指纹/ }).click()
+    // Switch to 端口探针 tab and verify 53 (accurate go-fastpath-v1 catalog, not 22).
+    await page.getByRole('tab', { name: /端口探针/ }).click()
     await page.waitForSelector('text=go-fastpath-v1')
     await page.waitForSelector('text=Redis RESP PING')
     if (previewDir) {
       await page.screenshot({ path: join(previewDir, 'library-port-probes.png'), fullPage: false })
     }
 
-    // Switch to 漏洞 PoC 模板 tab and verify strict isolation banner.
-    await page.getByRole('tab', { name: /漏洞 PoC 模板/ }).click()
-    await page.waitForSelector('text=漏洞 PoC 模板与 HTTP 指纹严格隔离')
+    // Switch to Nuclei PoC tab and verify table renders.
+    await page.getByRole('tab', { name: /Nuclei PoC/ }).click()
+    await page.waitForSelector('text=Exposed Git HEAD')
 
     assert.deepEqual(pageErrors, [], `page errors before 404 test: ${pageErrors.join('; ')}`)
     assert.deepEqual(consoleErrors, [], `console errors before 404 test: ${consoleErrors.join('; ')}`)
 
     // P1-2: Verify 404 on sync-jobs/{id} stops polling immediately without infinite loop.
-    await page.getByRole('tab', { name: /HTTP 指纹库/ }).click()
+    await page.getByRole('tab', { name: /HTTP 指纹/ }).click()
     let notFoundJobPolls = 0
     let overviewReloadsAfter404 = 0
     await page.unroute('**/api/**')
@@ -515,7 +515,7 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       if (p === '/api/library/http-fingerprints') return ok({ total: 0, counts: { http: 6910, port: 22, poc: 42 }, items: [] })
       return ok({})
     })
-    await page.getByRole('button', { name: /一键同步全部来源/ }).click()
+    await page.getByRole('button', { name: /同步全部来源/ }).click()
     await page.waitForTimeout(3600)
     assert.equal(notFoundJobPolls, 1, `expected exactly 1 poll returning 404 before stopping, got ${notFoundJobPolls}`)
     assert.ok(overviewReloadsAfter404 >= 1, 'expected overview refresh after 404 stopped job polling')

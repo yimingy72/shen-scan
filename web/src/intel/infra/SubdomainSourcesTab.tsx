@@ -12,9 +12,11 @@ import {
   Select,
   Space,
   Switch,
+  Table,
   Tag,
   Tooltip,
 } from 'antd'
+import type { TableProps } from 'antd'
 import {
   ApiOutlined,
   CheckCircleOutlined,
@@ -26,7 +28,7 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
-import { LoadError, NoData, Status, number } from '../../ui'
+import { LoadError, NoData, number } from '../../ui'
 import { useDebouncedValue } from '../../useLoad'
 import { formatIcwShortTime, safeHttpUrl } from '../icwFormatters'
 import {
@@ -262,6 +264,7 @@ function SourceCredentialModal({
         </Space>
       }
       open
+      centered
       onCancel={onClose}
       footer={null}
       width={560}
@@ -614,35 +617,226 @@ export function SubdomainSourcesTab({
     }
   }
 
+  const sourceColumns: TableProps<SubdomainSourceItem>['columns'] = [
+    {
+      title: '来源名称',
+      key: 'name',
+      width: 220,
+      render: (_, source) => (
+        <div className="name-cell">
+          <Tooltip title={source.description}>
+            <span className="strong">{source.name}</span>
+          </Tooltip>
+          <span className="cell-secondary mono">{source.id} · v{source.revision}</span>
+        </div>
+      ),
+    },
+    {
+      title: '分类',
+      dataIndex: 'category',
+      width: 105,
+      render: (cat: string) => <Tag>{CATEGORY_LABELS[cat] || cat}</Tag>,
+    },
+    {
+      title: '状态',
+      key: 'status',
+      width: 165,
+      render: (_, source) => {
+        const retired = isRetiredSubdomainSource(source)
+        const availInfo = availabilityBadge(source.availability)
+        const blockedText = blockedReasonLabel(source.blocked_reason)
+        const itemBusy = busyIds.has(source.id)
+        return (
+          <Space size={6} wrap>
+            <Switch
+              size="small"
+              checked={source.enabled}
+              loading={itemBusy}
+              disabled={retired || batchBusy || itemBusy}
+              aria-label={`${source.enabled ? '停用' : '启用'}数据源 ${source.name}`}
+              onChange={(enabled) =>
+                void withItemBusy(source.id, async () => {
+                  const updated = await infra.patchSubdomainSource(
+                    source.id,
+                    source.revision,
+                    { enabled },
+                  )
+                  replaceItem(updated)
+                  message.success(`${source.name} 已${enabled ? '启用' : '停用'}`)
+                })
+              }
+            />
+            <Tag color={availInfo.color}>{availInfo.label}</Tag>
+            {blockedText && source.blocked_reason !== 'not_configured' && (
+              <Tag color={retired ? 'default' : 'warning'}>{blockedText}</Tag>
+            )}
+          </Space>
+        )
+      },
+    },
+    {
+      title: '凭据状态',
+      key: 'cred',
+      width: 120,
+      render: (_, source) => {
+        const credInfo = credentialStatusBadge(source)
+        return (
+          <Tag
+            color={
+              credInfo.tone === 'success'
+                ? 'success'
+                : credInfo.tone === 'warning'
+                  ? 'warning'
+                  : credInfo.tone === 'danger'
+                    ? 'error'
+                    : 'default'
+            }
+          >
+            {credInfo.label}
+          </Tag>
+        )
+      },
+    },
+    {
+      title: '代理策略',
+      key: 'proxy',
+      width: 175,
+      render: (_, source) => {
+        const retired = isRetiredSubdomainSource(source)
+        const isHttp = isHttpSubdomainSource(source)
+        const itemBusy = busyIds.has(source.id)
+        return isHttp ? (
+          <Select
+            size="small"
+            style={{ width: '100%' }}
+            aria-label={`${source.name} 代理策略`}
+            value={normalizeProxyMode(source)}
+            disabled={retired || itemBusy || batchBusy || source.id === 'hunter'}
+            options={allowedProxyModeOptions(source, proxyPools)}
+            onChange={(proxyMode) =>
+              void withItemBusy(source.id, async () => {
+                const updated = await infra.patchSubdomainSource(
+                  source.id,
+                  source.revision,
+                  { proxy_mode: proxyMode },
+                )
+                replaceItem(updated)
+                message.success(`${source.name} 代理策略已更新`)
+              })
+            }
+          />
+        ) : (
+          <Tag>system_dns</Tag>
+        )
+      },
+    },
+    {
+      title: '最近测试',
+      key: 'test',
+      width: 130,
+      render: (_, source) => {
+        const lastTest = testResults[source.id] ?? source.last_test
+        if (!lastTest) return <span className="muted">未测试</span>
+        return (
+          <Popover trigger="click" content={<TestResultDetail result={lastTest} />}>
+            <button type="button" className="text-link mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              {lastTest.ok ? (
+                <CheckCircleOutlined className="green" />
+              ) : (
+                <CloseCircleOutlined className={lastTest.status === 'skipped' ? 'amber' : 'red'} />
+              )}
+              <span>{lastTest.latency_ms != null ? `${number(lastTest.latency_ms)} ms` : '详情'}</span>
+            </button>
+          </Popover>
+        )
+      },
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 135,
+      align: 'right',
+      render: (_, source) => {
+        const availableProxies = poolAvailabilityForSource(source, proxyPools)
+        const blocker = getSourceTestBlocker(source, availableProxies)
+        const itemBusy = busyIds.has(source.id)
+        return (
+          <Space size={0}>
+            <Button
+              size="small"
+              type="link"
+              icon={source.auth_mode === 'required' ? <KeyOutlined /> : <ApiOutlined />}
+              onClick={() => setEditing(source)}
+            >
+              配置
+            </Button>
+            <Tooltip title={blocker || '测试连通性与凭证'}>
+              <Button
+                size="small"
+                type="link"
+                loading={itemBusy}
+                disabled={!!blocker || batchBusy}
+                onClick={() =>
+                  void withItemBusy(source.id, async () => {
+                    const res = await infra.testSubdomainSource(
+                      source.id,
+                      {
+                        mode:
+                          source.auth_mode === 'required'
+                            ? 'credentials'
+                            : 'connectivity',
+                        allow_quota_consumption: false,
+                      },
+                      source.revision,
+                    )
+                    setTestResults((prev) => ({ ...prev, [source.id]: res }))
+                    if (res.ok) {
+                      message.success(`${source.name} 测试通过（${res.latency_ms ?? 0} ms）`)
+                    } else {
+                      message.warning(`${source.name} 测试未通过`)
+                    }
+                  })
+                }
+              >
+                测试
+              </Button>
+            </Tooltip>
+          </Space>
+        )
+      },
+    },
+  ]
+
   return (
     <>
-      <section className="metric-grid" aria-label="子域名数据源指标">
-        <div className="metric-card">
+      <section className="wb-summary-strip" aria-label="子域名数据源指标">
+        <div className="wb-summary-item">
           <span>已启用采集源</span>
-          <b>
-            {number(summary.enabledCount)} / {number(summary.total)}
-          </b>
-          <small>覆盖证书、数据集、威胁情报、测绘搜索与 DNS</small>
+          <div>
+            <b>{number(summary.enabledCount)}</b>
+            <small>/ {number(summary.total)} 源</small>
+          </div>
         </div>
-        <div className="metric-card">
+        <div className="wb-summary-item">
           <span>已配置密钥源</span>
-          <b>
-            {number(summary.requiredConfigured)} / {number(summary.requiredTotal)}
-          </b>
-          <small>Fernet 对称加密落库 · 永不回显明文</small>
+          <div>
+            <b>{number(summary.requiredConfigured)}</b>
+            <small>/ {number(summary.requiredTotal)} 需密源</small>
+          </div>
         </div>
-        <div className="metric-card">
-          <span>免密开箱就绪源</span>
-          <b>{number(summary.freeReady)}</b>
-          <small>无需 API Key 即可直接参与子域名收集</small>
+        <div className="wb-summary-item">
+          <span>免密就绪源</span>
+          <div>
+            <b>{number(summary.freeReady)}</b>
+            <small>开箱可用</small>
+          </div>
         </div>
-        <div className="metric-card">
+        <div className="wb-summary-item">
           <span>可用代理出口</span>
-          <b>{number(proxyPools.pool?.available_count ?? 0)}</b>
-          <small>
-            国内池 {number(proxyPools.cn_pool?.available_count ?? 0)} · 境外池{' '}
-            {number(proxyPools.overseas_pool?.available_count ?? 0)}
-          </small>
+          <div>
+            <b>{number(proxyPools.pool?.available_count ?? 0)}</b>
+            <small>国内 {number(proxyPools.cn_pool?.available_count ?? 0)} · 境外 {number(proxyPools.overseas_pool?.available_count ?? 0)}</small>
+          </div>
         </div>
       </section>
 
@@ -660,27 +854,17 @@ export function SubdomainSourcesTab({
           />
           <Space wrap>
             <Button icon={<ReloadOutlined />} loading={loading} onClick={reload}>
-              刷新目录
+              刷新
             </Button>
-            <Tooltip
-              title={
-                testableIds.length
-                  ? `将并发测试当前筛选中 ${testableIds.length} 个已启用且具备代理/密钥条件的数据源`
-                  : '当前筛选下没有可测试的已启用数据源'
-              }
+            <Button
+              type="primary"
+              icon={<ExperimentOutlined />}
+              loading={batchBusy}
+              disabled={!testableIds.length}
+              onClick={() => void handleBatchTest()}
             >
-              <span>
-                <Button
-                  type="primary"
-                  icon={<ExperimentOutlined />}
-                  loading={batchBusy}
-                  disabled={!testableIds.length}
-                  onClick={() => void handleBatchTest()}
-                >
-                  批量连通性测试 ({number(testableIds.length)})
-                </Button>
-              </span>
-            </Tooltip>
+              批量测试 ({number(testableIds.length)})
+            </Button>
           </Space>
         </div>
 
@@ -690,7 +874,7 @@ export function SubdomainSourcesTab({
             prefix={<SearchOutlined />}
             allowClear
             value={keyword}
-            placeholder="搜索数据源名称、ID 或能力描述"
+            placeholder="搜索来源名称或 ID"
             aria-label="搜索子域名数据源"
             onChange={(e) => setKeyword(e.target.value)}
           />
@@ -698,7 +882,7 @@ export function SubdomainSourcesTab({
             className="infra-filter-select"
             value={statusFilter}
             aria-label="筛选数据源状态"
-            style={{ minWidth: 150 }}
+            style={{ minWidth: 145 }}
             options={[
               { value: 'all', label: '全部状态' },
               { value: 'ready', label: '已就绪可用' },
@@ -711,201 +895,21 @@ export function SubdomainSourcesTab({
             onChange={(v) => setStatusFilter(v as SubdomainStatusFilter)}
           />
           <span className="bar-spacer" />
-          <span className="muted">
-            显示 {number(filteredItems.length)} / {number(items.length)} 个数据源
+          <span className="muted wb-num">
+            {number(filteredItems.length)} / {number(items.length)} 源
           </span>
         </div>
 
-        {!loading && !filteredItems.length ? (
-          <div style={{ padding: 32 }}>
-            <NoData text="没有符合筛选条件的子域名数据源" />
-          </div>
-        ) : (
-          <div className="infra-source-grid">
-            {filteredItems.map((source) => {
-              const retired = isRetiredSubdomainSource(source)
-              const isHttp = isHttpSubdomainSource(source)
-              const availInfo = availabilityBadge(source.availability)
-              const credInfo = credentialStatusBadge(source)
-              const availableProxies = poolAvailabilityForSource(source, proxyPools)
-              const blocker = getSourceTestBlocker(source, availableProxies)
-              const blockedText = blockedReasonLabel(source.blocked_reason)
-              const lastTest = testResults[source.id] ?? source.last_test
-              const itemBusy = busyIds.has(source.id)
-
-              return (
-                <article
-                  key={source.id}
-                  className={`infra-source-card${retired ? ' retired' : ''}`}
-                >
-                  <div className="infra-source-card-head">
-                    <div className="infra-source-title">
-                      <div className="infra-source-title-row">
-                        <h3>{source.name}</h3>
-                        <Tag className="mono">{source.id}</Tag>
-                      </div>
-                      <span className="cell-secondary">
-                        {CATEGORY_LABELS[source.category] || source.category} · 版本 v{source.revision}
-                      </span>
-                    </div>
-                    <Switch
-                      size="small"
-                      checked={source.enabled}
-                      loading={itemBusy}
-                      disabled={retired || batchBusy || itemBusy}
-                      aria-label={`${source.enabled ? '停用' : '启用'}数据源 ${source.name}`}
-                      onChange={(enabled) =>
-                        void withItemBusy(source.id, async () => {
-                          const updated = await infra.patchSubdomainSource(
-                            source.id,
-                            source.revision,
-                            { enabled },
-                          )
-                          replaceItem(updated)
-                          message.success(`${source.name} 已${enabled ? '启用' : '停用'}`)
-                        })
-                      }
-                    />
-                  </div>
-
-                  <p className="infra-source-desc" title={source.description}>
-                    {source.description}
-                  </p>
-
-                  <div className="infra-source-badges">
-                    <Tag color={availInfo.color}>{availInfo.label}</Tag>
-                    <Tag
-                      color={
-                        credInfo.tone === 'success'
-                          ? 'success'
-                          : credInfo.tone === 'warning'
-                            ? 'warning'
-                            : credInfo.tone === 'danger'
-                              ? 'error'
-                              : 'default'
-                      }
-                    >
-                      {credInfo.label}
-                    </Tag>
-                    {blockedText && source.blocked_reason !== 'not_configured' && (
-                      <Tag color={retired ? 'default' : 'warning'}>{blockedText}</Tag>
-                    )}
-                  </div>
-
-                  <div className="infra-source-strategy">
-                    <span className="infra-source-strategy-label">代理策略</span>
-                    {isHttp ? (
-                      <Select
-                        size="small"
-                        className="infra-source-strategy-select"
-                        aria-label={`${source.name} 代理策略`}
-                        value={normalizeProxyMode(source)}
-                        disabled={retired || itemBusy || batchBusy || source.id === 'hunter'}
-                        options={allowedProxyModeOptions(source, proxyPools)}
-                        onChange={(proxyMode) =>
-                          void withItemBusy(source.id, async () => {
-                            const updated = await infra.patchSubdomainSource(
-                              source.id,
-                              source.revision,
-                              { proxy_mode: proxyMode },
-                            )
-                            replaceItem(updated)
-                            message.success(`${source.name} 代理策略已更新`)
-                          })
-                        }
-                      />
-                    ) : (
-                      <Tag>系统 DNS（直连解析）</Tag>
-                    )}
-                  </div>
-
-                  <div className="infra-source-test-row">
-                    {lastTest ? (
-                      <>
-                        <Space size={6}>
-                          {lastTest.ok ? (
-                            <CheckCircleOutlined className="green" />
-                          ) : (
-                            <CloseCircleOutlined className={lastTest.status === 'skipped' ? 'amber' : 'red'} />
-                          )}
-                          <span>
-                            {lastTest.ok
-                              ? '连通正常'
-                              : lastTest.status === 'skipped'
-                                ? '已跳过'
-                                : '测试异常'}
-                          </span>
-                        </Space>
-                        <Popover
-                          trigger="click"
-                          content={<TestResultDetail result={lastTest} />}
-                        >
-                          <button type="button" className="text-link mono">
-                            {lastTest.latency_ms != null ? `${number(lastTest.latency_ms)} ms` : '详情'}
-                          </button>
-                        </Popover>
-                      </>
-                    ) : (
-                      <span className="muted">尚未测试</span>
-                    )}
-                  </div>
-
-                  <div className="infra-source-actions">
-                    <Button
-                      size="small"
-                      icon={source.auth_mode === 'required' ? <KeyOutlined /> : <ApiOutlined />}
-                      onClick={() => setEditing(source)}
-                    >
-                      配置密钥
-                    </Button>
-                    <Tooltip title={blocker || '测试此数据源连通性与凭证（不消耗配额）'}>
-                      <span>
-                        <Button
-                          size="small"
-                          loading={itemBusy}
-                          disabled={!!blocker || batchBusy}
-                          onClick={() =>
-                            void withItemBusy(source.id, async () => {
-                              const res = await infra.testSubdomainSource(
-                                source.id,
-                                {
-                                  mode:
-                                    source.auth_mode === 'required'
-                                      ? 'credentials'
-                                      : 'connectivity',
-                                  allow_quota_consumption: false,
-                                },
-                                source.revision,
-                              )
-                              setTestResults((prev) => ({ ...prev, [source.id]: res }))
-                              if (res.ok) {
-                                message.success(`${source.name} 测试通过（${res.latency_ms ?? 0} ms）`)
-                              } else {
-                                message.warning(`${source.name} 测试未通过`)
-                              }
-                            })
-                          }
-                        >
-                          测试
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        )}
-
-        <div className="infra-source-footnote">
-          <Space size={6}>
-            <LockOutlined />
-            <span>所有密钥均使用 Fernet 加密存储并永不回显；HTTP 源受代理池约束。</span>
-          </Space>
-          <Space size={12}>
-            <Status value="ready" label={`目录版本 ${catalog?.catalog_version || '—'}`} />
-          </Space>
-        </div>
+        <Table<SubdomainSourceItem>
+          rowKey="id"
+          size="small"
+          columns={sourceColumns}
+          dataSource={filteredItems}
+          loading={loading && !catalog}
+          scroll={{ x: 1020 }}
+          pagination={false}
+          locale={{ emptyText: <NoData text="没有符合筛选条件的子域名数据源" /> }}
+        />
       </section>
 
       {editing && (

@@ -28,11 +28,11 @@ createRoot(document.getElementById('root')!).render(
             '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
         },
         components: {
-          Layout: { bodyBg: '#f8f9fb', siderBg: '#ffffff', headerBg: '#ffffff' },
-          Table: { headerBg: '#f4f6f9', cellPaddingBlockSM: 6, cellPaddingInlineSM: 10, rowHoverBg: '#f6f8ff' },
-          Drawer: { footerPaddingBlock: 12 },
-          Form: { itemMarginBottom: 16, verticalLabelPadding: '0 0 6px' },
-          Tabs: { horizontalMargin: '0 0 10px 0', horizontalItemPaddingSM: '8px 0' },
+          Layout: { bodyBg: '#f4f6fa', siderBg: '#ffffff', headerBg: '#ffffff' },
+          Table: { headerBg: '#f8fafc', cellPaddingBlockSM: 7, cellPaddingInlineSM: 12, rowHoverBg: '#f6f8ff' },
+          Modal: { titleFontSize: 15, paddingContentHorizontalLG: 20 },
+          Form: { itemMarginBottom: 14, verticalLabelPadding: '0 0 5px' },
+          Tabs: { horizontalMargin: '0 0 12px 0', horizontalItemPaddingSM: '8px 0' },
         },
       }}
     >

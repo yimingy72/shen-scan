@@ -17,7 +17,7 @@ import { CopyValue, LoadError, NoData, SmallTags, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { isTerminalIcwStatus, safeHttpUrl } from './icwFormatters'
-import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
+import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
 import type {
   SourceCatalog,
   SourceExecution,
@@ -621,7 +621,7 @@ export function SubdomainResultsPanel({
         </section>
       )}
       {!onSendToScan && (
-        <SendToScanDrawer
+        <SendToScanModal
           open={!!localSendSource}
           icw={icw}
           source={localSendSource}

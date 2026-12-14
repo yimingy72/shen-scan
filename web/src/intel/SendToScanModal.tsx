@@ -4,9 +4,9 @@ import {
   App as AntApp,
   Button,
   Checkbox,
-  Drawer,
   Input,
   InputNumber,
+  Modal,
   Select,
   Skeleton,
   Space,
@@ -94,7 +94,7 @@ async function loadSubdomainResultsBounded(
   return { items: capped, truncated: total > capped.length }
 }
 
-export function SendToScanDrawer({
+export function SendToScanModal({
   open,
   icw,
   api,
@@ -194,7 +194,6 @@ export function SendToScanDrawer({
     return extractFromSubdomainResults(rawSubdomainItems, { includeWildcard })
   }, [source, rawIcpRecords, rawSubdomainItems, includeWildcard])
 
-  // Reset form state and load source records + PoC overview when drawer opens
   useEffect(() => {
     if (!open || !source) return
     const controller = new AbortController()
@@ -302,7 +301,6 @@ export function SendToScanDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, source, icw, reloadNonce])
 
-  // Load selectable PoC rules only when user opts in
   useEffect(() => {
     if (!open || !pocEnabled) return
     const controller = new AbortController()
@@ -432,10 +430,10 @@ export function SendToScanDrawer({
         method: 'POST',
         body: JSON.stringify(payload),
       })
-      message.success(`扫描任务「${created.name}」已创建，正在进入任务工作区`)
+      message.success(`扫描任务「${created.name}」已创建`)
       onCreated?.(created)
       onClose()
-      window.location.hash = buildAppHash('results', { runId: created.id })
+      window.location.hash = buildAppHash('scans', { runId: created.id })
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '创建扫描任务失败')
     } finally {
@@ -452,392 +450,403 @@ export function SendToScanDrawer({
     (hasHttpMode && pocEnabled && (pocRules.loading || !!pocRules.error))
 
   return (
-    <Drawer
+    <Modal
       title="一键送扫至资产测绘"
       open={open}
-      onClose={() => {
+      centered
+      width={680}
+      footer={null}
+      onCancel={() => {
         if (!submitting) onClose()
       }}
       closable={!submitting}
-      size={560}
+      mask={{ closable: !submitting }}
+      keyboard={!submitting}
       destroyOnHidden
     >
-      {source && (
-        <div className="intel-readiness-box" style={{ marginBottom: 14 }}>
-          <div className="intel-readiness-row">
-            <span>
-              <strong>{source.kind === 'collection' ? '企业采集 → ICP 域名' : '子域名收集结果'}</strong>
-              <span className="muted" style={{ marginLeft: 8 }}>
-                {source.title}
+      <div className="wb-modal-body-scroll">
+        {source && (
+          <div className="intel-readiness-box" style={{ marginBottom: 12 }}>
+            <div className="intel-readiness-row">
+              <span>
+                <strong>{source.kind === 'collection' ? '企业采集 → ICP 域名' : '子域名收集结果'}</strong>
+                <span className="muted" style={{ marginLeft: 8 }}>
+                  {source.title}
+                </span>
               </span>
-            </span>
-            {source.selectionLabel && <Tag color="blue">{source.selectionLabel}</Tag>}
+              {source.selectionLabel && <Tag color="blue">{source.selectionLabel}</Tag>}
+            </div>
+            {truncatedNotice && (
+              <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+                结果数量较大，已安全截取前 {number(MAX_BOUNDED_SUBDOMAIN_ROWS)} 条用于预检送扫。
+              </div>
+            )}
           </div>
-          {truncatedNotice && (
-            <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
-              结果数量较大，已安全截取前 {number(MAX_BOUNDED_SUBDOMAIN_ROWS)} 条用于预检送扫。
-            </div>
-          )}
-        </div>
-      )}
+        )}
 
-      <LoadError error={sourceError} retry={() => setReloadNonce((n) => n + 1)} />
-      <LoadError error={submitError} />
+        <LoadError error={sourceError} retry={() => setReloadNonce((n) => n + 1)} />
+        <LoadError error={submitError} />
 
-      {loadingSource ? (
-        <Skeleton active paragraph={{ rows: 8 }} />
-      ) : (
-        <div className="intel-drawer-form">
-          <div>
-            <div className="field-heading">
-              <span>扫描任务名称</span>
-            </div>
-            <Input
-              aria-label="扫描任务名称"
-              maxLength={120}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="例如：[情报] 示例科技有限公司"
-            />
-            {!name.trim() && <div className="form-validation" style={{ marginTop: 6, marginBottom: 0 }}>请输入任务名称</div>}
-          </div>
-
-          <div>
-            <div className="field-heading">
-              <span>目标分桶筛选</span>
-              <span className="muted" style={{ fontSize: 12 }}>
-                已选 {number(validation.targets.length)} 条待送扫
-              </span>
+        {loadingSource ? (
+          <Skeleton active paragraph={{ rows: 8 }} />
+        ) : (
+          <div className="wb-modal-form">
+            <div>
+              <div className="field-heading">
+                <span>扫描任务名称</span>
+              </div>
+              <Input
+                aria-label="扫描任务名称"
+                maxLength={120}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="例如：[情报] 示例科技有限公司"
+              />
+              {!name.trim() && (
+                <div className="form-validation" style={{ marginTop: 6, marginBottom: 0 }}>
+                  请输入任务名称
+                </div>
+              )}
             </div>
 
-            {source?.kind === 'subdomain' ? (
-              <div className="intel-readiness-box">
-                <Space wrap size={[12, 8]}>
-                  <Checkbox
-                    checked={buckets.urls}
-                    disabled={extraction.urls.length === 0}
-                    onChange={(e) => handleToggleBucket('urls', e.target.checked)}
-                  >
-                    已探测 URL（{number(extraction.urls.length)}）
-                  </Checkbox>
+            <div>
+              <div className="field-heading">
+                <span>目标分桶筛选</span>
+                <span className="muted wb-num" style={{ fontSize: 12 }}>
+                  已选 {number(validation.targets.length)} 条待送扫
+                </span>
+              </div>
+
+              {source?.kind === 'subdomain' ? (
+                <div className="intel-readiness-box">
+                  <Space wrap size={[12, 8]}>
+                    <Checkbox
+                      checked={buckets.urls}
+                      disabled={extraction.urls.length === 0}
+                      onChange={(e) => handleToggleBucket('urls', e.target.checked)}
+                    >
+                      已探测 URL（{number(extraction.urls.length)}）
+                    </Checkbox>
+                    <Checkbox
+                      checked={buckets.domains}
+                      disabled={extraction.domains.length === 0}
+                      onChange={(e) => handleToggleBucket('domains', e.target.checked)}
+                    >
+                      有效域名（{number(extraction.domains.length)}）
+                    </Checkbox>
+                    <Checkbox
+                      checked={buckets.publicIps}
+                      disabled={extraction.publicIps.length === 0}
+                      onChange={(e) => handleToggleBucket('publicIps', e.target.checked)}
+                    >
+                      解析公网 IP（{number(extraction.publicIps.length)}）
+                    </Checkbox>
+                  </Space>
+                  {extraction.wildcardCount > 0 && (
+                    <div className="intel-readiness-hint">
+                      <Checkbox
+                        checked={includeWildcard}
+                        onChange={(e) => handleToggleWildcard(e.target.checked)}
+                      >
+                        包含泛解析子域名（默认排除 {number(extraction.wildcardHosts.length)} 个）
+                      </Checkbox>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="intel-readiness-box">
                   <Checkbox
                     checked={buckets.domains}
                     disabled={extraction.domains.length === 0}
                     onChange={(e) => handleToggleBucket('domains', e.target.checked)}
                   >
-                    有效域名（{number(extraction.domains.length)}）
+                    已去重 ICP 备案域名（{number(extraction.domains.length)}）
                   </Checkbox>
-                  <Checkbox
-                    checked={buckets.publicIps}
-                    disabled={extraction.publicIps.length === 0}
-                    onChange={(e) => handleToggleBucket('publicIps', e.target.checked)}
-                  >
-                    解析公网 IP（{number(extraction.publicIps.length)}）
-                  </Checkbox>
-                </Space>
-                {extraction.wildcardCount > 0 && (
-                  <div className="intel-readiness-hint">
-                    <Checkbox
-                      checked={includeWildcard}
-                      onChange={(e) => handleToggleWildcard(e.target.checked)}
+                </div>
+              )}
+            </div>
+
+            {protectedSkippedList.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                icon={<SafetyCertificateOutlined />}
+                title={`已自动跳过 ${number(protectedSkippedList.length)} 个受目标守卫保护的内网/保留 IP，避免整批创建被拦截`}
+                description={
+                  <div>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setShowProtectedDetails((v) => !v)}
                     >
-                      包含泛解析子域名（默认排除 {number(extraction.wildcardHosts.length)} 个）
-                    </Checkbox>
+                      {showProtectedDetails ? '收起跳过详情' : '查看跳过详情'}
+                    </button>
+                    {showProtectedDetails && (
+                      <div className="tag-list" style={{ marginTop: 8 }}>
+                        {protectedSkippedList.slice(0, 30).map((item) => (
+                          <Tag key={`${item.kind}:${item.target}`} color="orange">
+                            {item.target} · {item.label}
+                          </Tag>
+                        ))}
+                        {protectedSkippedList.length > 30 && (
+                          <Tag>另有 {number(protectedSkippedList.length - 30)} 条</Tag>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            ) : (
-              <div className="intel-readiness-box">
-                <Checkbox
-                  checked={buckets.domains}
-                  disabled={extraction.domains.length === 0}
-                  onChange={(e) => handleToggleBucket('domains', e.target.checked)}
-                >
-                  已去重 ICP 备案域名（{number(extraction.domains.length)}）
-                </Checkbox>
+                }
+              />
+            )}
+
+            {extraction.invalidEntries.length > 0 && (
+              <div className="muted" style={{ fontSize: 12 }}>
+                已忽略 {number(extraction.invalidEntries.length)} 条非 HTTP/HTTPS 或格式异常条目。
               </div>
             )}
-          </div>
 
-          {protectedSkippedList.length > 0 && (
-            <Alert
-              type="warning"
-              showIcon
-              icon={<SafetyCertificateOutlined />}
-              title={`已自动跳过 ${number(protectedSkippedList.length)} 个受目标守卫保护的内网/保留 IP，避免整批创建被拦截`}
-              description={
-                <div>
+            <div>
+              <div className="field-heading">
+                <span>待送扫目标预览（可编辑）</span>
+                {manuallyEdited && (
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => setShowProtectedDetails((v) => !v)}
+                    onClick={() => syncFromBuckets(buckets, extraction)}
                   >
-                    {showProtectedDetails ? '收起跳过详情' : '查看跳过详情'}
+                    按当前分桶重置
                   </button>
-                  {showProtectedDetails && (
-                    <div className="tag-list" style={{ marginTop: 8 }}>
-                      {protectedSkippedList.slice(0, 30).map((item) => (
-                        <Tag key={`${item.kind}:${item.target}`} color="orange">
-                          {item.target} · {item.label}
-                        </Tag>
-                      ))}
-                      {protectedSkippedList.length > 30 && (
-                        <Tag>另有 {number(protectedSkippedList.length - 30)} 条</Tag>
-                      )}
-                    </div>
-                  )}
-                </div>
-              }
-            />
-          )}
-
-          {extraction.invalidEntries.length > 0 && (
-            <div className="muted" style={{ fontSize: 12 }}>
-              已忽略 {number(extraction.invalidEntries.length)} 条非 HTTP/HTTPS 或格式异常条目。
-            </div>
-          )}
-
-          <div>
-            <div className="field-heading">
-              <span>待送扫目标预览（可编辑）</span>
-              {manuallyEdited && (
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => syncFromBuckets(buckets, extraction)}
-                >
-                  按当前分桶重置
-                </button>
-              )}
-            </div>
-            <Input.TextArea
-              aria-label="待送扫目标"
-              className="mono"
-              rows={6}
-              value={targetsText}
-              onChange={(e) => {
-                setTargetsText(e.target.value)
-                setManuallyEdited(true)
-              }}
-              placeholder="每行一个目标（URL、域名或公网 IP）"
-            />
-            <div className="form-summary" style={{ marginTop: 6, marginBottom: 0 }}>
-              {validation.targets.length
-                ? `共 ${number(validation.targets.length)} 条目标 · URL ${number(validation.urlCount)} · 域名 ${number(validation.domainCount)} · IPv4 ${number(validation.ipv4Count)}${validation.ipv6Count ? ` · IPv6 ${number(validation.ipv6Count)}` : ''}`
-                : '暂无待送扫目标'}
-            </div>
-          </div>
-
-          {validation.errors.length > 0 && (
-            <Alert
-              type="error"
-              showIcon
-              title="送扫参数需调整"
-              description={
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {validation.errors.map((err) => (
-                    <span key={err}>{err}</span>
-                  ))}
-                  {(validation.blockedTargets.length > 0 || validation.invalidTargets.length > 0) && (
-                    <div>
-                      <Button size="small" onClick={handleStripBlockedFromTextarea}>
-                        自动剔除受保护/无效目标
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              }
-            />
-          )}
-
-          <div>
-            <div className="field-heading">
-              <span>扫描速度</span>
-            </div>
-            <Select
-              aria-label="扫描速度"
-              style={{ width: '100%' }}
-              value={speedProfile}
-              onChange={(val) => setSpeedProfile(val)}
-              options={[...SCAN_SPEED_OPTIONS]}
-            />
-          </div>
-
-          {speedProfile === 'custom' && (
-            <div className="intel-readiness-box" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div>
-                <div className="field-heading">
-                  <span>端口速率（PPS）</span>
-                </div>
-                <InputNumber
-                  min={1000}
-                  max={20000}
-                  step={1000}
-                  value={portRatePps}
-                  onChange={(v) => setPortRatePps(Number(v) || 20000)}
-                />
+                )}
               </div>
-              <div>
-                <div className="field-heading">
-                  <span>端口接收等待（秒）</span>
-                </div>
-                <Select
-                  style={{ width: '100%' }}
-                  value={portWaitSeconds}
-                  onChange={(v) => setPortWaitSeconds(v)}
-                  options={[2, 3, 4, 5].map((value) => ({ value, label: `${value} 秒` }))}
-                />
-              </div>
-              <div>
-                <div className="field-heading">
-                  <span>单 IP HTTP 策略</span>
-                </div>
-                <Select
-                  style={{ width: '100%' }}
-                  value={httpRateProfile}
-                  onChange={(v) => setHttpRateProfile(v)}
-                  options={[...HTTP_RATE_PROFILE_OPTIONS]}
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <div className="field-heading">
-              <span>扫描模式</span>
-              {validation.requiresHttp && !hasHttpMode && (
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => handleModesChange([...new Set([...modes, 'http'])])}
-                >
-                  自动补全 HTTP 指纹
-                </button>
-              )}
-            </div>
-            <Checkbox.Group
-              className="mode-options"
-              value={modes}
-              onChange={handleModesChange}
-            >
-              {SCAN_MODE_OPTIONS.map((opt) => (
-                <Checkbox key={opt.value} value={opt.value}>
-                  <strong>{opt.title}</strong>
-                  <span>{opt.hint}</span>
-                </Checkbox>
-              ))}
-            </Checkbox.Group>
-          </div>
-
-          {hasHttpMode && (
-            <div className="web-scan-options" style={{ marginBottom: 0 }}>
-              <div className="field-heading">
-                <span>HTTP 扫描方式</span>
-                <span className="muted">基础采集始终执行</span>
-              </div>
-              <div className="web-scan-grid">
-                {WEB_SCAN_OPTION_ITEMS.map(([key, label, hint]) => (
-                  <Checkbox
-                    key={key}
-                    checked={!!webScanOptions[key]}
-                    onChange={(e) =>
-                      setWebScanOptions((prev) => ({
-                        ...prev,
-                        [key]: e.target.checked,
-                      }))
-                    }
-                  >
-                    <strong>{label}</strong>
-                    <span>{hint}</span>
-                  </Checkbox>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="poc-choice" style={{ margin: 0 }}>
-            <div className="field-heading" style={{ marginBottom: 4 }}>
-              <span>
-                <strong>漏洞验证 (PoC)</strong>{' '}
-                <Tag color={pocEnabled ? 'blue' : undefined}>
-                  {pocEnabled ? '已开启' : '默认关闭'}
-                </Tag>
-              </span>
-              <Switch
-                size="small"
-                aria-label="漏洞验证 (PoC)"
-                checked={pocEnabled}
-                disabled={!hasHttpMode}
-                onChange={(checked) => {
-                  setPocEnabled(checked)
-                  if (!checked) setPocRuleIds([])
+              <Input.TextArea
+                aria-label="待送扫目标"
+                className="mono"
+                rows={4}
+                value={targetsText}
+                onChange={(e) => {
+                  setTargetsText(e.target.value)
+                  setManuallyEdited(true)
                 }}
+                placeholder="每行一个目标（URL、域名或公网 IP）"
               />
+              <div className="form-summary" style={{ marginTop: 6, marginBottom: 0 }}>
+                {validation.targets.length
+                  ? `共 ${number(validation.targets.length)} 条目标 · URL ${number(validation.urlCount)} · 域名 ${number(validation.domainCount)} · IPv4 ${number(validation.ipv4Count)}${validation.ipv6Count ? ` · IPv6 ${number(validation.ipv6Count)}` : ''}`
+                  : '暂无待送扫目标'}
+              </div>
             </div>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {pocOverview.loading
-                ? '正在统计已启用兼容 PoC 模板…'
-                : pocOverview.error
-                  ? 'PoC 概览暂不可用（不影响创建扫描任务）'
-                  : `当前已启用 ${number(pocOverview.compatibleEnabled)} 条兼容 PoC${
-                      pocOverview.totalEnabled !== pocOverview.compatibleEnabled
-                        ? `（共 ${number(pocOverview.totalEnabled)} 条已启用）`
-                        : ''
-                    }；仅对命中对应产品的 HTTP 资产精准派发`}
-            </div>
-            {!pocOverview.loading && !pocOverview.error && pocOverview.compatibleEnabled === 0 && (
-              <Alert
-                className="inline-alert"
-                type="info"
-                showIcon
-                title="当前暂无已启用的可执行 PoC 模板"
-                description="若现在开启，本次扫描将执行 0 条 PoC；可先前往「指纹库 → 漏洞 PoC 模板」审核并启用模板。"
-              />
-            )}
-            {pocEnabled && hasHttpMode && (
-              <>
-                <LoadError error={pocRules.error} />
-                <Select
-                  mode="multiple"
-                  aria-label="选择 PoC 规则"
-                  placeholder={`留空则按已识别产品自动匹配（${number(pocOverview.compatibleEnabled)} 条已启用）`}
-                  filterOption={false}
-                  onSearch={setPocSearch}
-                  loading={pocRules.loading}
-                  maxTagCount={3}
-                  value={pocRuleIds}
-                  onChange={setPocRuleIds}
-                  optionFilterProp="label"
-                  options={pocRules.items.map((r) => ({
-                    value: r.id,
-                    label: `${r.purpose === 'verification' ? '验证' : r.purpose === 'check' ? '检查' : '发现'} · ${r.name}${
-                      r.applies_to?.length ? ` · ${r.applies_to.join(' / ')}` : ' · 手动指定'
-                    }${r.engine === 'nuclei' ? ' · Nuclei' : ''}`,
-                  }))}
-                />
-                <div className="form-summary" style={{ marginTop: 6, marginBottom: 0 }}>
-                  按指纹精准匹配；漏洞验证与发现检查分别记录
-                </div>
-              </>
-            )}
-          </div>
 
-          <div className="drawer-actions">
-            <Button onClick={onClose} disabled={submitting}>
-              取消
-            </Button>
-            <Button
-              type="primary"
-              icon={<SendOutlined />}
-              loading={submitting}
-              disabled={submitDisabled}
-              onClick={() => void handleSubmit()}
-            >
-              提交扫描任务（{number(validation.targets.length)}）
-            </Button>
+            {validation.errors.length > 0 && (
+              <Alert
+                type="error"
+                showIcon
+                title="送扫参数需调整"
+                description={
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {validation.errors.map((err) => (
+                      <span key={err}>{err}</span>
+                    ))}
+                    {(validation.blockedTargets.length > 0 || validation.invalidTargets.length > 0) && (
+                      <div>
+                        <Button size="small" onClick={handleStripBlockedFromTextarea}>
+                          自动剔除受保护/无效目标
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                }
+              />
+            )}
+
+            <div className="two-fields">
+              <div>
+                <div className="field-heading">
+                  <span>扫描速度</span>
+                </div>
+                <Select
+                  aria-label="扫描速度"
+                  style={{ width: '100%' }}
+                  value={speedProfile}
+                  onChange={(val) => setSpeedProfile(val)}
+                  options={[...SCAN_SPEED_OPTIONS]}
+                />
+              </div>
+              <div>
+                <div className="field-heading">
+                  <span>扫描模式</span>
+                  {validation.requiresHttp && !hasHttpMode && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => handleModesChange([...new Set([...modes, 'http'])])}
+                    >
+                      自动补全 HTTP
+                    </button>
+                  )}
+                </div>
+                <Checkbox.Group
+                  style={{ display: 'flex', gap: 12, paddingTop: 5 }}
+                  value={modes}
+                  onChange={handleModesChange}
+                >
+                  {SCAN_MODE_OPTIONS.map((opt) => (
+                    <Checkbox key={opt.value} value={opt.value}>
+                      {opt.title}
+                    </Checkbox>
+                  ))}
+                </Checkbox.Group>
+              </div>
+            </div>
+
+            {speedProfile === 'custom' && (
+              <div className="intel-readiness-box">
+                <div className="two-fields">
+                  <div>
+                    <div className="field-heading">
+                      <span>端口速率 (PPS)</span>
+                    </div>
+                    <InputNumber
+                      min={1000}
+                      max={20000}
+                      step={1000}
+                      style={{ width: '100%' }}
+                      value={portRatePps}
+                      onChange={(v) => setPortRatePps(Number(v) || 20000)}
+                    />
+                  </div>
+                  <div>
+                    <div className="field-heading">
+                      <span>端口接收等待 (秒)</span>
+                    </div>
+                    <Select
+                      style={{ width: '100%' }}
+                      value={portWaitSeconds}
+                      onChange={(v) => setPortWaitSeconds(v)}
+                      options={[2, 3, 4, 5].map((value) => ({ value, label: `${value} 秒` }))}
+                    />
+                  </div>
+                  <div>
+                    <div className="field-heading">
+                      <span>单 IP HTTP 策略</span>
+                    </div>
+                    <Select
+                      style={{ width: '100%' }}
+                      value={httpRateProfile}
+                      onChange={(v) => setHttpRateProfile(v)}
+                      options={[...HTTP_RATE_PROFILE_OPTIONS]}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hasHttpMode && (
+              <div className="web-scan-options" style={{ marginBottom: 0 }}>
+                <div className="field-heading">
+                  <span>HTTP 扫描方式</span>
+                  <span className="muted">基础采集始终执行</span>
+                </div>
+                <div className="web-scan-grid">
+                  {WEB_SCAN_OPTION_ITEMS.map(([key, label, hint]) => (
+                    <Checkbox
+                      key={key}
+                      checked={!!webScanOptions[key]}
+                      onChange={(e) =>
+                        setWebScanOptions((prev) => ({
+                          ...prev,
+                          [key]: e.target.checked,
+                        }))
+                      }
+                    >
+                      <strong>{label}</strong>
+                      <span>{hint}</span>
+                    </Checkbox>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="poc-choice" style={{ margin: 0 }}>
+              <div className="field-heading" style={{ marginBottom: 4 }}>
+                <span>
+                  <strong>漏洞验证 (PoC)</strong>{' '}
+                  <Tag color={pocEnabled ? 'blue' : undefined}>
+                    {pocEnabled ? '已开启' : '默认关闭'}
+                  </Tag>
+                </span>
+                <Switch
+                  size="small"
+                  aria-label="漏洞验证 (PoC)"
+                  checked={pocEnabled}
+                  disabled={!hasHttpMode}
+                  onChange={(checked) => {
+                    setPocEnabled(checked)
+                    if (!checked) setPocRuleIds([])
+                  }}
+                />
+              </div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {pocOverview.loading
+                  ? '正在统计已启用兼容 PoC 模板…'
+                  : pocOverview.error
+                    ? 'PoC 概览暂不可用（不影响创建扫描任务）'
+                    : `当前已启用 ${number(pocOverview.compatibleEnabled)} 条兼容 PoC${
+                        pocOverview.totalEnabled !== pocOverview.compatibleEnabled
+                          ? `（共 ${number(pocOverview.totalEnabled)} 条已启用）`
+                          : ''
+                      }；仅对命中对应产品的 HTTP 资产精准派发`}
+              </div>
+              {!pocOverview.loading && !pocOverview.error && pocOverview.compatibleEnabled === 0 && (
+                <Alert
+                  className="inline-alert"
+                  type="info"
+                  showIcon
+                  title="当前暂无已启用的可执行 PoC 模板"
+                />
+              )}
+              {pocEnabled && hasHttpMode && (
+                <>
+                  <LoadError error={pocRules.error} />
+                  <Select
+                    mode="multiple"
+                    aria-label="选择 PoC 规则"
+                    placeholder={`留空则按指纹自动匹配（${number(pocOverview.compatibleEnabled)} 条已启用）`}
+                    filterOption={false}
+                    onSearch={setPocSearch}
+                    loading={pocRules.loading}
+                    maxTagCount={3}
+                    value={pocRuleIds}
+                    onChange={setPocRuleIds}
+                    optionFilterProp="label"
+                    options={pocRules.items.map((r) => ({
+                      value: r.id,
+                      label: `${r.purpose === 'verification' ? '验证' : r.purpose === 'check' ? '检查' : '发现'} · ${r.name}${
+                        r.applies_to?.length ? ` · ${r.applies_to.join(' / ')}` : ' · 手动指定'
+                      }${r.engine === 'nuclei' ? ' · Nuclei' : ''}`,
+                    }))}
+                  />
+                </>
+              )}
+            </div>
+
           </div>
+        )}
+      </div>
+      {!loadingSource && (
+        <div className="modal-actions">
+          <Button onClick={onClose} disabled={submitting}>
+            取消
+          </Button>
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            loading={submitting}
+            disabled={submitDisabled}
+            onClick={() => void handleSubmit()}
+          >
+            提交扫描任务（{number(validation.targets.length)}）
+          </Button>
         </div>
       )}
-    </Drawer>
+    </Modal>
   )
 }

@@ -3,10 +3,10 @@ import {
   App,
   Button,
   Checkbox,
-  Drawer,
   Dropdown,
   Form,
   Input,
+  Modal,
   Pagination,
   Segmented,
   Select,
@@ -285,13 +285,16 @@ function RuleEditor({
   }
 
   return (
-    <Drawer
+    <Modal
       title={existing ? existing.name : `新建${kindName[kind]}`}
       open={!!rule}
-      onClose={close}
-      size={720}
+      centered
+      width={740}
+      footer={null}
+      onCancel={close}
       destroyOnHidden
     >
+      <div className="wb-modal-body-scroll">
       <LoadError error={error} />
       {existing && (existing.source_id || existing.local_modified || existing.has_enabled_override || existing.upstream_retired) && (
         <div className="fp-provenance-box">
@@ -456,7 +459,8 @@ function RuleEditor({
           </Button>
         </div>
       </Form>
-    </Drawer>
+      </div>
+    </Modal>
   )
 }
 
@@ -530,7 +534,16 @@ function ImportRules({
   }
 
   return (
-    <Drawer title="手工导入规则或执行包" open={open} onClose={close} size={720}>
+    <Modal
+      title="导入规则或执行包"
+      open={open}
+      centered
+      width={740}
+      footer={null}
+      onCancel={close}
+      destroyOnHidden
+    >
+      <div className="wb-modal-body-scroll">
       <LoadError error={error} />
       <div className="import-toolbar">
         <Segmented
@@ -608,13 +621,14 @@ function ImportRules({
             ? '导入后默认禁用。保留原始 YAML；启用后进入 HTTP 指纹识别，已有响应可匹配时不重复采集。'
             : '导入后默认禁用。原始 YAML 保留注释与原始模板 ID；仅支持静态同源只读请求。'}
       </div>
-      <div className="drawer-actions">
+      <div className="modal-actions">
         <Button onClick={close}>取消</Button>
         <Button type="primary" loading={busy} disabled={!content.trim()} onClick={() => void submit()}>
           校验并导入
         </Button>
       </div>
-    </Drawer>
+      </div>
+    </Modal>
   )
 }
 
@@ -623,7 +637,16 @@ function OriginalFingerprint({ rule, close }: { rule: LibraryRule | null; close:
   const dupOf = rule?.duplicate_of || rule?.record?.duplicate_of
   const simTo = rule?.similar_to || rule?.record?.similar_to
   return (
-    <Drawer title={rule?.name || 'HTTP 指纹详情'} open={!!rule} onClose={close} size={800}>
+    <Modal
+      title={rule?.name || 'HTTP 指纹详情'}
+      open={!!rule}
+      centered
+      width={800}
+      footer={null}
+      onCancel={close}
+      destroyOnHidden
+    >
+      <div className="wb-modal-body-scroll">
       <Space wrap style={{ marginBottom: 10 }}>
         <Tag>{engineNames[rule?.engine || ''] || rule?.engine}</Tag>
         <Tag color={mode.color}>{mode.label}</Tag>
@@ -672,13 +695,17 @@ function OriginalFingerprint({ rule, close }: { rule: LibraryRule | null; close:
         </Button>
       </div>
       <pre className="evidence-block">{JSON.stringify(rule?.original, null, 2)}</pre>
-    </Drawer>
+      </div>
+    </Modal>
   )
 }
 
+type LibraryTab = 'http' | 'poc' | 'port' | 'sources'
+
 export function LibraryPage({ api, active = true }: { api: ApiClient; active?: boolean }) {
   const { message, modal } = App.useApp()
-  const [kind, setKind] = useState<RuleKind>('http')
+  const [tab, setTab] = useState<LibraryTab>('http')
+  const kind: RuleKind = tab === 'poc' ? 'poc' : tab === 'port' ? 'port' : 'http'
   const [portView, setPortView] = useState<'probes' | 'matchers'>('probes')
   const [pocView, setPocView] = useState<'all' | 'enabled' | 'disabled' | 'upstream'>('all')
   const [draft, setDraft] = useState('')
@@ -706,7 +733,6 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
   const [importOpen, setImportOpen] = useState(false)
   const [importPreset, setImportPreset] = useState<'json' | 'nuclei' | 'fingers'>('json')
   const [catalogOpen, setCatalogOpen] = useState(false)
-  const [sourcesExpanded, setSourcesExpanded] = useState(true)
   const [busyID, setBusyID] = useState('')
   const [exporting, setExporting] = useState(false)
   const [selected, setSelected] = useState<LibraryRule[]>([])
@@ -757,12 +783,13 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
           offset: String((page - 1) * 50),
         })
 
-  const skipLibraryFetch = (kind === 'port' && portView === 'probes') || (kind === 'poc' && pocView === 'upstream')
+  const skipLibraryFetch =
+    tab === 'sources' || (tab === 'port' && portView === 'probes') || (tab === 'poc' && pocView === 'upstream')
   const data = useLoad<LibraryPageData>(api, skipLibraryFetch ? null : path)
 
   useEffect(() => {
     setSelected([])
-  }, [kind, pocView, query, enabled, engine, sourceID, purpose, severity, productFilter, execMode, dedup, localState])
+  }, [tab, pocView, query, enabled, engine, sourceID, purpose, severity, productFilter, execMode, dedup, localState])
 
   const reloadAll = useCallback(() => {
     setSelected([])
@@ -1047,10 +1074,18 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
   const anySyncing = shouldPollSync(overview.data, trackedJob) || sourceBusy.length > 0
   const fingersBundleDigest = overview.data?.sources?.find(s => s.id === 'fingers')?.stats?.bundle
 
-  const tabCounts: Record<RuleKind, number | undefined> = {
-    http: overview.data?.funnel?.merged_http_catalog ?? data.data?.counts?.http,
-    port: overview.data?.port_service?.total_native_capabilities ?? data.data?.counts?.port,
+  const tabCounts: Record<LibraryTab, number | undefined> = {
+    http: overview.data?.funnel?.unique_http_catalog ?? overview.data?.funnel?.merged_http_catalog ?? data.data?.counts?.http,
     poc: overview.data?.poc_templates?.library_total ?? data.data?.counts?.poc,
+    port: overview.data?.port_service?.total_native_capabilities ?? data.data?.counts?.port,
+    sources: overview.data?.sources?.length,
+  }
+
+  const tabLabels: Record<LibraryTab, string> = {
+    http: 'HTTP 指纹',
+    poc: 'Nuclei PoC',
+    port: '端口探针',
+    sources: '数据来源',
   }
 
   const columns = [
@@ -1248,37 +1283,11 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
     <>
       <div className="page-bar">
         <h1>指纹库</h1>
-        <div className="page-tabs" role="tablist" aria-label="规则库分类">
-          {(['http', 'port', 'poc'] as const).map(k => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={kind === k}
-              onClick={() => {
-                setKind(k)
-                setPage(1)
-                setDraft('')
-                setEngine('')
-                setCapability('')
-                setSourceID('')
-                setExecMode('')
-                setDedup('')
-                setLocalState('')
-                setPurpose('')
-                setSeverity('')
-                setProductDraft('')
-                setPocView('all')
-              }}
-            >
-              {kindName[k]} <span className="count-badge">{number(tabCounts[k])}</span>
-            </button>
-          ))}
-        </div>
         <span className="bar-spacer" />
         <Refresh onClick={reloadAll} loading={overview.loading || data.loading} />
         <Space.Compact>
           <Button type="primary" icon={<CloudDownloadOutlined />} loading={anySyncing} onClick={() => void syncAll('http')}>
-            一键同步全部来源
+            同步全部来源
           </Button>
           <Dropdown
             menu={{
@@ -1295,14 +1304,14 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         <Button
           icon={<ImportOutlined />}
           onClick={() => {
-            setImportPreset('json')
+            setImportPreset(tab === 'poc' ? 'nuclei' : 'json')
             setImportOpen(true)
           }}
         >
-          导入
+          导入规则
         </Button>
         <Button icon={<PlusOutlined />} onClick={() => setEditing('new')}>
-          新建
+          新建规则
         </Button>
       </div>
 
@@ -1312,128 +1321,103 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         <SyncJobBanner job={trackedJob} dismiss={() => setBannerDismissed(true)} />
       )}
 
-      <MergeFunnelStrip overview={overview.data} />
+      <MergeFunnelStrip overview={overview.data} onSelectSourcesTab={() => setTab('sources')} />
 
-      {kind === 'http' && (
-        <section className="fp-sources-section">
-          <div className="fp-section-head">
-            <div>
-              <h2>上游指纹来源与增量同步</h2>
-              <span className="muted">点击“同步”即自动拉取上游、完成多源合并去重、编译 http-ir-passive-v1 并保留本地修改</span>
-            </div>
-            <Button size="small" type="text" onClick={() => setSourcesExpanded(v => !v)}>
-              {sourcesExpanded ? '收起来源面板' : '展开来源面板'}
-            </Button>
-          </div>
-          {sourcesExpanded && (
-            <SourceSyncPanel
-              api={api}
-              overview={overview.data}
-              activeJob={trackedJob}
-              busyIDs={sourceBusy}
-              onSyncSource={id => void syncSingleSource(id)}
-              onOpenImport={preset => {
-                setImportPreset(preset || 'json')
-                setImportOpen(true)
-              }}
-              onOpenCatalog={() => setCatalogOpen(true)}
-            />
-          )}
-        </section>
-      )}
-
-      {kind === 'port' && (
-        <section className="fp-port-summary">
-          <div className="fp-port-summary-text">
-            <strong>原生服务探测引擎：{overview.data?.port_service?.engine || 'go-fastpath-v1'}</strong>
-            <span className="muted">
-              内置 {number(overview.data?.port_service?.active_probes_count || 32)} 个主动握手探针 +{' '}
-              {number(overview.data?.port_service?.passive_tls_parsers_count || 21)} 个被动 Banner / TLS 解析器（覆盖{' '}
-              {number(overview.data?.port_service?.distinct_services_count || 46)} 类协议）；未命中时回退{' '}
-              {overview.data?.port_service?.fallback || 'nmap-service-v1'}。下方产品匹配规则用于二次产品名归一化。
-            </span>
-          </div>
-          <Segmented
-            size="small"
-            value={portView}
-            onChange={v => {
-              setPortView(v as 'probes' | 'matchers')
+      <div className="workspace-tabs" role="tablist" aria-label="指纹库视图">
+        {(['http', 'poc', 'port', 'sources'] as const).map(k => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            aria-current={tab === k ? 'page' : undefined}
+            onClick={() => {
+              setTab(k)
               setPage(1)
+              setDraft('')
+              setEngine('')
+              setCapability('')
+              setSourceID('')
+              setExecMode('')
+              setDedup('')
+              setLocalState('')
+              setPurpose('')
+              setSeverity('')
+              setProductDraft('')
+              setPocView('all')
             }}
-            options={[
-              { label: `原生协议探针 (${number(overview.data?.port_service?.total_native_capabilities)})`, value: 'probes' },
-              { label: `产品匹配规则 (${number(overview.data?.port_service?.matcher_rules_count)})`, value: 'matchers' },
-            ]}
+          >
+            {tabLabels[k]} <span className="count-badge wb-num">{number(tabCounts[k])}</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === 'sources' ? (
+        <section className="fp-sources-section">
+          <SourceSyncPanel
+            api={api}
+            overview={overview.data}
+            activeJob={trackedJob}
+            busyIDs={sourceBusy}
+            onSyncSource={id => void syncSingleSource(id)}
+            onOpenImport={preset => {
+              setImportPreset(preset || 'json')
+              setImportOpen(true)
+            }}
+            onOpenCatalog={() => setCatalogOpen(true)}
           />
         </section>
-      )}
-
-      {kind === 'poc' && (
-        <>
-          <section className="fp-poc-isolation">
-            <div className="fp-port-summary-text">
-              <strong>漏洞 PoC 模板与 HTTP 指纹严格隔离</strong>
-              <span className="muted">
-                上游 Nuclei 漏洞目录仅保存为 <span className="mono">catalog_only / pending_review</span>（默认禁用），经管理员审阅兼容后才可加入并启用；新建扫描任务默认关闭 PoC。
-              </span>
-            </div>
-            <Space wrap>
-              <Segmented
-                size="small"
-                value={pocView}
-                onChange={v => {
-                  setPocView(v as 'all' | 'enabled' | 'disabled' | 'upstream')
-                  setPage(1)
-                }}
-                options={[
-                  { label: `已入库全部 (${number(overview.data?.poc_templates?.library_total || 0)})`, value: 'all' },
-                  { label: `已启用可执行 (${number(overview.data?.poc_templates?.library_enabled || 0)})`, value: 'enabled' },
-                  { label: `已入库未启用 (${number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))})`, value: 'disabled' },
-                  { label: `上游待审核目录 (${number(overview.data?.poc_templates?.upstream_catalog_total || 0)})`, value: 'upstream' },
-                ]}
-              />
-              <Button
-                icon={<ImportOutlined />}
-                onClick={() => {
-                  setImportPreset('nuclei')
-                  setImportOpen(true)
-                }}
-              >
-                导入 YAML PoC
-              </Button>
-            </Space>
-          </section>
-
-          <section className="metric-grid" aria-label="PoC 模板管理漏斗">
-            <div className="metric-card">
-              <span>已启用可执行 PoC</span>
-              <b>{number(overview.data?.poc_templates?.library_enabled || 0)}</b>
-              <small>
-                http-basic-v1 已启用 {number(overview.data?.poc_templates?.http_basic_enabled ?? data.data?.poc_counts?.http_basic_enabled ?? 0)} / 入库{' '}
-                {number(overview.data?.poc_templates?.http_basic_total ?? data.data?.poc_counts?.http_basic_v1 ?? 0)} 条 · 仅按命中产品派发
-              </small>
-            </div>
-            <div className="metric-card">
-              <span>已入库未启用 PoC</span>
-              <b>{number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))}</b>
-              <small>已入库共 {number(overview.data?.poc_templates?.library_total || 0)} 条 · 需显式启用</small>
-            </div>
-            <div className="metric-card">
-              <span>上游 http-basic-v1 兼容</span>
-              <b>{number(overview.data?.poc_templates?.upstream_compatible_count || 0)}</b>
-              <small>可直接审阅并启用为隔离 PoC</small>
-            </div>
-            <div className="metric-card fp-poc-metric">
-              <span>上游待审核目录</span>
-              <b>{number(overview.data?.poc_templates?.upstream_catalog_total || 0)}</b>
-              <small>catalog_only · 绝不自动执行</small>
-            </div>
-          </section>
-        </>
-      )}
-
+      ) : (
       <section className="table-panel">
-        {kind === 'poc' && pocView === 'upstream' ? (
+        {tab === 'port' && (
+          <div className="filter-bar" style={{ justifyContent: 'space-between' }}>
+            <Segmented
+              size="small"
+              value={portView}
+              onChange={v => {
+                setPortView(v as 'probes' | 'matchers')
+                setPage(1)
+              }}
+              options={[
+                { label: `原生协议探针 (${number(overview.data?.port_service?.total_native_capabilities)})`, value: 'probes' },
+                { label: `产品匹配规则 (${number(overview.data?.port_service?.matcher_rules_count)})`, value: 'matchers' },
+              ]}
+            />
+            <span className="muted mono">
+              {overview.data?.port_service?.engine || 'go-fastpath-v1'} · 回退 {overview.data?.port_service?.fallback || 'nmap-service-v1'}
+            </span>
+          </div>
+        )}
+
+        {tab === 'poc' && (
+          <div className="filter-bar" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <Segmented
+              size="small"
+              value={pocView}
+              onChange={v => {
+                setPocView(v as 'all' | 'enabled' | 'disabled' | 'upstream')
+                setPage(1)
+              }}
+              options={[
+                { label: `已入库全部 (${number(overview.data?.poc_templates?.library_total || 0)})`, value: 'all' },
+                { label: `已启用 (${number(overview.data?.poc_templates?.library_enabled || 0)})`, value: 'enabled' },
+                { label: `未启用 (${number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))})`, value: 'disabled' },
+                { label: `上游待审核 (${number(overview.data?.poc_templates?.upstream_catalog_total || 0)})`, value: 'upstream' },
+              ]}
+            />
+            <Button
+              size="small"
+              icon={<ImportOutlined />}
+              onClick={() => {
+                setImportPreset('nuclei')
+                setImportOpen(true)
+              }}
+            >
+              导入 YAML PoC
+            </Button>
+          </div>
+        )}
+
+        {tab === 'poc' && pocView === 'upstream' ? (
           <NucleiUpstreamCatalogPanel api={api} active={active} mode="poc" onPromoted={reloadAll} />
         ) : (
         <>
@@ -1777,6 +1761,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         </>
         )}
       </section>
+      )}
 
       <OriginalFingerprint rule={original} close={() => setOriginal(null)} />
       <UpstreamCatalog api={api} open={catalogOpen} close={() => setCatalogOpen(false)} imported={reloadAll} />

@@ -16,7 +16,7 @@ export function StoragePanel({ api }: { api: ApiClient }) {
       { title: '待回收行（估算）', dataIndex: 'estimated_dead_rows', align: 'right', render: number },
       { title: '占用（估算）', dataIndex: 'estimated_allocated_bytes', align: 'right', render: bytes },
       { title: '统计更新时间', dataIndex: 'last_analyze', render: formatTime },
-    ]} /><div className="table-pagination"><span className="muted">采样于 {formatTime(data.data?.observed_at)} · 每分钟刷新</span><a href="#runs">前往任务列表清理</a></div>
+    ]} /><div className="table-pagination"><span className="muted">采样于 {formatTime(data.data?.observed_at)} · 每分钟刷新</span><a href="#scans">前往任务列表清理</a></div>
     <div className="compact-note">删除已结束任务会清理关联结果和截图；数据库文件不一定立即缩小。</div>
   </section>
 }

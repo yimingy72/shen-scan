@@ -437,19 +437,18 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
 
     await page.goto(`http://127.0.0.1:${port}/#library`, { waitUntil: 'networkidle' })
 
-    // 1. Go to 漏洞 PoC 模板 tab
-    await page.getByRole('tab', { name: /漏洞 PoC 模板/ }).click()
-    await page.getByText('已启用可执行 PoC').waitFor()
-    await page.getByText('上游 http-basic-v1 兼容').waitFor()
+    // 1. Go to Nuclei PoC tab
+    await page.getByRole('tab', { name: /Nuclei PoC/ }).click()
+    await page.getByText('已启用 Nuclei PoC / 兼容').waitFor()
     await maybeShot(page, '01-library-poc-tab.png')
 
-    // 2. Switch to 上游待审核目录, open YAML & compatibility drawer, promote & enable
-    await page.getByText(/上游待审核目录 \(2\)/).click()
+    // 2. Switch to 上游待审核, open YAML & compatibility modal, promote & enable
+    await page.getByText(/上游待审核 \(2\)/).click()
     await page.getByText('Benign MinIO Fixture Check').waitFor()
     await page.getByRole('button', { name: '预览与审核' }).first().click()
     await page.getByText('关联产品绑定（applies_to，必填）').waitFor()
     await page.waitForTimeout(350)
-    await maybeShot(page, '02-upstream-promote-drawer.png')
+    await maybeShot(page, '02-upstream-promote-modal.png')
 
     await page.getByRole('button', { name: '加入并启用 PoC' }).click()
     await page.waitForTimeout(300)
@@ -457,8 +456,8 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     assert.equal(promoteRequests[0].items[0].rule_id, 'src-nuclei-benign-minio')
     assert.equal(promoteRequests[0].items[0].enabled, true)
 
-    // 3. Switch to 已入库未启用, select existing rule, batch enable
-    await page.getByText(/已入库未启用 \(1\)/).click()
+    // 3. Switch to 未启用, select existing rule, batch enable
+    await page.getByText(/未启用 \(1\)/).click()
     await page.getByText('Benign Nacos Config Check').waitFor()
     await page.getByRole('checkbox', { name: '选择 Benign Nacos Config Check' }).check()
     await page.getByRole('button', { name: '批量启用' }).click()
@@ -467,9 +466,9 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     assert.equal(batchEnableRequests[0].enabled, true)
     assert.equal(batchEnableRequests[0].items[0].id, 'poc-existing-disabled')
 
-    // 4. Open 新建任务 modal: verify PoC switch default OFF + live count, then toggle ON
+    // 4. Open 新建扫描 modal: verify PoC switch default OFF + live count, then toggle ON
     await page.getByRole('button', { name: '扫描任务' }).click()
-    await page.getByRole('button', { name: /新建任务/ }).click()
+    await page.getByRole('button', { name: /新建扫描/ }).click()
     await page.getByText(/当前已启用 2 条兼容 PoC/).waitFor()
     const pocSwitch = page.getByRole('switch', { name: '漏洞验证 (PoC)' })
     assert.equal(await pocSwitch.getAttribute('aria-checked'), 'false')
@@ -484,8 +483,8 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     assert.equal(createRunRequests.length, 1)
     assert.equal(createRunRequests[0].poc_enabled, true)
 
-    // 5. Inspect run-1 Overview + Findings + EvidenceDrawer
-    await page.getByRole('button', { name: '扫描任务' }).click()
+    // 5. Inspect run-1 Overview + Findings + EvidenceModal
+    await page.getByRole('button', { name: '扫描任务', exact: true }).click()
     await page.getByRole('button', { name: 'benign-poc-verification', exact: true }).click()
     await page.getByText('漏洞发现 (PoC)').waitFor()
     await page.getByText(/已冻结 1 条规则/).waitFor()
@@ -496,7 +495,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByText('benign-extracted-token', { exact: true }).waitFor()
     await page.getByText("curl -X 'GET' 'http://127.0.0.1:9000/health'").waitFor()
     await page.waitForTimeout(350)
-    await maybeShot(page, '04-run-findings-drawer.png')
+    await maybeShot(page, '04-run-findings-modal.png')
   } finally {
     await browser?.close()
     await server?.close()

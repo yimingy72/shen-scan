@@ -639,6 +639,25 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
         })
       }
 
+      if (path === '/api/icw/overview') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            proxies: { ready: 4, total: 5, routable: 4, cn_ready: 2, global_ready: 4 },
+            counts: { collection_total: 1, subdomain_total: 1, running_total: 0 },
+          }),
+        })
+      }
+
+      if (path === '/api/icw/settings') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ proxy_pool_notice: '' }),
+        })
+      }
+
       if (path === '/api/icw/history') {
         return route.fulfill({
           status: 200,
@@ -747,24 +766,24 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
       return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: `unmocked: ${path}` }) })
     })
 
-    // 1. Subdomain detail -> 一键送扫 -> verify buckets, protected-IP skip indicator, PoC count, submit -> #results?run=...
-    await page.goto(`http://127.0.0.1:${port}/#intel-detail?kind=subdomain&id=sub-run-1`, { waitUntil: 'networkidle' })
+    // 1. Subdomain detail -> 一键送扫 -> verify buckets, protected-IP skip indicator, PoC count, submit -> #scans/<runId>
+    await page.goto(`http://127.0.0.1:${port}/#subdomain/sub-run-1`, { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: /一键送扫/ }).first().click()
 
-    const drawer = page.locator('.ant-drawer')
-    await drawer.getByText('已自动跳过 9 个受目标守卫保护的内网/保留 IP，避免整批创建被拦截').waitFor()
-    await drawer.getByRole('button', { name: '查看跳过详情' }).click()
-    await drawer.getByText(/169\.254\.169\.254/).waitFor()
-    await drawer.getByText('已探测 URL（2）').waitFor()
-    await drawer.getByText('有效域名（3）').waitFor()
-    await drawer.getByText('解析公网 IP（2）').waitFor()
-    await drawer.getByText('包含泛解析子域名（默认排除 1 个）').waitFor()
-    await drawer.getByText(/当前已启用 12 条兼容 PoC/).waitFor()
-    await maybeShot(page, 'subdomain-send-to-scan-drawer.png')
+    const modal = page.locator('.ant-modal')
+    await modal.getByText('已自动跳过 9 个受目标守卫保护的内网/保留 IP，避免整批创建被拦截').waitFor()
+    await modal.getByRole('button', { name: '查看跳过详情' }).click()
+    await modal.getByText(/169\.254\.169\.254/).waitFor()
+    await modal.getByText('已探测 URL（2）').waitFor()
+    await modal.getByText('有效域名（3）').waitFor()
+    await modal.getByText('解析公网 IP（2）').waitFor()
+    await modal.getByText('包含泛解析子域名（默认排除 1 个）').waitFor()
+    await modal.getByText(/当前已启用 12 条兼容 PoC/).waitFor()
+    await maybeShot(page, 'subdomain-send-to-scan-modal.png')
 
-    await drawer.getByRole('button', { name: /提交扫描任务/ }).click()
-    await page.waitForFunction(() => location.hash === '#results?run=run-created-1')
-    await page.getByRole('heading', { name: '任务工作区' }).waitFor()
+    await modal.getByRole('button', { name: /提交扫描任务/ }).click()
+    await page.waitForFunction(() => location.hash === '#scans/run-created-1')
+    await page.getByRole('button', { name: /返回扫描任务/ }).waitFor()
 
     assert.equal(createdRunPayloads.length, 1)
     const subPayload = createdRunPayloads[0]
@@ -792,22 +811,22 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
     assert.ok(subPayload.targets.includes('1.1.1.1'))
 
     // 1b. SubdomainResultsPanel row selection -> 一键送扫（已选 1）
-    await page.goto(`http://127.0.0.1:${port}/#intel-detail?kind=subdomain&id=sub-run-1`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${port}/#subdomain/sub-run-1`, { waitUntil: 'networkidle' })
     const activeSlot = page.locator('.page-slot:not([hidden])')
     await activeSlot.locator('tr[data-row-key="101"] .ant-checkbox-wrapper').click()
     await activeSlot.getByRole('button', { name: /一键送扫（已选 1）/ }).first().click()
-    await drawer.getByText('已选 1 条子域名').waitFor()
-    await drawer.getByRole('button', { name: /取\s*消/ }).click()
-    await drawer.waitFor({ state: 'hidden' })
+    await modal.getByText('已选 1 条子域名').waitFor()
+    await modal.getByRole('button', { name: /取\s*消/ }).click()
+    await modal.waitFor({ state: 'hidden' })
 
     // 2. Collection detail -> 一键送扫 -> deduplicated ICP domains & http mode -> submit
-    await page.goto(`http://127.0.0.1:${port}/#intel-detail?kind=collection&id=col-run-1`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${port}/#icp/col-run-1`, { waitUntil: 'networkidle' })
     await activeSlot.getByRole('button', { name: '一键送扫' }).first().click()
-    await drawer.getByText('已去重 ICP 备案域名（2）').waitFor()
-    await maybeShot(page, 'collection-send-to-scan-drawer.png')
+    await modal.getByText('已去重 ICP 备案域名（2）').waitFor()
+    await maybeShot(page, 'collection-send-to-scan-modal.png')
 
-    await drawer.getByRole('button', { name: /提交扫描任务/ }).click()
-    await page.waitForFunction(() => location.hash === '#results?run=run-created-2')
+    await modal.getByRole('button', { name: /提交扫描任务/ }).click()
+    await page.waitForFunction(() => location.hash === '#scans/run-created-2')
 
     assert.equal(createdRunPayloads.length, 2)
     const colPayload = createdRunPayloads[1]
@@ -817,17 +836,17 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
     assert.equal(colPayload.poc_enabled, false)
 
     // 2b. CollectionResultsPanel ICP tab row selection -> 送扫所选域名
-    await page.goto(`http://127.0.0.1:${port}/#intel-detail?kind=collection&id=col-run-1`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${port}/#icp/col-run-1`, { waitUntil: 'networkidle' })
     await activeSlot.locator('.ant-table-tbody tr.ant-table-row .ant-checkbox-wrapper').nth(1).click()
     await activeSlot.getByRole('button', { name: /送扫所选域名/ }).click()
-    await drawer.getByText('已选 1 个 ICP 域名').waitFor()
-    await drawer.getByRole('button', { name: /取\s*消/ }).click()
-    await drawer.waitFor({ state: 'hidden' })
+    await modal.getByText('已选 1 个 ICP 域名').waitFor()
+    await modal.getByRole('button', { name: /取\s*消/ }).click()
+    await modal.waitFor({ state: 'hidden' })
 
-    // 3. IntelTasksPage inline「送扫」button
-    await page.goto(`http://127.0.0.1:${port}/#intel-tasks`, { waitUntil: 'networkidle' })
+    // 3. SubdomainWorkbenchPage inline「送扫」button
+    await page.goto(`http://127.0.0.1:${port}/#subdomain`, { waitUntil: 'networkidle' })
     await activeSlot.getByRole('button', { name: /送扫/ }).first().click()
-    await drawer.getByText('已探测 URL（2）').waitFor()
+    await modal.getByText('已探测 URL（2）').waitFor()
     await maybeShot(page, 'tasks-inline-send-to-scan.png')
 
     assert.deepEqual(consoleErrors, [], `unexpected console errors: ${consoleErrors.join('; ')}`)
