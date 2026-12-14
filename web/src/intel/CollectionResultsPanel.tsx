@@ -13,10 +13,11 @@ import {
   Tooltip,
 } from 'antd'
 import type { TableProps } from 'antd'
-import { ArrowRightOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons'
 import { CopyValue, LoadError, NoData, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
+import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
 import {
   filterAndSortInvestments,
   formatHoldingPercent,
@@ -324,12 +325,15 @@ export function CollectionResultsPanel({
   query,
   onNewTask,
   onRetryRun,
+  onSendToScan,
 }: {
   icw: IcwApiClient
   query: QueryResponse
   onNewTask: (seed: IntelTaskSeed) => void
   onRetryRun: (nextRun: CollectionRun) => void
+  onSendToScan?: (source: SendToScanSource) => void
 }) {
+  const [localSendSource, setLocalSendSource] = useState<SendToScanSource | null>(null)
   const [tab, setTab] = useState<'investment' | 'icp' | 'subjects'>('investment')
   const [tree, setTree] = useState(false)
   const [page, setPage] = useState(1)
@@ -357,16 +361,14 @@ export function CollectionResultsPanel({
     }
   }, [query.icp_records.length, query.investments.length])
 
-  const selectedDomains = useMemo(
-    () => [
-      ...new Set(
-        query.icp_records
-          .filter((row) => selectedIcpKeys.includes(icpRowKey(row)))
-          .map((row) => row.domain)
-          .filter(Boolean),
-      ),
-    ],
+  const selectedIcpRows = useMemo(
+    () => query.icp_records.filter((row) => selectedIcpKeys.includes(icpRowKey(row))),
     [query.icp_records, selectedIcpKeys],
+  )
+
+  const selectedDomains = useMemo(
+    () => [...new Set(selectedIcpRows.map((row) => row.domain).filter(Boolean))],
+    [selectedIcpRows],
   )
 
   const filteredIcp = useMemo(() => {
@@ -385,6 +387,29 @@ export function CollectionResultsPanel({
       return icpSort.order === 'descend' ? -result : result
     })
   }, [query.icp_records, icpTerm, icpSort])
+
+  const filteredIcpDomainsCount = useMemo(
+    () => new Set(filteredIcp.map((row) => row.domain).filter(Boolean)).size,
+    [filteredIcp],
+  )
+
+  const triggerSendToScan = (useSelected: boolean) => {
+    const targetRows = useSelected ? selectedIcpRows : filteredIcp
+    const domainCount = useSelected ? selectedDomains.length : filteredIcpDomainsCount
+    const source: SendToScanSource = {
+      kind: 'collection',
+      runId: query.run.id,
+      title: query.run.keyword || '企业采集任务',
+      icpRecords: targetRows,
+      selectionLabel: useSelected
+        ? `已选 ${domainCount} 个 ICP 域名`
+        : icpTerm
+          ? `已筛选 ${domainCount} 个 ICP 域名`
+          : undefined,
+    }
+    if (onSendToScan) onSendToScan(source)
+    else setLocalSendSource(source)
+  }
 
   const filteredInvestments = useMemo(
     () =>
@@ -648,6 +673,15 @@ export function CollectionResultsPanel({
                   已筛选 {number(filteredIcp.length)} / {number(query.icp_records.length)} 条
                 </span>
                 <span className="bar-spacer" />
+                <Button
+                  icon={<SendOutlined />}
+                  disabled={selectedDomains.length === 0 && filteredIcpDomainsCount === 0}
+                  onClick={() => triggerSendToScan(selectedDomains.length > 0)}
+                >
+                  {selectedDomains.length > 0
+                    ? `一键送扫（已选 ${selectedDomains.length}）`
+                    : `一键送扫（${filteredIcpDomainsCount}）`}
+                </Button>
                 <Tooltip
                   title={
                     overDomainLimit
@@ -678,6 +712,15 @@ export function CollectionResultsPanel({
                 已跨页勾选 <b>{selectedDomains.length}</b> 个唯一域名（上限 200 个）
                 {overDomainLimit ? '，请减少后再发起收集' : ''}
               </span>
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<SendOutlined />}
+                onClick={() => triggerSendToScan(true)}
+              >
+                送扫所选域名 ({selectedDomains.length})
+              </Button>
               <Button type="link" size="small" onClick={() => setSelectedIcpKeys([])}>
                 清空选择
               </Button>
@@ -755,6 +798,14 @@ export function CollectionResultsPanel({
             />
           </div>
         </section>
+      )}
+      {!onSendToScan && (
+        <SendToScanDrawer
+          open={!!localSendSource}
+          icw={icw}
+          source={localSendSource}
+          onClose={() => setLocalSendSource(null)}
+        />
       )}
     </div>
   )

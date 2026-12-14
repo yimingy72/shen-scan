@@ -1,6 +1,6 @@
 [Unit]
 Description=Shen-Scan Information Collection Workbench API
-After=network-online.target docker.service shen-ymicp.service
+After=network-online.target postgresql.service docker.service shen-ymicp.service
 Wants=network-online.target shen-ymicp.service
 
 [Service]

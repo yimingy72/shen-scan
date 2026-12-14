@@ -20,6 +20,7 @@ import {
 import { IntelPipelineMonitor } from './IntelPipelineMonitor'
 import { CollectionResultsPanel } from './CollectionResultsPanel'
 import { SubdomainResultsPanel } from './SubdomainResultsPanel'
+import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
 import { useIntelTaskStream } from './useIntelTaskStream'
 import type { CollectionRun, IntelKind, IntelTaskSeed, SubdomainRun } from './icwTypes'
 
@@ -50,6 +51,7 @@ export function IntelTaskDetailPage({
 }) {
   const { message } = AntApp.useApp()
   const [busy, setBusy] = useState(false)
+  const [sendToScanSource, setSendToScanSource] = useState<SendToScanSource | null>(null)
   const stream = useIntelTaskStream(icw, kind, id, active)
   const { run, query, results, pipeline, connection, error, reload } = stream
 
@@ -181,11 +183,29 @@ export function IntelTaskDetailPage({
           >
             {plan.label}
           </Button>
-          <Tooltip title="一键送扫至资产测绘将在下一阶段（Phase 4）开放">
-            <Button type="primary" ghost icon={<SendOutlined />} disabled>
-              一键送扫
-            </Button>
-          </Tooltip>
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            disabled={!activeRun}
+            onClick={() =>
+              setSendToScanSource(
+                kind === 'collection'
+                  ? {
+                      kind: 'collection',
+                      runId: id,
+                      title,
+                      icpRecords: ended && query ? query.icp_records : undefined,
+                    }
+                  : {
+                      kind: 'subdomain',
+                      runId: id,
+                      title,
+                    },
+              )
+            }
+          >
+            一键送扫
+          </Button>
         </Space>
       </div>
 
@@ -262,6 +282,7 @@ export function IntelTaskDetailPage({
               query={query}
               onNewTask={onNewTask}
               onRetryRun={(nextRun) => onOpenDetail('collection', nextRun.id)}
+              onSendToScan={setSendToScanSource}
             />
           ) : kind === 'subdomain' && subdomainRun ? (
             <SubdomainResultsPanel
@@ -269,10 +290,18 @@ export function IntelTaskDetailPage({
               run={subdomainRun}
               streamed={results}
               active={active}
+              onSendToScan={setSendToScanSource}
             />
           ) : null}
         </>
       )}
+
+      <SendToScanDrawer
+        open={!!sendToScanSource}
+        icw={icw}
+        source={sendToScanSource}
+        onClose={() => setSendToScanSource(null)}
+      />
     </>
   )
 }

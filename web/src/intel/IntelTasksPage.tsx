@@ -18,12 +18,14 @@ import {
   DownloadOutlined,
   PlusOutlined,
   SearchOutlined,
+  SendOutlined,
 } from '@ant-design/icons'
 import { LoadError, NoData, Refresh, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { exportPlan, exportQuery, exportSubdomains } from './icwExport'
 import { formatIcwDate, formatIcwDuration, formatIcwShortTime, isTerminalIcwStatus } from './icwFormatters'
+import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
 import type { HistoryItem, HistoryListResponse, IntelKind, IntelTaskSeed } from './icwTypes'
 
 const STATUS_OPTIONS = [
@@ -80,6 +82,7 @@ export function IntelTasksPage({
   const [selected, setSelected] = useState<Key[]>([])
   const [busy, setBusy] = useState(false)
   const [refreshNonce, setRefreshNonce] = useState(0)
+  const [sendToScanSource, setSendToScanSource] = useState<SendToScanSource | null>(null)
   const refreshingRef = useRef(false)
 
   const updateQuery = useCallback(
@@ -321,16 +324,36 @@ export function IntelTasksPage({
     {
       title: '操作',
       key: 'actions',
-      width: 210,
+      width: 265,
       align: 'right' as const,
       render: (_: unknown, row: HistoryItem) => {
         const running = ['running', 'queued'].includes(row.status)
+        const canSendToScan = row.status === 'succeeded' || row.status === 'partial'
         const plan = exportPlan(row.status)
         return (
           <Space size={0}>
             <Button type="link" size="small" onClick={() => onOpenDetail(row.kind, row.id)}>
               详情
             </Button>
+            {canSendToScan && (
+              <Tooltip title="提取有效目标送扫至资产测绘">
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<SendOutlined />}
+                  disabled={busy}
+                  onClick={() =>
+                    setSendToScanSource({
+                      kind: row.kind,
+                      runId: row.id,
+                      title: row.title,
+                    })
+                  }
+                >
+                  送扫
+                </Button>
+              </Tooltip>
+            )}
             {row.kind === 'collection' && isTerminalIcwStatus(row.status) && (
               <Tooltip title="提取备案域名发起子域名收集">
                 <Button
@@ -463,7 +486,7 @@ export function IntelTasksPage({
           dataSource={items}
           loading={loading && !data}
           pagination={false}
-          scroll={{ x: 980 }}
+          scroll={{ x: 1040 }}
           rowSelection={{
             selectedRowKeys: selected,
             onChange: setSelected,
@@ -490,6 +513,13 @@ export function IntelTasksPage({
           />
         </div>
       </section>
+
+      <SendToScanDrawer
+        open={!!sendToScanSource}
+        icw={icw}
+        source={sendToScanSource}
+        onClose={() => setSendToScanSource(null)}
+      />
     </>
   )
 }
