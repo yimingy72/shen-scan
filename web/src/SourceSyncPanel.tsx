@@ -158,7 +158,7 @@ export function MergeFunnelStrip({
         <div>
           <b>{overview ? number(poc?.library_enabled || 0) : '—'}</b>
           <small>
-            兼容 {number(poc?.http_basic_enabled ?? poc?.upstream_compatible_count ?? 0)} · 待审 {number(poc?.upstream_catalog_total || 0)}
+            兼容 {number(poc?.upstream_compatible_count ?? poc?.http_basic_enabled ?? 0)} · 待审 {number(poc?.upstream_catalog_total || 0)}
           </small>
         </div>
       </div>
