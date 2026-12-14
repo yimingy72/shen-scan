@@ -56,6 +56,7 @@ type Server struct {
 
 	sourceMu        sync.Mutex
 	sourceRunning   map[string]bool
+	syncJobs        syncJobRegistry
 	servicePressure servicePressureCache
 	storage         storageStatusCache
 }
@@ -171,6 +172,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/scheduler/status", s.admin(s.schedulerStatus))
 	mux.HandleFunc("GET /api/storage/status", s.admin(s.storageStatus))
+	mux.HandleFunc("GET /api/library/overview", s.admin(s.getLibraryOverview))
+	mux.HandleFunc("GET /api/library/sync-status", s.admin(s.getSyncStatus))
+	mux.HandleFunc("GET /api/library/sync-jobs/{id}", s.admin(s.getSyncJobHandler))
 	mux.HandleFunc("GET /api/library/fingerprint-bundles", s.admin(s.getFingerprintBundleStatus))
 	mux.HandleFunc("GET /api/library/http-fingerprints", s.admin(s.listHTTPFingerprints))
 	mux.HandleFunc("GET /api/library/http-fingerprints/{id}", s.admin(s.getHTTPFingerprint))
@@ -183,6 +187,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/library/import", s.admin(s.importLibrary))
 	mux.HandleFunc("POST /api/library/delete", s.admin(s.deleteLibraryRules))
 	mux.HandleFunc("GET /api/library/sources", s.admin(s.listRuleSources))
+	mux.HandleFunc("POST /api/library/sources/sync-all", s.admin(s.syncAllRuleSources))
 	mux.HandleFunc("GET /api/library/sources/{id}/license", s.admin(s.getRuleSourceLicense))
 	mux.HandleFunc("GET /api/library/sources/{id}/files", s.admin(s.listRuleSourceFiles))
 	mux.HandleFunc("GET /api/library/sources/{id}/files/raw", s.admin(s.getRuleSourceFile))
@@ -192,9 +197,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/library/sources/{id}/update", s.admin(s.updateRuleSource))
 	mux.HandleFunc("GET /api/library/sources/{id}/incremental", s.admin(s.listSourceIRUpdates))
 	mux.HandleFunc("GET /api/library/sources/{id}/incremental/{snapshot}", s.admin(s.getSourceIRSnapshot))
+	mux.HandleFunc("GET /api/library/sources/{id}/incremental/{snapshot}/detail", s.admin(s.getSourceIRSnapshotDetail))
 	mux.HandleFunc("GET /api/library/{id}", s.admin(s.getLibraryRule))
 	mux.HandleFunc("PUT /api/library/{id}", s.admin(s.updateLibraryRule))
 	mux.HandleFunc("PATCH /api/library/{id}", s.admin(s.patchLibraryRule))
+	mux.HandleFunc("POST /api/library/{id}/reset", s.admin(s.resetLibraryRuleToUpstream))
 	mux.HandleFunc("DELETE /api/library/{id}", s.admin(s.deleteLibraryRule))
 	mux.HandleFunc("POST /api/runs", s.admin(s.createRun))
 	mux.HandleFunc("GET /api/runs", s.admin(s.listRuns))

@@ -8,6 +8,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"scanplatform/internal/servicecatalog"
 )
 
 func catalogFixtureResponse(service string) []byte {
@@ -210,6 +212,18 @@ func TestServiceCatalogFramesAndNonstandardPorts(t *testing.T) {
 		}
 		if confirmCatalogResponse(&Observation{}, service, b) {
 			t.Fatal("response correlation ignored", service)
+		}
+	}
+}
+
+func TestServiceCatalogParity(t *testing.T) {
+	specs := servicecatalog.ActiveProbes()
+	if len(specs) != len(serviceProtocolProbes) {
+		t.Fatalf("servicecatalog.ActiveProbes() len=%d != serviceProtocolProbes len=%d", len(specs), len(serviceProtocolProbes))
+	}
+	for i, probe := range serviceProtocolProbes {
+		if specs[i].Service != probe.service {
+			t.Fatalf("probe[%d] service=%q != catalog %q", i, probe.service, specs[i].Service)
 		}
 	}
 }

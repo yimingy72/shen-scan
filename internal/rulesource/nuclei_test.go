@@ -167,6 +167,76 @@ workflows:
 	}
 }
 
+func isCatalogOnlyOrImportableFingerprint(rule rulelib.Rule) bool {
+	if rule.Nuclei == nil {
+		return false
+	}
+	if rule.Nuclei.CatalogOnly {
+		return true
+	}
+	return rule.Kind == "http" && rule.Purpose == "discovery" &&
+		rule.Nuclei.PurposeClass == "fingerprint" &&
+		rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint
+}
+
+func TestConvertNucleiFingerprintCandidateAndCatalogIsolation(t *testing.T) {
+	fingerprintTemplate := []byte(`id: acme-detect
+info:
+  name: Acme Detector
+  author: tester
+  severity: info
+  tags: tech
+  metadata:
+    product: acme
+http:
+  - method: GET
+    path: ['{{BaseURL}}/login']
+    matchers:
+      - type: word
+        words: ['Acme Console']
+`)
+	catalogOnlyTemplate := []byte(`id: acme-cve
+info:
+  name: Acme CVE
+  author: tester
+  severity: high
+  tags: cve
+http:
+  - method: GET
+    path: ['{{BaseURL}}/.git/config']
+    matchers:
+      - type: word
+        words: ['[core]', 'repositoryformatversion']
+        condition: and
+`)
+	catalog, err := ConvertNuclei(map[string][]byte{
+		"LICENSE.md":                  []byte(testMITLicense),
+		"http/technologies/acme.yaml": fingerprintTemplate,
+		"http/cves/2026/acme.yaml":    catalogOnlyTemplate,
+	})
+	if err != nil || len(catalog.Rules) != 2 {
+		t.Fatalf("unexpected catalog: len=%d err=%v", len(catalog.Rules), err)
+	}
+	byID := map[string]rulelib.Rule{}
+	for _, r := range catalog.Rules {
+		byID[r.Nuclei.TemplateID] = r
+		if r.Enabled {
+			t.Fatalf("converted rule must stay disabled by default: %+v", r)
+		}
+		if !isCatalogOnlyOrImportableFingerprint(r) {
+			t.Fatalf("unexpected runtime eligibility for %q: %+v", r.ID, r.Nuclei)
+		}
+	}
+	fp := byID["acme-detect"]
+	if fp.Kind != "http" || fp.Purpose != "discovery" || fp.Nuclei.CatalogOnly || fp.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileFingerprint {
+		t.Fatalf("fingerprint candidate lost importable profile: %+v", fp)
+	}
+	poc := byID["acme-cve"]
+	if poc.Kind != "poc" || !poc.Nuclei.CatalogOnly || poc.Nuclei.RuntimeReason == "" {
+		t.Fatalf("PoC template must remain catalog_only: %+v", poc)
+	}
+}
+
 func TestConvertOfficialNucleiArchive(t *testing.T) {
 	root := os.Getenv("TEST_NUCLEI_TEMPLATES_DIR")
 	if root == "" {
@@ -198,7 +268,7 @@ func TestConvertOfficialNucleiArchive(t *testing.T) {
 		t.Fatalf("unexpected archive accounting: total=%d rules=%d skipped=%v", catalog.Total, len(catalog.Rules), catalog.Skipped)
 	}
 	for _, rule := range catalog.Rules {
-		if rule.Enabled || rule.Nuclei == nil || !rule.Nuclei.CatalogOnly || rule.Upstream == nil || !bytes.Equal([]byte(rule.Template), files[rule.Upstream.Path]) {
+		if rule.Enabled || !isCatalogOnlyOrImportableFingerprint(rule) || rule.Upstream == nil || !bytes.Equal([]byte(rule.Template), files[rule.Upstream.Path]) {
 			t.Fatalf("raw template preservation failed for %q", rule.ID)
 		}
 	}
@@ -219,7 +289,7 @@ func TestFetchOfficialNuclei(t *testing.T) {
 		t.Fatalf("unexpected live catalog: revision=%q total=%d rules=%d files=%d", catalog.Revision, catalog.Total, len(catalog.Rules), len(catalog.Files))
 	}
 	for _, rule := range catalog.Rules[:min(20, len(catalog.Rules))] {
-		if rule.Upstream == nil || rule.Upstream.Revision != catalog.Revision || !rule.Nuclei.CatalogOnly {
+		if rule.Upstream == nil || rule.Upstream.Revision != catalog.Revision || !isCatalogOnlyOrImportableFingerprint(rule) {
 			t.Fatalf("live rule lacks frozen provenance: %+v", rule)
 		}
 	}
