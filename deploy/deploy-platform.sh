@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Shen-Scan 控制面一键部署 / 原地升级脚本（幂等、零云环境变量）
-# 部署完成后直接打开浏览器登录平台 -> Workers -> 阿里云账号，输入 AK/SK 即可完成配置。
+# Shen-Scan 控制面与本机 Worker 一键部署 / 原地升级脚本（幂等、零云环境变量）
+# 默认在 Linux amd64 + root/systemd 环境下同时部署控制面 (scan-platform.service)
+# 与本机扫描节点 (scan-agent.service + 工具链 + Chrome 隔离运行环境)。
+# 部署完成后直接打开浏览器登录平台 -> Workers，即可使用本机节点或配置阿里云弹性节点。
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
@@ -14,13 +16,18 @@ WEB_DIST_DIR="${REPO_DIR}/web/dist"
 LISTEN_ADDR=":8443"
 DATABASE_URL=""
 SERVICE_NAME="scan-platform"
+AGENT_SERVICE_NAME="scan-agent"
 SERVICE_USER="scanplatform"
 CUSTOM_TLS_CERT=""
 CUSTOM_TLS_KEY=""
 CUSTOM_CA_FILE=""
 SKIP_SYSTEMD=0
 SKIP_DB=0
+SKIP_LOCAL_AGENT=0
+SKIP_LOCAL_BROWSER=0
 NO_START=0
+LOCAL_AGENT_DEPLOYED=0
+LOCAL_BROWSER_STATUS="skipped"
 
 usage() {
   cat <<'EOF'
@@ -39,15 +46,23 @@ usage() {
   --tls-key <路径>         使用已有 TLS 私钥
   --ca-file <路径>         使用已有公开 CA 证书（用于 Worker 信任控制面）
   --skip-db                不自动拉起 deploy/compose.yaml PostgreSQL
-  --skip-systemd           仅部署文件、证书与 runtime.env，不安装或重启 systemd 服务
+  --skip-local-agent       仅部署控制面，不在本机安装 scan-agent.service
+  --skip-local-browser     安装本机 scan-agent，但跳过 Chrome 与网络隔离安装
+  --skip-systemd           仅部署文件、证书与运行配置，不安装或重启 systemd 服务
   --no-start               安装 systemd 单元但不立即启动服务
   -h, --help               显示本帮助信息
 
 说明:
   - 首次安装会自动生成 CA/TLS、公开 CA（downloads/shen-scan-ca.crt）和精简 runtime.env。
-  - 原地升级会完整保留已有 runtime.env、令牌、TLS/CA 证书、云凭据密钥和数据库数据。
+  - 默认在 Linux amd64 + root/systemd 环境下同时安装本机 scan-agent.service 与 Chrome 隔离环境
+    （默认超时 SCAN_BROWSER_INSTALL_TIMEOUT=15m；浏览器安装失败或超时时降级警告，不影响控制面与基础扫描）。
+  - 本机 Agent 安装按以下顺序查找产物：
+      1. <release-dir>/scan-agent-linux-amd64.tar.gz
+      2. <install-dir>/downloads/scan-agent-linux-amd64.tar.gz
+      3. 本地构建产物（bin/scan-agent、bin/web-probe-worker、bin/fingerprint-worker 及可选工具）
+  - 原地升级会完整保留已有 runtime.env、agent.env、令牌、TLS/CA 证书、云凭据密钥、Worker 维护状态与数据库数据。
   - 全程无需设置 SCAN_CLOUD_* / SCAN_POOL_ID / SCAN_AGENT_PACKAGE_* 环境变量；
-    部署完成后直接进入平台 UI -> Workers -> 阿里云账号，填写 AK/SK 即可启用阿里云。
+    部署完成后直接进入平台 UI -> Workers，即可启用本机节点或填写阿里云 AK/SK。
 EOF
 }
 
@@ -156,6 +171,14 @@ parse_args() {
         SKIP_DB=1
         shift
         ;;
+      --skip-local-agent)
+        SKIP_LOCAL_AGENT=1
+        shift
+        ;;
+      --skip-local-browser)
+        SKIP_LOCAL_BROWSER=1
+        shift
+        ;;
       --skip-systemd)
         SKIP_SYSTEMD=1
         shift
@@ -223,6 +246,9 @@ prepare_directories() {
     "$INSTALL_DIR/downloads" \
     "$INSTALL_DIR/web" \
     "$INSTALL_DIR/tools"
+  if [[ "$SKIP_LOCAL_AGENT" -eq 0 ]]; then
+    install -d -m 0755 "$INSTALL_DIR/agent" "$INSTALL_DIR/agent/bin"
+  fi
   install -d -m 0750 "$INSTALL_DIR/tls"
   install -d -m 0700 "$INSTALL_DIR/data" "$INSTALL_DIR/backups"
 }
@@ -360,6 +386,20 @@ env_get_val() {
   local file="$1"
   local key="$2"
   awk -F= -v k="$key" '$1 == k {sub(/^[^=]*=/, ""); print; exit}' "$file"
+}
+
+env_upsert() {
+  local file="$1"
+  local key="$2"
+  local val="$3"
+  local tmp
+  tmp="$(mktemp)"
+  if [[ -f "$file" ]]; then
+    awk -F= -v k="$key" '$1 != k {print}' "$file" > "$tmp"
+  fi
+  printf '%s=%s\n' "$key" "$val" >> "$tmp"
+  chmod 0600 "$tmp"
+  mv "$tmp" "$file"
 }
 
 ensure_trailing_newline() {
@@ -505,6 +545,7 @@ fix_ownership() {
   [[ -f "${INSTALL_DIR}/tls/ca.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/ca.key"
   [[ -f "${INSTALL_DIR}/tls/server.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/server.key"
   [[ -f "${INSTALL_DIR}/runtime.env" ]] && chmod 0600 "${INSTALL_DIR}/runtime.env"
+  [[ -f "${INSTALL_DIR}/agent/agent.env" ]] && chmod 0600 "${INSTALL_DIR}/agent/agent.env"
   if [[ "$(id -u)" -ne 0 ]]; then
     return
   fi
@@ -515,6 +556,310 @@ fix_ownership() {
   chown -R "${SERVICE_USER}:${SERVICE_USER}" "$INSTALL_DIR/data"
   chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/runtime.env"
   chmod 0600 "${INSTALL_DIR}/runtime.env"
+  if [[ -f "${INSTALL_DIR}/agent/agent.env" ]]; then
+    chown root:root "${INSTALL_DIR}/agent/agent.env"
+    chmod 0600 "${INSTALL_DIR}/agent/agent.env"
+  fi
+}
+
+is_linux_amd64() {
+  [[ "$(uname -s)" == "Linux" ]] || return 1
+  case "$(uname -m)" in
+    x86_64|amd64) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+ensure_local_agent_deps() {
+  if [[ "$(id -u)" -ne 0 ]] || ! command -v apt-get >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v nmap >/dev/null 2>&1 && [[ -s /usr/share/nmap/nmap-service-probes ]] && command -v ip >/dev/null 2>&1; then
+    return 0
+  fi
+  log "安装本机 Agent 所需系统依赖（nmap / iproute2 / ca-certificates）"
+  if ! DEBIAN_FRONTEND=noninteractive apt-get update -qq || ! DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nmap iproute2 ca-certificates; then
+    warn "系统依赖（nmap / iproute2）自动安装失败；若需 Nmap 兜底请手动执行 apt-get install -y nmap"
+  fi
+}
+
+deploy_local_browser() {
+  local browser_src="$1"
+  if [[ "$SKIP_LOCAL_BROWSER" -eq 1 ]]; then
+    LOCAL_BROWSER_STATUS="skipped (--skip-local-browser)"
+    log "已跳过本机浏览器与隔离启动器安装（--skip-local-browser）"
+    return 0
+  fi
+  if [[ "$SKIP_SYSTEMD" -eq 1 || "$(id -u)" -ne 0 ]] || ! is_linux_amd64; then
+    LOCAL_BROWSER_STATUS="skipped (requires Linux amd64, root, and systemd)"
+    warn "跳过本机浏览器隔离安装（需要 Linux amd64、root 与 systemd）"
+    return 0
+  fi
+  if [[ ! -f "${browser_src}/install.sh" ]]; then
+    LOCAL_BROWSER_STATUS="unavailable (missing browser/install.sh)"
+    warn "未找到浏览器安装脚本 ${browser_src}/install.sh，跳过本机浏览器安装"
+    return 0
+  fi
+
+  local browser_timeout="${SCAN_BROWSER_INSTALL_TIMEOUT:-15m}"
+  local browser_rc=0
+  log "安装本机 Chrome 与网络隔离启动器（超时上限: ${browser_timeout}）"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout --signal=KILL "$browser_timeout" sh "${browser_src}/install.sh" "$browser_src" || browser_rc=$?
+  else
+    sh "${browser_src}/install.sh" "$browser_src" || browser_rc=$?
+  fi
+  if [[ "$browser_rc" -ne 0 ]]; then
+    rm -f /var/lib/shen-browser-runtime.ready
+    if [[ "$browser_rc" -eq 137 ]]; then
+      printf '%s\n' '{"browser_ready":false,"stage":"bootstrap-timeout","required_version":"","installed_version":""}' > /var/lib/shen-browser-install-status.json
+      chmod 0644 /var/lib/shen-browser-install-status.json
+    fi
+    LOCAL_BROWSER_STATUS="unavailable (see /var/lib/shen-browser-install-status.json)"
+    warn "本机浏览器安装失败或超时（exit=${browser_rc}）；Agent 与基础扫描将继续运行，详见 /var/lib/shen-browser-install-status.json"
+    return 0
+  fi
+
+  LOCAL_BROWSER_STATUS="ready"
+  log "本机 Chrome 与网络隔离就绪（/usr/local/libexec/shen-browser-chrome）"
+}
+
+prepare_local_agent_env() {
+  local agent_dir="${INSTALL_DIR}/agent"
+  local agent_bin_dir="${agent_dir}/bin"
+  local agent_env="${agent_dir}/agent.env"
+  local runtime_env="${INSTALL_DIR}/runtime.env"
+  local ts
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+
+  local listen_val tls_cert_val join_token port scheme control_url pub_ca
+  listen_val="$(env_get_val "$runtime_env" "SCAN_LISTEN_ADDR")"
+  tls_cert_val="$(env_get_val "$runtime_env" "SCAN_TLS_CERT")"
+  join_token="$(env_get_val "$runtime_env" "SCAN_JOIN_TOKEN")"
+  [[ -n "$listen_val" ]] || listen_val="$LISTEN_ADDR"
+  port="${listen_val##*:}"
+  [[ -n "$port" ]] || port="8443"
+  if [[ -n "$tls_cert_val" ]]; then
+    scheme="https"
+  else
+    scheme="http"
+  fi
+  control_url="${scheme}://127.0.0.1:${port}"
+  pub_ca="${INSTALL_DIR}/downloads/shen-scan-ca.crt"
+
+  local host_short default_instance_id
+  host_short="$(hostname -s 2>/dev/null || hostname 2>/dev/null || printf 'local-host')"
+  host_short="${host_short//[^A-Za-z0-9._-]/_}"
+  [[ -n "$host_short" ]] || host_short="local-host"
+  default_instance_id="local-${host_short}"
+
+  local nmap_bin=""
+  nmap_bin="$(command -v nmap 2>/dev/null || true)"
+
+  if [[ -f "$agent_env" ]]; then
+    cp -p "$agent_env" "${INSTALL_DIR}/backups/agent.env.${ts}"
+    chmod 0600 "${INSTALL_DIR}/backups/agent.env.${ts}"
+    log "保留已有本机 agent.env 并同步控制面连接与 CA/Token"
+  else
+    log "生成本机 Agent 运行配置: ${agent_env}"
+    umask 077
+    : > "$agent_env"
+  fi
+
+  if ! env_has_key "$agent_env" "AGENT_CONTROL_URL"; then
+    env_upsert "$agent_env" "AGENT_CONTROL_URL" "$control_url"
+  fi
+  if ! env_has_key "$agent_env" "AGENT_INSTANCE_ID"; then
+    env_upsert "$agent_env" "AGENT_INSTANCE_ID" "$default_instance_id"
+  fi
+  if ! env_has_key "$agent_env" "AGENT_METADATA_URL"; then
+    env_upsert "$agent_env" "AGENT_METADATA_URL" "off"
+  fi
+  env_upsert "$agent_env" "AGENT_CA_FILE" "$pub_ca"
+  env_upsert "$agent_env" "SCAN_JOIN_TOKEN" "$join_token"
+
+  [[ -x "${agent_bin_dir}/web-probe-worker" ]] && env_upsert "$agent_env" "WEB_PROBE_BINARY" "${agent_bin_dir}/web-probe-worker"
+  [[ -x "${agent_bin_dir}/fingerprint-worker" ]] && env_upsert "$agent_env" "FINGERPRINT_WORKER_BINARY" "${agent_bin_dir}/fingerprint-worker"
+  [[ -x "${agent_bin_dir}/httpx" ]] && env_upsert "$agent_env" "HTTPX_BINARY" "${agent_bin_dir}/httpx"
+  [[ -x "${agent_bin_dir}/nuclei" ]] && env_upsert "$agent_env" "NUCLEI_BINARY" "${agent_bin_dir}/nuclei"
+  [[ -n "$nmap_bin" ]] && ! env_has_key "$agent_env" "NMAP_BINARY" && env_upsert "$agent_env" "NMAP_BINARY" "$nmap_bin"
+
+  chmod 0600 "$agent_env"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    chown root:root "$agent_env"
+  fi
+}
+
+deploy_local_agent() {
+  if [[ "$SKIP_LOCAL_AGENT" -eq 1 ]]; then
+    log "已跳过本机 scan-agent 部署（--skip-local-agent）"
+    return 0
+  fi
+  if ! is_linux_amd64; then
+    warn "当前平台非 Linux amd64（$(uname -s)/$(uname -m)），跳过本机 scan-agent 部署"
+    return 0
+  fi
+
+  local agent_dir="${INSTALL_DIR}/agent"
+  local agent_bin_dir="${agent_dir}/bin"
+  local ts
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+
+  local stage_dir=""
+  trap 'rm -rf "${stage_dir:-}"; trap - RETURN' RETURN
+
+  # 查找顺序：1) <release-dir>/scan-agent-linux-amd64.tar.gz -> 2) <install-dir>/downloads/scan-agent-linux-amd64.tar.gz -> 3) 本地构建二进制
+  local tarball=""
+  if [[ -s "${RELEASE_DIR}/scan-agent-linux-amd64.tar.gz" ]]; then
+    tarball="${RELEASE_DIR}/scan-agent-linux-amd64.tar.gz"
+  elif [[ -s "${INSTALL_DIR}/downloads/scan-agent-linux-amd64.tar.gz" ]]; then
+    tarball="${INSTALL_DIR}/downloads/scan-agent-linux-amd64.tar.gz"
+  fi
+
+  local browser_src="${REPO_DIR}/deploy/browser"
+  local source_mode=""
+  local agent_bin="" web_probe_bin="" fp_worker_bin="" masscan_bin="" nuclei_bin="" httpx_bin=""
+
+  if [[ -n "$tarball" ]]; then
+    require_cmd tar
+    stage_dir="$(mktemp -d)"
+    tar -xzf "$tarball" -C "$stage_dir"
+    if [[ -x "${stage_dir}/scan-agent" ]]; then
+      source_mode="tarball (${tarball})"
+      agent_bin="${stage_dir}/scan-agent"
+      [[ -x "${stage_dir}/web-probe-worker" ]] && web_probe_bin="${stage_dir}/web-probe-worker"
+      [[ -x "${stage_dir}/fingerprint-worker" ]] && fp_worker_bin="${stage_dir}/fingerprint-worker"
+      [[ -x "${stage_dir}/masscan" ]] && masscan_bin="${stage_dir}/masscan"
+      [[ -x "${stage_dir}/nuclei" ]] && nuclei_bin="${stage_dir}/nuclei"
+      [[ -x "${stage_dir}/httpx" ]] && httpx_bin="${stage_dir}/httpx"
+      [[ -f "${stage_dir}/browser/install.sh" ]] && browser_src="${stage_dir}/browser"
+    else
+      warn "发布包 ${tarball} 中缺少可执行 scan-agent，尝试回退到本地构建二进制"
+    fi
+  fi
+
+  if [[ -z "$agent_bin" ]]; then
+    for cand in "${RELEASE_DIR}/scan-agent" "${REPO_DIR}/bin/scan-agent"; do
+      if [[ -x "$cand" ]]; then
+        agent_bin="$cand"
+        break
+      fi
+    done
+    for cand in "${RELEASE_DIR}/tools/web-probe-worker" "${REPO_DIR}/bin/web-probe-worker"; do
+      if [[ -x "$cand" ]]; then
+        web_probe_bin="$cand"
+        break
+      fi
+    done
+    for cand in "${RELEASE_DIR}/tools/fingerprint-worker" "${REPO_DIR}/bin/fingerprint-worker" "${INSTALL_DIR}/tools/fingerprint-worker"; do
+      if [[ -x "$cand" ]]; then
+        fp_worker_bin="$cand"
+        break
+      fi
+    done
+    [[ -x "${REPO_DIR}/bin/masscan/masscan" ]] && masscan_bin="${REPO_DIR}/bin/masscan/masscan"
+    [[ -x "${REPO_DIR}/bin/nuclei/nuclei" ]] && nuclei_bin="${REPO_DIR}/bin/nuclei/nuclei"
+    [[ -x "${REPO_DIR}/bin/httpx/httpx" ]] && httpx_bin="${REPO_DIR}/bin/httpx/httpx"
+    [[ -n "$agent_bin" ]] && source_mode="local binaries"
+  fi
+
+  if [[ -z "$agent_bin" ]]; then
+    warn "未找到 scan-agent 发布包（${RELEASE_DIR}/scan-agent-linux-amd64.tar.gz 或 ${INSTALL_DIR}/downloads/）及本地二进制（bin/scan-agent），跳过本机 Agent 安装；可先运行 deploy/build-release.sh 或 go build -o bin/scan-agent ./cmd/agent"
+    return 0
+  fi
+
+  log "部署本机 scan-agent（来源: ${source_mode}）"
+  install -d -m 0755 "$agent_dir" "$agent_bin_dir"
+  if [[ -f "${agent_dir}/scan-agent" ]]; then
+    cp -p "${agent_dir}/scan-agent" "${INSTALL_DIR}/backups/scan-agent.${ts}"
+  fi
+  install -m 0755 "$agent_bin" "${agent_dir}/scan-agent.next"
+  mv "${agent_dir}/scan-agent.next" "${agent_dir}/scan-agent"
+
+  local tool_pair name src
+  for tool_pair in \
+    "web-probe-worker:${web_probe_bin}" \
+    "fingerprint-worker:${fp_worker_bin}" \
+    "masscan:${masscan_bin}" \
+    "nuclei:${nuclei_bin}" \
+    "httpx:${httpx_bin}"; do
+    name="${tool_pair%%:*}"
+    src="${tool_pair#*:}"
+    if [[ -n "$src" && -x "$src" ]]; then
+      install -m 0755 "$src" "${agent_bin_dir}/${name}.next"
+      mv "${agent_bin_dir}/${name}.next" "${agent_bin_dir}/${name}"
+    fi
+  done
+
+  if [[ -n "$stage_dir" && -d "${stage_dir}/licenses" ]]; then
+    rm -rf "${agent_dir}/licenses.next"
+    cp -a "${stage_dir}/licenses" "${agent_dir}/licenses.next"
+    rm -rf "${agent_dir}/licenses"
+    mv "${agent_dir}/licenses.next" "${agent_dir}/licenses"
+  fi
+
+  ensure_local_agent_deps
+  prepare_local_agent_env
+  deploy_local_browser "$browser_src"
+  LOCAL_AGENT_DEPLOYED=1
+}
+
+install_local_agent_systemd_unit() {
+  if [[ "$SKIP_LOCAL_AGENT" -eq 1 || "$LOCAL_AGENT_DEPLOYED" -eq 0 ]]; then
+    return 0
+  fi
+  if [[ "$SKIP_SYSTEMD" -eq 1 ]]; then
+    log "已跳过本机 scan-agent systemd 安装（--skip-systemd）"
+    return 0
+  fi
+  [[ "$(id -u)" -eq 0 ]] || die "安装 ${AGENT_SERVICE_NAME} systemd 服务需要 root 权限（或使用 --skip-systemd / --skip-local-agent）"
+  require_cmd systemctl
+
+  local unit_file="/etc/systemd/system/${AGENT_SERVICE_NAME}.service"
+  log "写入本机 Agent systemd 单元: ${unit_file}"
+  cat > "${unit_file}.next" <<EOF
+[Unit]
+Description=Scan Platform Local Worker Agent
+After=network-online.target ${SERVICE_NAME}.service shen-browser-network.service
+Wants=network-online.target ${SERVICE_NAME}.service shen-browser-network.service
+
+[Service]
+Type=simple
+CacheDirectory=scan-agent
+WorkingDirectory=${INSTALL_DIR}/agent
+Environment=HOME=/root
+Environment=XDG_CACHE_HOME=/var/cache/scan-agent
+Environment=FINGERPRINT_CACHE_DIR=/var/cache/scan-agent
+Environment=PATH=${INSTALL_DIR}/agent/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+EnvironmentFile=${INSTALL_DIR}/agent/agent.env
+Environment=WEB_BROWSER_EXECUTABLE=/usr/local/libexec/shen-browser-chrome
+ExecStart=${INSTALL_DIR}/agent/scan-agent
+KillMode=control-group
+TimeoutStopSec=5
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 0644 "${unit_file}.next"
+  mv "${unit_file}.next" "$unit_file"
+  systemctl daemon-reload
+  systemctl enable "$AGENT_SERVICE_NAME"
+
+  if [[ "$NO_START" -eq 1 ]]; then
+    log "已安装并启用 ${AGENT_SERVICE_NAME}（未启动，--no-start）"
+    return 0
+  fi
+
+  log "启动/重启本机 Agent 服务: ${AGENT_SERVICE_NAME}"
+  systemctl restart "$AGENT_SERVICE_NAME"
+  sleep 1
+  if systemctl is-active --quiet "$AGENT_SERVICE_NAME"; then
+    log "本机 Agent 服务运行中: ${AGENT_SERVICE_NAME}"
+  else
+    warn "本机 Agent 服务未处于 active 状态，请检查: journalctl -u ${AGENT_SERVICE_NAME} -n 100 --no-pager"
+  fi
 }
 
 install_systemd_unit() {
@@ -627,6 +972,13 @@ print_summary() {
     access_url="${scheme}://${HOST}:${port}"
   fi
 
+  local agent_summary="未安装"
+  if [[ "$LOCAL_AGENT_DEPLOYED" -eq 1 ]]; then
+    agent_summary="已安装 (${AGENT_SERVICE_NAME}.service, 浏览器: ${LOCAL_BROWSER_STATUS})"
+  elif [[ "$SKIP_LOCAL_AGENT" -eq 1 ]]; then
+    agent_summary="已跳过 (--skip-local-agent)"
+  fi
+
   cat <<EOF
 
 ============================================================
@@ -635,15 +987,15 @@ Shen-Scan 平台部署完成
 访问地址:   ${access_url}
 安装目录:   ${INSTALL_DIR}
 运行配置:   ${env_file}（未包含任何云环境变量）
+本机 Agent: ${agent_summary}
 公开 CA:    ${INSTALL_DIR}/downloads/shen-scan-ca.crt
 下载目录:   ${INSTALL_DIR}/downloads
 
 下一步:
 1. 从 ${env_file} 中读取 SCAN_ADMIN_TOKEN 登录工作台。
-2. 进入「Workers -> 阿里云账号」，直接输入 AccessKey ID 与 AccessKey Secret，
-   点击「验证并保存」即可启用阿里云弹性调度（无需修改环境变量或重启服务）。
-3. 进入「Workers -> 资源配置」，镜像/实例规格/带宽/超时等均带默认值且可选自定义，
-   点击「一键准备网络」即可就绪。
+2. 如已安装本机 Agent，可在「Workers -> 节点」直接启用调度并开始本机扫描。
+3. 如需阿里云弹性扩容，进入「Workers -> 阿里云账号」输入 AK/SK 验证保存，
+   并在「Workers -> 资源配置」点击「一键准备网络」即可就绪。
 ============================================================
 EOF
 }
@@ -657,8 +1009,10 @@ main() {
   prepare_tls_and_ca
   prepare_runtime_env
   deploy_artifacts
+  deploy_local_agent
   fix_ownership
   install_systemd_unit
+  install_local_agent_systemd_unit
   print_summary
 }
 

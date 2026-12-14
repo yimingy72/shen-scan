@@ -2,7 +2,7 @@
 
 基于 **Go + PostgreSQL + React** 的分布式资产扫描与测绘平台，覆盖 TCP 全端口发现、Go 原生多协议与 Nmap 服务识别、HTTP 主动/被动指纹（含被动 IR 内核）、JS/DOM、WebP 网页截图和可选的 Nuclei 漏洞验证。支持手动 Worker 与阿里云抢占式（Spot）弹性节点池。
 
-本文对应版本 **`v2.0.0`**（代码基线 **`cb183e0a`**，覆盖 PR #25–#56，实测更新于 **2026-12-09**）。仅用于自有或明确授权的目标。下文使用“示例 /24 网段（256 IP）”和匿名节点/目标类别，不披露实际环境地址、真实业务名称或云资源身份。
+本文对应版本 **`v2.1.0`**（代码基线 **`6237d295`** + 本机默认 Agent 部署与状态优化，覆盖 PR #25–#60，更新于 **2026-12-14**）。仅用于自有或明确授权的目标。下文使用“示例 /24 网段（256 IP）”和匿名节点/目标类别，不披露实际环境地址、真实业务名称或云资源身份。
 
 **目录**
 
@@ -21,12 +21,12 @@
 
 | 核心目标 | 能力与边界 |
 |---|---|
-| 分布式全端口与服务发现 | IPv4 TCP **1–65535**，Masscan 单波次弹性分片发现开放端口；Go 原生多协议快路径（`go-fastpath-v1`）优先探测常见协议并分派端口优先级，仅对未确认且有未知响应字节的端口执行有界 **4s** Nmap 兜底；10 节点 `/24` 实测 `port` 阶段 **122.6s（~2.0 分钟）**、`service` 阶段 **296.2s（~4.9 分钟）** |
-| 统一 HTTP 指纹与 IR | `agent-fetch-v1` Agent 本地代发与连接池、`httpx v1.12.0` Runner、`WappalyzerGo v0.2.96` 识别、[`http-ir-passive-v1`](internal/httpfpir) 被动 IR 内核（编译 Fingers/FPHub/EHole/Goby 等价被动规则，其余保留规则与主动引擎独立运行）；支持离线转换、增量更新和按任务冻结；最新验证快照为 **7,732 条 HTTP 规则** |
+| 分布式全端口与服务发现 | IPv4 TCP **1–65535**，Masscan 单波次弹性分片发现开放端口；Go 原生多协议快路径（`go-fastpath-v1`，具备 **53** 项原生协议探测/解析能力并内置 **22** 条端口产品匹配规则）优先探测常见协议并分派端口优先级，仅对未确认且有未知响应字节的端口执行有界 **4s** Nmap 兜底；10 节点 `/24` 实测 `port` 阶段 **122.6s（~2.0 分钟）**、`service` 阶段 **296.2s（~4.9 分钟）** |
+| 统一 HTTP 指纹与 IR | `agent-fetch-v1` Agent 本地代发与连接池、`httpx v1.12.0` Runner、`WappalyzerGo v0.2.96` 识别、[`http-ir-passive-v1`](internal/httpfpir) 被动 IR 内核；支持一键全源异步同步（实测约 **55s** 将 **27,660** 条合并 HTTP 目录去重 `15.8%` 为 **23,284** 条唯一条目）、增量更新与按任务冻结（10 节点 `/24` 历史验证快照为 **7,732 条** HTTP 规则） |
 | SPA 页面渲染与 WebP 截图 | 可独立选择 JS/DOM 与首页 **1280×720 WebP** 截图；默认 **Headless Chrome**（禁用自动 HTTPS 升级、`256` 槽防淘汰窗口、`httpsWriteMu` 防降级全序、关键资源优先级门控、最高 **8 MiB** 压缩子资源与 `OPTIONS` CORS、同源 SPA 路由重采、WAF 惰性隔离）；显式配置可选 **Obscura v0.2.8-shen.2**，无隐式回退 |
-| 独立漏洞验证 | PoC 默认关闭，显式启用后按产品、用途与执行能力选择 Nuclei 模板（兼容子集 `http-basic-v1`）；HTTP 产品识别与漏洞 PoC 严格分离 |
-| 低成本弹性算力 | 阿里云 Spot 按需扩缩容，支持多 SKU（最多 5 种非突发 2C x86_64 规格）轮询放置、优先 **`SpotDuration=1`** 并自动回退；平台 AES-GCM 加密保存 AK/STS，自动准备 VPC/vSwitch/SecurityGroup；无需手工设置云环境变量即可配置 |
-| 现代化工作台与状态语义 | React 19 + Ant Design 6 四页签工作台（扫描任务 / 任务工作区 / 节点与设置 / 指纹库），支持 `safe` / `fast-nomiss` / `custom` 速度预设、任务完成态与目标级告警（`target_alerts`）分离、服务端分页筛选、终态缓存及 WebP 截图画廊 |
+| 独立漏洞验证 | PoC 默认关闭，显式启用并形成完整闭环：`ConverterVersion=7` 与 `http-basic-v1` 静态兼容性评估从上游目录识别 **1,479** 条兼容模板（严格保持 `catalog_only / pending_review`、`enabled=false` 直至管理员显式晋升）；按多通道规范化产品索引精准匹配并去重派发，真实 `nuclei` 二进制配合 scope-proxy 与 curl 脱敏执行，提供 Findings 证据抽屉与导出 |
+| 低成本弹性算力 | 支持本机一键默认安装 `scan-agent.service`（含 Chrome 隔离运行环境）与阿里云 Spot 按需扩缩容；支持多 SKU（最多 5 种非突发 2C x86_64 规格）轮询放置、优先 **`SpotDuration=1`** 并自动回退；平台 AES-GCM 加密保存 AK/STS，自动准备 VPC/vSwitch/SecurityGroup；无需手工设置云环境变量即可配置 |
+| 现代化工作台与状态语义 | React 19 + Ant Design 6 四页签工作台（扫描任务 / 任务工作区 / 节点与设置 / 指纹库），支持全源异步同步漏斗、PoC 审阅晋升与创建任务开启提示、`safe` / `fast-nomiss` / `custom` 速度预设、任务完成态与目标级告警（`target_alerts`）分离、服务端分页筛选与 WebP 截图画廊 |
 
 “7,732”是最近一次验证部署冻结的 HTTP 规则数，**不是所有新安装的固定条数，也不是独立产品数或请求数**。Fingers 原始来源记录、统一目录条目、启用执行规则和漏洞模板各有不同口径；更新、导入及管理员启停会改变后续任务的快照。已有任务不随规则更新而变化。
 
@@ -102,11 +102,17 @@ Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行�
   - **被动帧 / TLS / HTTP / Echo 识别**：被动识别 `vnc`（RFB）、`telnet`（IAC 协商）、`chargen`、`rsync`、`ssh`、`ftp`、`mysql`/`mysqlx`、`postgresql` 错误帧；`fastTLS` 识别 `tls`（ALPN/SNI）及 `ldaps`、`smtps`、`imaps`、`pop3s`；`fastEchoVerify` 双包验证 `echo`；`fastHTTPProbe` 与 `confirmCatalogHTTP` 识别 `http`、`https`、`winrm` 及 HTTP 承载的 `grpc`、`elasticsearch`、`docker`、`etcd`、`consul`、`http-proxy`、`kubernetes-api`。
 - **安全边界与有界 Nmap 兜底**：保留 `9100` 端口排除（`skipped_by_policy`），截断的二进制握手帧不盲发 HTTP 探测；对纯网络黑洞超时的非常见高端口清除 `web_candidate`；仅当原生探测未确认且存在未解释响应字节时，才触发最长 **4 秒**的单端点 Nmap 兜底（节点并发上限 **2**、每任务运行每 IP 最多 1 次）。
 
-### 统一 HTTP 指纹 IR、增量目录与低内存隔离
+### 统一 HTTP 指纹 IR、异步全源同步与 Nuclei PoC 闭环
 
 - **被动 IR 内核与 DFA 内存消除**：[`http-ir-passive-v1`](internal/httpfpir) 将 Fingers、FPHub、EHole 与 Goby 的等价被动识别逻辑统一编译为只读 IR 索引（[`passive_runtime.go`](cmd/fingerprint-worker/passive_runtime.go)），在启用 `http-ir-passive-v1` 时由 `fingerprint-worker` 的 `NewActiveHTTPEngine` 仅装载主动模板，跳过约 **164 MiB** 的传统被动 Aho-Corasick 自动机编译，同时保留兼容的保留规则、WappalyzerGo、浏览器 JS/DOM 与 Nuclei 识别通道。
-- **离线转换、增量来源更新与本地修改保护**：提供 [`http-fp-offline`](cmd/http-fp-offline) 与 [`http-fp-incremental`](cmd/http-fp-incremental) 命令行工具；平台源更新（[`source_incremental.go`](internal/control/source_incremental.go)）通过 `shen-http-fp-incremental-shadow-v2` 与 `expected_generation` 乐观锁保护管理员本地修改/启停状态不被上游覆盖；Nuclei 上游目录同步（`shen-http-fp-file-inventory-v1`）对 `http/technologies` 与 `http/exposed-panels` 做字节摘要盘点，全部标为 `catalog_only / pending_review`，不自动激活执行。
-- **PoC 严格隔离**：[不可变指纹包](internal/control/fingerprint_bundles.go)按任务冻结摘要与快照；PoC 默认关闭且仅支持 `http-basic-v1` 受控子集，与产品识别严格解耦。详见[用途与策略](docs/NUCLEI_POC_CATALOG.md)、[指纹包](docs/FINGERPRINT_BUNDLES.md)、[兼容范围](docs/NUCLEI_MIGRATION_PLAN.md)。
+- **异步一键同步、漏斗概览与本地修改保护**（PR #59）：
+  - 提供 [`source_sync_jobs.go`](internal/control/source_sync_jobs.go) 与 [`library_overview.go`](internal/control/library_overview.go)，支持 `POST /api/library/sources/sync-all` 一键异步拉取并合并上游指纹来源，通过 `GET /api/library/sync-status` 与 `GET /api/library/sync-jobs/{id}` 实时追踪任务阶段、差分徽章及失败回退。
+  - `GET /api/library/overview` 汇总全链路去重漏斗与探测能力：实测一键全源同步约 **55 秒** 完成，合并 **27,660** 条 HTTP 目录条目经 **15.8%** 精确去重后保留 **23,284** 条唯一目录条目；同时准确展示 `go-fastpath-v1` 的 **53** 项原生协议能力（32 主动探测 + 21 被动/TLS 解析）与 **22** 条内置端口产品匹配规则。
+  - 提供 `GET /api/library/sources/{id}/incremental/{snapshot}/detail` 增量差分明细与 `POST /api/library/{id}/reset` 一键还原上游规则；平台源更新（[`source_incremental.go`](internal/control/source_incremental.go)）通过 `shen-http-fp-incremental-shadow-v2` 与 `expected_generation` 乐观锁保护管理员本地修改/启停状态不被上游覆盖。
+- **Nuclei PoC 审阅晋升与闭环执行**（PR #60）：
+  - **静态只读盘点与显式晋升**：`rulesource.ConverterVersion` 升级至 **`7`**，[`ConvertNuclei`](internal/rulesource/nuclei.go) 对上游目录执行静态只读 `http-basic-v1` 兼容性评估（从全量上游目录中识别出 **1,479** 条兼容模板），但全部严格保持 `catalog_only / pending_review`、`enabled=false`；必须由管理员通过 `POST /api/library/sources/{id}/catalog/promote` 显式晋升并配合 `POST /api/library/batch-enable` 批量启停，绝不自动激活执行。
+  - **多通道规范化产品匹配派发**：[`deriveFingerprintPOCTasks`](internal/control/nuclei_products.go) 结合 [`internal/productcatalog`](internal/productcatalog) 多通道别名/CPE 规范化索引（融合 HTTP 技术栈与服务端口产品识别）精准匹配并去重派生 PoC 任务，通过 `FOR NO KEY UPDATE` 与 `poc-fingerprint` 幂等键防重，并支持版本范围安全排除。
+  - **受控隔离执行与证据呈现**：[不可变指纹包](internal/control/fingerprint_bundles.go)按任务冻结摘要与快照，PoC 默认关闭；Agent 侧 [`runNucleiPoC`](internal/agent/nuclei.go) 调用真实 `nuclei` 二进制并强制经过本地 `scopeProxy` 作用域隔离代理，自动执行 `sanitizeNucleiCurl` 脱敏代理/认证细节；前端在 Create Run 显示 PoC 默认关闭状态与当前已启用条数，并在 Findings 页面提供级别计数筛选、证据抽屉及 JSON/CSV 导出。详见[用途与策略](docs/NUCLEI_POC_CATALOG.md)、[指纹包](docs/FINGERPRINT_BUNDLES.md)、[兼容范围](docs/NUCLEI_MIGRATION_PLAN.md)。
 - **进程软内存限制与生命周期回收**：在未显式设置 `GOMEMLIMIT` 时，默认软限制为 Agent **`128 MiB`**（`GC=50`）、Web helper **`192 MiB`**（`GC=50`）、FP **`256 MiB`**（`GC=25`，Agent 拉起 FP 时对 `<=2560 MiB` 宿主传 `GOMEMLIMIT=256MiB`，更大宿主传 `280MiB`）——软限制**不等于 RSS 硬上限**。[helper 生命周期](internal/agent/helper_lifecycle.go)优先在可用内存低于 **768 MiB** 时回收空闲浏览器，在低于 **512 MiB** 且无活动 HTTP 时回收闲置 helper；浏览器任务准入下限为 **`420 MiB`**（`browserMinAvailableMiB = 420`），上下文并发按 `max(1, min(4, int((availableMiB-512)/512)))` 动态伸缩；Agent 通过 [`browserEnvironment`](internal/agent/browser_rpc.go) 转发 `BROWSER_IDLE_SECONDS`（5–300 秒，默认 **15 秒**）。详见[实现与有限本机性能验证](cmd/fingerprint-worker/PERFORMANCE.md)。
 
 ### SPA 渲染、WebP 截图与引擎隔离
@@ -208,7 +214,12 @@ go build -o bin/scan-server ./cmd/server
 sudo deploy/deploy-platform.sh --host scan.example.com
 ```
 
-`scan.example.com` 仅为控制面域名占位，部署时替换为自己的入口。脚本默认 HTTPS **`:8443`**，自动生成/保留 CA 与服务端证书、两个不同随机令牌和核心 `runtime.env`，安装 `scan-platform` systemd 服务；未传数据库连接串时尝试通过 [Compose](deploy/compose.yaml) 启动 PostgreSQL 16。数据库默认仅绑定回环 **15439**，UI/API 同由 Control 托管。健康接口为 **`/api/health`**。
+`scan.example.com` 仅为控制面域名占位，部署时替换为自己的入口。脚本默认 HTTPS **`:8443`**，自动生成/保留 CA 与服务端证书、两个不同随机令牌和核心 `runtime.env`，安装 `scan-platform.service`；未传数据库连接串时尝试通过 [Compose](deploy/compose.yaml) 启动 PostgreSQL 16。数据库默认仅绑定回环 **15439**，UI/API 同由 Control 托管。健康接口为 **`/api/health`**。
+
+同时，在 Linux amd64 + root/systemd 环境下，脚本**默认同步安装并启动本机 `scan-agent.service`**：
+- 按顺序查找 Agent 产物：`bin/release/scan-agent-linux-amd64.tar.gz` → `downloads/scan-agent-linux-amd64.tar.gz` → 本地构建二进制（`bin/scan-agent`、`bin/web-probe-worker`、`bin/fingerprint-worker` 及可选工具）。
+- 生成/同步 `/opt/scan-platform/agent/agent.env`（`0600`，含 `AGENT_CONTROL_URL`、`AGENT_CA_FILE`、`SCAN_JOIN_TOKEN`、`AGENT_METADATA_URL=off` 及二进制路径），自动补齐系统 `nmap`，并执行 `deploy/browser/install.sh` 安装 Chrome、中文字体与 `/usr/local/libexec/shen-browser-chrome`（受 `SCAN_BROWSER_INSTALL_TIMEOUT` 默认 `15m` 约束；失败或超时降级警告，不影响控制面与普通扫描），让本机节点开箱即以 `browser_ready=true` 注册。
+- 如需仅部署控制面或跳过本机浏览器安装，可传入 `--skip-local-agent` 或 `--skip-local-browser`。原地升级保留已有令牌、证书、数据库及 Worker 维护状态。
 
 **“零环境变量”指无需手工注入云环境变量**；不是 Control 可以在没有数据库、认证与 TLS 配置时裸启动。部署参数、备份和原地升级语义见[部署说明](docs/DEPLOYMENT.md)及[部署脚本](deploy/deploy-platform.sh)。
 
@@ -236,12 +247,13 @@ sudo deploy/deploy-platform.sh --host scan.example.com
 
 ### 平台配置阿里云与接入手动 Worker
 
-1. 在 **节点与设置 → 阿里云账号**验证并保存 AK/SK 或 STS 凭据；默认 `auto` 模式可热切换为 `aliyun`。
-2. 在资源配置中核对地域/可用区、入口、CA 与包信息，建议将**最小内存设为 `4 GiB`**（代码最低默认仍为 `2 GiB`）。
-3. 一键准备网络创建/复用 VPC、vSwitch、SecurityGroup 并发现多 SKU；设置期望节点数启动池，等待注册、工具能力与 `browser_ready` 后创建扫描任务。
-4. 停池通过平台执行，观察排空、两次直接 `DescribeInstances` 释放确认与 `target_quotas` 回收。
+1. **本机扫描即开即用**：在 **节点与设置 → 节点**中确认本机节点已注册并就绪（含工具能力与 `browser_ready`），点击「**启用调度**」即可立即让本机 Worker 接单扫描。
+2. **接入阿里云弹性调度**：在 **节点与设置 → 阿里云账号**验证并保存 AK/SK 或 STS 凭据；默认 `auto` 模式可热切换为 `aliyun`。
+3. 在资源配置中核对地域/可用区、入口、CA 与包信息，建议将**最小内存设为 `4 GiB`**（代码最低默认仍为 `2 GiB`）。
+4. 一键准备网络创建/复用 VPC、vSwitch、SecurityGroup 并发现多 SKU；设置期望节点数启动池，等待注册、工具能力与 `browser_ready` 后创建扫描任务。
+5. 停池通过平台执行，观察排空、两次直接 `DescribeInstances` 释放确认与 `target_quotas` 回收。
 
-手动 Worker 使用相同的 Linux amd64 工具链与服务环境配置：
+如需额外手动 Worker 节点，使用相同的 Linux amd64 工具链与服务环境配置：
 
 ```dotenv
 AGENT_CONTROL_URL=https://scan.example.com:8443
@@ -286,7 +298,9 @@ AGENT_CA_FILE=certs/control-ca.crt
 | `GET /api/runs/{id}/overview` | 管理员分阶段执行进度、耗时、HTTP Fetch 计数及 `target_alerts` 目标告警 |
 | `GET /api/runs/{id}/results`、`/ports`、`/http`、`/findings`、`/export` | 管理员分页结果、漏洞与导出 |
 | `GET /api/observations/{id}`、`GET /api/observations/{id}/screenshot` | 管理员获取单条观察详情、WebP 原图或 PNG 缩略图（`?thumbnail=true`） |
-| `POST /api/library/sources/{id}/update`、`GET /api/library/sources/{id}/incremental`、`.../incremental/{snapshot}` | 管理员触发来源更新、查看增量 IR 更新记录与不可变快照（含本地修改保护） |
+| `POST /api/library/sources/sync-all`、`GET /api/library/sync-status`、`GET /api/library/sync-jobs/{id}`、`GET /api/library/overview` | 管理员一键异步同步全部指纹源、查询同步作业进度与全链路去重漏斗/探测能力概览 |
+| `POST /api/library/sources/{id}/update`、`GET /api/library/sources/{id}/incremental`、`.../incremental/{snapshot}`、`.../detail`、`POST /api/library/{id}/reset` | 管理员触发单来源更新、查看增量 IR 快照差分明细与一键还原上游规则（含本地修改保护） |
+| `GET /api/library/sources/{id}/catalog`、`POST /api/library/sources/{id}/catalog/promote`、`POST /api/library/batch-enable` | 管理员筛选上游目录（含 `compatible=true`）、显式晋升 PoC 模板与批量启停规则 |
 | `GET /api/scheduler/status`、`GET /api/storage/status` | 管理员调度、共享许可（含活跃 Fetch 节点并发）与存储状态 |
 | `GET /api/workers`、`POST /api/workers/{id}/maintenance`、`GET/PATCH /api/worker-pool` | 管理员节点列表、维护（关闭维护必填 `expected_session_id`）与池配置（`PATCH` 必填 `expected_generation`） |
 | `GET/PUT/DELETE /api/cloud/aliyun`、`POST /api/cloud/aliyun/verify`、`GET /api/cloud/aliyun/instances`、`POST /api/worker-pool/setup-cloud` | 管理员云账号配置、验证、实例查询与网络准备 |
