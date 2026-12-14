@@ -516,7 +516,7 @@ const runAssetStatsLateral = `LEFT JOIN LATERAL (
 	   SELECT p.observation_id FROM poc_template_receipts p JOIN tasks pt ON pt.id=p.task_id WHERE pt.run_id=r.id
 	  ),
 	  valid AS (
-	   SELECT (a.observation->>'kind') kind,
+	   SELECT a.id, a.observed_at, (a.observation->>'kind') kind,
 	    (a.observation->>'kind'='http' AND t.accepted_attempt_no IS NOT NULL AND t.completion_id IS NOT NULL AND (a.id||chr(31)||t.id||chr(31)||t.accepted_attempt_no::text||chr(31)||t.completion_id) IN (SELECT k FROM browser_obs)) suppressed,
 	    CASE WHEN a.observation->>'kind'='poc' THEN a.observation->>'finding_status' END finding_status,
 	    CASE WHEN a.observation->>'kind'='poc' THEN COALESCE(NULLIF(a.observation->>'purpose',''),'discovery') END purpose,
@@ -528,11 +528,12 @@ const runAssetStatsLateral = `LEFT JOIN LATERAL (
 	   WHERE a.run_id=r.id AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR rc.observation_id IS NOT NULL)
 	  ),
 	  dedup_poc AS (
-	   SELECT DISTINCT ON (COALESCE(poc_dedup_key, row_number() OVER()::text))
+	   SELECT DISTINCT ON (COALESCE(poc_dedup_key, id))
 	    finding_status, purpose
 	   FROM valid WHERE kind='poc'
-	   ORDER BY COALESCE(poc_dedup_key, row_number() OVER()::text),
-	    CASE finding_status WHEN 'matched' THEN 0 WHEN 'not_matched' THEN 1 WHEN 'incomplete' THEN 2 ELSE 3 END
+	   ORDER BY COALESCE(poc_dedup_key, id),
+	    CASE finding_status WHEN 'matched' THEN 0 WHEN 'not_matched' THEN 1 WHEN 'incomplete' THEN 2 ELSE 3 END,
+	    observed_at DESC, id DESC
 	  )
 	  SELECT count(*) FILTER(WHERE NOT suppressed) asset_count,
 	   (SELECT count(*) FILTER(WHERE finding_status='matched') FROM dedup_poc) finding_count,

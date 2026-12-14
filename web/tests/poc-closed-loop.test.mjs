@@ -249,7 +249,15 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
             { stage: 'browser', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
             { stage: 'poc', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
           ],
-          poc_summary: { total: 1, queued: 0, running: 0, completed: 1, failed: 0, findings_matched: 1 },
+          poc_summary: {
+            poc_enabled: true,
+            poc_rules_count: runs[0].poc_rules_count,
+            findings_total: 1,
+            findings_matched: 1,
+            findings_not_matched: 0,
+            findings_error: 0,
+            findings_incomplete: 0,
+          },
           findings: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
         })
       }
@@ -357,6 +365,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
             enabled: libraryRules.filter(r => r.enabled).length,
             disabled: libraryRules.filter(r => !r.enabled).length,
             http_basic_v1: libraryRules.length,
+            http_basic_enabled: libraryRules.filter(r => r.enabled).length,
             native: 0,
             verification: libraryRules.length,
             discovery: 0,
@@ -385,7 +394,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
           if (compat === 'false') return !r.http_basic_compatible
           return true
         })
-        return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '6' })
+        return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '7' })
       }
       if (path.startsWith('/library/sources/nuclei-templates/catalog/src-') && method === 'GET') {
         const id = path.split('/').pop()
@@ -437,6 +446,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByText('Benign MinIO Fixture Check').waitFor()
     await page.getByRole('button', { name: '预览与审核' }).first().click()
     await page.getByText('关联产品绑定（applies_to，必填）').waitFor()
+    await page.waitForTimeout(350)
     await maybeShot(page, '02-upstream-promote-drawer.png')
 
     await page.getByRole('button', { name: '加入并启用 PoC' }).click()
@@ -476,12 +486,14 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByRole('button', { name: '扫描任务' }).click()
     await page.getByRole('button', { name: 'benign-poc-verification', exact: true }).click()
     await page.getByText('漏洞发现 (PoC)').waitFor()
+    await page.getByText(/已冻结 1 条规则/).waitFor()
     await page.getByRole('button', { name: /漏洞发现 · 1/ }).click()
     await page.getByText('benign-minio-fixture').waitFor()
     await page.getByText('fixture-header').waitFor()
     await page.getByRole('button', { name: '详情' }).first().click()
     await page.getByText('benign-extracted-token', { exact: true }).waitFor()
     await page.getByText("curl -X 'GET' 'http://127.0.0.1:9000/health'").waitFor()
+    await page.waitForTimeout(350)
     await maybeShot(page, '04-run-findings-drawer.png')
   } finally {
     await browser?.close()

@@ -638,25 +638,27 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocNativeCount int64
+	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocHTTPBasicEnabledCount, pocNativeCount int64
 	if err = s.db.QueryRow(r.Context(), `SELECT
 		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE NOT (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
+		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
 		COUNT(*) FILTER (WHERE rule->>'engine'='native')
-		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocNativeCount); err != nil {
+		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocHTTPBasicEnabledCount, &pocNativeCount); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
 	pocCounts := map[string]int64{
-		"total":         counts["poc"],
-		"enabled":       pocEnabledCount,
-		"disabled":      pocDisabledCount,
-		"http_basic_v1": pocHTTPBasicCount,
-		"native":        pocNativeCount,
-		"verification":  purposeCounts["verification"],
-		"discovery":     purposeCounts["discovery"],
-		"check":         purposeCounts["check"],
+		"total":              counts["poc"],
+		"enabled":            pocEnabledCount,
+		"disabled":           pocDisabledCount,
+		"http_basic_v1":      pocHTTPBasicCount,
+		"http_basic_enabled": pocHTTPBasicEnabledCount,
+		"native":             pocNativeCount,
+		"verification":       purposeCounts["verification"],
+		"discovery":          purposeCounts["discovery"],
+		"check":              purposeCounts["check"],
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "counts": counts, "purpose_counts": purposeCounts, "poc_counts": pocCounts})
 }

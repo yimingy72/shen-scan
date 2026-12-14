@@ -2,13 +2,17 @@ package control
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"scanplatform/internal/productcatalog"
 	"scanplatform/internal/rulelib"
+	"scanplatform/internal/rulesource"
 )
 
 func TestNormalizeNucleiDefinitionPreservesAdminProductsAndCVEs(t *testing.T) {
@@ -123,16 +127,7 @@ func TestNucleiPoCClosedLoopPromoteBatchAndDefaults(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "poc_closed_loop")
 
 	// Seed compatible and incompatible catalog entries directly into source catalog.
-	compatibleRule := rulelib.Rule{
-		ID:      "src-nuclei-benign-minio",
-		Kind:    "poc",
-		Name:    "Benign MinIO Fixture Check",
-		Engine:  "nuclei",
-		Purpose: "check",
-		Severity: "high",
-		AppliesTo: []string{"MinIO"},
-		Enabled: false,
-		Template: `id: benign-minio-fixture
+	compatibleTemplate := `id: benign-minio-fixture
 info:
   name: Benign MinIO Fixture Check
   author: shen-test
@@ -148,7 +143,25 @@ http:
         part: header
         words:
           - "X-Shen-Test-Fixture: benign-ok"
-`,
+`
+	compatibleSum := sha256.Sum256([]byte(compatibleTemplate))
+	compatibleSHA := hex.EncodeToString(compatibleSum[:])
+	compatibleRule := rulelib.Rule{
+		ID:        "src-nuclei-benign-minio",
+		Kind:      "poc",
+		Name:      "Benign MinIO Fixture Check",
+		Engine:    "nuclei",
+		Purpose:   "check",
+		Severity:  "high",
+		AppliesTo: []string{"MinIO"},
+		Enabled:   false,
+		Template:  compatibleTemplate,
+		Upstream: &rulelib.Upstream{
+			SourceID: rulesource.NucleiID,
+			Revision: "rev-1",
+			Path:     "http/cves/2026/benign-minio-fixture.yaml",
+			SHA256:   compatibleSHA,
+		},
 		Nuclei: &rulelib.NucleiMetadata{
 			TemplateID:          "benign-minio-fixture",
 			CatalogOnly:         true,
@@ -180,10 +193,19 @@ http:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO rule_sources (id, name, enabled, revision, status) VALUES ('nuclei-templates', 'Nuclei Templates', true, 'rev-1', 'ready') ON CONFLICT (id) DO UPDATE SET revision = 'rev-1'`); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO rule_sources (id, name, repository, revision, converter_version, status)
+		VALUES ('nuclei-templates', 'Nuclei Templates', 'https://github.com/projectdiscovery/nuclei-templates', 'rev-1', $1, 'ready')
+		ON CONFLICT (id) DO UPDATE SET revision = EXCLUDED.revision, converter_version = EXCLUDED.converter_version, status = EXCLUDED.status`,
+		rulesource.ConverterVersion); err != nil {
 		t.Fatal(err)
 	}
-	if err := persistSourceCatalog(ctx, tx, "nuclei-templates", "rev-1", "test", "", "", []rulelib.Rule{compatibleRule, unsupportedRule}, map[string]string{}, &ruleSourceStats{}); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO rule_source_files (source_id, revision, path, sha256, data, is_template)
+		VALUES ('nuclei-templates', 'rev-1', $1, $2, $3, true)
+		ON CONFLICT (source_id, revision, path) DO UPDATE SET data = EXCLUDED.data, sha256 = EXCLUDED.sha256`,
+		compatibleRule.Upstream.Path, compatibleSHA, []byte(compatibleTemplate)); err != nil {
+		t.Fatal(err)
+	}
+	if err := persistSourceCatalog(ctx, tx, "nuclei-templates", "rev-1", rulesource.ConverterVersion, "", "", []rulelib.Rule{compatibleRule, unsupportedRule}, map[string]string{}, &ruleSourceStats{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -287,5 +309,81 @@ http:
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("batch-enable failed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestConverterVersionAndDeterministicDedupSQL(t *testing.T) {
+	if rulesource.ConverterVersion != "7" {
+		t.Fatalf("ConverterVersion=%q, want 7 after Nuclei catalog metadata changes", rulesource.ConverterVersion)
+	}
+	if strings.Contains(runAssetStatsLateral, "row_number() OVER()") {
+		t.Fatalf("runAssetStatsLateral must not use unordered row_number() OVER()")
+	}
+	if !strings.Contains(runAssetStatsLateral, "observed_at DESC, id DESC") {
+		t.Fatalf("runAssetStatsLateral missing deterministic observed_at DESC, id DESC tie-breaker")
+	}
+	if !strings.Contains(findingResultBase, "observed_at DESC,id DESC") {
+		t.Fatalf("findingResultBase missing deterministic observed_at DESC,id DESC tie-breaker")
+	}
+}
+
+func TestOverviewUpstreamCompatibleCountNotClearedByWappalyzer(t *testing.T) {
+	server, handler := newPolicyTestServer(t, "overview_compat_multi_source")
+	ctx := t.Context()
+	tx, err := server.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range []struct {
+		id, name, repo, rev string
+	}{
+		{rulesource.FingersID, "Fingers collection", "https://github.com/chainreactors/fingers", "rev-f"},
+		{rulesource.NucleiID, "Nuclei templates", "https://github.com/projectdiscovery/nuclei-templates", "rev-n"},
+		{rulesource.WappalyzerID, "Wappalyzer fingerprints", "https://github.com/projectdiscovery/wappalyzergo", "rev-w"},
+	} {
+		if _, err := tx.Exec(ctx, `INSERT INTO rule_sources (id, name, repository, revision, converter_version, status)
+			VALUES ($1, $2, $3, $4, $5, 'ready')
+			ON CONFLICT (id) DO UPDATE SET revision = EXCLUDED.revision, converter_version = EXCLUDED.converter_version, status = EXCLUDED.status`,
+			src.id, src.name, src.repo, src.rev, rulesource.ConverterVersion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compatPoC := rulelib.Rule{
+		ID:       "src-nuclei-compat-1",
+		Kind:     "poc",
+		Name:     "Benign Compatible PoC",
+		Engine:   "nuclei",
+		Purpose:  "check",
+		Severity: "medium",
+		Nuclei: &rulelib.NucleiMetadata{
+			TemplateID:          "benign-compat-1",
+			CatalogOnly:         true,
+			CompatibleProfile:   rulelib.NucleiExecutionProfileHTTPBasic,
+			CompatibilityReason: "compatible",
+		},
+	}
+	if err := persistSourceCatalog(ctx, tx, rulesource.NucleiID, "rev-n", rulesource.ConverterVersion, "", "", []rulelib.Rule{compatPoC}, map[string]string{}, &ruleSourceStats{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/library/overview", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("overview failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		POCTemplates struct {
+			UpstreamCompatibleCount int64 `json:"upstream_compatible_count"`
+		} `json:"poc_templates"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.POCTemplates.UpstreamCompatibleCount != 1 {
+		t.Fatalf("upstream_compatible_count=%d, want 1 (must not be cleared by wappalyzer)", resp.POCTemplates.UpstreamCompatibleCount)
 	}
 }

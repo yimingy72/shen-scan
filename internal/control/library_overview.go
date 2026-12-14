@@ -242,14 +242,6 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 			card.MergedContribution = httpWappTotal
 			card.EnabledCount = enabledBySource[src.ID]
 			card.LocalOverrides = localOverridesBySource[src.ID]
-			if src.Revision != "" {
-				var compatCount int64
-				if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM rule_source_catalog c
-					JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
-					WHERE c.source_id=$1 AND c.rule->>'kind'='poc' AND c.rule#>>'{nuclei,compatible_profile}'='http-basic-v1'`, src.ID).Scan(&compatCount); err == nil {
-					pocStats.UpstreamCompatibleCount = compatCount
-				}
-			}
 			funnel.RawUpstreamRecords += int64(src.Stats.Total)
 			if src.Incremental != nil && src.Incremental.Result.Stats != nil {
 				funnel.ExactDuplicates += int64(src.Incremental.Result.Stats.DuplicateOccurrences)

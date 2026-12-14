@@ -23,7 +23,6 @@ import {
   DeleteOutlined,
   DownOutlined,
   DownloadOutlined,
-  FolderOpenOutlined,
   ImportOutlined,
   PlusOutlined,
   RollbackOutlined,
@@ -53,6 +52,7 @@ export type LibraryPageData = {
     enabled: number
     disabled: number
     http_basic_v1: number
+    http_basic_enabled?: number
     native: number
     verification: number
     discovery: number
@@ -1124,16 +1124,20 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
             title: '引擎 / 级别',
             key: 'engine',
             width: 165,
-            render: (_: unknown, r: LibraryRule) => (
-              <Space size={4}>
-                <Tooltip title={r.nuclei?.execution_profile === 'http-basic-v1' ? `原始 YAML · ${r.nuclei?.template_id}` : undefined}>
-                  <Tag color={r.nuclei?.execution_profile === 'http-basic-v1' ? 'geekblue' : undefined}>
-                    {r.engine === 'nuclei' ? (r.nuclei?.execution_profile === 'http-basic-v1' ? 'Nuclei 原文' : 'Nuclei') : '原生'}
-                  </Tag>
-                </Tooltip>
-                <Severity value={r.severity} />
-              </Space>
-            ),
+            render: (_: unknown, r: LibraryRule) => {
+              const execProfile = r.execution_profile || r.nuclei?.execution_profile
+              const templateID = r.template_id || r.nuclei?.template_id
+              return (
+                <Space size={4}>
+                  <Tooltip title={execProfile === 'http-basic-v1' && templateID ? `原始 YAML · ${templateID}` : undefined}>
+                    <Tag color={execProfile === 'http-basic-v1' ? 'geekblue' : undefined}>
+                      {r.engine === 'nuclei' ? (execProfile === 'http-basic-v1' ? 'Nuclei 原文' : 'Nuclei') : '原生'}
+                    </Tag>
+                  </Tooltip>
+                  <Severity value={r.severity} />
+                </Space>
+              )
+            },
           },
         ]
       : []),
@@ -1397,32 +1401,32 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
               >
                 导入 YAML PoC
               </Button>
-              <Button icon={<FolderOpenOutlined />} onClick={() => setPocView('upstream')}>
-                上游待审目录
-              </Button>
             </Space>
           </section>
 
-          <section className="fp-funnel-grid" aria-label="PoC 模板管理漏斗" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+          <section className="metric-grid" aria-label="PoC 模板管理漏斗">
             <div className="metric-card">
-              <div className="metric-label">已启用可执行 PoC</div>
-              <div className="metric-value">{number(overview.data?.poc_templates?.library_enabled || 0)}</div>
-              <div className="metric-sub">http-basic-v1 {number(overview.data?.poc_templates?.http_basic_enabled ?? data.data?.poc_counts?.http_basic_v1 ?? 0)} 条 · 仅按命中产品派发</div>
+              <span>已启用可执行 PoC</span>
+              <b>{number(overview.data?.poc_templates?.library_enabled || 0)}</b>
+              <small>
+                http-basic-v1 已启用 {number(overview.data?.poc_templates?.http_basic_enabled ?? data.data?.poc_counts?.http_basic_enabled ?? 0)} / 入库{' '}
+                {number(overview.data?.poc_templates?.http_basic_total ?? data.data?.poc_counts?.http_basic_v1 ?? 0)} 条 · 仅按命中产品派发
+              </small>
             </div>
             <div className="metric-card">
-              <div className="metric-label">已入库未启用 PoC</div>
-              <div className="metric-value">{number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))}</div>
-              <div className="metric-sub">已入库共 {number(overview.data?.poc_templates?.library_total || 0)} 条 · 需显式启用</div>
+              <span>已入库未启用 PoC</span>
+              <b>{number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))}</b>
+              <small>已入库共 {number(overview.data?.poc_templates?.library_total || 0)} 条 · 需显式启用</small>
             </div>
             <div className="metric-card">
-              <div className="metric-label">上游 http-basic-v1 兼容</div>
-              <div className="metric-value">{number(overview.data?.poc_templates?.upstream_compatible_count || 0)}</div>
-              <div className="metric-sub">可直接审阅并启用为隔离 PoC</div>
+              <span>上游 http-basic-v1 兼容</span>
+              <b>{number(overview.data?.poc_templates?.upstream_compatible_count || 0)}</b>
+              <small>可直接审阅并启用为隔离 PoC</small>
             </div>
             <div className="metric-card fp-poc-metric">
-              <div className="metric-label">上游待审核目录</div>
-              <div className="metric-value">{number(overview.data?.poc_templates?.upstream_catalog_total || 0)}</div>
-              <div className="metric-sub">catalog_only · 绝不自动执行</div>
+              <span>上游待审核目录</span>
+              <b>{number(overview.data?.poc_templates?.upstream_catalog_total || 0)}</b>
+              <small>catalog_only · 绝不自动执行</small>
             </div>
           </section>
         </>
