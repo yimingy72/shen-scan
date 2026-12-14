@@ -1,0 +1,31 @@
+[Unit]
+Description=Shen-Scan YMICP ICP Query Sidecar
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=scanplatform
+Group=scanplatform
+WorkingDirectory=/opt/scan-platform/ymicp
+StateDirectory=shen-ymicp
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=HOME=/var/lib/shen-ymicp
+Environment=YMICP_QUERY_HARD_TIMEOUT_SECONDS=43
+Environment=YMICP_WARMUP_HARD_TIMEOUT_SECONDS=40
+EnvironmentFile=/opt/scan-platform/icw.env
+ExecStart=/opt/scan-platform/ymicp/venv/bin/python -u /opt/scan-platform/ymicp/icpApi.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGINT
+MemoryMax=350M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/scan-platform/ymicp
+
+[Install]
+WantedBy=multi-user.target

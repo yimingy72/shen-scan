@@ -1,0 +1,47 @@
+[Unit]
+Description=YMICP ICP query adapter (ICP_Query + workbench patches)
+Documentation=file:///opt/ymicp/README.md
+After=network-online.target
+Wants=network-online.target
+# A crash loop should stay visible in journalctl instead of hitting systemd's
+# default start limit and staying dead until an operator intervenes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ymicp
+Group=ymicp
+WorkingDirectory=/opt/ymicp
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=HOME=/opt/ymicp
+# Defaults; /etc/default/ymicp overrides these when present.
+Environment=DATABASE_URL=postgresql://workbench:workbench@127.0.0.1:5432/workbench
+Environment=ICP_PROXY_CONTROL_TOKEN=asset-workbench-local
+# Keep below the backend page/warmup timeouts:
+# backend/app/miit.py ICP_PAGE_TIMEOUT_SECONDS=45, ICP_WARMUP_TIMEOUT_SECONDS=45.
+Environment=YMICP_QUERY_HARD_TIMEOUT_SECONDS=43
+Environment=YMICP_WARMUP_HARD_TIMEOUT_SECONDS=40
+# EnvironmentFile is read after Environment=, so site overrides win.
+EnvironmentFile=-/etc/default/ymicp
+
+# Entry point from Dockerfile.ymicp CMD ["python3", "icpApi.py"].
+ExecStart=/opt/ymicp/venv/bin/python -u /opt/ymicp/icpApi.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGINT
+SyslogIdentifier=ymicp
+LimitNOFILE=65535
+UMask=0027
+
+# Hardening: no privilege escalation, no home access, writes limited to the
+# application directory (logs/config.yml) under /opt.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

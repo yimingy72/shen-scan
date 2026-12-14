@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"strconv"
@@ -61,6 +62,11 @@ type Server struct {
 	storage          storageStatusCache
 	defaultAdminUser string
 	authRate         loginRateLimiter
+
+	icwMu       sync.RWMutex
+	icwUpstream *url.URL
+	icwSecret   string
+	icwProxy    *httputil.ReverseProxy
 }
 
 func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Server, error) {
@@ -123,7 +129,7 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		clockDomain = "process-" + newID()
 		slog.Warn("PostgreSQL clock domain unavailable", "error", err)
 	}
-	return &Server{
+	srv := &Server{
 		db:               db,
 		clockDomain:      clockDomain,
 		adminHash:        sha256.Sum256([]byte(adminToken)),
@@ -133,7 +139,13 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		cancel:           cancel,
 		sourceRunning:    make(map[string]bool),
 		defaultAdminUser: defaultAdminUser,
-	}, nil
+	}
+	if err := srv.configureICWFromEnv(); err != nil {
+		cancel()
+		db.Close()
+		return nil, err
+	}
+	return srv, nil
 }
 
 func (s *Server) Close() {
@@ -257,7 +269,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/tasks/{id}/batches", s.worker(s.submitBatch))
 	mux.HandleFunc("POST /api/tasks/{id}/complete", s.worker(s.completeTask))
 	mux.HandleFunc("POST /api/tasks/{id}/release", s.worker(s.releaseTask))
-	handler := gzipJSON(recoverer(mux))
+	// Mount /api/icw/ outside gzipJSON so SSE streams flush immediately without buffering.
+	apiMux := http.NewServeMux()
+	apiMux.Handle("/api/icw/", recoverer(http.HandlerFunc(s.admin(s.handleICWProxy))))
+	apiMux.Handle("/api/icw", recoverer(http.HandlerFunc(s.admin(s.handleICWProxy))))
+	apiMux.Handle("/", gzipJSON(recoverer(mux)))
+	var handler http.Handler = apiMux
 	if os.Getenv("SCAN_HTTP_TIMING") != "true" {
 		return handler
 	}
@@ -354,6 +371,10 @@ func acceptsGzip(value string) bool {
 type responseStats struct {
 	http.ResponseWriter
 	status, bytes int
+}
+
+func (w *responseStats) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 func (w *responseStats) WriteHeader(code int) {

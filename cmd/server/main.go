@@ -38,6 +38,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer server.Close()
+	if err := server.ConfigureICW(control.ServerConfig{
+		ICWUpstreamURL:        strings.TrimSpace(os.Getenv("SCAN_ICW_UPSTREAM_URL")),
+		ICWInternalAuthSecret: strings.TrimSpace(os.Getenv("ICW_INTERNAL_PROXY_SECRET")),
+	}); err != nil {
+		slog.Error("configure icw proxy", "error", err)
+		os.Exit(1)
+	}
 	downloadDirectory := strings.TrimSpace(os.Getenv("SCAN_DOWNLOAD_DIR"))
 	if downloadDirectory == "" {
 		if info, statErr := os.Stat("downloads"); statErr == nil && info.IsDir() {
