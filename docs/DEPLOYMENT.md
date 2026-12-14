@@ -12,16 +12,21 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 1. 若 `/opt/scan-platform/tls/` 下尚无证书，则自动生成 Root CA 与带 `--host` SAN 的 HTTPS 服务端证书，并校验后将公开 CA 同步到 `downloads/shen-scan-ca.crt`（原地升级时自动保留已有证书与私钥）。
 2. 仅生成/保留精简核心 `runtime.env`（`DATABASE_URL`、`SCAN_ADMIN_USERNAME`、`SCAN_ADMIN_PASSWORD`、`SCAN_JOIN_TOKEN`、`SCAN_LISTEN_ADDR`、`SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE`、`SCAN_DOWNLOAD_DIR`、`SCAN_STATIC_DIR`），并将初始账号密码写入 `0600` 的 `/opt/scan-platform/admin-credentials`，**不写入任何 `SCAN_CLOUD_*` / `SCAN_POOL_ID` / `SCAN_AGENT_PACKAGE_*` 云环境变量**；原地升级会备份并完整保留已有配置、管理员账号与数据库数据。
 3. 原子部署 `scan-server`、`tools/fingerprint-worker`、`web/dist` 与 `downloads/scan-agent-linux-amd64.tar.gz`，安装 `scan-platform.service` 并检查 `/api/health`。
-4. **默认安装本机 Worker（`scan-agent.service`）与 Chrome 隔离运行环境**（在 Linux amd64 + root/systemd 环境下默认开启）：
+4. **默认部署信息收集工作台（ICW + YMICP）**（检测到可用的 Python >= 3.11 与 `venv/ensurepip` 时自动启用，推荐 **Python 3.12+**）：
+   - 将 `services/icw` 与 `services/ymicp` 分别部署至 `/opt/scan-platform/icw` 和 `/opt/scan-platform/ymicp` 的独立虚拟环境（`icw/venv`、`ymicp/venv`）。
+   - 生成/保留 `0600` 的 `/opt/scan-platform/icw.env`（含 `ICW_DB_SCHEMA=icw`、`ICW_INTERNAL_PROXY_SECRET`、`SUBDOMAIN_CREDENTIALS_KEY`、`ICP_PROXY_CONTROL_TOKEN`、`MIIT_API_URL`、`YMICP_BASE_URL`），并在控制面 `runtime.env` 自动补齐 `SCAN_ICW_UPSTREAM_URL=http://127.0.0.1:8000` 与同一 `ICW_INTERNAL_PROXY_SECRET`。
+   - 安装并启动 `shen-ymicp.service`、`shen-icw-api.service` 与 `shen-icw-worker.service`，并探测 `http://127.0.0.1:8000/api/health`。可使用 `--without-icw` 跳过，或 `--with-icw` 强制校验 Python 环境。
+5. **默认安装本机 Worker（`scan-agent.service`）与 Chrome 隔离运行环境**（在 Linux amd64 + root/systemd 环境下默认开启）：
    - 按顺序查找本机 Agent 产物：**① `<release-dir>/scan-agent-linux-amd64.tar.gz`** → **② `<install-dir>/downloads/scan-agent-linux-amd64.tar.gz`** → **③ 本地构建二进制**（`bin/scan-agent`、`bin/web-probe-worker`、`bin/fingerprint-worker` 及可选 `bin/masscan/masscan`、`bin/nuclei/nuclei`、`bin/httpx/httpx`）。
    - 安装系统 `nmap`（若缺失），并在 `/opt/scan-platform/agent/agent.env`（`0600`）写入 `AGENT_CONTROL_URL`、`AGENT_CA_FILE`（公开 Root CA）、与控制面同步的 `SCAN_JOIN_TOKEN`、`AGENT_METADATA_URL=off`、`AGENT_INSTANCE_ID` 回退标识及工具路径。
    - 调用仓库官方浏览器隔离安装器 `deploy/browser/install.sh` 安装 Chrome、中文字体与 `/usr/local/libexec/shen-browser-chrome`（受 `SCAN_BROWSER_INSTALL_TIMEOUT` 限制，默认 `15m`），使本机节点开箱即以 `browser_ready=true` 注册；若浏览器安装失败或超时，将降级输出警告，**不会阻塞控制面或本机 Agent 启动**。
    - 可选跳过参数：`--skip-local-agent`（仅部署控制面，不安装本机 `scan-agent.service`）和 `--skip-local-browser`（安装本机 `scan-agent.service`，但跳过 Chrome 与隔离启动器安装）。
-   - 原地升级会完整保留已有数据库管理员账号、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启 `scan-agent.service`（若已安装）。
+   - 原地升级会完整保留已有数据库管理员账号、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`icw.env`、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启相关 systemd 服务（若已安装）。
 
-部署完成后直接通过 HTTPS 打开平台工作台 -> **Workers -> 节点**：
-- **手动节点模式（默认）**：已注册的本机节点在 **Workers -> 节点** 中可见，点击「**启用调度**」即可立即开始本机扫描。
-- **阿里云弹性调度**：前往 **Workers -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可热切换至 `aliyun` 模式，无需修改服务器环境变量或重启控制面。
+部署完成后直接通过 HTTPS 打开平台工作台（左侧分「信息收集」与「资产测绘」两组）：
+- **信息收集工作台**：进入 **信息收集 -> 源与代理池** 配置代理节点与 37 源子域名凭据后，即可在 **情报总览 / 情报任务** 发起企业穿透、ICP 备案查询与子域名收集，并通过「一键送扫」导入资产测绘。
+- **手动节点模式（默认）**：已注册的本机节点在 **资产测绘 -> 节点与设置 -> 节点** 中可见，点击「**启用调度**」即可立即开始本机扫描。
+- **阿里云弹性调度**：前往 **资产测绘 -> 节点与设置 -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可热切换至 `aliyun` 模式，无需修改服务器环境变量或重启控制面。
 
 ## 控制面
 
@@ -41,10 +46,88 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 | `SCAN_CONTROL_CA_FILE` | 可选覆盖：Worker 初始化信任的公开 CA 文件；留空时自动按序探测 `tls/ca.crt`、`downloads/shen-scan-ca.crt`、`downloads/ca.crt`、`SCAN_TLS_CERT`（严格校验不含私钥） |
 | `SCAN_CREDENTIAL_KEY_FILE` | 云凭据加密密钥文件；默认 `data/cloud-credentials.key`（自动创建 `0600`） |
 | `SCAN_CLOUD_PROVIDER` | 默认 `auto`（启动时若库中已有阿里云账号则自动启用 `aliyun`，否则以 `manual` 兜底并允许在平台直接配置阿里云）；显式设为 `manual` 可锁定手动模式，设为 `aliyun` 可锁定云模式 |
+| `SCAN_ICW_UPSTREAM_URL` | 可选：信息收集工作台 API 上游地址（一键部署自动写入 `http://127.0.0.1:8000`）；留空时禁用 `/api/icw/*` 代理，`/api/icw/health` 返回 `{"enabled":false,"status":"disabled"}` |
+| `ICW_INTERNAL_PROXY_SECRET` | 控制面与 ICW API 之间的内网共享密钥；开启代理时须与 `icw.env` 中同名变量一致，由控制面注入 `X-Shen-Internal-Auth` 头（同时剥离外部伪造头） |
 
 参考 `deploy/scan-platform.service` 部署时，创建独立 `scanplatform` 用户，将程序放入 `/opt/scan-platform/scan-server`，环境文件放入 `/opt/scan-platform/runtime.env`，并确保该用户可读证书和静态文件、可写 `data/`。环境文件、凭据密钥及 TLS 私钥应限制权限。不要用示例令牌暴露服务。
 
-在已有服务器部署时选择独立目录和端口。数据库端口默认仅绑定回环地址。若使用反向代理，需要将 `/api/`、前端静态文件和 `/downloads/` 正确转发；公开下载目录内只放可发布的包与源码。
+在已有服务器部署时选择独立目录和端口。数据库端口默认仅绑定回环地址。若使用反向代理，需要将 `/api/`、前端静态文件和 `/downloads/` 正确转发（`/api/icw/` 须单独关闭缓冲以支持 SSE，详见下文）；公开下载目录内只放可发布的包与源码。
+
+## 信息收集工作台与 YMICP 部署（ICW + YMICP）
+
+信息收集工作台（`services/icw`）与工信部 ICP 备案侧车（`services/ymicp`）采用**裸机 systemd + 独立 Python venv** 运行，与资产测绘控制面共用同一个 PostgreSQL 实例，并通过 `ICW_DB_SCHEMA=icw` 自动隔离在独立 `icw` Schema 下；外部用户统一通过控制面的 `/api/icw/*` 网关访问，无需将 Python 服务端口暴露到公网。
+
+### 1. Systemd 单元与数据库兼容性
+
+仓库 [`deploy/systemd/`](../deploy/systemd) 提供三个配套单元模板（由 `deploy/deploy-platform.sh` 自动渲染安装到 `/etc/systemd/system/`，以 `scanplatform` 用户与 `ProtectSystem=strict` 沙箱运行）：
+
+| 服务单元 | 源码 / 入口 | 监听 / 职责 | 关键默认参数 |
+|---|---|---|---|
+| `shen-ymicp.service` | `services/ymicp`（`icpApi.py`） | 仅监听 `127.0.0.1:16181`，提供 ICP 备案查询、JSL/验证码解析与共享预算协同 | `MemoryMax=350M`、`YMICP_QUERY_HARD_TIMEOUT_SECONDS=43`、`YMICP_WARMUP_HARD_TIMEOUT_SECONDS=40` |
+| `shen-icw-api.service` | `services/icw/app/main.py` | Uvicorn 单进程监听 `127.0.0.1:8000`，提供 `/api/health`、`/api/v1/*` 与 SSE 事件流 | `MemoryMax=300M`、`DATABASE_POOL_MIN_SIZE=1`、`DATABASE_POOL_MAX_SIZE=6`、`--workers 1` |
+| `shen-icw-worker.service` | `services/icw/app/worker.py` | 后台消费企业发现/股权穿透/ICP、子域名收集与代理池探测任务 | `MemoryMax=500M`、`WORKER_CONCURRENCY=1`、`SUBDOMAIN_WORKER_CONCURRENCY=1`、`DATABASE_POOL_MAX_SIZE=8` |
+
+三个单元在 `[Unit]` 段均配置 `After=network-online.target postgresql.service docker.service` 软排序（不使用强绑定 `Requires=`/`BindsTo=`）：
+- 使用**本机系统 PostgreSQL** 时，会在 `postgresql.service` 后启动；
+- 使用 `deploy/compose.yaml` **Docker Compose PostgreSQL**（`127.0.0.1:15439`）时，会在 `docker.service` 后启动；
+- 使用**外部托管 PostgreSQL**（通过 `--database-url` 指定）时，不会因本机未安装 `postgresql.service` 而阻塞或失败。
+
+### 2. Python 3.12+ 依赖准备
+
+`services/icw/pyproject.toml` 声明 `requires-python = ">=3.12"`（`deploy/deploy-platform.sh` 按序探测 `python3.12`、`python3.11`、`python3`，可用 `ICW_PYTHON=/path/to/python3.12` 显式指定）。
+
+Ubuntu 22.04 默认自带 Python 3.10，部署前可通过 `deadsnakes` PPA 安装 Python 3.12、venv 及基础 C 编译工具（供 `quickjs` 等包构建）：
+
+```bash
+sudo apt-get update
+sudo apt-get install -y software-properties-common
+sudo add-apt-repository -y ppa:deadsnakes/ppa
+sudo apt-get update
+sudo apt-get install -y python3.12 python3.12-venv python3.12-dev gcc
+```
+
+部署脚本会分别为 `/opt/scan-platform/icw/venv`（安装 `services/icw/requirements.txt`）与 `/opt/scan-platform/ymicp/venv`（安装 `services/ymicp/requirements-ymicp.txt`）创建隔离虚拟环境，并通过 requirements SHA-256 标记避免重复安装（设置 `ICW_FORCE_DEPS=1` 可强制重装）。
+
+### 3. `icw.env` 与内网共享密钥
+
+`shen-ymicp`、`shen-icw-api` 与 `shen-icw-worker` 共用 `/opt/scan-platform/icw.env`（权限 `0600`，属主 `scanplatform:scanplatform`），核心变量如下：
+
+| 变量 | 说明 |
+|---|---|
+| `DATABASE_URL` | PostgreSQL 连接串（由 `deploy-platform.sh` 自动同步自 `runtime.env`） |
+| `ICW_DB_SCHEMA` | ICW 独立 Schema 名称，默认 `icw`（自动创建并设置 `search_path=icw,public`） |
+| `ICW_INTERNAL_PROXY_SECRET` | **内网共享密钥**：必须与控制面 `runtime.env` 中的 `ICW_INTERNAL_PROXY_SECRET` 完全一致。控制面转发 `/api/icw/*` 时注入 `X-Shen-Internal-Auth`；`shen-icw-api` 对所有 `/api/v1/*` 强制校验该请求头，未通过返回 `401` |
+| `SUBDOMAIN_CREDENTIALS_KEY` | Fernet 对称加密密钥，用于加密持久化 37 源子域名数据源凭据（`shen-icw-api` 与 `shen-icw-worker` 必须使用同一密钥，请与数据库一并备份） |
+| `ICP_PROXY_CONTROL_TOKEN` | YMICP / ICW 共享 ICP 预算协调控制令牌 |
+| `MIIT_API_URL` / `YMICP_BASE_URL` | YMICP 侧车回环地址，默认 `http://127.0.0.1:16181` |
+
+> [!CAUTION]
+> 切勿将 `shen-icw-api`（`127.0.0.1:8000`）或 `shen-ymicp`（`127.0.0.1:16181`）直接绑定 `0.0.0.0` 对公网暴露；公网统一经 `scan-server` 的 `/api/icw/*` Cookie+CSRF 鉴权反代访问。
+
+### 4. Nginx 前置反代 SSE 零缓冲配置
+
+控制面 `scan-server` 内部已将 `/api/icw/` 独立挂载于 `gzipJSON` 之外（`FlushInterval: -1`、`DisableCompression: true`），并对 `text/event-stream` 响应附加 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`。若在控制面（如 `:8443`）前置 Nginx / OpenResty 反向代理，必须为 `/api/icw/` 单独关闭响应缓冲和 gzip 并增大读超时，以保障企业/子域名任务实时 SSE 流（`/events`）即时到达浏览器：
+
+```nginx
+location ^~ /api/icw/ {
+    proxy_pass https://127.0.0.1:8443;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Connection "";
+
+    # 强制关闭响应缓冲与压缩，保障 SSE 实时事件流推送
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_request_buffering off;
+    gzip off;
+    chunked_transfer_encoding on;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+```
 
 ## 阿里云
 
@@ -119,7 +202,7 @@ Agent 参数需要配置在 Worker 环境中，不是控制面 `.env` 的通用�
 
 ## 备份与停止
 
-备份 PostgreSQL、云凭据加密密钥和部署配置；只备份数据库而丢失密钥，会导致保存的云凭据无法恢复。运行环境文件和密钥不应进入 Git。
+备份 PostgreSQL（包含资产测绘 `public` Schema 与信息收集 `icw` Schema）、云凭据加密密钥（`data/cloud-credentials.key`）、`icw.env`（含 `SUBDOMAIN_CREDENTIALS_KEY` 与 `ICW_INTERNAL_PROXY_SECRET`）和 `runtime.env` 等部署配置；只备份数据库而丢失加密密钥，会导致保存的云凭据或子域名数据源凭据无法恢复。运行环境文件和密钥不应进入 Git。
 
 停止节点池后等待排空，并检查云端实例已经释放。仅停止控制面或 Agent 进程不等价于停止 ECS 计费。网络资源可保留供下次复用；删除云账号或卸载程序不会自动清理所有云资源。
 

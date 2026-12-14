@@ -1,12 +1,13 @@
 # API 摘要
 
-API 前缀为 `/api`，请求及响应使用 JSON。除健康检查（`GET /api/health`）和登录（`POST /api/auth/login`）外，管理员接口统一校验 `HttpOnly; SameSite=Lax` `shen_session` Cookie 会话（变更请求需携带同源校验头 `X-Requested-With: XMLHttpRequest`；不再接受静态 `Authorization: Bearer` 管理令牌）。错误响应为 `{"error":"原因"}`。
+API 前缀为 `/api`，请求及响应使用 JSON（SSE 实时流除外）。除健康检查（`GET /api/health`）、登录（`POST /api/auth/login`）、登出（`POST /api/auth/logout`）和当前会话查询（`GET /api/auth/me`）外，全部管理员接口（含 `/api/icw/*` 信息收集网关）统一校验 `HttpOnly; SameSite=Lax` `shen_session` Cookie 会话（变更请求 `POST/PUT/PATCH/DELETE` 须通过同源 CSRF 校验，推荐携带 `X-Requested-With: XMLHttpRequest`；不再接受静态 `Authorization: Bearer` 管理令牌）。错误响应为 `{"error":"原因"}`（ICW 上游错误可能同时包含 `detail` 与结构化 `error` 对象）。
 
 ## 管理接口
 
 | 方法与路径 | 用途 |
 |---|---|
 | `GET /api/health` | 控制面及数据库健康 |
+| `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`POST /api/auth/change-password` | 管理员账号密码登录、注销、会话检查与改密（改密使其他会话失效） |
 | `GET /api/scheduler/status` | HTTP共享许可额度、阶段队列和未来批次调优信息 |
 | `POST /api/runs` | 创建扫描任务 |
 | `GET /api/runs?summary=true` | 列表摘要，仅含前 2 条输入和真实 `input_count` |
@@ -76,6 +77,39 @@ HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason
 结果导出沿用列表的有效观测与独立阳性凭证语义，在一个只读数据库快照内读取全部分页。JSON 的 `target_quality` 保存全部目标质量，`items` 保存所选结果；CSV 的 `record_type` 区分质量行与结果行，`details_json` 保存结构化摘要。`complete:true` / `export_complete:true` 仅表示导出文件生成完整，扫描质量看目标的 `port_coverage`、状态和错误。导出不含原始 HTTP 报文、截图字节或凭据。生成失败不返回成功附件。
 
 删除请求体为空。`completed/partial/failed/cancelled` 且所有关联执行已停止才允许删除；`paused`、queued/leased 工作、有效许可或任何未释放配额返回409。成功返回 `{"deleted":true,"run_id":"..."}`；不存在返回404。共享规则库和指纹包保留。删除不会立即压缩数据库文件，也没有默认自动保留期。复制任务通过读取完整 `GET /api/runs/{id}` 后新建实现，不修改或重启原run。
+
+## 信息收集工作台网关（`/api/icw/*`）
+
+控制面 [`internal/control/icw_proxy.go`](../internal/control/icw_proxy.go) 与 [`internal/control/server.go`](../internal/control/server.go) 为信息收集工作台（`services/icw`）提供统一鉴权反向代理网关，对外不单独暴露 Python 端口：
+
+### 网关认证、头清洗与流式行为
+
+1. **统一会话与 CSRF 鉴权**：`/api/icw` 与 `/api/icw/*` 全部套用控制面 `s.admin` 中间件，强制校验 `shen_session` Cookie；所有变更请求（`POST` / `PUT` / `PATCH` / `DELETE`）必须携带 `X-Requested-With: XMLHttpRequest`（或满足同源 `Origin` / `Sec-Fetch-Site` 校验）。静态 Bearer Token 或未登录请求返回 `401`。
+2. **内部认证头清洗与注入**：转发至 `SCAN_ICW_UPSTREAM_URL` 前，反代强制剥离客户端传入的 `Authorization`、`Cookie` 与外部伪造的 `X-Shen-Internal-Auth`；当配置了 `ICW_INTERNAL_PROXY_SECRET` 时，仅由控制面注入真实的 `X-Shen-Internal-Auth` 头。上游 `shen-icw-api` 校验不匹配时拒绝 `401`。
+3. **路径重写与服务不可用（`503`）**：
+   - `GET /api/icw/health` 重写为上游 `GET /api/health`；若未配置 `SCAN_ICW_UPSTREAM_URL`，控制面直接返回 `200 {"enabled":false,"status":"disabled"}`；已配置但上游不可达时返回 `503 {"error":"information collection service unavailable"}`。
+   - `/api/icw` 或 `/api/icw/` 重写为上游 `/api/v1/`；其余 `/api/icw/<path>` 重写为上游 `/api/v1/<path>` 并透传查询参数。
+   - 未配置 `SCAN_ICW_UPSTREAM_URL` 时，除 `/api/icw/health` 外的任意 `/api/icw/*` 请求均返回 `503 {"error":"information collection service not configured"}`；上游不可达或连接超时返回 `503 {"error":"information collection service unavailable"}`。
+4. **绕过 gzip 缓冲支持 SSE**：控制面将 `/api/icw` 与 `/api/icw/` 独立挂载于 `gzipJSON` 压缩层之外（`FlushInterval: -1`、`DisableCompression: true`）。当路径以 `/events` 结尾或 `Accept` 含 `text/event-stream` 时，清除请求 `Accept-Encoding` 并取消写入超时（`SetWriteDeadline(time.Time{})`），响应头强制设置 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`，支持通过 `Last-Event-ID` 断点续传。
+
+### 主要 `/api/icw/*` 路由族
+
+| 路由族与路径 | 方法 | 说明 |
+|---|---|---|
+| `/api/icw/health` | `GET` | ICW 服务及 `SUBDOMAIN_CREDENTIALS_KEY` 可用性探活；未启用返回 `200 {"enabled":false,"status":"disabled"}` |
+| `/api/icw/overview` | `GET` | 信息收集总览统计、活跃任务快照、近期任务与代理池概要 |
+| `/api/icw/history`、`/api/icw/history/batch-delete`、`/api/icw/icp-domain-runs` | `GET` / `POST` | 统一情报任务台账分页检索（`keyword`/`status`/`kind`）、批量删除与可用于子域名任务的 ICP 域名历史 |
+| `/api/icw/collection-runs`、`/api/icw/collection-runs/{id}`、`.../cancel`、`.../batch-delete` | `GET` / `POST` / `DELETE` | 创建、查询、取消与删除企业发现/股权穿透/ICP 备案异步任务 |
+| `/api/icw/collection-runs/{id}/results`、`.../progress`、`.../events` | `GET` | 分页股权/ICP 结果、阶段进度与 SSE 实时事件流（`delta` / `progress` / `done` / `error`） |
+| `/api/icw/collection-runs/{id}/icp-companies`、`.../retry-icp` | `GET` / `POST` | 按 `all/missing/pending/empty` 查看企业 ICP 状态，对缺失或失败企业发起补查子任务 |
+| `/api/icw/queries`、`/api/icw/queries/{id}` | `POST` / `GET` | 同步执行企业查询及获取完整企业投资/ICP 结果快照（含事件游标） |
+| `/api/icw/subdomain-runs`、`/api/icw/subdomain-runs/{id}`、`.../cancel` | `GET` / `POST` / `DELETE` | 创建（手动域名或 `source_run_ids`，上限 200 主域名）、查询、取消与删除子域名任务 |
+| `/api/icw/subdomain-runs/{id}/results`、`.../sources`、`.../progress`、`.../events` | `GET` | 子域名分页结果（支持 `view=all\|web\|wildcard`、`http_alive=all\|alive\|dead`、`source`、`after_id`）、分源执行明细、阶段进度与 SSE 流（`result` / `progress` / `done` / `error`） |
+| `/api/icw/proxy-pool`、`/api/icw/proxy-pool/manual`、`/api/icw/proxy-pool/{id}`、`.../batch-delete`、`.../cleanup`、`.../probe` | `GET` / `POST` / `PATCH` / `DELETE` | 通用自动代理池列表筛选（`status`/`source`/`protocol`/`region`/`capability`/`keyword`）、手动入池、人工准入审批（`PATCH` `approved`）、探活与清理 |
+| `/api/icw/proxy-pool/queries`、`.../queries/{id}/run`、`/api/icw/proxy-pool/hunter/balance`、`/api/icw/proxy-pool/settings` | `GET` / `POST` / `PUT` / `DELETE` | Hunter 代理采集语法管理与运行、积分余额查询及代理池自动抓取/探活策略设置 |
+| `/api/icw/proxy-sources`、`.../refresh-all`、`.../{id}/refresh`、`/api/icw/proxy-source-runs` | `GET` / `PATCH` / `POST` | 代理开源聚合源启停/刷新周期配置、全量或单源刷新入队及采集运行历史 |
+| `/api/icw/settings`、`/api/icw/settings/manual-proxies/*`、`/api/icw/settings/subdomain-api` | `GET` / `POST` / `PUT` / `DELETE` | 代理与子域名 API 设置概览、ICP/天眼查手动代理增删改/批量导入/启停/测活（`tyc_ok`） |
+| `/api/icw/settings/subdomain-sources`、`.../{id}`、`.../{id}/credentials`、`.../{id}/test`、`.../test-batch` | `GET` / `PATCH` / `DELETE` / `POST` | 37 源子域名配置中心：列表、按 `If-Match` 乐观锁更新 `enabled`/`proxy_mode`/`credentials`、清空凭据及单源/批量连通性与凭据测试 |
 
 ## Worker 维护
 
