@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Empty, Tag } from 'antd'
-import { ApiOutlined, CloudServerOutlined } from '@ant-design/icons'
-import { number } from '../ui'
-import { IcwApiClient, IcwApiError } from './icwApi'
+import { useCallback, useMemo, useState } from 'react'
+import { IcwApiClient } from './icwApi'
 import type { IntelInfraTab } from './route'
-import type { SettingsOverviewResponse, SourceCatalog } from './icwTypes'
+import { IcwInfraClient } from './infra/infraApi'
+import { ProxyPoolTab } from './infra/ProxyPoolTab'
+import { SubdomainSourcesTab } from './infra/SubdomainSourcesTab'
+import './infra/infra.css'
 
 export function IntelInfraPage({
   icw,
@@ -17,33 +17,22 @@ export function IntelInfraPage({
   active: boolean
   onChangeTab: (next: IntelInfraTab) => void
 }) {
-  const [settings, setSettings] = useState<SettingsOverviewResponse>()
-  const [catalog, setCatalog] = useState<SourceCatalog>()
+  const [refreshNonce, setRefreshNonce] = useState(0)
 
-  useEffect(() => {
-    if (!active) return
-    const controller = new AbortController()
-    void Promise.all([
-      icw.getSettingsOverview(controller.signal).catch((err) => {
-        if (err instanceof IcwApiError && err.status === 401) throw err
-        return undefined
-      }),
-      icw.getSourceCatalog(controller.signal).catch((err) => {
-        if (err instanceof IcwApiError && err.status === 401) throw err
-        return undefined
-      }),
-    ])
-      .then(([s, c]) => {
-        if (controller.signal.aborted) return
-        if (s) setSettings(s)
-        if (c) setCatalog(c)
-      })
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [icw, active])
+  const handleUnauthorized = useCallback(() => {
+    // Delegate 401 handling back through the shared Workspace IcwApiClient
+    // without modifying icwApi.ts or Workspace.tsx.
+    void icw.getHealth().catch(() => undefined)
+  }, [icw])
 
-  const supportedSources = catalog?.items.filter((s) => s.availability !== 'retired') ?? []
-  const enabledSources = supportedSources.filter((s) => s.enabled && s.eligible)
+  const infra = useMemo(
+    () => new IcwInfraClient('/api/icw', handleUnauthorized, icw.signal),
+    [handleUnauthorized, icw.signal],
+  )
+
+  const bumpRefresh = useCallback(() => {
+    setRefreshNonce((n) => n + 1)
+  }, [])
 
   return (
     <>
@@ -68,41 +57,23 @@ export function IntelInfraPage({
           </button>
         </div>
         <span className="bar-spacer" />
-        <Tag color="blue">Phase 3 完整配置中心开发中</Tag>
+        <span className="muted">统一代理路由调度与 37 源凭据中心</span>
       </div>
 
       {tab === 'proxies' ? (
-        <section className="table-panel icw-unavailable-panel">
-          <Empty
-            image={<CloudServerOutlined className="icw-unavailable-icon" />}
-            description={
-              <div className="icw-unavailable-copy">
-                <strong>出口代理池配置中心（Phase 3 接入）</strong>
-                <p className="muted">
-                  当前可用路由出口：{number(settings?.proxy_summary?.total_routable ?? 0)} 个
-                  （国内 {number(settings?.proxy_summary?.cn_routable ?? 0)} · 全局{' '}
-                  {number(settings?.proxy_summary?.global_routable ?? 0)} · 手动代理{' '}
-                  {number(settings?.manual_proxies.length ?? 0)} 条）。
-                </p>
-              </div>
-            }
-          />
-        </section>
+        <ProxyPoolTab
+          infra={infra}
+          active={active && tab === 'proxies'}
+          refreshNonce={refreshNonce}
+          onRequestRefresh={bumpRefresh}
+        />
       ) : (
-        <section className="table-panel icw-unavailable-panel">
-          <Empty
-            image={<ApiOutlined className="icw-unavailable-icon" />}
-            description={
-              <div className="icw-unavailable-copy">
-                <strong>37 源子域名与密钥配置中心（Phase 3 接入）</strong>
-                <p className="muted">
-                  当前可用数据源：{number(enabledSources.length)} / {number(supportedSources.length)} 个
-                  （免密源开箱即用，Fernet 加密密钥管理将在 Phase 3 完整迁移）。
-                </p>
-              </div>
-            }
-          />
-        </section>
+        <SubdomainSourcesTab
+          infra={infra}
+          active={active && tab === 'sources'}
+          refreshNonce={refreshNonce}
+          onRequestRefresh={bumpRefresh}
+        />
       )}
     </>
   )
