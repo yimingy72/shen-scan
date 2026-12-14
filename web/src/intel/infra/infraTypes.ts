@@ -209,6 +209,8 @@ export interface HunterBalance {
   egress: string
 }
 
+export type HunterEgressMode = 'proxy' | 'direct'
+
 export interface ProxyPoolSettings {
   hunter_key_masked: string
   has_hunter_key: boolean
@@ -217,6 +219,9 @@ export interface ProxyPoolSettings {
   probe_concurrency: number
   failure_threshold: number
   cleanup_days: number
+  hunter_source_daily_max_points?: number
+  hunter_egress_mode?: HunterEgressMode
+  allow_direct_bootstrap?: boolean
   last_fetch_at?: string | null
   last_probe_at?: string | null
   last_error: string
@@ -230,6 +235,9 @@ export interface ProxyPoolSettingsUpdate {
   probe_concurrency?: number
   failure_threshold?: number
   cleanup_days?: number
+  hunter_source_daily_max_points?: number
+  hunter_egress_mode?: HunterEgressMode
+  allow_direct_bootstrap?: boolean
 }
 
 export interface ProxySourceStats {
@@ -245,6 +253,10 @@ export interface ProxySourceStats {
   cn_ok?: number
   survival_rate?: number
   p50_ms?: number | null
+  error?: string
+  reason_message?: string
+  skipped_reasons?: string[]
+  egress_used?: string
 }
 
 export interface ProxySource {
@@ -261,6 +273,10 @@ export interface ProxySource {
   last_run_at?: string | null
   next_due_at?: string | null
   last_error: string
+  effective_daily_max_points?: number
+  egress_mode?: HunterEgressMode
+  allow_direct_bootstrap?: boolean
+  status_note?: string
   stats?: ProxySourceStats
 }
 
@@ -313,12 +329,20 @@ export interface ProxySourceRun {
   global_ok?: number
   cn_ok?: number
   errors?: number
+  error?: string
+  reason_message?: string
+  skipped_reasons?: string[]
+  egress_used?: string
   started_at?: string
   finished_at?: string | null
   message?: string
   source_ids?: string[]
   summary?: Omit<Partial<ProxyInventoryResult>, 'errors'> & {
     errors?: string[] | number
+    error?: string
+    reason_message?: string
+    skipped_reasons?: string[]
+    egress_used?: string
   }
 }
 

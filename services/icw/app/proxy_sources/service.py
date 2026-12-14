@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import inspect
 import re
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -12,20 +13,102 @@ from uuid import uuid4
 import httpx
 
 from app.icp_budget import SharedIcpLimiter, IcpSharedRateLimited, icp_http_request, retry_after_seconds
-from app.proxy_pool import ICP_PROBE_URL, ProxyPoolTransport, parse_proxy_url, probe_icp_proxy, redact_proxy_error, require_proxy_urls
-from app.proxy_sources.base import Candidate, SourceHttpError, parse_candidate
-from app.proxy_sources.catalog import ProxySourceRegistry, default_registry
+from app.proxy_pool import (
+    ICP_PROBE_URL,
+    ProxyPoolError,
+    ProxyPoolTransport,
+    parse_proxy_url,
+    probe_icp_proxy,
+    redact_proxy_error,
+    require_proxy_urls,
+)
+from app.proxy_sources.base import BaseProxySource, Candidate, SourceHttpError, parse_candidate
+from app.proxy_sources.catalog import ProxySourceRegistry, bootstrap_allowed_urls, default_registry
 from app.proxy_sources.prober import (
     ProbeResult, TianyanchaCapabilityError, domestic_reachable, probe_candidates, tianyancha_retry_after,
     verify_tianyancha,
 )
-from app.settings import settings
+from app.settings import (
+    resolve_allow_direct_bootstrap,
+    resolve_hunter_egress_mode,
+    resolve_hunter_source_daily_max_points,
+    settings,
+)
 
 BLOCKED_RETRY_BASE_SECONDS = 300
 BLOCKED_RETRY_MAX_SECONDS = 3600
 MIN_SOURCE_GAP_SECONDS = 300
 DEFAULT_PROBE_INTERVAL_SECONDS = 1800
 PROBE_LEASE_HEARTBEAT_SECONDS = 30.0
+
+SKIPPED_REASON_MESSAGES: dict[str, str] = {
+    "automatic_budget_disabled": "未开启 Hunter 渠道每日积分预算（当前上限为 0）",
+    "no_enabled_queries": "未启用任何 Hunter 检索规则",
+    "source_cooldown": "代理源冷却中，暂未发起采集",
+    "source_disabled": "代理源已停用",
+    "daily_budget_exhausted": "Hunter 当日采集积分预算已用尽",
+    "no_hunter_key": "未配置 Hunter API Key",
+    "query_not_due": "Hunter 检索规则尚未到刷新间隔",
+    "blocked_or_rate_limited": "Hunter 请求受限或缺少国内出口代理",
+    "bootstrap_direct_disabled": "代理池为空且已关闭空池冷启动直连",
+}
+
+
+def describe_skipped_reasons(reasons: list[str] | tuple[str, ...]) -> str:
+    seen: list[str] = []
+    for reason in reasons:
+        code = str(reason or "").strip()
+        if not code:
+            continue
+        text = SKIPPED_REASON_MESSAGES.get(code, code)
+        if text not in seen:
+            seen.append(text)
+    return "；".join(seen)
+
+
+def aggregate_run_status(per_source: dict[str, dict]) -> str:
+    statuses = {
+        str(v.get("status"))
+        for v in per_source.values()
+        if isinstance(v, dict) and v.get("status")
+    }
+    if not statuses:
+        return "blocked"
+    if statuses == {"failed"}:
+        return "failed"
+    if statuses == {"blocked"}:
+        return "blocked"
+    if statuses == {"succeeded"}:
+        return "succeeded"
+    if statuses & {"succeeded", "partial"}:
+        return "partial"
+    if "failed" in statuses:
+        return "failed"
+    return "blocked"
+
+
+def _source_urls(source: BaseProxySource) -> tuple[str, ...]:
+    urls: list[str] = []
+    for endpoint_urls, _ in getattr(source, "endpoints", ()):
+        if isinstance(endpoint_urls, str):
+            urls.append(endpoint_urls)
+        else:
+            urls.extend(endpoint_urls)
+    fallback = getattr(source, "fallback", "")
+    if fallback:
+        urls.append(fallback)
+    return tuple(urls)
+
+
+def _validate_bootstrap_source(source: BaseProxySource) -> None:
+    allowed = bootstrap_allowed_urls()
+    urls = _source_urls(source)
+    if (
+        source.kind != "public_list"
+        or not urls
+        or not all(url.startswith("https://") and url in allowed for url in urls)
+    ):
+        raise ProxyPoolError("空池冷启动直连仅允许内置 HTTPS 白名单镜像地址")
 
 
 def _source_retry_at(stats: dict, last_run_at: datetime | None) -> datetime | None:
@@ -139,7 +222,7 @@ def _weighted_p50(values: list[tuple[int, int]]) -> int | None:
 
 
 def aggregate_run_stats(per_source: dict[str, dict], union_counts: dict | None = None,
-                        retired: int = 0) -> dict[str, Any]:
+                        retired: int = 0, *, trigger: str | None = None) -> dict[str, Any]:
     """Build the top-level run.stats from *this* run's per-source results only.
 
     Never inherit ``proxy_sources.stats``: terminal status, retry/backoff and
@@ -166,6 +249,9 @@ def aggregate_run_stats(per_source: dict[str, dict], union_counts: dict | None =
     ])
 
     reasons = []
+    skipped_reasons: list[str] = []
+    reason_messages: list[str] = []
+    egress_used: list[str] = []
     retry_seconds = 0
     failure_streak = 0
     blocked_streak = 0
@@ -176,6 +262,14 @@ def aggregate_run_stats(per_source: dict[str, dict], union_counts: dict | None =
             continue
         if source.get("error"):
             reasons.append(str(source["error"]))
+        for item in source.get("skipped_reasons") or []:
+            code = str(item or "").strip()
+            if code and code not in skipped_reasons:
+                skipped_reasons.append(code)
+        if source.get("reason_message"):
+            reason_messages.append(str(source["reason_message"]))
+        if source.get("egress_used"):
+            egress_used.append(str(source["egress_used"]))
         retry_seconds = max(retry_seconds, int(source.get("retry_seconds") or 0))
         failure_streak = max(failure_streak, int(source.get("failure_streak") or 0))
         blocked_streak = max(blocked_streak, int(source.get("blocked_streak") or 0))
@@ -183,7 +277,20 @@ def aggregate_run_stats(per_source: dict[str, dict], union_counts: dict | None =
             retry_reasons.add(str(source["retry_reason"]))
         if source.get("retry_at"):
             retry_ats.add(str(source["retry_at"]))
+    if not reasons and skipped_reasons:
+        first_msg = reason_messages[0] if reason_messages else describe_skipped_reasons(skipped_reasons[:1])
+        if first_msg:
+            reasons.append(first_msg)
     data["error"] = "；".join(dict.fromkeys(reasons))[:1000]
+    data["skipped_reasons"] = skipped_reasons
+    data["reason_message"] = (
+        "；".join(dict.fromkeys(reason_messages))
+        or (describe_skipped_reasons(skipped_reasons) if skipped_reasons else "")
+    )[:1000]
+    if len(set(egress_used)) == 1:
+        data["egress_used"] = egress_used[0]
+    if trigger is not None:
+        data["trigger"] = trigger
     data["retry_seconds"] = retry_seconds
     data["failure_streak"] = failure_streak
     data["blocked_streak"] = blocked_streak
@@ -384,26 +491,90 @@ class ProxySourceService:
         return saved
 
     async def sources(self) -> list[dict]:
-        settings = await self.repo.get_proxy_pool_settings()
+        pool_settings = await self.repo.get_proxy_pool_settings()
+        daily_max_points = resolve_hunter_source_daily_max_points(pool_settings)
+        egress_mode = resolve_hunter_egress_mode(pool_settings)
+        allow_direct_bootstrap = resolve_allow_direct_bootstrap(pool_settings)
+        global_pool_empty: bool | None = None
+        cn_pool_empty: bool | None = None
+        runtime_getter = getattr(self.repo, "get_runtime_config", None)
+        if runtime_getter is not None:
+            try:
+                config = await runtime_getter()
+                healthy_manual = [
+                    row for row in config.get("manual_proxies", [])
+                    if row.get("status") in {"ok", "ready"}
+                ]
+                try:
+                    require_proxy_urls({**config, "manual_proxies": healthy_manual}, capability="global_ok")
+                    global_pool_empty = False
+                except ProxyPoolError:
+                    global_pool_empty = True
+                from app.subdomain_engine.transport import proxy_routes
+                try:
+                    cn_pool_empty = not bool(proxy_routes(config, "cn_pool"))
+                except ProxyPoolError:
+                    cn_pool_empty = True
+            except Exception:
+                pass
         rows = await self.repo.list_proxy_sources()
         items = []
         for row in rows:
             data = dict(row)
-            items.append({key: data[key] for key in
-                          ("id", "kind", "label", "protocols", "enabled", "tier", "refresh_seconds",
-                           "last_run_at", "next_due_at", "last_error", "stats")})
-            items[-1].update(configured=data["kind"] != "hunter" or bool(settings.get("hunter_key")),
-                             running=bool(data.get("running_run_id")), last_run_id=data.get("last_run_id"))
-            items[-1]["last_error"] = redact_proxy_error(ValueError(data["last_error"])) if data["last_error"] else ""
+            configured = data["kind"] != "hunter" or bool(pool_settings.get("hunter_key"))
+            item = {key: data[key] for key in
+                    ("id", "kind", "label", "protocols", "enabled", "tier", "refresh_seconds",
+                     "last_run_at", "next_due_at", "last_error", "stats")}
+            item.update(
+                configured=configured,
+                running=bool(data.get("running_run_id")),
+                last_run_id=data.get("last_run_id"),
+            )
+            item["last_error"] = redact_proxy_error(ValueError(data["last_error"])) if data["last_error"] else ""
+            if data["kind"] == "hunter":
+                if not configured:
+                    note = "未配置 Hunter API Key"
+                elif daily_max_points == 0:
+                    note = "每日采集积分上限为 0（已禁用采集，请在配置中开启预算）"
+                elif egress_mode == "proxy" and cn_pool_empty:
+                    note = "出口为国内代理，当前暂无可用国内代理（可补充国内代理或切换为服务器直连）"
+                else:
+                    egress_text = "服务器直连" if egress_mode == "direct" else "仅走国内代理"
+                    note = f"每日上限 {daily_max_points} 积分 · 出口：{egress_text}"
+                item.update(
+                    effective_daily_max_points=daily_max_points,
+                    egress_mode=egress_mode,
+                    status_note=note,
+                )
+            else:
+                if global_pool_empty is True:
+                    note = (
+                        "当前代理池为空，将通过白名单 HTTPS 直连冷启动拉取"
+                        if allow_direct_bootstrap
+                        else "当前代理池为空且已关闭空池冷启动直连，请先补充代理或开启冷启动直连"
+                    )
+                else:
+                    note = ""
+                item.update(
+                    allow_direct_bootstrap=allow_direct_bootstrap,
+                    status_note=note,
+                )
+            items.append(item)
         return items
 
-    async def enqueue(self, source_ids: list[str] | None = None) -> dict:
+    async def enqueue(self, source_ids: list[str] | None = None, *, trigger: str = "schedule") -> dict:
+        normalized_trigger = "manual" if trigger == "manual" else "schedule"
         if source_ids is None:
             source_ids = [row["id"] for row in await self.repo.list_proxy_sources() if row["enabled"]]
         for source_id in source_ids:
             if source_id not in self.registry.sources:
                 raise ValueError("代理来源不存在")
-        run = await self.repo.enqueue_proxy_source_run(sorted(set(source_ids)))
+        target_ids = sorted(set(source_ids))
+        sig = inspect.signature(self.repo.enqueue_proxy_source_run)
+        if "trigger" in sig.parameters:
+            run = await self.repo.enqueue_proxy_source_run(target_ids, trigger=normalized_trigger)
+        else:
+            run = await self.repo.enqueue_proxy_source_run(target_ids)
         return {"run_id": run["id"], "status": run["status"], "source_ids": run["source_ids"],
                 "message": "已启动后台采集与两级测活"}
 
@@ -480,6 +651,7 @@ class ProxySourceService:
         if run is None:
             return False
         run_id = run["id"]
+        trigger = str((run.get("stats") or {}).get("trigger") or "schedule")
         pool_settings = await self._pool_settings()
         cleanup_days = _cleanup_days(pool_settings)
         run_union: dict[str, int] = {}
@@ -494,7 +666,7 @@ class ProxySourceService:
             # time; a previous source or run must not leak status/HTTP fields.
             await self.repo.save_proxy_source_run(
                 run_id, token, phase=phase,
-                stats=aggregate_run_stats(per_source, run_union), per_source=per_source)
+                stats=aggregate_run_stats(per_source, run_union, trigger=trigger), per_source=per_source)
 
         try:
             states = {r["id"]: dict(r) for r in await self.repo.list_proxy_sources()}
@@ -508,6 +680,7 @@ class ProxySourceService:
                 cache: dict = {}
                 membership: dict[str, dict] = {}
                 latencies = []
+                hard_error = ""
                 error = ""
                 retry = 0
                 retry_reason = ""
@@ -519,25 +692,30 @@ class ProxySourceService:
                 try:
                     await snapshot("fetching")
                     if not states[source_id]["enabled"]:
-                        local.update(status="blocked", skipped_reasons=["source_disabled"])
+                        reasons = ["source_disabled"]
+                        reason_msg = describe_skipped_reasons(reasons)
+                        local.update(status="blocked", skipped_reasons=reasons,
+                                     error=reason_msg, reason_message=reason_msg)
                         continue
                     state = states[source_id]
                     previous = state.get("stats") or {}
                     last_run_at = state.get("last_run_at")
                     now = datetime.now(timezone.utc)
                     retry_until = _source_retry_at(previous, last_run_at)
-                    if retry_until is not None and now < retry_until:
+                    if trigger != "manual" and retry_until is not None and now < retry_until:
                         # Advance the countdown and the next allowed time before
                         # skipping. Leaving the old retry_seconds untouched is
                         # what let a fixed source stay pinned for a whole day.
                         remaining = max(1, int((retry_until-now).total_seconds() + .999))
                         cooldown_reason = str(previous.get("retry_reason") or "cooldown")
                         explicit_retry = bool(previous.get("retry_at")) or int(previous.get("retry_seconds") or 0) > 0
+                        recent_error = str(state.get("last_error") or "").strip()
+                        cooldown_msg = recent_error or describe_skipped_reasons(["source_cooldown"])
                         local.update(status="blocked", skipped_reasons=["source_cooldown"],
+                                     error=cooldown_msg, reason_message=cooldown_msg,
                                      retry_seconds=remaining, retry_at=retry_until.isoformat(),
                                      retry_reason=cooldown_reason)
                         if explicit_retry:
-                            recent_error = str(state.get("last_error") or "").strip()
                             await self.repo.defer_proxy_source(
                                 source_id, run_id, token, next_due_at=retry_until,
                                 retry_seconds=remaining,
@@ -549,10 +727,12 @@ class ProxySourceService:
                             HunterProxyPoolBlocked, HunterProxyPoolRateLimited, HunterProxyPoolService)
                         try:
                             fetched = await HunterProxyPoolService(self.repo).fetch_enabled_queries(
-                                probe_inline=False, source_refresh=True, run_id=run_id, token=token)
+                                probe_inline=False, source_refresh=True, manual=(trigger == "manual"),
+                                run_id=run_id, token=token)
                         except HunterProxyPoolBlocked as exc:
+                            skip_code = "no_hunter_key" if "Hunter API Key" in str(exc) else "blocked_or_rate_limited"
                             fetched = {"queries": 0, "records": 0, "nodes": 0, "errors": [str(exc)],
-                                       "skipped_reasons": ["blocked_or_rate_limited"],
+                                       "skipped_reasons": [skip_code],
                                        "retry_reason": "blocked", "retry_after": 0}
                         except HunterProxyPoolRateLimited as exc:
                             fetched = {"queries": 0, "records": 0, "nodes": 0, "errors": [str(exc)],
@@ -576,19 +756,31 @@ class ProxySourceService:
                                                     "cooldown_skipped": bool(node.get("cooldown_skipped"))}
                         if fetched.get("errors"):
                             local["errors"] += len(fetched["errors"])
-                            error = "；".join(str(item) for item in fetched["errors"])[:1000]
+                            hard_error = "；".join(str(item) for item in fetched["errors"])[:1000]
+                            error = hard_error
                             local["error"] = error
                         await self.repo.mark_proxy_pool_fetch(error)
                     else:
                         config = await self.repo.get_runtime_config()
-                        # All list HTTP traffic uses the configured, healthy pool.
-                        # This path never falls back to a direct HTTP connection.
+                        # Prefer healthy proxy pool routes; if empty and direct bootstrap
+                        # is enabled, only allow built-in catalog HTTPS mirror URLs.
                         config = {**config, "manual_proxies": [row for row in config.get("manual_proxies", [])
                                     if row.get("status") in {"ok", "ready"}]}
-                        routes = require_proxy_urls(config, capability="global_ok")
-                        async with httpx.AsyncClient(transport=ProxyPoolTransport(routes), timeout=10,
-                                                     trust_env=False, follow_redirects=False) as client:
-                            batch = await source.fetch(client, states[source_id])
+                        try:
+                            routes = require_proxy_urls(config, capability="global_ok")
+                        except ProxyPoolError as exc:
+                            if not resolve_allow_direct_bootstrap(pool_settings):
+                                raise ProxyPoolError(f"{exc}（已关闭空池冷启动直连）") from exc
+                            _validate_bootstrap_source(source)
+                            local["egress_used"] = "direct_bootstrap"
+                            async with httpx.AsyncClient(timeout=10, trust_env=False,
+                                                         follow_redirects=False) as client:
+                                batch = await source.fetch(client, states[source_id])
+                        else:
+                            local["egress_used"] = "proxy_pool"
+                            async with httpx.AsyncClient(transport=ProxyPoolTransport(routes), timeout=10,
+                                                         trust_env=False, follow_redirects=False) as client:
+                                batch = await source.fetch(client, states[source_id])
                         local["raw"] = local["fetched"] = batch.raw
                         local["unique"] = len(batch.candidates)
                         local["not_modified"] = batch.not_modified
@@ -678,13 +870,28 @@ class ProxySourceService:
                     if unique_nodes:
                         await self.probe_nodes(unique_nodes, token=token, on_result=observed,
                                                on_result_error=note_result_error)
-                    local["status"] = (("blocked" if retry_reason in {"blocked", "rate_limited"}
-                                        and not local.get("fetched") else "partial")
-                                       if error else "succeeded")
+                    skipped_reasons = [str(r) for r in (local.get("skipped_reasons") or []) if r]
+                    reason_msg = describe_skipped_reasons(skipped_reasons) if skipped_reasons else ""
+                    if reason_msg:
+                        local["reason_message"] = reason_msg
+                    if hard_error:
+                        local["status"] = (
+                            "blocked"
+                            if (retry_reason in {"blocked", "rate_limited"} or skipped_reasons)
+                            and not local.get("fetched")
+                            else "partial"
+                        )
+                    elif not local.get("fetched") and skipped_reasons:
+                        local["status"] = "blocked"
+                        error = reason_msg
+                        local["error"] = reason_msg
+                    else:
+                        local["status"] = "succeeded"
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
-                    error = redact_proxy_error(exc)
+                    hard_error = redact_proxy_error(exc)
+                    error = hard_error
                     local["status"] = "failed"
                     local["errors"] += 1
                     attempts = getattr(exc, "attempts", None)
@@ -701,7 +908,7 @@ class ProxySourceService:
                 # refresh interval; a real 429 keeps its upstream Retry-After.
                 prior_failure_streak = int(previous.get("failure_streak") or 0)
                 prior_blocked_streak = int(previous.get("blocked_streak") or 0)
-                if error:
+                if hard_error:
                     local["failure_streak"] = min(8, prior_failure_streak + 1)
                     if retry_reason == "blocked":
                         blocked_streak = min(8, prior_blocked_streak + 1)
@@ -730,10 +937,9 @@ class ProxySourceService:
                                                      error=error, retry_seconds=int(retry),
                                                      next_due_seconds=next_due_seconds)
                 await snapshot("source_done")
-            statuses = {v["status"] for v in per_source.values()}
             retired = await self.repo.delete_dead_proxy_pool_nodes(cleanup_days)
-            status = "failed" if statuses == {"failed"} else "partial" if statuses & {"failed", "partial"} else "succeeded"
-            final_stats = aggregate_run_stats(per_source, run_union, retired)
+            status = aggregate_run_status(per_source)
+            final_stats = aggregate_run_stats(per_source, run_union, retired, trigger=trigger)
             final_stats["status"] = status
             await self.repo.save_proxy_source_run(run_id, token, phase="done", stats=final_stats,
                                                    per_source=per_source, status=status)

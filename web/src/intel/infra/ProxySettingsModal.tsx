@@ -34,10 +34,14 @@ import {
   IcwInfraClient,
   formatRefreshInterval,
   infraErrorText,
+  proxyRunReasonSummary,
   proxySourceLabel,
+  proxySourceReasonSummary,
+  proxySourceStatusMeta,
 } from './infraApi'
 import type {
   HunterBalance,
+  HunterEgressMode,
   HunterQuery,
   HunterQueryValues,
   ProxyInventoryResult,
@@ -49,15 +53,17 @@ import type {
 
 export type ProxySettingsSection = 'channels' | 'hunter' | 'policy' | 'inventory'
 
-const SOURCE_STATUS_LABELS: Record<string, { label: string; color?: string }> = {
-  succeeded: { label: '成功', color: 'success' },
-  partial: { label: '部分完成', color: 'warning' },
-  failed: { label: '失败', color: 'error' },
-  blocked: { label: '受阻', color: 'warning' },
-  running: { label: '运行中', color: 'processing' },
-  queued: { label: '排队中', color: 'default' },
-  done: { label: '完成', color: 'success' },
-}
+const HUNTER_DAILY_PRESETS = [
+  { label: '关闭 0', value: 0 },
+  { label: '50', value: 50 },
+  { label: '100', value: 100 },
+  { label: '200', value: 200 },
+]
+
+const HUNTER_EGRESS_OPTIONS: Array<{ label: string; value: HunterEgressMode }> = [
+  { label: '服务器直连', value: 'direct' },
+  { label: '仅走国内代理', value: 'proxy' },
+]
 
 const PHASE_LABELS: Record<string, string> = {
   done: '完成',
@@ -85,16 +91,26 @@ function ChannelsSection({
   const [busyId, setBusyId] = useState('')
   const [editing, setEditing] = useState<ProxySource | null>(null)
   const [intervalForm] = Form.useForm()
+  const [allowBootstrap, setAllowBootstrap] = useState(true)
+  const [hunterDailyLimit, setHunterDailyLimit] = useState(0)
+  const [hunterEgress, setHunterEgress] = useState<HunterEgressMode>('proxy')
+  const [savingOpts, setSavingOpts] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [srcRes, runsRes] = await Promise.all([
+      const [srcRes, runsRes, settingsRes] = await Promise.all([
         infra.listProxySources(),
         infra.listProxySourceRuns(10),
+        infra.getProxyPoolSettings().catch(() => undefined),
       ])
       setSources(srcRes.items)
       setRuns(runsRes.items)
+      if (settingsRes) {
+        setAllowBootstrap(settingsRes.allow_direct_bootstrap ?? true)
+        setHunterDailyLimit(settingsRes.hunter_source_daily_max_points ?? 0)
+        setHunterEgress(settingsRes.hunter_egress_mode ?? 'proxy')
+      }
       setError('')
     } catch (err) {
       setError(infraErrorText(err))
@@ -106,6 +122,27 @@ function ChannelsSection({
   useEffect(() => {
     void load()
   }, [load])
+
+  const saveRuntimeOptions = async () => {
+    setSavingOpts(true)
+    try {
+      const updated = await infra.saveProxyPoolSettings({
+        allow_direct_bootstrap: allowBootstrap,
+        hunter_source_daily_max_points: Math.max(0, Math.min(500, Number(hunterDailyLimit) || 0)),
+        hunter_egress_mode: hunterEgress,
+      })
+      setAllowBootstrap(updated.allow_direct_bootstrap ?? allowBootstrap)
+      setHunterDailyLimit(updated.hunter_source_daily_max_points ?? hunterDailyLimit)
+      setHunterEgress(updated.hunter_egress_mode ?? hunterEgress)
+      message.success('采集入口与预算配置已保存')
+      await load()
+      onChanged()
+    } catch (err) {
+      message.error(infraErrorText(err))
+    } finally {
+      setSavingOpts(false)
+    }
+  }
 
   const handleToggle = async (source: ProxySource, enabled: boolean) => {
     setBusyId(source.id)
@@ -164,6 +201,7 @@ function ChannelsSection({
             {source.kind === 'hunter' ? 'Hunter API' : '免费公开聚合'} ·{' '}
             {source.protocols.join(' / ')}
           </span>
+          {source.status_note && <span className="cell-secondary">{source.status_note}</span>}
         </div>
       ),
     },
@@ -191,18 +229,22 @@ function ChannelsSection({
       key: 'stats',
       render: (_, source) => {
         const st = source.running ? 'running' : source.stats?.status
-        const meta = st ? SOURCE_STATUS_LABELS[st] : undefined
+        const meta = st ? proxySourceStatusMeta(st) : undefined
+        const reason = proxySourceReasonSummary(source)
         return (
           <div className="name-cell">
-            <Space size={6}>
+            <Space size={6} wrap>
               {meta ? <Tag color={meta.color}>{meta.label}</Tag> : <span className="muted">暂无记录</span>}
+              {source.stats?.egress_used === 'direct_bootstrap' && (
+                <Tag color="blue">冷启动直连</Tag>
+              )}
               <span className="muted">
                 新增 {number(source.stats?.added ?? 0)} · 全局可用 {number(source.stats?.global_ok ?? 0)}
               </span>
             </Space>
             <span className="cell-secondary">
               {formatIcwShortTime(source.last_run_at)}
-              {source.last_error ? ` · ${source.last_error}` : ''}
+              {reason ? ` · ${reason}` : ''}
             </span>
           </div>
         )
@@ -270,24 +312,44 @@ function ChannelsSection({
     {
       title: '状态',
       key: 'status',
-      width: 100,
+      width: 120,
       render: (_, run) => <Status value={run.status === 'done' ? 'succeeded' : run.status} />,
     },
     {
       title: '结果统计',
       key: 'result',
-      render: (_, run) =>
-        run.phase?.startsWith('inventory_') ? (
-          <span className="muted">
-            清单 {number(run.summary?.unique)} · 新增 {number(run.summary?.added)} · 检测{' '}
-            {number(run.summary?.checked)} · 失败 {number(run.summary?.failed)}
-          </span>
-        ) : (
-          <span className="muted">
-            拉取 {number(run.fetched ?? 0)} · 新增 {number(run.added ?? 0)} · 可用{' '}
-            {number(run.global_ok ?? 0)}
-          </span>
-        ),
+      render: (_, run) => {
+        const reason = proxyRunReasonSummary(run)
+        if (run.phase?.startsWith('inventory_')) {
+          return (
+            <div className="name-cell">
+              <span className="muted">
+                清单 {number(run.summary?.unique)} · 新增 {number(run.summary?.added)} · 检测{' '}
+                {number(run.summary?.checked)} · 失败 {number(run.summary?.failed)}
+              </span>
+              {reason && <span className="cell-secondary">{reason}</span>}
+            </div>
+          )
+        }
+        return (
+          <div className="name-cell">
+            <Space size={6} wrap>
+              <span className="muted">
+                拉取 {number(run.fetched ?? 0)} · 新增 {number(run.added ?? 0)} · 可用{' '}
+                {number(run.global_ok ?? 0)}
+              </span>
+              {(run.egress_used || run.summary?.egress_used) === 'direct_bootstrap' && (
+                <Tag color="blue">冷启动直连</Tag>
+              )}
+            </Space>
+            {reason && (
+              <span className={run.status === 'failed' ? 'error-text' : 'cell-secondary'}>
+                {reason}
+              </span>
+            )}
+          </div>
+        )
+      },
     },
   ]
 
@@ -309,6 +371,62 @@ function ChannelsSection({
             全部立即采集
           </Button>
         </Space>
+      </div>
+      <div className="infra-card-box infra-runtime-bar">
+        <div className="infra-runtime-grid">
+          <div className="infra-runtime-field">
+            <span className="infra-runtime-label">空池冷启动直连</span>
+            <Space size={8}>
+              <Switch
+                size="small"
+                checked={allowBootstrap}
+                aria-label="空池冷启动直连"
+                onChange={setAllowBootstrap}
+              />
+              <span className="cell-secondary">池空时直连拉取公开代理列表</span>
+            </Space>
+          </div>
+          <div className="infra-runtime-field">
+            <span className="infra-runtime-label">Hunter 出口方式</span>
+            <Segmented
+              size="small"
+              value={hunterEgress}
+              options={HUNTER_EGRESS_OPTIONS}
+              onChange={(val) => setHunterEgress(val as HunterEgressMode)}
+            />
+          </div>
+          <div className="infra-runtime-field infra-runtime-budget">
+            <span className="infra-runtime-label">Hunter 每日采集积分上限</span>
+            <Space size={6} wrap>
+              <InputNumber
+                size="small"
+                min={0}
+                max={500}
+                precision={0}
+                value={hunterDailyLimit}
+                aria-label="Hunter 每日采集积分上限"
+                onChange={(val) => setHunterDailyLimit(Number(val ?? 0))}
+                style={{ width: 92 }}
+              />
+              {HUNTER_DAILY_PRESETS.map((preset) => (
+                <Button
+                  key={preset.value}
+                  size="small"
+                  type={hunterDailyLimit === preset.value ? 'primary' : 'default'}
+                  ghost={hunterDailyLimit === preset.value}
+                  onClick={() => setHunterDailyLimit(preset.value)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </Space>
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <Button size="small" type="primary" loading={savingOpts} onClick={() => void saveRuntimeOptions()}>
+            保存采集配置
+          </Button>
+        </div>
       </div>
       <LoadError error={error} retry={() => void load()} />
       <Table<ProxySource>
@@ -778,6 +896,9 @@ function PolicySection({
         probe_concurrency: data.probe_concurrency,
         failure_threshold: data.failure_threshold,
         cleanup_days: data.cleanup_days,
+        allow_direct_bootstrap: data.allow_direct_bootstrap ?? true,
+        hunter_source_daily_max_points: data.hunter_source_daily_max_points ?? 0,
+        hunter_egress_mode: data.hunter_egress_mode ?? 'proxy',
       })
       setError('')
     } catch (err) {
@@ -791,12 +912,17 @@ function PolicySection({
     void load()
   }, [load])
 
+  const watchedDailyPoints = Form.useWatch('hunter_source_daily_max_points', form)
+
   const onFinish = async (values: {
     fetch_hours: number
     probe_minutes: number
     probe_concurrency: number
     failure_threshold: number
     cleanup_days: number
+    allow_direct_bootstrap: boolean
+    hunter_source_daily_max_points: number
+    hunter_egress_mode: HunterEgressMode
   }) => {
     setSaving(true)
     setError('')
@@ -807,6 +933,9 @@ function PolicySection({
         probe_concurrency: values.probe_concurrency,
         failure_threshold: values.failure_threshold,
         cleanup_days: values.cleanup_days,
+        allow_direct_bootstrap: Boolean(values.allow_direct_bootstrap),
+        hunter_source_daily_max_points: Number(values.hunter_source_daily_max_points ?? 0),
+        hunter_egress_mode: values.hunter_egress_mode,
       })
       setSettings(updated)
       message.success('探测与调度策略已保存')
@@ -868,6 +997,44 @@ function PolicySection({
             rules={[{ required: true }]}
           >
             <InputNumber min={1} max={365} precision={0} style={{ width: '100%' }} suffix="天" />
+          </Form.Item>
+          <Form.Item
+            name="allow_direct_bootstrap"
+            label="空池冷启动直连"
+            extra="池空时直连拉取公开代理列表"
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name="hunter_egress_mode"
+            label="Hunter 出口方式"
+            extra="选择由服务器直连或经国内可用代理访问 Hunter"
+            rules={[{ required: true }]}
+          >
+            <Segmented options={HUNTER_EGRESS_OPTIONS} />
+          </Form.Item>
+          <Form.Item
+            label="Hunter 每日采集积分上限"
+            extra="0–500，设为 0 时跳过渠道预算"
+            style={{ gridColumn: '1 / -1' }}
+          >
+            <Space size={8} wrap>
+              <Form.Item name="hunter_source_daily_max_points" noStyle rules={[{ required: true }]}>
+                <InputNumber min={0} max={500} precision={0} style={{ width: 120 }} suffix="分" />
+              </Form.Item>
+              {HUNTER_DAILY_PRESETS.map((preset) => (
+                <Button
+                  key={preset.value}
+                  size="small"
+                  type={watchedDailyPoints === preset.value ? 'primary' : 'default'}
+                  ghost={watchedDailyPoints === preset.value}
+                  onClick={() => form.setFieldValue('hunter_source_daily_max_points', preset.value)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </Space>
           </Form.Item>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>

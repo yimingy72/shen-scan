@@ -635,6 +635,9 @@ class ProxyPoolSettingsView(BaseModel):
     probe_concurrency: int = 20
     failure_threshold: int = 3
     cleanup_days: int = 7
+    hunter_source_daily_max_points: int = 0
+    hunter_egress_mode: Literal["proxy", "direct"] = "proxy"
+    allow_direct_bootstrap: bool = True
     last_fetch_at: datetime | None = None
     last_probe_at: datetime | None = None
     last_error: str = ""
@@ -650,6 +653,9 @@ class ProxyPoolSettingsRequest(BaseModel):
     probe_concurrency: int | None = Field(default=None, ge=1, le=20)
     failure_threshold: int | None = Field(default=None, ge=1, le=20)
     cleanup_days: int | None = Field(default=None, ge=1, le=365)
+    hunter_source_daily_max_points: int | None = Field(default=None, ge=0, le=500)
+    hunter_egress_mode: Literal["proxy", "direct"] | None = None
+    allow_direct_bootstrap: bool | None = None
 
     @field_validator("hunter_key")
     @classmethod

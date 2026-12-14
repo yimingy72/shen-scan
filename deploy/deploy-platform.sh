@@ -786,7 +786,11 @@ prepare_icw_env() {
   else
     log "生成 ICW / YMICP 运行配置: ${icw_env}"
     umask 077
-    : > "$icw_env"
+    cat <<'EOF' > "$icw_env"
+# Optional Hunter proxy-source defaults (also configurable in Web UI -> 代理池设置):
+# HUNTER_EGRESS_MODE=proxy
+# HUNTER_SOURCE_DAILY_MAX_POINTS=0
+EOF
   fi
 
   local proxy_secret=""
