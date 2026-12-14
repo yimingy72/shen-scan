@@ -2,7 +2,7 @@
 
 ## 一键部署与原地升级（推荐，零云环境变量）
 
-使用幂等部署脚本 `deploy/deploy-platform.sh` 可在新机器一键安装或对现有控制面执行非破坏性原地升级：
+使用幂等部署脚本 `deploy/deploy-platform.sh` 可在新机器一键安装或对现有平台执行非破坏性原地升级：
 
 ```bash
 sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
@@ -11,9 +11,17 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 脚本会自动完成：
 1. 若 `/opt/scan-platform/tls/` 下尚无证书，则自动生成 Root CA 与带 `--host` SAN 的 HTTPS 服务端证书，并校验后将公开 CA 同步到 `downloads/shen-scan-ca.crt`（原地升级时自动保留已有证书与私钥）。
 2. 仅生成/保留精简核心 `runtime.env`（`DATABASE_URL`、`SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN`、`SCAN_LISTEN_ADDR`、`SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE`、`SCAN_DOWNLOAD_DIR`、`SCAN_STATIC_DIR`），**不写入任何 `SCAN_CLOUD_*` / `SCAN_POOL_ID` / `SCAN_AGENT_PACKAGE_*` 云环境变量**；原地升级会备份并完整保留已有配置、令牌与数据库数据。
-3. 原子部署 `scan-server`、`tools/fingerprint-worker`、`web/dist` 与 `downloads/scan-agent-linux-amd64.tar.gz`，安装 systemd 单元并检查 `/api/health`。
+3. 原子部署 `scan-server`、`tools/fingerprint-worker`、`web/dist` 与 `downloads/scan-agent-linux-amd64.tar.gz`，安装 `scan-platform.service` 并检查 `/api/health`。
+4. **默认安装本机 Worker（`scan-agent.service`）与 Chrome 隔离运行环境**（在 Linux amd64 + root/systemd 环境下默认开启）：
+   - 按顺序查找本机 Agent 产物：**① `<release-dir>/scan-agent-linux-amd64.tar.gz`** → **② `<install-dir>/downloads/scan-agent-linux-amd64.tar.gz`** → **③ 本地构建二进制**（`bin/scan-agent`、`bin/web-probe-worker`、`bin/fingerprint-worker` 及可选 `bin/masscan/masscan`、`bin/nuclei/nuclei`、`bin/httpx/httpx`）。
+   - 安装系统 `nmap`（若缺失），并在 `/opt/scan-platform/agent/agent.env`（`0600`）写入 `AGENT_CONTROL_URL`、`AGENT_CA_FILE`（公开 Root CA）、与控制面同步的 `SCAN_JOIN_TOKEN`、`AGENT_METADATA_URL=off`、`AGENT_INSTANCE_ID` 回退标识及工具路径。
+   - 调用仓库官方浏览器隔离安装器 `deploy/browser/install.sh` 安装 Chrome、中文字体与 `/usr/local/libexec/shen-browser-chrome`（受 `SCAN_BROWSER_INSTALL_TIMEOUT` 限制，默认 `15m`），使本机节点开箱即以 `browser_ready=true` 注册；若浏览器安装失败或超时，将降级输出警告，**不会阻塞控制面或本机 Agent 启动**。
+   - 可选跳过参数：`--skip-local-agent`（仅部署控制面，不安装本机 `scan-agent.service`）和 `--skip-local-browser`（安装本机 `scan-agent.service`，但跳过 Chrome 与隔离启动器安装）。
+   - 原地升级会完整保留已有 `SCAN_ADMIN_TOKEN`、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启 `scan-agent.service`（若已安装）。
 
-部署完成后直接通过 HTTPS 打开平台工作台 -> **Workers -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可直接启用阿里云弹性调度，无需修改服务器环境变量或重启控制面。
+部署完成后直接通过 HTTPS 打开平台工作台 -> **Workers -> 节点**：
+- **手动节点模式（默认）**：已注册的本机节点在 **Workers -> 节点** 中可见，点击「**启用调度**」即可立即开始本机扫描。
+- **阿里云弹性调度**：前往 **Workers -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可热切换至 `aliyun` 模式，无需修改服务器环境变量或重启控制面。
 
 ## 控制面
 
@@ -79,7 +87,7 @@ SCAN_AGENT_PACKAGE_SHA256=填写真实的64位SHA256
 
 发布包包含 Agent、Masscan、Nuclei、HTTPx、web-probe-worker、fingerprint-worker、公开 CA，以及第三方声明和 Masscan 对应源码。bootstrap 安装系统 Nmap 与 probes 数据；两个 helper 使用独立 Go module 构建。cloud-init 下载并校验固定包，安装必要依赖并启动 Agent。包不应包含 AK/SK 或管理员令牌；Worker 只获得注册所需的引导配置。
 
-bootstrap 先验证必需工具和 ECS 身份，再给可选浏览器安装最多 5 分钟；超时终止安装进程组，删除浏览器 ready 标记并写入 `bootstrap-timeout` 状态，随后仍启动 Agent。普通安装失败保留浏览器安装阶段诊断。注册成功不代表浏览器可用，需检查 Worker 的真实浏览器能力；浏览器超时若中断了 APT/dpkg，应修复包管理状态后再单独重试安装。
+bootstrap 先验证必需工具和 ECS 身份，再给可选浏览器安装最多 `SCAN_BROWSER_INSTALL_TIMEOUT`（默认 `15m`）；超时终止安装进程组，删除浏览器 ready 标记并写入 `bootstrap-timeout` 状态，随后仍启动 Agent。普通安装失败保留浏览器安装阶段诊断。注册成功不代表浏览器可用，需检查 Worker 的真实浏览器能力；浏览器超时若中断了 APT/dpkg，应修复包管理状态后再单独重试安装。
 
 更新 Agent 包地址和哈希影响后续新建实例。现有节点通过维护状态分批升级：
 

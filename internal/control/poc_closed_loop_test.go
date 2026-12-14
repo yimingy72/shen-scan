@@ -214,6 +214,7 @@ http:
 
 	// Verify filtered catalog returns only compatible PoC when requested.
 	req := httptest.NewRequest(http.MethodGet, "/api/library/sources/nuclei-templates/catalog?compatible=true&exclude_kind=http", nil)
+	req.Header.Set("Authorization", "Bearer admin-policy")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -243,6 +244,7 @@ http:
 		},
 	})
 	req = httptest.NewRequest(http.MethodPost, "/api/library/sources/nuclei-templates/catalog/promote", bytes.NewReader(promoteBody))
+	req.Header.Set("Authorization", "Bearer admin-policy")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -267,6 +269,7 @@ http:
 	// Default new run must keep poc_enabled=false and poc_rules_count=0.
 	runDefaultBody := `{"name":"default-no-poc","targets":"127.0.0.1"}`
 	req = httptest.NewRequest(http.MethodPost, "/api/runs", bytes.NewReader([]byte(runDefaultBody)))
+	req.Header.Set("Authorization", "Bearer admin-policy")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -284,6 +287,7 @@ http:
 	// Explicit poc_enabled=true freezes the promoted PoC and exposes poc_rules_count >= 1.
 	runEnabledBody := `{"name":"poc-enabled-run","targets":"127.0.0.1","poc_enabled":true}`
 	req = httptest.NewRequest(http.MethodPost, "/api/runs", bytes.NewReader([]byte(runEnabledBody)))
+	req.Header.Set("Authorization", "Bearer admin-policy")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -304,6 +308,7 @@ http:
 		"enabled": false,
 	})
 	req = httptest.NewRequest(http.MethodPost, "/api/library/batch-enable", bytes.NewReader(batchDisable))
+	req.Header.Set("Authorization", "Bearer admin-policy")
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -370,6 +375,7 @@ func TestOverviewUpstreamCompatibleCountNotClearedByWappalyzer(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/library/overview", nil)
+	req.Header.Set("Authorization", "Bearer admin-policy")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
