@@ -30,7 +30,7 @@ for (const fixture of [
   const holder = document.createElement('div')
   document.body.append(holder)
   const root = createRoot(holder)
-  const api = new ApiClient('/api', 'screenshot-fixture')
+  const api = new ApiClient('/api')
   const originalFetch = window.fetch, originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL
   const created: { blob: Blob; url: string }[] = [], revoked: string[] = [], requests: string[] = []
   const fullPath = '/api/observations/fixture%2Fshot%3F/screenshot'
@@ -38,7 +38,9 @@ for (const fixture of [
   window.fetch = async (url, options) => {
     const path = String(url)
     if (path !== fullPath && path !== `${fullPath}?thumbnail=true`) return originalFetch(url, options)
-    assert(new Headers(options?.headers).get('Authorization') === 'Bearer screenshot-fixture', 'screenshot lost authenticated blob request')
+    assert(options?.credentials === 'same-origin', 'screenshot lost same-origin credentials')
+    assert(new Headers(options?.headers).get('X-Requested-With') === 'XMLHttpRequest', 'screenshot lost X-Requested-With header')
+    assert(!new Headers(options?.headers).get('Authorization'), 'screenshot unexpectedly sent Authorization header')
     assert(!!options?.signal, 'screenshot request lost cancellation signal')
     requests.push(path)
     return new Response(path.endsWith('?thumbnail=true') ? png : selected)
@@ -102,7 +104,7 @@ for (const shot of [
   { state: 'partial', stop_reason: 'screenshot-missing' },
 ]) {
   const holder = document.createElement('div'); document.body.append(holder)
-  const root = createRoot(holder), api = new ApiClient('/api', 'screenshot-fixture')
+  const root = createRoot(holder), api = new ApiClient('/api')
   try {
     const asset = { id: 'missing', kind: 'http', target: 'fixture.invalid', screenshot: shot } as Asset
     flushSync(() => root.render(<HTTPScreenshot api={api} asset={asset} />))

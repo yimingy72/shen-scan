@@ -18,6 +18,7 @@ func TestPostgresWAFNonHTMLDispatchEvidence(t *testing.T) {
 	for _, body := range []string{`{"error":"blocked"}`, ""} {
 		t.Run(map[bool]string{true: "empty", false: "json"}[body == ""], func(t *testing.T) {
 			s, _ := newPolicyTestServer(t, "review_waf_dispatch")
+			adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 			ctx := context.Background()
 			tx, err := s.db.Begin(ctx)
 			if err != nil {
@@ -74,9 +75,9 @@ func TestPostgresWAFNonHTMLDispatchEvidence(t *testing.T) {
 			var listed struct {
 				Items []Observation `json:"items"`
 			}
-			callAPI(t, s.Handler(), "GET", "/api/runs/review/http", "admin-policy", nil, 200, &listed)
+			callAdminAPI(t, s.Handler(), "GET", "/api/runs/review/http", adminCookie, nil, 200, &listed)
 			var detail Observation
-			callAPI(t, s.Handler(), "GET", "/api/observations/asset", "admin-policy", nil, 200, &detail)
+			callAdminAPI(t, s.Handler(), "GET", "/api/observations/asset", adminCookie, nil, 200, &detail)
 			if len(listed.Items) != 1 || listed.Items[0].Coverage != "partial" || listed.Items[0].Browser.StopReason != "waf-blocked" || listed.Items[0].Screenshot.StopReason != result.Screenshot.StopReason || detail.Evidence != result.Evidence || detail.StatusCode != 403 {
 				t.Fatal("API read lost stored WAF evidence", listed, detail)
 			}
@@ -87,6 +88,7 @@ func TestPostgresWAFNonHTMLDispatchEvidence(t *testing.T) {
 
 func TestPostgresHTTPStageSummaryProjection(t *testing.T) {
 	s, h := newPolicyTestServer(t, "stage_projection")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	_, err := s.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,rules_snapshot) VALUES('summary','summary','[]','{http}','completed','{}'); INSERT INTO tasks(id,run_id,type,payload,state,derived_key,attempt_no,accepted_attempt_no,completion_id) VALUES('summary-task','summary','http','{}','completed','summary',1,1,'done')`)
 	if err != nil {
@@ -108,7 +110,7 @@ func TestPostgresHTTPStageSummaryProjection(t *testing.T) {
 	var listed struct {
 		Items []map[string]json.RawMessage `json:"items"`
 	}
-	callAPI(t, h, "GET", "/api/runs/summary/http", "admin-policy", nil, 200, &listed)
+	callAdminAPI(t, h, "GET", "/api/runs/summary/http", adminCookie, nil, 200, &listed)
 	if len(listed.Items) != 4 {
 		t.Fatal(listed)
 	}
@@ -131,6 +133,7 @@ func TestPostgresScreenshotDocumentAndArtifactEvidence(t *testing.T) {
 	for _, name := range []string{"captured", "invalid", "summary-only", "missing", "legacy"} {
 		t.Run(name, func(t *testing.T) {
 			s, h := newPolicyTestServer(t, "document_artifact")
+			adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 			ctx := context.Background()
 			options := &webevidence.WebScanOptions{Screenshot: true}
 			entry := "http://fixture.test/start"
@@ -217,8 +220,8 @@ func TestPostgresScreenshotDocumentAndArtifactEvidence(t *testing.T) {
 				Items []Observation `json:"items"`
 			}
 			var detail Observation
-			callAPI(t, h, "GET", "/api/runs/doc/http", "admin-policy", nil, 200, &listed)
-			callAPI(t, h, "GET", "/api/observations/result", "admin-policy", nil, 200, &detail)
+			callAdminAPI(t, h, "GET", "/api/runs/doc/http", adminCookie, nil, 200, &listed)
+			callAdminAPI(t, h, "GET", "/api/observations/result", adminCookie, nil, 200, &detail)
 			if len(listed.Items) != 1 || !reflect.DeepEqual(listed.Items[0].Screenshot, detail.Screenshot) || detail.Coverage != "partial" {
 				t.Fatal("list/detail screenshot mismatch", listed, detail)
 			}
@@ -227,7 +230,7 @@ func TestPostgresScreenshotDocumentAndArtifactEvidence(t *testing.T) {
 				t.Fatal("artifact or document identity lost", detail.Screenshot)
 			}
 			req := httptest.NewRequest("GET", "/api/observations/result/screenshot", nil)
-			req.Header.Set("Authorization", "Bearer admin-policy")
+			req.AddCookie(adminCookie)
 			out := httptest.NewRecorder()
 			h.ServeHTTP(out, req)
 			want := 404

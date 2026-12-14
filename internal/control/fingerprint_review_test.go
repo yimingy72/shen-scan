@@ -21,13 +21,14 @@ func TestFingerprintExportFrozenNuclei(t *testing.T) {
 		t.Skip("set HTTP_FROZEN_RULES_OUTPUT for the cross-helper fixture")
 	}
 	s, h := newPolicyTestServer(t, "review_http_snapshot")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	r, e := rulelib.ParseNucleiFingerprint(fingerprintNucleiFixture)
 	if e != nil {
 		t.Fatal(e)
 	}
 	raw, _ := json.Marshal(r)
-	callAPI(t, h, http.MethodPost, "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(raw)}, 201, nil)
-	callAPI(t, h, http.MethodPatch, "/api/library/"+r.ID, "admin-policy", map[string]any{"enabled": true, "expected_revision": 1}, 200, nil)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(raw)}, 201, nil)
+	callAdminAPI(t, h, http.MethodPatch, "/api/library/"+r.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": 1}, 200, nil)
 	tx, e := s.db.Begin(context.Background())
 	if e != nil {
 		t.Fatal(e)
@@ -56,31 +57,32 @@ func TestFingerprintExportFrozenNuclei(t *testing.T) {
 	t.Logf("frozen enabled rule %s exact YAML bytes=%d", r.ID, len(r.Template))
 }
 func TestFingerprintEditorTemplateChange(t *testing.T) {
-	_, h := newPolicyTestServer(t, "review_fingerprint_editor")
+	s, h := newPolicyTestServer(t, "review_fingerprint_editor")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	r, e := rulelib.ParseNucleiFingerprint(fingerprintNucleiFixture)
 	if e != nil {
 		t.Fatal(e)
 	}
 	r.Upstream = &rulelib.Upstream{SourceID: "nuclei-templates", Path: "http/technologies/acme.yaml", Revision: strings.Repeat("a", 40), SHA256: r.Nuclei.ContentSHA256}
 	sourceHash := r.Upstream.SHA256
-	callAPI(t, h, http.MethodPost, "/api/library", "admin-policy", r, 201, &r)
+	callAdminAPI(t, h, http.MethodPost, "/api/library", adminCookie, r, 201, &r)
 	r.Template += "# harmless user edit\n"
 	data, _ := json.Marshal(r)
 	var body map[string]any
 	json.Unmarshal(data, &body)
 	body["expected_revision"] = r.Revision
 	var edited rulelib.Rule
-	callAPI(t, h, http.MethodPut, "/api/library/"+r.ID, "admin-policy", body, 200, &edited)
+	callAdminAPI(t, h, http.MethodPut, "/api/library/"+r.ID, adminCookie, body, 200, &edited)
 	if edited.Template != r.Template || edited.Revision != 2 || edited.Nuclei.ContentSHA256 != webevidence.SHA256([]byte(r.Template)) || edited.Upstream.SHA256 != sourceHash {
 		t.Fatalf("edit lost original bytes, new digest, revision or provenance: %+v", edited)
 	}
 	if err := rulelib.Validate(edited); err != nil {
 		t.Fatal(err)
 	}
-	callAPI(t, h, http.MethodPut, "/api/library/"+r.ID, "admin-policy", body, 409, nil)
+	callAdminAPI(t, h, http.MethodPut, "/api/library/"+r.ID, adminCookie, body, 409, nil)
 	body["expected_revision"] = 2
 	body["template"] = strings.Replace(r.Template, "method: GET", "method: GET\n    unsupported-option: true", 1)
-	callAPI(t, h, http.MethodPut, "/api/library/"+r.ID, "admin-policy", body, 400, nil)
+	callAdminAPI(t, h, http.MethodPut, "/api/library/"+r.ID, adminCookie, body, 400, nil)
 	tampered := edited
 	meta := *edited.Nuclei
 	tampered.Nuclei = &meta
@@ -95,6 +97,7 @@ func TestFingerprintReimportBaselineManifest(t *testing.T) {
 		t.Skip("set TEST_FINGERPRINT_BINARY to built helper")
 	}
 	s, h := newPolicyTestServer(t, "review_old_reimport")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	t.Setenv("FINGERPRINT_CHECKER_BINARY", os.Getenv("TEST_FINGERPRINT_BINARY"))
 	data, e := os.ReadFile("../fingerprintbundle/testdata/baseline-v2.json")
 	if e != nil {
@@ -115,7 +118,8 @@ func TestFingerprintReimportBaselineManifest(t *testing.T) {
 		t.Fatal(e)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/library/fingerprint-bundles/import", bytes.NewReader(data))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, req)
@@ -218,6 +222,7 @@ func TestFingerprintReimportChangedPublicSemantics(t *testing.T) {
 		t.Skip("set BASELINE_PUBLIC_BUNDLE and TEST_FINGERPRINT_BINARY")
 	}
 	s, h := newPolicyTestServer(t, "fingerprint_public_upgrade")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	t.Setenv("FINGERPRINT_CHECKER_BINARY", os.Getenv("TEST_FINGERPRINT_BINARY"))
 	old, err := os.ReadFile(path)
@@ -243,7 +248,7 @@ func TestFingerprintReimportChangedPublicSemantics(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Existing cancellation is the operational exit for incompatible frozen work.
-	callAPI(t, h, http.MethodPost, "/api/runs/old-run/cancel", "admin-policy", nil, 200, nil)
+	callAdminAPI(t, h, http.MethodPost, "/api/runs/old-run/cancel", adminCookie, nil, 200, nil)
 	var state, retainedManifest string
 	if err = s.db.QueryRow(ctx, `SELECT state,payload->'http_progress'->>'manifest_hash' FROM tasks WHERE id='old-task'`).Scan(&state, &retainedManifest); err != nil {
 		t.Fatal(err)
@@ -252,7 +257,8 @@ func TestFingerprintReimportChangedPublicSemantics(t *testing.T) {
 		t.Fatal("cancellation altered old frozen progress")
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/library/fingerprint-bundles/import", bytes.NewReader(old))
-	req.Header.Set("Authorization", "Bearer admin-policy")
+	req.AddCookie(adminCookie)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, req)

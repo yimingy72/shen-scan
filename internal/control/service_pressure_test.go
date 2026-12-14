@@ -140,11 +140,11 @@ func TestPostgresServicePressureWindow(t *testing.T) {
 	if !p.Available || !p.PreferService || p.CandidateTasks != servicePressureSampleLimit || p.SampledTasks != servicePressureSampleLimit || p.SampledEndpoints != 8*servicePressureSampleLimit || !p.Truncated || !p.WorkIsLowerBound || p.OldestWaitSeconds > 120 || p.CostSamples != 0 || p.SecondsPerEndpoint != 0 {
 		t.Fatalf("bounded active-only cold snapshot: %+v", p)
 	}
-	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	var status struct {
 		Pressure servicePressure `json:"service_pressure"`
 	}
-	call(http.MethodGet, "/api/scheduler/status", "admin-policy", nil, http.StatusOK, &status)
+	adminCall(http.MethodGet, "/api/scheduler/status", nil, http.StatusOK, &status)
 	if !status.Pressure.PreferService || !status.Pressure.Truncated {
 		t.Fatalf("status pressure=%+v", status.Pressure)
 	}

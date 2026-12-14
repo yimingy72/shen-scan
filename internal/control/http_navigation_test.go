@@ -26,6 +26,7 @@ func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 			s, h := newPolicyTestServer(t, "navigation_chain")
 			ctx := context.Background()
 			call := earlyEvidenceCaller(t, h)
+			adminCall := earlyEvidenceAdminCaller(t, s, h)
 			if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 				t.Fatal(err)
 			}
@@ -36,7 +37,7 @@ func TestPostgresHTTPExplicitNavigationChain(t *testing.T) {
 			call("POST", "/api/workers/register", "join-policy", map[string]any{"instance_id": "navigation", "hostname": "fixture", "session_id": "navigation"}, 200, &worker)
 			input := "http://93.184.216.199:8080/start"
 			var run Run
-			call("POST", "/api/runs", "admin-policy", map[string]any{"name": variant, "targets": []string{input}, "modes": []string{"http"}}, 201, &run)
+			adminCall("POST", "/api/runs", map[string]any{"name": variant, "targets": []string{input}, "modes": []string{"http"}}, 201, &run)
 			var out struct {
 				Task *Task `json:"task"`
 			}

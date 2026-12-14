@@ -1,9 +1,7 @@
 package control
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -100,10 +98,7 @@ func TestValidCookieCSRF(t *testing.T) {
 }
 
 func TestAuthEndpointsNoDBUnit(t *testing.T) {
-	s := &Server{
-		adminHash:        sha256.Sum256([]byte("unit-admin-token")),
-		defaultAdminUser: "secadmin",
-	}
+	s := &Server{}
 	h := s.Handler()
 
 	// GET /api/auth/me without credentials -> 401
@@ -112,44 +107,61 @@ func TestAuthEndpointsNoDBUnit(t *testing.T) {
 		t.Fatalf("GET /api/auth/me unauth = %d, want 401", rr.Code)
 	}
 
-	// GET /api/auth/me with Bearer token -> 200
-	rr = recordAPI(h, http.MethodGet, "/api/auth/me", "unit-admin-token", nil)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("GET /api/auth/me bearer = %d %s, want 200", rr.Code, rr.Body.String())
-	}
-	var me struct {
-		Authenticated bool   `json:"authenticated"`
-		Username      string `json:"username"`
-		AuthMode      string `json:"auth_mode"`
-	}
-	if err := json.Unmarshal(rr.Body.Bytes(), &me); err != nil {
-		t.Fatal(err)
-	}
-	if !me.Authenticated || me.Username != "secadmin" || me.AuthMode != "token" {
-		t.Fatalf("unexpected /api/auth/me payload: %+v", me)
+	// Legacy Bearer token must be rejected with 401 on /api/auth/me
+	rr = recordAPI(h, http.MethodGet, "/api/auth/me", "legacy-admin-token", nil)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/auth/me bearer = %d %s, want 401", rr.Code, rr.Body.String())
 	}
 
-	// POST /api/auth/login rate limiting on bad token attempts
-	for i := range loginRateMaxFailures {
-		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"token":"bad-token"}`))
-		req.RemoteAddr = "203.0.113.42:12345"
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-		if w.Code != http.StatusUnauthorized {
-			t.Fatalf("attempt %d status = %d, want 401", i, w.Code)
-		}
+	// Legacy {"token": "..."} login payload must be rejected
+	tokenLogin := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"token":"legacy-admin-token"}`))
+	tokenLogin.RemoteAddr = "203.0.113.42:12345"
+	wToken := httptest.NewRecorder()
+	h.ServeHTTP(wToken, tokenLogin)
+	if wToken.Code != http.StatusBadRequest {
+		t.Fatalf("POST /api/auth/login token payload = %d %s, want 400", wToken.Code, wToken.Body.String())
 	}
-	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"token":"unit-admin-token"}`))
-	req.RemoteAddr = "203.0.113.42:12345"
+
+	// Valid shen_session cookie authenticates /api/auth/me without auth_mode field
+	cookie := issueTestSessionCookie(t, s, "secadmin")
+	rr = recordAdminAPI(h, http.MethodGet, "/api/auth/me", cookie, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /api/auth/me cookie = %d %s, want 200", rr.Code, rr.Body.String())
+	}
+	var rawMe map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &rawMe); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasAuthMode := rawMe["auth_mode"]; hasAuthMode {
+		t.Fatalf("unexpected auth_mode in /api/auth/me response: %+v", rawMe)
+	}
+	if rawMe["authenticated"] != true || rawMe["username"] != "secadmin" {
+		t.Fatalf("unexpected /api/auth/me payload: %+v", rawMe)
+	}
+
+	// POST /api/auth/login enforces rate limiting when IP bucket is saturated
+	for range loginRateMaxFailures {
+		s.authRate.recordFailure("203.0.113.99", time.Now())
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"secadmin","password":"any-password"}`))
+	req.RemoteAddr = "203.0.113.99:12345"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusTooManyRequests {
-		t.Fatalf("11th attempt status = %d, want 429", w.Code)
+		t.Fatalf("rate-limited login attempt = %d, want 429", w.Code)
 	}
 
 	// POST /api/auth/logout with session cookie enforces CSRF and clears cookie when valid
+	logoutMissingCSRF := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	logoutMissingCSRF.AddCookie(cookie)
+	wMissing := httptest.NewRecorder()
+	h.ServeHTTP(wMissing, logoutMissingCSRF)
+	if wMissing.Code != http.StatusForbidden {
+		t.Fatalf("logout without CSRF = %d, want 403", wMissing.Code)
+	}
+
 	logoutBad := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
-	logoutBad.AddCookie(&http.Cookie{Name: sessionCookieName, Value: strings.Repeat("a", 64)})
+	logoutBad.AddCookie(cookie)
 	logoutBad.Header.Set("Sec-Fetch-Site", "cross-site")
 	wBad := httptest.NewRecorder()
 	h.ServeHTTP(wBad, logoutBad)
@@ -158,7 +170,7 @@ func TestAuthEndpointsNoDBUnit(t *testing.T) {
 	}
 
 	logoutGood := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
-	logoutGood.AddCookie(&http.Cookie{Name: sessionCookieName, Value: strings.Repeat("a", 64)})
+	logoutGood.AddCookie(cookie)
 	logoutGood.Header.Set("X-Requested-With", "XMLHttpRequest")
 	wGood := httptest.NewRecorder()
 	h.ServeHTTP(wGood, logoutGood)
@@ -173,6 +185,90 @@ func TestAuthEndpointsNoDBUnit(t *testing.T) {
 	}
 	if !cleared {
 		t.Fatal("expected logout to expire session cookie")
+	}
+
+	// Logged-out session cookie must no longer authenticate
+	afterLogout := recordAdminAPI(h, http.MethodGet, "/api/auth/me", cookie, nil)
+	if afterLogout.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/auth/me after logout = %d, want 401", afterLogout.Code)
+	}
+}
+
+func TestPureSessionAuthRejectsBearerAndAcceptsCookie(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": r.URL.Path})
+	}))
+	defer upstream.Close()
+
+	s := &Server{}
+	if err := s.ConfigureICW(ServerConfig{
+		ICWUpstreamURL:        upstream.URL,
+		ICWInternalAuthSecret: "unit-icw-secret",
+	}); err != nil {
+		t.Fatalf("ConfigureICW: %v", err)
+	}
+	h := s.Handler()
+	cookie := issueTestSessionCookie(t, s, "admin")
+
+	// Legacy Authorization: Bearer must return 401 across runs, library, icw, and auth endpoints.
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   any
+	}{
+		{http.MethodGet, "/api/auth/me", nil},
+		{http.MethodGet, "/api/runs", nil},
+		{http.MethodPost, "/api/runs", map[string]any{}},
+		{http.MethodGet, "/api/library", nil},
+		{http.MethodPost, "/api/library", map[string]any{}},
+		{http.MethodGet, "/api/icw/health", nil},
+		{http.MethodPost, "/api/icw/collection-runs", map[string]any{"keyword": "test"}},
+		{http.MethodPost, "/api/auth/change-password", map[string]any{"current_password": "a", "new_password": "b"}},
+	} {
+		rec := recordAPI(h, tc.method, tc.path, "legacy-admin-token", tc.body)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s with Bearer token = %d %s, want 401", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Mutating endpoints with shen_session cookie but no CSRF header must return 403.
+	for _, tc := range []struct {
+		path string
+		body string
+	}{
+		{"/api/runs", `{}`},
+		{"/api/library", `{}`},
+		{"/api/icw/collection-runs", `{"keyword":"test"}`},
+		{"/api/auth/change-password", `{"current_password":"a","new_password":"new-password-123"}`},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		req.AddCookie(cookie)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("POST %s with cookie without CSRF = %d %s, want 403", tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Valid shen_session cookie (+ CSRF header on POST) passes auth across /api/runs, /api/library, /api/icw/*.
+	if rec := recordAdminAPI(h, http.MethodGet, "/api/runs", cookie, nil); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /api/runs with cookie = %d %s, want 503 (past auth)", rec.Code, rec.Body.String())
+	}
+	if rec := recordAdminAPI(h, http.MethodPost, "/api/runs", cookie, map[string]any{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("POST /api/runs with cookie+CSRF = %d %s, want 400 (past auth+CSRF)", rec.Code, rec.Body.String())
+	}
+	if rec := recordAdminAPI(h, http.MethodGet, "/api/library?kind=invalid", cookie, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /api/library with cookie = %d %s, want 400 (past auth)", rec.Code, rec.Body.String())
+	}
+	if rec := recordAdminAPI(h, http.MethodPost, "/api/library", cookie, map[string]any{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("POST /api/library with cookie+CSRF = %d %s, want 400 (past auth+CSRF)", rec.Code, rec.Body.String())
+	}
+	if rec := recordAdminAPI(h, http.MethodGet, "/api/icw/health", cookie, nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/icw/health with cookie = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if rec := recordAdminAPI(h, http.MethodPost, "/api/icw/collection-runs", cookie, map[string]any{"keyword": "test"}); rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/icw/collection-runs with cookie+CSRF = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 }
 
@@ -198,17 +294,33 @@ func TestAdminAuthSessionLifecyclePG(t *testing.T) {
 	q.Set("search_path", schemaName)
 	u.RawQuery = q.Encode()
 	dbURL := u.String()
-	server, err := New(ctx, dbURL, "admin-token-fixture", "join-token-fixture")
-	if err != nil {
-		adminDB.Close()
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
-		server.Close()
 		_, _ = adminDB.Exec(context.Background(), `DROP SCHEMA `+schemaName+` CASCADE`)
 		adminDB.Close()
 	})
+
+	// Empty admin_users without SCAN_ADMIN_PASSWORD must fail cleanly.
+	t.Setenv("SCAN_ADMIN_PASSWORD", "")
+	if failSrv, err := New(ctx, dbURL, "join-token-fixture"); err == nil {
+		failSrv.Close()
+		t.Fatal("expected bootstrap without SCAN_ADMIN_PASSWORD to fail when admin_users is empty")
+	} else if !strings.Contains(err.Error(), "SCAN_ADMIN_PASSWORD") {
+		t.Fatalf("unexpected bootstrap error: %v", err)
+	}
+
+	t.Setenv("SCAN_ADMIN_USERNAME", "opsadmin")
+	t.Setenv("SCAN_ADMIN_PASSWORD", "initial-pass-123")
+	server, err := New(ctx, dbURL, "join-token-fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
 	h := server.Handler()
+
+	// Legacy Authorization: Bearer must be rejected with 401.
+	if rec := recordAPI(h, http.MethodGet, "/api/auth/me", "initial-pass-123", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/auth/me bearer = %d, want 401", rec.Code)
+	}
 
 	// Wrong password fails with 401
 	loginReq := func(ip, body string) *httptest.ResponseRecorder {
@@ -266,9 +378,9 @@ func TestAdminAuthSessionLifecyclePG(t *testing.T) {
 	}
 
 	// Second login creates another session so we can verify password change revokes it
-	w2 := loginReq("198.51.100.21", `{"token":"admin-token-fixture"}`)
+	w2 := loginReq("198.51.100.21", `{"username":"opsadmin","password":"initial-pass-123"}`)
 	if w2.Code != http.StatusOK {
-		t.Fatalf("token login = %d %s", w2.Code, w2.Body.String())
+		t.Fatalf("second password login = %d %s", w2.Code, w2.Body.String())
 	}
 	var otherCookie *http.Cookie
 	for _, c := range w2.Result().Cookies() {
@@ -327,8 +439,9 @@ func TestAdminAuthSessionLifecyclePG(t *testing.T) {
 		t.Fatalf("rotated cookie rejected: %d", meRec.Code)
 	}
 
-	// Restarting control plane must NOT overwrite changed password
-	server2, err := New(ctx, dbURL, "admin-token-fixture", "join-token-fixture")
+	// Restarting control plane without SCAN_ADMIN_PASSWORD succeeds once admin_users exists and must NOT overwrite changed password
+	t.Setenv("SCAN_ADMIN_PASSWORD", "")
+	server2, err := New(ctx, dbURL, "join-token-fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,6 +482,7 @@ func TestAdminAuthSessionLifecyclePG(t *testing.T) {
 
 func TestManualWorkerPoolSwitchAndMaintenanceRecoveryPG(t *testing.T) {
 	s, h := newPolicyTestServer(t, "manual_pool_switch")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	s.SetPoolProvider("manual", func() bool { return true }, nil)
 
@@ -388,7 +502,7 @@ func TestManualWorkerPoolSwitchAndMaintenanceRecoveryPG(t *testing.T) {
 
 	// PATCH /api/worker-pool in manual mode succeeds with desired_workers=0 and clears stale drain_reason
 	var pool Pool
-	callAPI(t, h, http.MethodPatch, "/api/worker-pool", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPatch, "/api/worker-pool", adminCookie, map[string]any{
 		"desired_workers": 0, "enabled": true, "expected_generation": 1,
 	}, http.StatusOK, &pool)
 	if !pool.Enabled || pool.Provider != "manual" || !pool.Configured {
@@ -407,17 +521,17 @@ func TestManualWorkerPoolSwitchAndMaintenanceRecoveryPG(t *testing.T) {
 	}
 
 	// Disable manual pool, enable maintenance, then click "允许参与" (maintenance=false) -> auto-enables manual pool
-	callAPI(t, h, http.MethodPatch, "/api/worker-pool", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPatch, "/api/worker-pool", adminCookie, map[string]any{
 		"desired_workers": 0, "enabled": false, "expected_generation": pool.Generation,
 	}, http.StatusOK, &pool)
-	callAPI(t, h, http.MethodPost, "/api/workers/"+worker.ID+"/maintenance", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPost, "/api/workers/"+worker.ID+"/maintenance", adminCookie, map[string]any{
 		"enabled": true, "expected_session_id": "m1",
 	}, http.StatusOK, nil)
 	var maintResp struct {
 		Maintenance bool `json:"maintenance"`
 		PoolEnabled bool `json:"pool_enabled"`
 	}
-	callAPI(t, h, http.MethodPost, "/api/workers/"+worker.ID+"/maintenance", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPost, "/api/workers/"+worker.ID+"/maintenance", adminCookie, map[string]any{
 		"enabled": false, "expected_session_id": "m1",
 	}, http.StatusOK, &maintResp)
 	if maintResp.Maintenance || !maintResp.PoolEnabled {
@@ -430,17 +544,12 @@ func TestManualWorkerPoolSwitchAndMaintenanceRecoveryPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	var poolNow Pool
-	callAPI(t, h, http.MethodGet, "/api/worker-pool", "admin-policy", nil, http.StatusOK, &poolNow)
-	rawBody, _ := json.Marshal(map[string]any{"desired_workers": 1, "enabled": true, "expected_generation": poolNow.Generation})
-	req := httptest.NewRequest(http.MethodPatch, "/api/worker-pool", bytes.NewReader(rawBody))
-	req.Header.Set("Authorization", "Bearer admin-policy")
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	callAdminAPI(t, h, http.MethodGet, "/api/worker-pool", adminCookie, nil, http.StatusOK, &poolNow)
+	rec := recordAdminAPI(h, http.MethodPatch, "/api/worker-pool", adminCookie, map[string]any{"desired_workers": 1, "enabled": true, "expected_generation": poolNow.Generation})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected unconfigured aliyun pool enable to return 409, got %d %s", rec.Code, rec.Body.String())
 	}
-	callAPI(t, h, http.MethodPost, "/api/workers/"+worker.ID+"/maintenance", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPost, "/api/workers/"+worker.ID+"/maintenance", adminCookie, map[string]any{
 		"enabled": false, "expected_session_id": "m1",
 	}, http.StatusOK, &maintResp)
 	if maintResp.PoolEnabled {

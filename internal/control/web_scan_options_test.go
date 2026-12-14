@@ -24,6 +24,7 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 	for _, mode := range []string{"screenshot-only", "js-partial-image-complete", "js-complete-invalid-image", "js-complete-partial-image"} {
 		t.Run(mode, func(t *testing.T) {
 			s, h := newPolicyTestServer(t, "web_options")
+			adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 			ctx := context.Background()
 			_, _ = s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`)
 			var wire bytes.Buffer
@@ -41,7 +42,10 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 				if strings.Contains(path, "/screenshot") {
 					r.Header.Set("Accept-Encoding", "gzip")
 				}
-				if token != "" {
+				if token == "admin-cookie" {
+					r.AddCookie(adminCookie)
+					r.Header.Set("X-Requested-With", "XMLHttpRequest")
+				} else if token != "" {
 					r.Header.Set("Authorization", "Bearer "+token)
 				}
 				request, _ := httputil.DumpRequest(r, true)
@@ -82,7 +86,7 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 				if collectionOnly {
 					body["web_scan_options"] = webevidence.WebScanOptions{}
 				}
-				_ = json.Unmarshal(call("create-default-options", "POST", "/api/runs", "admin-policy", body, 201), &run)
+				_ = json.Unmarshal(call("create-default-options", "POST", "/api/runs", "admin-cookie", body, 201), &run)
 				expected := webevidence.DefaultWebScanOptions()
 				expected.PassiveMatcherProfile = webevidence.PassiveIRProfile
 				if collectionOnly {
@@ -216,25 +220,25 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 			var assetID string
 			_ = s.db.QueryRow(ctx, `SELECT id FROM assets WHERE task_id=$1`, child.ID).Scan(&assetID)
 			imagePath := "/api/observations/" + assetID + "/screenshot"
-			call("uncompleted-image-not-visible", "GET", imagePath, "admin-policy", nil, 404)
+			call("uncompleted-image-not-visible", "GET", imagePath, "admin-cookie", nil, 404)
 			call("complete-child", "POST", "/api/tasks/"+child.ID+"/complete", worker.Token, map[string]any{"worker_id": worker.ID, "session_id": "options", "attempt_no": child.AttemptNo, "last_batch_seq": 0}, 200)
 			call("image-requires-auth", "GET", imagePath, "", nil, 401)
 			wantImage := mode != "js-complete-invalid-image"
 			if wantImage {
-				data := call("full-image", "GET", imagePath, "admin-policy", nil, 200)
+				data := call("full-image", "GET", imagePath, "admin-cookie", nil, 200)
 				if !bytes.Equal(data, pngData.Bytes()) {
 					t.Fatal("stored image bytes changed")
 				}
-				thumb := call("thumbnail-image", "GET", imagePath+"?thumbnail=true", "admin-policy", nil, 200)
+				thumb := call("thumbnail-image", "GET", imagePath+"?thumbnail=true", "admin-cookie", nil, 200)
 				cfg, e := png.DecodeConfig(bytes.NewReader(thumb))
 				if e != nil || cfg.Width != 240 || cfg.Height != 180 {
 					t.Fatalf("bad thumbnail: %+v %v", cfg, e)
 				}
 			} else {
-				call("invalid-png-not-served", "GET", imagePath, "admin-policy", nil, 404)
+				call("invalid-png-not-served", "GET", imagePath, "admin-cookie", nil, 404)
 			}
 			var detail Asset
-			_ = json.Unmarshal(call("detail-no-base64", "GET", "/api/observations/"+assetID, "admin-policy", nil, 200), &detail)
+			_ = json.Unmarshal(call("detail-no-base64", "GET", "/api/observations/"+assetID, "admin-cookie", nil, 200), &detail)
 			if detail.Screenshot == nil || detail.StatusCode != 200 || strings.Contains(detail.Evidence, `"png"`) {
 				t.Fatal("image missing metadata, base lost, or PNG leaked into indexed evidence")
 			}
@@ -277,7 +281,7 @@ func TestPostgresWebScanOptionsDefaultsAndScreenshotIsolation(t *testing.T) {
 			if screenshots != 0 {
 				t.Fatal("deleting task left screenshot bytes")
 			}
-			call("deleted-image-not-served", "GET", imagePath, "admin-policy", nil, 404)
+			call("deleted-image-not-served", "GET", imagePath, "admin-cookie", nil, 404)
 			t.Logf("PASS %s: independent stages, >64KiB PNG, authenticated original/240px thumbnail, options capability fence, parent/lease fence, no JSON binary, cascade cleanup", mode)
 		})
 	}

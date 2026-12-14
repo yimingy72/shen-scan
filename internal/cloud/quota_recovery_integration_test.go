@@ -66,7 +66,9 @@ func poolTestNew(t *testing.T) *poolTestFixture {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	s, err := control.New(ctx, u.String(), "poolTest-admin", "poolTest-join")
+	t.Setenv("SCAN_ADMIN_USERNAME", cloudTestAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", cloudTestAdminPassword)
+	s, err := control.New(ctx, u.String(), "poolTest-join")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +163,24 @@ func (f *poolTestFixture) api(path, token string, body, out any) {
 		}
 	}
 }
+func (f *poolTestFixture) adminAPI(path string, body, out any) {
+	f.t.Helper()
+	raw, _ := json.Marshal(body)
+	r := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+	r.AddCookie(loginCloudTestAdmin(f.t, f.s.Handler(), cloudTestAdminUsername, cloudTestAdminPassword))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Requested-With", "XMLHttpRequest")
+	w := httptest.NewRecorder()
+	f.s.Handler().ServeHTTP(w, r)
+	if w.Code != 200 {
+		f.t.Fatalf("%s HTTP=%d body=%s", path, w.Code, w.Body.String())
+	}
+	if out != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+}
 func (f *poolTestFixture) worker(id string, managed bool) poolTestWorker {
 	var w poolTestWorker
 	f.api("/api/workers/register", "poolTest-join", map[string]any{"instance_id": id, "hostname": "fixture", "session_id": "session47", "agent_version": "e9-fixture", "spec": map[string]any{}}, &w)
@@ -231,7 +251,7 @@ func TestPoolCancelThreeAndQuotaEvidence(t *testing.T) {
 			for i, w := range workers {
 				tasks[i] = f.requiredClaim(w)
 			}
-			f.api("/api/runs/run47/cancel", "poolTest-admin", map[string]any{}, nil)
+			f.adminAPI("/api/runs/run47/cancel", map[string]any{}, nil)
 			if f.count("SELECT count(*) FROM target_quotas WHERE state='active'") != 4 {
 				t.Fatal("logical cancel released quota")
 			}
@@ -343,7 +363,7 @@ func TestPoolCompletionAndSlowWorker(t *testing.T) {
 				f.api("/api/tasks/"+task.ID+"/batches", w.Token, map[string]any{"worker_id": w.ID, "session_id": "session47", "attempt_no": task.AttemptNo, "batch_seq": 0, "items": []control.Observation{{Kind: "service", IP: "192.0.2.47", Port: 80, Service: "http", Outcome: "identified"}}}, nil)
 				f.api("/api/tasks/"+task.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "session47", "attempt_no": task.AttemptNo, "last_batch_seq": 0}, nil)
 			case "cancel_confirmed", "cancel_unconfirmed_release":
-				f.api("/api/runs/run-mode/cancel", "poolTest-admin", map[string]any{}, nil)
+				f.adminAPI("/api/runs/run-mode/cancel", map[string]any{}, nil)
 				f.release(w, task, mode == "cancel_confirmed")
 			default:
 				f.exec("UPDATE target_quotas SET valid_until=now()-interval '1 second'")

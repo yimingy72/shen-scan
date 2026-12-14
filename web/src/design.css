@@ -235,13 +235,6 @@ body { background: var(--canvas); }
   font-weight: 600;
   border-radius: 8px;
 }
-.login-alt-actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
-.login-mode-link { font-size: 12px; color: var(--muted); }
-.login-mode-link:hover { color: var(--accent); }
 .login-card-footer {
   display: flex;
   align-items: center;

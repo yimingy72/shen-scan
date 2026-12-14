@@ -90,6 +90,7 @@ func TestPostgresWAFCompactedBodyIdentity(t *testing.T) {
 			parent.Evidence = string(raw)
 			excerpt := parent.BodyExcerpt
 			s, h := newPolicyTestServer(t, "waf_body_identity")
+			adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 			ctx := context.Background()
 			tx, err := s.db.Begin(ctx)
 			if err != nil {
@@ -117,7 +118,7 @@ func TestPostgresWAFCompactedBodyIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			var detail Observation
-			callAPI(t, h, "GET", "/api/observations/asset", "admin-policy", nil, 200, &detail)
+			callAdminAPI(t, h, "GET", "/api/observations/asset", adminCookie, nil, 200, &detail)
 			var saved struct {
 				Probe   webevidence.ProbeResult   `json:"probe"`
 				Browser webevidence.BrowserResult `json:"browser"`
@@ -149,7 +150,7 @@ func TestPostgresWAFCompactedBodyIdentity(t *testing.T) {
 			var listed struct {
 				Items []Observation `json:"items"`
 			}
-			callAPI(t, h, "GET", "/api/runs/review/http", "admin-policy", nil, 200, &listed)
+			callAdminAPI(t, h, "GET", "/api/runs/review/http", adminCookie, nil, 200, &listed)
 			if len(listed.Items) != 1 || listed.Items[0].Coverage != "partial" || listed.Items[0].StatusCode != 403 || listed.Items[0].Browser.StopReason != "waf-blocked" {
 				t.Fatal("list lost block status")
 			}

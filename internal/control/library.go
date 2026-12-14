@@ -562,6 +562,10 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.db == nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
 	const filtered = ` FROM rule_library WHERE deleted_at IS NULL AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2)
 	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%')
 	 AND ($5='' OR source_id=$5 OR ($5='nuclei-templates' AND (rule#>>'{upstream,source_id}'='nuclei-templates' OR (rule->>'engine'='nuclei' AND NOT COALESCE((rule->>'builtin')::boolean,false)))))

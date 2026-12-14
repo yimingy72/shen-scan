@@ -118,7 +118,7 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
 	}
-	call := earlyEvidenceCaller(t, h)
+	adminCall := earlyEvidenceAdminCaller(t, s, h)
 	freezeLegacyRun := func(runID string) {
 		t.Helper()
 		if _, err := s.db.Exec(ctx, `UPDATE runs SET rules_snapshot=jsonb_set(rules_snapshot-'web_execution_profile'-'fingerprint_bundle_schema','{fingerprint_bundle}',to_jsonb($2::text)) WHERE id=$1;`, runID, webevidence.LegacyFingerprintBundle); err != nil {
@@ -130,10 +130,10 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	}
 	collectionRule := rulelib.Rule{ID: "http-legacy-collection-fixture", Kind: "http", Name: "Legacy Grafana collection", Engine: "native", Severity: "info", Enabled: true, Collection: &rulelib.HTTPCollection{Path: "/login", Products: []string{"Grafana"}, SourceRuleID: "legacy-grafana", SourceRuleRevision: 1}, Definition: rulelib.Definition{Product: "Grafana", Condition: "and", Matchers: []rulelib.Matcher{{Part: "body", Type: "word", Words: []string{"Grafana"}}}}}
 	collectionRule.ID, collectionRule.Builtin = "http-enrichment-control-fixture", false
-	call(http.MethodPost, "/api/library", "admin-policy", collectionRule, 201, &collectionRule)
+	adminCall(http.MethodPost, "/api/library", collectionRule, 201, &collectionRule)
 	frozenPath := collectionRule.Collection.Path
 	var run Run
-	call(http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "new enrichment", "targets": []string{"http://93.184.216.70/start"}, "modes": []string{"http"}}, 201, &run)
+	adminCall(http.MethodPost, "/api/runs", map[string]any{"name": "new enrichment", "targets": []string{"http://93.184.216.70/start"}, "modes": []string{"http"}}, 201, &run)
 	freezeLegacyRun(run.ID)
 	var snapshotProfile, payloadProfile string
 	if err := s.db.QueryRow(ctx, `SELECT r.rules_snapshot->>'web_enrichment_profile',t.payload->>'web_enrichment_profile'
@@ -141,12 +141,12 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 		t.Fatalf("new snapshot/task profiles=%q/%q err=%v", snapshotProfile, payloadProfile, err)
 	}
 	collectionRule.Collection.Path = "/control-changed-confirmation"
-	call(http.MethodPut, "/api/library/"+collectionRule.ID, "admin-policy", struct {
+	adminCall(http.MethodPut, "/api/library/"+collectionRule.ID, struct {
 		rulelib.Rule
 		ExpectedRevision int `json:"expected_revision"`
 	}{collectionRule, collectionRule.Revision}, 200, &collectionRule)
 	var exported ruleExportPackage
-	call(http.MethodGet, "/api/library/export?kind=http", "admin-policy", nil, 200, &exported)
+	adminCall(http.MethodGet, "/api/library/export?kind=http", nil, 200, &exported)
 	var found bool
 	for _, rule := range exported.Items {
 		if rule.ID == collectionRule.ID {
@@ -159,8 +159,8 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 	imported := collectionRule
 	imported.ID = "http-enrichment-import-fixture"
 	encoded, _ := json.Marshal(ruleExportPackage{Items: []rulelib.Rule{imported}})
-	call(http.MethodPost, "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(encoded)}, 201, nil)
-	call(http.MethodGet, "/api/library/"+imported.ID, "admin-policy", nil, 200, &imported)
+	adminCall(http.MethodPost, "/api/library/import", map[string]any{"format": "json", "content": string(encoded)}, 201, nil)
+	adminCall(http.MethodGet, "/api/library/"+imported.ID, nil, 200, &imported)
 	if imported.Collection == nil || imported.Collection.Path != collectionRule.Collection.Path {
 		t.Fatal("import lost collection")
 	}
@@ -274,9 +274,9 @@ func TestPostgresHTTPEnrichmentSnapshotAndCapabilities(t *testing.T) {
 		t.Fatalf("redirect produced extra HTTP/PoC work: %d err=%v", extra, err)
 	}
 	pocRule := testPOCRule("poc-enrichment-explicit", []string{"FixtureApp"})
-	call(http.MethodPost, "/api/library", "admin-policy", pocRule, 201, &pocRule)
+	adminCall(http.MethodPost, "/api/library", pocRule, 201, &pocRule)
 	var enabledRun Run
-	call(http.MethodPost, "/api/runs", "admin-policy", map[string]any{"name": "explicit PoC entry", "targets": []string{"http://93.184.216.73/original"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{pocRule.ID}}, 201, &enabledRun)
+	adminCall(http.MethodPost, "/api/runs", map[string]any{"name": "explicit PoC entry", "targets": []string{"http://93.184.216.73/original"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{pocRule.ID}}, 201, &enabledRun)
 	freezeLegacyRun(enabledRun.ID)
 	enabledTask := claim("explicit-poc-entry", webevidence.EnrichmentProfile)
 	if enabledTask == nil || enabledTask.RunID != enabledRun.ID {

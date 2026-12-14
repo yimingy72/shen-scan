@@ -68,9 +68,10 @@ func TestResultQueriesListPerformanceAndDetailFidelity(t *testing.T) {
 
 func TestReadOnlyResultFacetsPostgres(t *testing.T) {
 	s, handler := newPolicyTestServer(t, "result_facets")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	var run Run
-	callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "facets", "targets": []string{"facets.example.com"}, "modes": []string{"http"}}, 201, &run)
+	callAdminAPI(t, handler, "POST", "/api/runs", adminCookie, map[string]any{"name": "facets", "targets": []string{"facets.example.com"}, "modes": []string{"http"}}, 201, &run)
 	var task string
 	if err := s.db.QueryRow(ctx, `UPDATE tasks SET state='completed',attempt_no=2,accepted_attempt_no=2 WHERE run_id=$1 RETURNING id`, run.ID).Scan(&task); err != nil {
 		t.Fatal(err)
@@ -90,19 +91,19 @@ func TestReadOnlyResultFacetsPostgres(t *testing.T) {
 		Items []map[string]any
 	}
 	path := "/api/runs/" + run.ID + "/http?code=4xx&screenshot=partial&waf=yes&error_kind=timeout&limit=1&offset=1"
-	callAPI(t, handler, "GET", path, "admin-policy", nil, 200, &page)
+	callAdminAPI(t, handler, "GET", path, adminCookie, nil, 200, &page)
 	if page.Total != 2 || len(page.Items) != 1 || page.Items[0]["response_raw"] != nil {
 		t.Fatalf("faceted page: %+v", page)
 	}
-	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/http?code=200", "admin-policy", nil, 200, &page)
+	callAdminAPI(t, handler, "GET", "/api/runs/"+run.ID+"/http?code=200", adminCookie, nil, 200, &page)
 	if page.Total != 0 {
 		t.Fatal("status facet included a nonmatching response")
 	}
-	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/results?q=443", "admin-policy", nil, 200, &page)
+	callAdminAPI(t, handler, "GET", "/api/runs/"+run.ID+"/results?q=443", adminCookie, nil, 200, &page)
 	if page.Total != 1 {
 		t.Fatal("target search did not find a port")
 	}
-	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/ports?target=facets.example.com&q=ssh", "admin-policy", nil, 200, &page)
+	callAdminAPI(t, handler, "GET", "/api/runs/"+run.ID+"/ports?target=facets.example.com&q=ssh", adminCookie, nil, 200, &page)
 	var overview struct {
 		Stages []struct {
 			Stage            string
@@ -110,7 +111,7 @@ func TestReadOnlyResultFacetsPostgres(t *testing.T) {
 		}
 		RecentFailures []any `json:"recent_failures"`
 	}
-	callAPI(t, handler, "GET", "/api/runs/"+run.ID+"/overview", "admin-policy", nil, 200, &overview)
+	callAdminAPI(t, handler, "GET", "/api/runs/"+run.ID+"/overview", adminCookie, nil, 200, &overview)
 	if len(overview.Stages) != 1 || overview.Stages[0].Stage != "http" || overview.Stages[0].Completed != 1 {
 		t.Fatalf("overview: %+v", overview)
 	}

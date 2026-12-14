@@ -100,6 +100,7 @@ func TestAdaptiveHeterogeneousStartupManifest(t *testing.T) {
 	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "10000")
 	t.Setenv("SCAN_CALIBRATED_PORT_PROFILE", "")
 	s, h := newPolicyTestServer(t, "adaptive_heterogeneous")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -130,7 +131,7 @@ func TestAdaptiveHeterogeneousStartupManifest(t *testing.T) {
 		}
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "weighted live reservations fixture", "targets": []string{"93.184.216.45"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "weighted live reservations fixture", "targets": []string{"93.184.216.45"}, "modes": []string{"port"}}, 201, &run)
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
 	bodies := make([]string, 2)

@@ -9,6 +9,7 @@ import (
 
 func TestPostgresPipelineEmptyClaimsAndConnectCapacity(t *testing.T) {
 	s, h := newPolicyTestServer(t, "pipeline_claim")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	s.allowLocal = true
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
@@ -51,7 +52,7 @@ func TestPostgresPipelineEmptyClaimsAndConnectCapacity(t *testing.T) {
 		t.Fatal("empty poll persisted", receipts, err)
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "pipeline", "targets": []string{"127.0.0.20", "127.0.0.21", "127.0.0.22"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "pipeline", "targets": []string{"127.0.0.20", "127.0.0.21", "127.0.0.22"}, "modes": []string{"port"}}, 201, &run)
 	if claim("legacy", false, false) != nil {
 		t.Fatal("legacy empty receipt changed")
 	}

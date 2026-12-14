@@ -11,6 +11,7 @@ import (
 
 func TestPostgresHTTPFetchElasticLanes(t *testing.T) {
 	s, handler := newPolicyTestServer(t, "fetch_elastic")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE http_cluster_budget SET fetch_profile='agent-fetch-v1'`); err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestPostgresHTTPFetchElasticLanes(t *testing.T) {
 		t.Fatal(old, current, err)
 	}
 	var run Run
-	callAPI(t, handler, "POST", "/api/runs", "admin-policy", map[string]any{"name": "elastic speed fixture", "targets": []string{"scale.example.test"}, "modes": []string{"http"}, "scan_speed_profile": "fast-nomiss"}, 201, &run)
+	callAdminAPI(t, handler, "POST", "/api/runs", adminCookie, map[string]any{"name": "elastic speed fixture", "targets": []string{"scale.example.test"}, "modes": []string{"http"}, "scan_speed_profile": "fast-nomiss"}, 201, &run)
 	if run.ScanSpeed == nil || run.ScanSpeed.PortRatePPS != 20000 || run.ScanSpeed.PortWaitSeconds != 5 || run.ScanSpeed.HTTPRateProfile != "fast-nomiss" || run.POCEnabled || run.WebScanOptions == nil || !run.WebScanOptions.Active {
 		t.Fatal("speed changed coverage/policy", run)
 	}

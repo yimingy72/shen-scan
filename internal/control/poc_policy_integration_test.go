@@ -38,7 +38,9 @@ func newPolicyTestServer(t *testing.T, prefix string) (*Server, http.Handler) {
 	query := u.Query()
 	query.Set("search_path", schemaName)
 	u.RawQuery = query.Encode()
-	server, err := New(ctx, u.String(), "admin-policy", "join-policy")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	server, err := New(ctx, u.String(), "join-policy")
 	if err != nil {
 		adminDB.Close()
 		t.Fatal(err)
@@ -60,13 +62,14 @@ func testPOCRule(id string, appliesTo []string) rulelib.Rule {
 
 func TestPOCFingerprintPolicyAndLateServiceReconciliation(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "poc_policy_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	bound, manual := testPOCRule("poc-test-grafana", []string{"Grafana"}), testPOCRule("poc-test-manual", nil)
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-policy", bound, http.StatusCreated, &bound)
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-policy", manual, http.StatusCreated, &manual)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, bound, http.StatusCreated, &bound)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, manual, http.StatusCreated, &manual)
 
 	var defaultRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "default fingerprint policy", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
 	}, http.StatusCreated, &defaultRun)
 	var snapshotRaw []byte
@@ -89,7 +92,7 @@ func TestPOCFingerprintPolicyAndLateServiceReconciliation(t *testing.T) {
 		t.Fatalf("default snapshot bound/manual=%t/%t", boundFound, manualFound)
 	}
 	var explicitRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "explicit rules", "targets": []string{"explicit.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
 		"poc_rule_ids": []string{bound.ID, manual.ID},
 	}, http.StatusCreated, &explicitRun)
@@ -234,47 +237,48 @@ func TestPOCFingerprintPolicyAndLateServiceReconciliation(t *testing.T) {
 
 func TestLibrarySoftDeleteRestoreAndBatchAtomicity(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "library_delete_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	ruleA, ruleB := testPOCRule("poc-delete-a", []string{"Grafana"}), testPOCRule("poc-delete-b", nil)
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-policy", ruleA, http.StatusCreated, &ruleA)
-	callAPI(t, handler, http.MethodPost, "/api/library", "admin-policy", ruleB, http.StatusCreated, &ruleB)
-	callAPI(t, handler, http.MethodPost, "/api/library/delete", "admin-policy", map[string]any{"items": []map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, ruleA, http.StatusCreated, &ruleA)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library", adminCookie, ruleB, http.StatusCreated, &ruleB)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/delete", adminCookie, map[string]any{"items": []map[string]any{
 		{"id": ruleA.ID, "expected_revision": ruleA.Revision}, {"id": ruleB.ID, "expected_revision": ruleB.Revision + 1},
 	}}, http.StatusConflict, nil)
-	callAPI(t, handler, http.MethodGet, "/api/library/"+ruleA.ID, "admin-policy", nil, http.StatusOK, nil)
-	callAPI(t, handler, http.MethodGet, "/api/library/"+ruleB.ID, "admin-policy", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+ruleA.ID, adminCookie, nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+ruleB.ID, adminCookie, nil, http.StatusOK, nil)
 	var deleted struct {
 		DeletedCount int `json:"deleted_count"`
 	}
-	callAPI(t, handler, http.MethodPost, "/api/library/delete", "admin-policy", map[string]any{"items": []map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/delete", adminCookie, map[string]any{"items": []map[string]any{
 		{"id": ruleA.ID, "expected_revision": ruleA.Revision}, {"id": ruleB.ID, "expected_revision": ruleB.Revision},
 	}}, http.StatusOK, &deleted)
 	if deleted.DeletedCount != 2 {
 		t.Fatalf("deleted_count=%d", deleted.DeletedCount)
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/"+ruleA.ID, "admin-policy", nil, http.StatusNotFound, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+ruleA.ID, adminCookie, nil, http.StatusNotFound, nil)
 	content, _ := json.Marshal(ruleA)
 	var restored struct {
 		Items []rulelib.Rule `json:"items"`
 	}
-	callAPI(t, handler, http.MethodPost, "/api/library/import", "admin-policy", map[string]any{"format": "json", "content": string(content)}, http.StatusCreated, &restored)
+	callAdminAPI(t, handler, http.MethodPost, "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(content)}, http.StatusCreated, &restored)
 	if len(restored.Items) != 1 || restored.Items[0].Revision != ruleA.Revision+1 || restored.Items[0].Enabled {
 		t.Fatalf("restored rule=%+v", restored.Items)
 	}
 
 	var builtin rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/poc-wordpress-readme", "admin-policy", nil, http.StatusOK, &builtin)
-	callAPI(t, handler, http.MethodDelete, "/api/library/"+builtin.ID+"?expected_revision="+strconv.Itoa(builtin.Revision), "admin-policy", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/poc-wordpress-readme", adminCookie, nil, http.StatusOK, &builtin)
+	callAdminAPI(t, handler, http.MethodDelete, "/api/library/"+builtin.ID+"?expected_revision="+strconv.Itoa(builtin.Revision), adminCookie, nil, http.StatusOK, nil)
 	if _, err := server.db.Exec(ctx, `UPDATE rule_library SET seed_version=0 WHERE id=$1`, builtin.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := seedRuleLibrary(ctx, server.db); err != nil {
 		t.Fatal(err)
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/"+builtin.ID, "admin-policy", nil, http.StatusNotFound, nil)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+builtin.ID, adminCookie, nil, http.StatusNotFound, nil)
 
 	var legacy rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/poc-grafana-login", "admin-policy", nil, http.StatusOK, &legacy)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/poc-grafana-login", adminCookie, nil, http.StatusOK, &legacy)
 	legacy.AppliesTo, legacy.Enabled, legacy.Revision, legacy.Definition.Product = nil, false, 4, "user-edited-grafana"
 	legacyRaw, _ := json.Marshal(legacy)
 	if _, err := server.db.Exec(ctx, `UPDATE rule_library SET rule=$2,seed_version=0 WHERE id=$1`, legacy.ID, legacyRaw); err != nil {
@@ -284,7 +288,7 @@ func TestLibrarySoftDeleteRestoreAndBatchAtomicity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var upgraded rulelib.Rule
-	callAPI(t, handler, http.MethodGet, "/api/library/"+legacy.ID, "admin-policy", nil, http.StatusOK, &upgraded)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+legacy.ID, adminCookie, nil, http.StatusOK, &upgraded)
 	if upgraded.Revision != 5 || upgraded.Enabled || upgraded.Definition.Product != "user-edited-grafana" || len(upgraded.AppliesTo) == 0 {
 		t.Fatalf("seed upgrade overwrote user fields or missed binding: %+v", upgraded)
 	}
@@ -292,14 +296,14 @@ func TestLibrarySoftDeleteRestoreAndBatchAtomicity(t *testing.T) {
 	var products struct {
 		Items []string `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/products", "admin-policy", nil, http.StatusOK, &products)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/products", adminCookie, nil, http.StatusOK, &products)
 	if len(products.Items) == 0 {
 		t.Fatal("library products is empty")
 	}
 	var selected struct {
 		Items []rulelib.Rule `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/export?ids="+ruleA.ID+"&kind=poc&enabled=false", "admin-policy", nil, http.StatusOK, &selected)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/export?ids="+ruleA.ID+"&kind=poc&enabled=false", adminCookie, nil, http.StatusOK, &selected)
 	if len(selected.Items) != 1 || selected.Items[0].ID != ruleA.ID {
 		t.Fatalf("selected export=%+v", selected.Items)
 	}
@@ -307,6 +311,7 @@ func TestLibrarySoftDeleteRestoreAndBatchAtomicity(t *testing.T) {
 
 func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "poc_snapshot_policy")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	template := func(id, name, tags, word string) string {
 		return "id: " + id + "\ninfo:\n  name: " + name + "\n  author: shen\n  severity: info\n  tags: " + tags + "\n  metadata:\n    product: PolicyFixture\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers-condition: and\n    matchers:\n      - type: word\n        part: body\n        words: [\"" + word + "\"]\n      - type: status\n        status: [200]\n"
@@ -333,7 +338,7 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 	fingerprint := insert("poc-snapshot-fingerprint", "http/technologies/fixture.yaml", template("fixture-fingerprint", "Fixture detector", "tech", "PolicyFixture"))
 
 	var autoRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "auto purpose policy", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
 	}, http.StatusCreated, &autoRun)
 	var raw []byte
@@ -375,7 +380,7 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 		Selected  []map[string]any `json:"selected_rules"`
 		Decisions []map[string]any `json:"decisions"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+autoRun.ID+"/poc-policy", "admin-policy", nil, http.StatusOK, &policy)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+autoRun.ID+"/poc-policy", adminCookie, nil, http.StatusOK, &policy)
 	if policy.Policy != "fingerprint" || len(policy.Selected) == 0 || len(policy.Decisions) == 0 {
 		t.Fatalf("policy API=%+v", policy)
 	}
@@ -395,7 +400,7 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 	// Explicit selection can use a supported unknown template but cannot bypass
 	// the fingerprint purpose or capability checks.
 	var explicitRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "explicit unknown", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
 		"poc_rule_ids": []string{unknown.ID},
 	}, http.StatusCreated, &explicitRun)
@@ -405,7 +410,7 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 	if json.Unmarshal(raw, &snapshot) != nil || len(snapshot.POC) != 1 || snapshot.POC[0].ID != unknown.ID {
 		t.Fatalf("explicit unknown snapshot=%+v", snapshot.POC)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "explicit fingerprint", "targets": []string{"policy.example.com"}, "modes": []string{"http"}, "poc_enabled": true,
 		"poc_rule_ids": []string{fingerprint.ID},
 	}, http.StatusBadRequest, nil)
@@ -413,6 +418,7 @@ func TestPOCSnapshotPurposeDecisionsAndExplicitCapabilityGate(t *testing.T) {
 
 func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "purpose_backfill")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	insert := func(rule rulelib.Rule) {
 		t.Helper()
@@ -449,7 +455,7 @@ func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 		Items []ruleSummary `json:"items"`
 		Total int           `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old", "admin-policy", nil, http.StatusOK, &shown)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?q=review-old", adminCookie, nil, http.StatusOK, &shown)
 	classes := map[string]string{}
 	for _, item := range shown.Items {
 		classes[item.ID] = item.PurposeClass
@@ -461,7 +467,7 @@ func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 		Items []ruleSummary `json:"items"`
 		Total int           `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old&purpose_class=vulnerability", "admin-policy", nil, http.StatusOK, &filtered)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?q=review-old&purpose_class=vulnerability", adminCookie, nil, http.StatusOK, &filtered)
 	if filtered.Total != 2 || len(filtered.Items) != 2 {
 		t.Fatalf("purpose filter total=%d items=%d", filtered.Total, len(filtered.Items))
 	}
@@ -494,7 +500,7 @@ func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 	extra.PolicyClass = ""
 	insert(extra)
 	var enabled rulelib.Rule
-	callAPI(t, handler, http.MethodPatch, "/api/library/"+extra.ID, "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPatch, "/api/library/"+extra.ID, adminCookie, map[string]any{
 		"enabled": true, "expected_revision": 1,
 	}, http.StatusOK, &enabled)
 	if enabled.Nuclei == nil || enabled.Nuclei.PurposeClass != "vulnerability" || enabled.PolicyClass != "vulnerability" {
@@ -502,7 +508,7 @@ func TestLibraryPurposeBackfillFilterAndEnableRefresh(t *testing.T) {
 	}
 	// A new old-metadata row inserted after the first backfill is handled by a
 	// later filter without post-pagination filtering.
-	callAPI(t, handler, http.MethodGet, "/api/library?q=review-old-extra&purpose_class=vulnerability", "admin-policy", nil, http.StatusOK, &filtered)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?q=review-old-extra&purpose_class=vulnerability", adminCookie, nil, http.StatusOK, &filtered)
 	if filtered.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].ID != extra.ID {
 		t.Fatalf("filter after refresh total=%d items=%+v", filtered.Total, filtered.Items)
 	}
@@ -626,6 +632,7 @@ func waitPurposeCASBlocked(t *testing.T, s *Server, ctx context.Context, blocker
 
 func TestPurposeFilterRetryExhaustionReturnsRetryable(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "purpose_retry_exhaust")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rule, err := rulelib.ParseNucleiOriginal(purposeRaceTemplate("review3-retry", false))
@@ -649,7 +656,7 @@ func TestPurposeFilterRetryExhaustionReturnsRetryable(t *testing.T) {
 	}
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class=unknown", nil).WithContext(ctx)
-	request.Header.Set("Authorization", "Bearer admin-policy")
+	request.AddCookie(adminCookie)
 	done := make(chan struct{})
 	go func() { handler.ServeHTTP(recorder, request); close(done) }()
 	waitPurposeCASBlocked(t, server, ctx, pid1)
@@ -714,7 +721,7 @@ func TestPurposeFilterRetryExhaustionReturnsRetryable(t *testing.T) {
 		Items []ruleSummary `json:"items"`
 		Total int           `json:"total"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class=unknown", "admin-policy", nil, http.StatusOK, &page)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class=unknown", adminCookie, nil, http.StatusOK, &page)
 	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].PurposeClass != "unknown" {
 		t.Fatalf("quiet read did not recover: %+v", page)
 	}
@@ -725,6 +732,7 @@ func TestPurposeCacheTracksTemplateAndSourcePath(t *testing.T) {
 		for _, change := range []string{"content-changed", "source-path-changed"} {
 			t.Run(fmt.Sprintf("legacy=%v/%s", legacy, change), func(t *testing.T) {
 				server, handler := newPolicyTestServer(t, "purpose_dependency")
+				adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 				id := fmt.Sprintf("review3-cache-%v-%s", legacy, change)
 				base := purposeRaceTemplate(id, change == "content-changed")
 				var rule rulelib.Rule
@@ -771,8 +779,8 @@ func TestPurposeCacheTracksTemplateAndSourcePath(t *testing.T) {
 					Items []ruleSummary `json:"items"`
 					Total int           `json:"total"`
 				}
-				callAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID, "admin-policy", nil, http.StatusOK, &displayed)
-				callAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class="+purpose.Class, "admin-policy", nil, http.StatusOK, &filtered)
+				callAdminAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID, adminCookie, nil, http.StatusOK, &displayed)
+				callAdminAPI(t, handler, http.MethodGet, "/api/library?q="+rule.ID+"&purpose_class="+purpose.Class, adminCookie, nil, http.StatusOK, &filtered)
 				current, err := server.loadLibraryRule(context.Background(), rule.ID)
 				if err != nil {
 					t.Fatal(err)

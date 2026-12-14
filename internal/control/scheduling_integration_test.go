@@ -39,7 +39,9 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	query := u.Query()
 	query.Set("search_path", schemaName)
 	u.RawQuery = query.Encode()
-	server, err := New(ctx, u.String(), "admin-test", "join-test")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	server, err := New(ctx, u.String(), "join-test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +54,10 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := server.Handler()
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 
 	var portRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "port slot", "targets": []string{"93.184.216.11", "93.184.216.12"}, "modes": []string{"port", "http"},
 	}, http.StatusCreated, &portRun)
 	var registered struct {
@@ -202,7 +205,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	if replay.Task != nil || !replay.Expired {
 		t.Fatalf("completed claim replay must expire: %#v", replay)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+portRun.ID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+portRun.ID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	confirmCancelledStopped(portRun.ID)
 
 	bigRunID, smallRunID := newID(), newID()
@@ -230,9 +233,9 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	if fairClaims[0].Task == nil || fairClaims[0].Task.RunID != bigRunID || fairClaims[1].Task == nil || fairClaims[1].Task.RunID != smallRunID {
 		t.Fatalf("run fairness did not rotate to small run: %#v", fairClaims)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+bigRunID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+bigRunID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	confirmCancelledStopped(bigRunID)
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+smallRunID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+smallRunID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	confirmCancelledStopped(smallRunID)
 	expiredRunID, expiredTaskID, queuedTaskID := newID(), newID(), newID()
 	if _, err := server.db.Exec(ctx, `INSERT INTO runs(id,name,targets,modes,status,last_claim_target_key)
@@ -286,10 +289,10 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	if retryClaim.Task == nil || retryClaim.Task.ID != retryTaskID || retryClaim.Task.AttemptNo != 2 {
 		t.Fatalf("queued retry was not reclaimed before queued task %s: %#v", queuedTaskID, retryClaim.Task)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+expiredRunID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+expiredRunID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	confirmCancelledStopped(expiredRunID)
 	var raceRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "claim cancel race", "targets": []string{"https://race.example.com/"}, "modes": []string{"http"},
 	}, http.StatusCreated, &raceRun)
 	type concurrentResult struct {
@@ -305,7 +308,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	}()
 	go func() {
 		<-start
-		results <- concurrentResult{"cancel", recordAPI(handler, http.MethodPost, "/api/runs/"+raceRun.ID+"/cancel", "admin-test", nil)}
+		results <- concurrentResult{"cancel", recordAdminAPI(handler, http.MethodPost, "/api/runs/"+raceRun.ID+"/cancel", adminCookie, nil)}
 	}()
 	close(start)
 	for range 2 {
@@ -323,7 +326,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	}
 	confirmCancelledStopped(raceRun.ID)
 	var poolRaceRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "claim pool stop race", "targets": []string{"https://pool-race.example.com/"}, "modes": []string{"http"},
 	}, http.StatusCreated, &poolRaceRun)
 	poolResults := make(chan concurrentResult, 2)
@@ -335,7 +338,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	}()
 	go func() {
 		<-poolStart
-		poolResults <- concurrentResult{"pool stop", recordAPI(handler, http.MethodPatch, "/api/worker-pool", "admin-test",
+		poolResults <- concurrentResult{"pool stop", recordAdminAPI(handler, http.MethodPatch, "/api/worker-pool", adminCookie,
 			map[string]any{"desired_workers": 0, "enabled": false, "expected_generation": 1})}
 	}()
 	close(poolStart)
@@ -369,13 +372,13 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	if stoppedClaim.Task != nil {
 		t.Fatalf("disabled pool issued task: %#v", stoppedClaim.Task)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+poolRaceRun.ID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+poolRaceRun.ID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	confirmCancelledStopped(poolRaceRun.ID)
 	if _, err := server.db.Exec(ctx, `UPDATE worker_pool SET enabled=true,generation=generation+1`); err != nil {
 		t.Fatal(err)
 	}
 	var receiptRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "old attempt receipt", "targets": []string{"https://receipt.example.com/"}, "modes": []string{"http"},
 	}, http.StatusCreated, &receiptRun)
 	var receiptAttempt1 struct {
@@ -415,7 +418,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 		Total int     `json:"total"`
 		Items []Asset `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/assets?run_id="+receiptRun.ID, "admin-test", nil, http.StatusOK, &accepted)
+	callAdminAPI(t, handler, http.MethodGet, "/api/assets?run_id="+receiptRun.ID, adminCookie, nil, http.StatusOK, &accepted)
 	if accepted.Total != 0 {
 		t.Fatal("unsealed receipt attempt appeared in accepted result view")
 	}
@@ -424,14 +427,14 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+receiptAttempt2.Task.ID+"/batches", registered.WorkerToken, currentBatch, http.StatusOK, nil)
 	callAPI(t, handler, http.MethodPost, "/api/tasks/"+receiptAttempt2.Task.ID+"/complete", registered.WorkerToken,
 		map[string]any{"worker_id": registered.WorkerID, "session_id": "session-1", "attempt_no": receiptAttempt2.Task.AttemptNo, "last_batch_seq": 0}, http.StatusOK, nil)
-	callAPI(t, handler, http.MethodGet, "/api/assets?run_id="+receiptRun.ID, "admin-test", nil, http.StatusOK, &accepted)
+	callAdminAPI(t, handler, http.MethodGet, "/api/assets?run_id="+receiptRun.ID, adminCookie, nil, http.StatusOK, &accepted)
 	if accepted.Total != 1 || len(accepted.Items) != 1 || accepted.Items[0].Observation.StatusCode != 201 {
 		t.Fatalf("accepted view mixed old attempt: %+v", accepted)
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+receiptRun.ID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+receiptRun.ID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	confirmCancelledStopped(receiptRun.ID)
 	var timeoutRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "execution timeout budget", "targets": []string{"https://timeout.example.com/"}, "modes": []string{"http"},
 	}, http.StatusCreated, &timeoutRun)
 	timeoutClasses := []string{"execution_timeout", "", "execution_timeout", "execution_timeout"}
@@ -464,13 +467,13 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 			t.Fatalf("timeout release %d state/failures=%s/%d, want %s/%d", index+1, state, failures, wantState, wantFailures[index])
 		}
 	}
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+timeoutRun.ID, "admin-test", nil, http.StatusOK, &timeoutRun)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+timeoutRun.ID, adminCookie, nil, http.StatusOK, &timeoutRun)
 	if timeoutRun.Status != "failed" || timeoutRun.Error == "" {
 		t.Fatalf("timeout budget run status=%s", timeoutRun.Status)
 	}
 
 	var httpRun Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "precise stop", "targets": []string{"https://one.example.com/", "https://two.example.com/"}, "modes": []string{"http"},
 	}, http.StatusCreated, &httpRun)
 	var httpClaims [2]struct {
@@ -483,7 +486,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 			t.Fatal("expected HTTP task")
 		}
 	}
-	callAPI(t, handler, http.MethodPost, "/api/runs/"+httpRun.ID+"/cancel", "admin-test", nil, http.StatusOK, nil)
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs/"+httpRun.ID+"/cancel", adminCookie, nil, http.StatusOK, nil)
 	var heartbeat struct {
 		Action      string   `json:"action"`
 		StopTaskIDs []string `json:"stop_task_ids"`
@@ -499,7 +502,7 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 	var workers struct {
 		Items []Worker `json:"items"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/workers", "admin-test", nil, http.StatusOK, &workers)
+	callAdminAPI(t, handler, http.MethodGet, "/api/workers", adminCookie, nil, http.StatusOK, &workers)
 	if len(workers.Items) != 1 || workers.Items[0].Metrics["cpu_percent"] != 17.5 {
 		t.Fatalf("worker metrics were not persisted: %#v", workers.Items)
 	}
@@ -509,13 +512,14 @@ func TestPostgresSchedulingInvariants(t *testing.T) {
 			targets[i] = fmt.Sprintf("host%04d.example.test", i)
 		}
 		var large Run
-		callAPI(t, handler, http.MethodPost, "/api/runs", "admin-test", map[string]any{
+		callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 			"name": "large cancellation", "targets": targets, "modes": []string{"http"},
 		}, http.StatusCreated, &large)
 		tlsServer := httptest.NewTLSServer(handler)
 		defer tlsServer.Close()
 		request, _ := http.NewRequest(http.MethodPost, tlsServer.URL+"/api/runs/"+large.ID+"/cancel", strings.NewReader("{}"))
-		request.Header.Set("Authorization", "Bearer admin-test")
+		request.AddCookie(adminCookie)
+		request.Header.Set("X-Requested-With", "XMLHttpRequest")
 		request.Close = true
 		response, err := tlsServer.Client().Do(request)
 		if err != nil {

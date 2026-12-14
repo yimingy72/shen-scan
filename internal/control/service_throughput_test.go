@@ -199,7 +199,7 @@ func TestServiceThroughputRetryAndFence(t *testing.T) {
 		t.Fatal("mixed request lost retry priority", second)
 	}
 	callAPI(t, f.h, "POST", "/api/tasks/"+first.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": 1, "last_batch_seq": -1}, 409, nil)
-	callAPI(t, f.h, "POST", "/api/runs/fair/cancel", "admin-policy", nil, 200, nil)
+	callAdminAPI(t, f.h, "POST", "/api/runs/fair/cancel", issueTestSessionCookie(t, f.s, testAdminUsername), nil, 200, nil)
 	callAPI(t, f.h, "POST", "/api/tasks/"+second.ID+"/complete", w.Token, map[string]any{"worker_id": w.ID, "session_id": "s1", "attempt_no": 2, "last_batch_seq": -1}, 409, nil)
 	f.release(w, second, true)
 	if task := f.claim(w, "", "service"); task != nil {

@@ -41,7 +41,9 @@ func TestRegistrationTimeoutReconcile(t *testing.T) {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	server, err := control.New(ctx, u.String(), "fixture-admin", "fixture-join")
+	t.Setenv("SCAN_ADMIN_USERNAME", cloudTestAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", cloudTestAdminPassword)
+	server, err := control.New(ctx, u.String(), "fixture-join")
 	if err != nil {
 		t.Fatal(err)
 	}

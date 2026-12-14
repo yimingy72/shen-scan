@@ -79,13 +79,14 @@ func TestDecodeRuleJSONAcceptsLicensedExportPackage(t *testing.T) {
 
 func TestRuleExportIncludesSourceLicensesAndBuiltinNotice(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "library_license_export_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	rule := sourceHTTPRule("wa-license-export", "Licensed Product", "licensed-marker")
 	if err := server.applyRuleSourceCatalog(context.Background(), rulesource.WappalyzerID, sourceCatalog("license-revision", rule)); err != nil {
 		t.Fatal(err)
 	}
 
 	var automated ruleExportPackage
-	callAPI(t, handler, http.MethodGet, "/api/library/export?source_id=wappalyzer", "admin-policy", nil, http.StatusOK, &automated)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/export?source_id=wappalyzer", adminCookie, nil, http.StatusOK, &automated)
 	if len(automated.Items) != 1 || len(automated.Licenses) != 1 || len(automated.Notices) != 0 {
 		t.Fatalf("automated export metadata=%+v", automated)
 	}
@@ -98,7 +99,7 @@ func TestRuleExportIncludesSourceLicensesAndBuiltinNotice(t *testing.T) {
 		Total  int64            `json:"total"`
 		Counts map[string]int64 `json:"counts"`
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library?source_id=wappalyzer", "admin-policy", nil, http.StatusOK, &filtered)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library?source_id=wappalyzer", adminCookie, nil, http.StatusOK, &filtered)
 	if filtered.Total != 1 || filtered.Counts["http"] != filtered.Total || filtered.Counts["port"] == 0 || filtered.Counts["poc"] == 0 {
 		t.Fatalf("source filter changed global tab counts: %+v", filtered)
 	}
@@ -113,7 +114,7 @@ func TestRuleExportIncludesSourceLicensesAndBuiltinNotice(t *testing.T) {
 	if _, err := server.db.Exec(context.Background(), `INSERT INTO rule_library(id,rule) VALUES($1,$2)`, reviewed.ID, reviewedJSON); err != nil {
 		t.Fatal(err)
 	}
-	callAPI(t, handler, http.MethodGet, "/api/library/export?ids="+reviewed.ID, "admin-policy", nil, http.StatusOK, &bootstrap)
+	callAdminAPI(t, handler, http.MethodGet, "/api/library/export?ids="+reviewed.ID, adminCookie, nil, http.StatusOK, &bootstrap)
 	if len(bootstrap.Items) != 1 || len(bootstrap.Licenses) != 0 || len(bootstrap.Notices) != 1 {
 		t.Fatalf("bootstrap export metadata=%+v", bootstrap)
 	}

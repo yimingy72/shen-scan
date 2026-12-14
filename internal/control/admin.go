@@ -658,6 +658,10 @@ func (s *Server) getRunPOCPolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
+	if s.db == nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
 	targets := `r.targets`
 	if r.URL.Query().Get("summary") == "true" {
 		targets = `CASE WHEN jsonb_array_length(r.targets)>2 THEN jsonb_build_array(r.targets->0,r.targets->1) ELSE r.targets END`

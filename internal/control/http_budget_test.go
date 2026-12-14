@@ -50,7 +50,7 @@ func TestPostgresHTTPBudgetSharedAdmissionAndFences(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer peerPool.Close()
-	peer := &Server{db: peerPool, adminHash: server.adminHash, joinHash: server.joinHash, ctx: ctx}
+	peer := &Server{db: peerPool, joinHash: server.joinHash, ctx: ctx}
 	handlers := []http.Handler{handler, peer.Handler()}
 	exec := func(query string, args ...any) {
 		t.Helper()

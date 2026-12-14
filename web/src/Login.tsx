@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Form, Input } from 'antd'
-import { ArrowRightOutlined, KeyOutlined, LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons'
 import { type AuthUser, loginWithCredentials } from './api'
 import { Brand } from './ui'
 
@@ -11,25 +11,18 @@ export function Login({
   initialError?: string
   onAuthenticated: (user: AuthUser) => void
 }) {
-  const [mode, setMode] = useState<'password' | 'token'>('password')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(initialError)
   const [form] = Form.useForm()
 
-  const switchMode = (next: 'password' | 'token') => {
-    setMode(next)
-    setError('')
-    form.resetFields()
-  }
-
-  const handleFinish = async (values: { username?: string; password?: string; token?: string }) => {
+  const handleFinish = async (values: { username?: string; password?: string }) => {
     setSubmitting(true)
     setError('')
     try {
-      const payload = mode === 'token'
-        ? { token: (values.token || '').trim() }
-        : { username: (values.username || '').trim(), password: values.password || '' }
-      const user = await loginWithCredentials('/api', payload)
+      const user = await loginWithCredentials('/api', {
+        username: (values.username || '').trim(),
+        password: values.password || '',
+      })
       onAuthenticated(user)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '登录失败，请重试')
@@ -60,47 +53,30 @@ export function Login({
           onFinish={handleFinish}
           onValuesChange={() => { if (error) setError('') }}
         >
-          {mode === 'password' ? (
-            <>
-              <Form.Item
-                label="用户名"
-                name="username"
-                rules={[{ required: true, whitespace: true, message: '请输入用户名' }]}
-              >
-                <Input
-                  prefix={<UserOutlined />}
-                  placeholder="admin"
-                  autoComplete="username"
-                  size="large"
-                />
-              </Form.Item>
-              <Form.Item
-                label="密码"
-                name="password"
-                rules={[{ required: true, message: '请输入密码' }]}
-              >
-                <Input.Password
-                  prefix={<LockOutlined />}
-                  placeholder="输入管理员密码"
-                  autoComplete="current-password"
-                  size="large"
-                />
-              </Form.Item>
-            </>
-          ) : (
-            <Form.Item
-              label="API 访问令牌"
-              name="token"
-              rules={[{ required: true, whitespace: true, message: '请输入管理员令牌' }]}
-            >
-              <Input.Password
-                prefix={<KeyOutlined />}
-                placeholder="输入 SCAN_ADMIN_TOKEN"
-                autoComplete="off"
-                size="large"
-              />
-            </Form.Item>
-          )}
+          <Form.Item
+            label="用户名"
+            name="username"
+            rules={[{ required: true, whitespace: true, message: '请输入用户名' }]}
+          >
+            <Input
+              prefix={<UserOutlined />}
+              placeholder="admin"
+              autoComplete="username"
+              size="large"
+            />
+          </Form.Item>
+          <Form.Item
+            label="密码"
+            name="password"
+            rules={[{ required: true, message: '请输入密码' }]}
+          >
+            <Input.Password
+              prefix={<LockOutlined />}
+              placeholder="输入管理员密码"
+              autoComplete="current-password"
+              size="large"
+            />
+          </Form.Item>
 
           <Button
             className="login-submit"
@@ -113,28 +89,6 @@ export function Login({
             {submitting ? '正在登录…' : '登录工作台'} {!submitting && <ArrowRightOutlined />}
           </Button>
         </Form>
-
-        <div className="login-alt-actions">
-          {mode === 'password' ? (
-            <button
-              type="button"
-              className="text-link login-mode-link"
-              onClick={() => switchMode('token')}
-              disabled={submitting}
-            >
-              使用 API 访问令牌登录
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="text-link login-mode-link"
-              onClick={() => switchMode('password')}
-              disabled={submitting}
-            >
-              返回账号密码登录
-            </button>
-          )}
-        </div>
 
         <div className="login-card-footer">
           <SafetyOutlined />

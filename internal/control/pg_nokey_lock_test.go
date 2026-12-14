@@ -130,6 +130,7 @@ func TestPostgresConcurrentSubmitBatchNoDeadlock(t *testing.T) {
 	}
 
 	s, h := newPolicyTestServer(t, "batch_deadlock")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func TestPostgresConcurrentSubmitBatchNoDeadlock(t *testing.T) {
 		"93.184.216.15",
 	}
 	var run Run
-	callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name":    "concurrent-batch-deadlock",
 		"targets": targets,
 		"modes":   []string{"port", "http"},

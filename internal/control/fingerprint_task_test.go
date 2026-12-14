@@ -21,6 +21,7 @@ import (
 
 func TestFingerprintTaskSnapshotAndLeaseDownload(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "fingerprint_task_test")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	if binary := os.Getenv("TEST_FINGERPRINT_BINARY"); binary != "" {
 		t.Setenv("FINGERPRINT_CHECKER_BINARY", binary)
@@ -45,7 +46,12 @@ func TestFingerprintTaskSnapshotAndLeaseDownload(t *testing.T) {
 			}
 		}
 		r := httptest.NewRequest(method, path, bytes.NewReader(encoded))
-		r.Header.Set("Authorization", "Bearer "+token)
+		if token == "admin-cookie" {
+			r.AddCookie(adminCookie)
+			r.Header.Set("X-Requested-With", "XMLHttpRequest")
+		} else {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
 		r.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, r)
@@ -78,7 +84,7 @@ func TestFingerprintTaskSnapshotAndLeaseDownload(t *testing.T) {
 	}
 	createRun := func(name string) Run {
 		t.Helper()
-		response := request("create-run-"+name, "POST", "/api/runs", "admin-policy", map[string]any{"name": name, "targets": []string{"https://" + name + ".example.com/"}, "modes": []string{"http"}}, 201)
+		response := request("create-run-"+name, "POST", "/api/runs", "admin-cookie", map[string]any{"name": name, "targets": []string{"https://" + name + ".example.com/"}, "modes": []string{"http"}}, 201)
 		var run Run
 		if err := json.Unmarshal(response.Body.Bytes(), &run); err != nil {
 			t.Fatal(err)
@@ -193,7 +199,7 @@ func TestFingerprintTaskSnapshotAndLeaseDownload(t *testing.T) {
 	}
 	request("reject-expired-lease", "GET", downloadPath(), newWorker.Token, nil, 409)
 	// Raw export contains exactly the four committed files plus the generated manifest.
-	export := request("raw-source-export", "GET", "/api/library/sources/fingers/export?revision="+strings.Repeat("a", 40), "admin-policy", nil, 200)
+	export := request("raw-source-export", "GET", "/api/library/sources/fingers/export?revision="+strings.Repeat("a", 40), "admin-cookie", nil, 200)
 	archive, err := zip.NewReader(bytes.NewReader(export.Body.Bytes()), int64(export.Body.Len()))
 	if err != nil {
 		t.Fatal(err)

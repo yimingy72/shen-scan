@@ -60,17 +60,19 @@ func run() error {
 		return err
 	}
 	defer closeDB()
-	admin, join := token(), token()
+	adminPass, join := token(), token()
+	os.Setenv("SCAN_ADMIN_USERNAME", "admin")
+	os.Setenv("SCAN_ADMIN_PASSWORD", adminPass)
 	// Prove default admission rejects protected literals before the lab opts in.
 	os.Setenv("SCAN_ALLOW_PRIVATE_TARGETS", "false")
-	defaultServer, err := control.New(ctx, dsn, admin, join)
+	defaultServer, err := control.New(ctx, dsn, join)
 	if err != nil {
 		return err
 	}
-	guards, violations := guardChecks(defaultServer.Handler(), admin)
+	guards, violations := guardChecks(defaultServer.Handler(), adminPass)
 	defaultServer.Close()
 	os.Setenv("SCAN_ALLOW_PRIVATE_TARGETS", "true")
-	server, err := control.New(ctx, dsn, admin, join)
+	server, err := control.New(ctx, dsn, join)
 	if err != nil {
 		return err
 	}
@@ -83,8 +85,12 @@ func run() error {
 	obs := newObserver(server.Handler())
 	central := httptest.NewServer(obs)
 	defer central.Close()
+	sessionCookie, err := loginHarness(ctx, central.URL, "admin", adminPass)
+	if err != nil {
+		return err
+	}
 	api := func(method, path string, in, out any) error {
-		return call(ctx, central.URL, admin, method, path, in, out)
+		return call(ctx, central.URL, sessionCookie, method, path, in, out)
 	}
 	// Local Nuclei template is a synthetic versioned exposure, never a CVE claim.
 	raw, err := os.ReadFile("bench/templates/jenkins-local-exposure.yaml")
@@ -279,7 +285,35 @@ func token() string {
 	}
 	return hex.EncodeToString(b)
 }
-func call(ctx context.Context, base, token, method, path string, in, out any) error {
+func loginHarness(ctx context.Context, base, username, password string) (*http.Cookie, error) {
+	b, err := json.Marshal(map[string]string{"username": username, "password": password})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/auth/login", bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return nil, fmt.Errorf("POST /api/auth/login: %d %s", res.StatusCode, body)
+	}
+	io.Copy(io.Discard, res.Body)
+	for _, c := range res.Cookies() {
+		if c.Name == "shen_session" {
+			return c, nil
+		}
+	}
+	return nil, fmt.Errorf("POST /api/auth/login: missing shen_session cookie")
+}
+func call(ctx context.Context, base string, sessionCookie *http.Cookie, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -292,7 +326,10 @@ func call(ctx context.Context, base, token, method, path string, in, out any) er
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if sessionCookie != nil {
+		req.AddCookie(sessionCookie)
+	}
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -309,12 +346,28 @@ func call(ctx context.Context, base, token, method, path string, in, out any) er
 	io.Copy(io.Discard, res.Body)
 	return nil
 }
-func guardChecks(h http.Handler, admin string) (checks, violations int) {
+func guardChecks(h http.Handler, adminPass string) (checks, violations int) {
+	loginBody, _ := json.Marshal(map[string]string{"username": "admin", "password": adminPass})
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(loginBody))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginReq.Header.Set("X-Requested-With", "XMLHttpRequest")
+	loginRec := httptest.NewRecorder()
+	h.ServeHTTP(loginRec, loginReq)
+	var sessionCookie *http.Cookie
+	for _, c := range loginRec.Result().Cookies() {
+		if c.Name == "shen_session" {
+			sessionCookie = c
+			break
+		}
+	}
 	// Construct protected literals from protocol octets: never production targets.
 	for _, target := range []string{"127.0.0.1", "10.1.2.3", "192.0.2.1", "198.51.100.1", "203.0.113.1", "169.254.169.254", "[::1]", "[2001:db8::1]"} {
 		b, _ := json.Marshal(map[string]any{"name": "bench-guard-negative", "targets": []string{"http://" + target + "/"}, "modes": []string{"http"}})
 		req := httptest.NewRequest("POST", "/api/runs", bytes.NewReader(b))
-		req.Header.Set("Authorization", "Bearer "+admin)
+		if sessionCookie != nil {
+			req.AddCookie(sessionCookie)
+		}
+		req.Header.Set("X-Requested-With", "XMLHttpRequest")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		checks++

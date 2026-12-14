@@ -233,7 +233,6 @@ export interface Pool {
 export interface AuthUser {
   authenticated: boolean
   username: string
-  auth_mode: 'session' | 'token'
   must_change_password?: boolean
 }
 
@@ -279,7 +278,7 @@ export async function fetchAuthMe(base = '/api', signal?: AbortSignal): Promise<
 
 export async function loginWithCredentials(
   base: string,
-  payload: { username?: string; password?: string; token?: string },
+  payload: { username: string; password: string },
   signal?: AbortSignal,
 ): Promise<AuthUser> {
   const response = await fetch(`${base}/auth/login`, {
@@ -322,7 +321,6 @@ export class ApiClient {
 
   constructor(
     private readonly base: string,
-    private readonly token = '',
     private readonly onUnauthorized?: () => void,
   ) {}
 
@@ -365,7 +363,6 @@ export class ApiClient {
       signal,
       headers: {
         'X-Requested-With': 'XMLHttpRequest',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
       },
     }, 120000)
     const response = result.response
@@ -385,7 +382,6 @@ export class ApiClient {
       headers: {
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
       },

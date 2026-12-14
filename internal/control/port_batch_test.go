@@ -59,6 +59,7 @@ func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
 	t.Setenv("SCAN_PORT_SHARD_MAX", "4")
 	t.Setenv("SCAN_TARGET_DISCOVERY_PPS", "5000")
 	s, h := newPolicyTestServer(t, "port_batch_artifact")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	profileA := "masscan-sha256:" + strings.Repeat("a", 64)
 	profileB := "masscan-sha256:" + strings.Repeat("b", 64)
@@ -151,7 +152,7 @@ func TestPostgresPortBatchFrozenArtifactAndFutureSeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	var run Run
-	callAPI(t, h, "POST", "/api/runs", "admin-policy", map[string]any{"name": "future scope", "targets": []string{"93.184.217.1"}, "modes": []string{"port"}}, 201, &run)
+	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "future scope", "targets": []string{"93.184.217.1"}, "modes": []string{"port"}}, 201, &run)
 	claim := func(id string) *Task {
 		t.Helper()
 		var out struct {

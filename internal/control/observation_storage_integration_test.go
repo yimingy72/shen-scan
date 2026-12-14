@@ -11,6 +11,7 @@ import (
 
 func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 	server, handler := newPolicyTestServer(t, "binary_observation")
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	ctx := context.Background()
 	if _, err := server.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -23,7 +24,7 @@ func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 		"instance_id": "local-binary-fixture", "hostname": "local", "session_id": "binary-session",
 	}, http.StatusOK, &worker)
 	var run Run
-	callAPI(t, handler, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, handler, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name": "binary observations", "targets": []string{"93.184.216.20"}, "modes": []string{"port", "http"},
 	}, http.StatusCreated, &run)
 	claim := func(kind string) Task {
@@ -81,7 +82,7 @@ func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 			t.Fatalf("rows=%d err=%v", count, err)
 		}
 		var detail Asset
-		callAPI(t, handler, http.MethodGet, "/api/observations/"+id, "admin-policy", nil, http.StatusOK, &detail)
+		callAdminAPI(t, handler, http.MethodGet, "/api/observations/"+id, adminCookie, nil, http.StatusOK, &detail)
 		got, _ := json.Marshal(detail.Observation)
 		want, _ := json.Marshal(item)
 		if string(got) != string(want) {
@@ -93,7 +94,7 @@ func TestBinaryObservationBatchRoundTrip(t *testing.T) {
 		items[0].BodyExcerpt = strings.ReplaceAll(item.BodyExcerpt, "\x00", "␀")
 		batch(task, items, http.StatusConflict) // equal display text must not mean equal content
 	}
-	callAPI(t, handler, http.MethodGet, "/api/runs/"+run.ID, "admin-policy", nil, http.StatusOK, &run)
+	callAdminAPI(t, handler, http.MethodGet, "/api/runs/"+run.ID, adminCookie, nil, http.StatusOK, &run)
 	if run.Status != "completed" {
 		t.Fatalf("run status=%s", run.Status)
 	}

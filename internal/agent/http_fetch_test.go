@@ -387,7 +387,7 @@ func TestHTTPFetchPostgresStickyAndStoppedLanes(t *testing.T) {
 	if err = f.db.QueryRow(f.ctx, `SELECT count(*) FROM target_quotas WHERE epoch=$1 AND state='active'`, epA.OwnerEpoch).Scan(&held); err != nil || held != 1 {
 		t.Fatal("idle owner was recycled", held, err)
 	}
-	confirmation, err := control.New(f.ctx, f.db.Config().ConnString(), "fixture-admin", "fixture-join")
+	confirmation, err := control.New(f.ctx, f.db.Config().ConnString(), "fixture-join")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,9 +414,48 @@ func TestHTTPFetchPostgresClaimFenceAndMicrobatch(t *testing.T) {
 	var run struct {
 		ID string `json:"id"`
 	}
-	_, err := f.a.client.do(f.ctx, f.a.client.control, http.MethodPost, "/api/runs", "fixture-admin", map[string]any{"name": "microbatch fixture", "targets": []string{"127.0.0.2"}, "modes": []string{"port"}}, &run)
+	loginReq, err := http.NewRequestWithContext(f.ctx, http.MethodPost, f.a.client.baseURL+"/api/auth/login", strings.NewReader(`{"username":"admin","password":"agent-fixture-admin-pass-123"}`))
 	if err != nil {
 		t.Fatal(err)
+	}
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginReq.Header.Set("X-Requested-With", "XMLHttpRequest")
+	loginResp, err := f.a.client.control.Do(loginReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginResp.Body.Close()
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("admin login status = %d", loginResp.StatusCode)
+	}
+	var sessionCookie *http.Cookie
+	for _, c := range loginResp.Cookies() {
+		if c.Name == "shen_session" {
+			sessionCookie = c
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("missing shen_session cookie from login")
+	}
+	createBody, _ := json.Marshal(map[string]any{"name": "microbatch fixture", "targets": []string{"127.0.0.2"}, "modes": []string{"port"}})
+	createReq, err := http.NewRequestWithContext(f.ctx, http.MethodPost, f.a.client.baseURL+"/api/runs", bytes.NewReader(createBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	createReq.AddCookie(sessionCookie)
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.Header.Set("X-Requested-With", "XMLHttpRequest")
+	createResp, err := f.a.client.control.Do(createReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewDecoder(createResp.Body).Decode(&run); err != nil {
+		createResp.Body.Close()
+		t.Fatal(err)
+	}
+	createResp.Body.Close()
+	if createResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create run status = %d", createResp.StatusCode)
 	}
 	fence, err := f.db.Begin(f.ctx)
 	if err != nil {

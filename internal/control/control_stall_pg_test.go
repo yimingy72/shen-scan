@@ -41,10 +41,13 @@ func TestPostgresFiveWorkersNoLockConvoyOrStall(t *testing.T) {
 	q := u.Query()
 	q.Set("search_path", schemaName)
 	u.RawQuery = q.Encode()
-	s, err := New(ctx, u.String(), "admin-stall", "join-stall")
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	s, err := New(ctx, u.String(), "join-stall")
 	if err != nil {
 		t.Fatal(err)
 	}
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	t.Cleanup(func() { s.Close(); _, _ = db.Exec(ctx, `DROP SCHEMA `+schemaName+` CASCADE`) })
 	if _, err = s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -55,7 +58,7 @@ func TestPostgresFiveWorkersNoLockConvoyOrStall(t *testing.T) {
 		targets = append(targets, fmt.Sprintf("93.184.216.%d", i))
 	}
 	var run Run
-	callAPI(t, s.Handler(), http.MethodPost, "/api/runs", "admin-stall", map[string]any{
+	callAdminAPI(t, s.Handler(), http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name":    "five-worker-stall",
 		"targets": targets,
 		"modes":   []string{"port", "http"},
@@ -149,7 +152,10 @@ func TestPostgresFiveWorkersNoLockConvoyOrStall(t *testing.T) {
 			raw, _ = json.Marshal(body)
 		}
 		req := httptest.NewRequest(method, path, bytes.NewReader(raw))
-		if token != "" {
+		if token == "admin-cookie" {
+			req.AddCookie(adminCookie)
+			req.Header.Set("X-Requested-With", "XMLHttpRequest")
+		} else if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		if body != nil {
@@ -182,12 +188,12 @@ func TestPostgresFiveWorkersNoLockConvoyOrStall(t *testing.T) {
 			default:
 			}
 			var runsResp struct{ Items []Run }
-			if err := doAPI(http.MethodGet, "/api/runs?summary=true", "admin-stall", nil, 200, &runsResp); err != nil {
+			if err := doAPI(http.MethodGet, "/api/runs?summary=true", "admin-cookie", nil, 200, &runsResp); err != nil {
 				fail(err)
 				return
 			}
 			var res map[string]any
-			if err := doAPI(http.MethodGet, "/api/runs/"+run.ID+"/results", "admin-stall", nil, 200, &res); err != nil {
+			if err := doAPI(http.MethodGet, "/api/runs/"+run.ID+"/results", "admin-cookie", nil, 200, &res); err != nil {
 				fail(err)
 				return
 			}
@@ -339,7 +345,7 @@ func TestPostgresFiveWorkersNoLockConvoyOrStall(t *testing.T) {
 			TargetsWithErrors int `json:"targets_with_errors"`
 		} `json:"summary"`
 	}
-	callAPI(t, s.Handler(), http.MethodGet, "/api/runs/"+run.ID+"/results", "admin-stall", nil, 200, &resultResp)
+	callAdminAPI(t, s.Handler(), http.MethodGet, "/api/runs/"+run.ID+"/results", adminCookie, nil, 200, &resultResp)
 	if resultResp.Summary.TargetsWithErrors < 1 {
 		t.Fatalf("expected targets_with_errors >= 1 from observation error_count, got %+v", resultResp.Summary)
 	}
@@ -361,6 +367,7 @@ func TestServiceNeedsWebPreservesExplicitCandidateOnTransientError(t *testing.T)
 
 func TestClaimTaskOnce3000QueuedTasksLatencyAndBrowserFairness(t *testing.T) {
 	s, h := newPolicyTestServer(t, "claim_3k_perf")
+	adminCookie := issueTestSessionCookie(t, s, testAdminUsername)
 	ctx := context.Background()
 	if _, err := s.db.Exec(ctx, `UPDATE worker_pool SET enabled=true`); err != nil {
 		t.Fatal(err)
@@ -373,7 +380,7 @@ func TestClaimTaskOnce3000QueuedTasksLatencyAndBrowserFairness(t *testing.T) {
 		targets = append(targets, fmt.Sprintf("93.184.%d.%d", 200+i/250, i))
 	}
 	var run Run
-	callAPI(t, h, http.MethodPost, "/api/runs", "admin-policy", map[string]any{
+	callAdminAPI(t, h, http.MethodPost, "/api/runs", adminCookie, map[string]any{
 		"name":               "claim-3k-regression",
 		"targets":            targets,
 		"modes":              []string{"port", "http"},

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -145,7 +144,13 @@ func TestFingerprintBundlePublicationIsAtomicAndImmutable(t *testing.T) {
 	if err = initializeFingerprintBundles(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	server := &Server{db: db, adminHash: sha256.Sum256([]byte("local-test-admin"))}
+	t.Setenv("SCAN_ADMIN_USERNAME", testAdminUsername)
+	t.Setenv("SCAN_ADMIN_PASSWORD", testAdminPassword)
+	if err = seedAdminUser(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{db: db}
+	adminCookie := issueTestSessionCookie(t, server, testAdminUsername)
 	inputA, dataA := fingerprintStorageFixture(t, strings.Repeat("a", 40))
 	digestA := fingerprintbundle.Digest(dataA)
 	if err = server.applyFingerprintBundle(ctx, inputA, dataA); err != nil {
@@ -203,7 +208,7 @@ func TestFingerprintBundlePublicationIsAtomicAndImmutable(t *testing.T) {
 		t.Fatal("old run digest changed")
 	}
 	request := httptest.NewRequest(http.MethodGet, "/api/library/fingerprint-bundles/"+digest, nil)
-	request.Header.Set("Authorization", "Bearer local-test-admin")
+	request.AddCookie(adminCookie)
 	request.SetPathValue("digest", digest)
 	response := httptest.NewRecorder()
 	server.admin(server.getFingerprintBundle)(response, request)
