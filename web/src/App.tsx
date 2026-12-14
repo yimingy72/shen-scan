@@ -6,6 +6,7 @@ import { Brand, LoadError, PageSkeleton, clearLoadCache } from './ui'
 
 const Workspace = lazy(() => import('./Workspace').then(m => ({ default: m.Workspace })))
 const LAST_RUN_KEY = 'scan-platform-last-run'
+const LAST_INTEL_TASK_KEY = 'scan-platform-last-intel-task'
 
 type AuthState =
   | { status: 'bootstrapping' }
@@ -22,7 +23,10 @@ export default function App() {
     activeClient.current?.dispose()
     activeClient.current = null
     clearLoadCache()
-    try { sessionStorage.removeItem(LAST_RUN_KEY) } catch { /* storage may be unavailable */ }
+    try {
+      sessionStorage.removeItem(LAST_RUN_KEY)
+      sessionStorage.removeItem(LAST_INTEL_TASK_KEY)
+    } catch { /* storage may be unavailable */ }
     setAuth({ status: 'unauthenticated', error: reason })
   }, [])
 
@@ -70,11 +74,20 @@ export default function App() {
     activeClient.current = null
   }, [])
 
+  const handleSessionExpired = useCallback(() => {
+    transitionUnauthenticated('登录会话已失效，请重新登录')
+  }, [transitionUnauthenticated])
+
   if (auth.status === 'authenticated') {
     return (
       <AntApp>
         <Suspense fallback={<PageSkeleton />}>
-          <Workspace api={auth.api} user={auth.user} logout={handleLogout} />
+          <Workspace
+            api={auth.api}
+            user={auth.user}
+            logout={handleLogout}
+            onSessionExpired={handleSessionExpired}
+          />
         </Suspense>
       </AntApp>
     )
