@@ -37,8 +37,8 @@ export function IntelInfraPage({
   return (
     <>
       <div className="page-bar worker-page-bar">
-        <h1>源与代理池</h1>
-        <div className="page-tabs" role="tablist" aria-label="源与代理池分组">
+        <h1>基础配置</h1>
+        <div className="page-tabs" role="tablist" aria-label="基础配置分组">
           <button
             type="button"
             role="tab"
@@ -53,11 +53,10 @@ export function IntelInfraPage({
             aria-selected={tab === 'sources'}
             onClick={() => onChangeTab('sources')}
           >
-            子域名源与密钥
+            子域名源
           </button>
         </div>
         <span className="bar-spacer" />
-        <span className="muted">统一代理路由调度与 37 源凭据中心</span>
       </div>
 
       {tab === 'proxies' ? (

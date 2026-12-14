@@ -3,7 +3,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Drawer,
   Form,
   Input,
   InputNumber,
@@ -48,7 +47,7 @@ import type {
   ProxySourceRun,
 } from './infraTypes'
 
-export type ProxyDrawerSection = 'channels' | 'hunter' | 'policy' | 'inventory'
+export type ProxySettingsSection = 'channels' | 'hunter' | 'policy' | 'inventory'
 
 const SOURCE_STATUS_LABELS: Record<string, { label: string; color?: string }> = {
   succeeded: { label: '成功', color: 'success' },
@@ -998,14 +997,14 @@ function InventorySection({
   )
 }
 
-const SECTION_TITLES: Record<ProxyDrawerSection, string> = {
+const SECTION_TITLES: Record<ProxySettingsSection, string> = {
   channels: '代理来源渠道',
   hunter: 'Hunter 规则与积分',
   policy: '探测与调度策略',
   inventory: '只读授权清单状态',
 }
 
-export function ProxySettingsDrawers({
+export function ProxySettingsModal({
   infra,
   section,
   onChangeSection,
@@ -1013,30 +1012,32 @@ export function ProxySettingsDrawers({
   onChanged,
 }: {
   infra: IcwInfraClient
-  section: ProxyDrawerSection | null
-  onChangeSection: (next: ProxyDrawerSection) => void
+  section: ProxySettingsSection | null
+  onChangeSection: (next: ProxySettingsSection) => void
   onClose: () => void
   onChanged: () => void
 }) {
   return (
-    <Drawer
+    <Modal
       title={
         <Space size={8}>
           <SettingOutlined />
           <span>{section ? SECTION_TITLES[section] : '代理池设置'}</span>
         </Space>
       }
-      size={820}
+      centered
+      width={840}
+      footer={null}
       open={!!section}
-      onClose={onClose}
+      onCancel={onClose}
       destroyOnHidden
     >
       {section && (
-        <>
+        <div className="wb-modal-body-scroll">
           <div className="infra-drawer-nav">
             <Segmented
               value={section}
-              onChange={(val) => onChangeSection(val as ProxyDrawerSection)}
+              onChange={(val) => onChangeSection(val as ProxySettingsSection)}
               options={[
                 { label: '代理来源渠道', value: 'channels' },
                 { label: 'Hunter 规则与积分', value: 'hunter' },
@@ -1049,8 +1050,8 @@ export function ProxySettingsDrawers({
           {section === 'hunter' && <HunterSection infra={infra} onChanged={onChanged} />}
           {section === 'policy' && <PolicySection infra={infra} onChanged={onChanged} />}
           {section === 'inventory' && <InventorySection infra={infra} onChanged={onChanged} />}
-        </>
+        </div>
       )}
-    </Drawer>
+    </Modal>
   )
 }

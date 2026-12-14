@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, App, Button, Drawer, Input, Pagination, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
+import { Alert, App, Button, Input, Modal, Pagination, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { CheckCircleOutlined, DownloadOutlined, ImportOutlined } from '@ant-design/icons'
 import { ApiClient, type LibraryRule } from './api'
 import { LoadError, NoData, number, useLoad } from './ui'
@@ -143,11 +143,8 @@ export function NucleiUpstreamCatalogPanel({
       <Select aria-label="模板分类" value={purposeClass} onChange={v => { setPurposeClass(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部分类' }, ...(mode === 'all' ? [{ value: 'fingerprint', label: '产品识别' }] : []), { value: 'vulnerability', label: '漏洞检查' }, { value: 'mixed', label: '混合用途' }, { value: 'unknown', label: '用途未确认' }]} />
       <Input aria-label="筛选产品" placeholder="关联产品" value={productDraft} allowClear onChange={e => { setProductDraft(e.target.value); setPage(1) }} style={{ width: 130 }} />
       <Input.Search aria-label="搜索上游规则" placeholder="名称、ID、CVE、标签或路径" value={draft} onChange={e => setDraft(e.target.value)} onSearch={v => { setDraft(v.trim()); setPage(1) }} allowClear className="result-search" style={{ maxWidth: 260 }} />
+      {(purpose || purposeClass || severity || compatible || product || query) && <Button type="link" size="small" onClick={clearFilters}>清空</Button>}
       <Button icon={<DownloadOutlined />} loading={busy} disabled={!data.data?.revision} onClick={() => void download()}>下载原库 ZIP</Button>
-    </div>
-    <div className="compact-note" style={{ paddingInline: 12 }}>
-      上游同步目录全部保持 <span className="mono">catalog_only / pending_review</span>（<span className="mono">enabled=false</span>），绝不自动执行。仅通过 <span className="mono">http-basic-v1</span> 静态只读校验（GET/HEAD、最多 3 个静态路径、明确产品绑定）的模板可由管理员显式审核加入 PoC 库。
-      {(purpose || purposeClass || severity || compatible || product || query) && <> <Button type="link" size="small" onClick={clearFilters}>清空筛选</Button></>}
     </div>
     {!!selectedRows.length && (
       <div className="library-selection">
@@ -248,7 +245,17 @@ export function NucleiUpstreamCatalogPanel({
       ]}
     />
     <div className="table-pagination"><span>{number(data.data?.total)} 条原始规则 <span className="mono muted">{data.data?.revision.slice(0, 12)}</span></span><Pagination size="small" current={page} pageSize={50} total={data.data?.total || 0} showSizeChanger={false} onChange={setPage} /></div>
-    <Drawer title={detail.data?.name || '原始模板审核'} open={!!selected} onClose={() => setSelected('')} size={860} destroyOnHidden loading={detail.loading && !detail.data}>
+    <Modal
+      title={detail.data?.name || '原始模板审核'}
+      open={!!selected}
+      centered
+      width={860}
+      footer={null}
+      onCancel={() => setSelected('')}
+      destroyOnHidden
+      loading={detail.loading && !detail.data}
+    >
+      <div className="wb-modal-body-scroll">
       <LoadError error={detail.error} retry={() => void detail.reload()} />
       {detail.data && <>
         <div className="rule-source-toolbar" style={{ flexWrap: 'wrap' }}>
@@ -314,14 +321,19 @@ export function NucleiUpstreamCatalogPanel({
           </div>
         )}
         <Space wrap style={{ marginBottom: 8 }}>{detail.data.nuclei?.protocols?.map(value => <Tag key={value}>{value}</Tag>)}{detail.data.nuclei?.default_disabled_reason && <Tag color="warning">{detail.data.nuclei.default_disabled_reason}</Tag>}</Space>
-        <Tabs items={[{ key: 'yaml', label: 'YAML 原文', children: <Input.TextArea aria-label="上游 YAML 原文" className="mono rule-code" value={detail.data.template} readOnly rows={26} spellCheck={false} /> }, { key: 'metadata', label: '元信息与兼容性详情', children: <pre className="evidence-block">{JSON.stringify({ upstream: detail.data.upstream, nuclei: detail.data.nuclei, http_basic_compatible: detail.data.http_basic_compatible, compatibility_reason: detail.data.compatibility_reason, purpose_reasons: detail.data.purpose_reasons }, null, 2)}</pre> }]} />
+        <Tabs items={[{ key: 'yaml', label: 'YAML 原文', children: <Input.TextArea aria-label="上游 YAML 原文" className="mono rule-code" value={detail.data.template} readOnly rows={20} spellCheck={false} /> }, { key: 'metadata', label: '元信息与兼容性详情', children: <pre className="evidence-block">{JSON.stringify({ upstream: detail.data.upstream, nuclei: detail.data.nuclei, http_basic_compatible: detail.data.http_basic_compatible, compatibility_reason: detail.data.compatibility_reason, purpose_reasons: detail.data.purpose_reasons }, null, 2)}</pre> }]} />
       </>}
-    </Drawer>
+      </div>
+    </Modal>
   </>
 }
 
 export function UpstreamCatalog({ api, open, close, imported }: { api: ApiClient; open: boolean; close: () => void; imported: () => void }) {
-  return <Drawer title="Nuclei 上游原库（catalog_only / pending_review）" open={open} onClose={close} size={1220} destroyOnHidden>
-    <NucleiUpstreamCatalogPanel api={api} active={open} mode="all" onPromoted={imported} />
-  </Drawer>
+  return (
+    <Modal title="Nuclei 上游原库" open={open} centered width={1120} footer={null} onCancel={close} destroyOnHidden>
+      <div className="wb-modal-body-scroll">
+        <NucleiUpstreamCatalogPanel api={api} active={open} mode="all" onPromoted={imported} />
+      </div>
+    </Modal>
+  )
 }

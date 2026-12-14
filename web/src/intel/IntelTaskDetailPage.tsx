@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Alert, App as AntApp, Button, Empty, Popconfirm, Space, Tag, Tooltip } from 'antd'
+import { Alert, App as AntApp, Button, Popconfirm, Space, Tag } from 'antd'
 import {
   ArrowLeftOutlined,
   DownloadOutlined,
-  RadarChartOutlined,
   SendOutlined,
   StopOutlined,
 } from '@ant-design/icons'
@@ -20,7 +19,7 @@ import {
 import { IntelPipelineMonitor } from './IntelPipelineMonitor'
 import { CollectionResultsPanel } from './CollectionResultsPanel'
 import { SubdomainResultsPanel } from './SubdomainResultsPanel'
-import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
+import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
 import { useIntelTaskStream } from './useIntelTaskStream'
 import type { CollectionRun, IntelKind, IntelTaskSeed, SubdomainRun } from './icwTypes'
 
@@ -38,7 +37,6 @@ export function IntelTaskDetailPage({
   onBack,
   onOpenDetail,
   onNewTask,
-  onOpenTasks,
 }: {
   icw: IcwApiClient
   kind: IntelKind
@@ -47,7 +45,6 @@ export function IntelTaskDetailPage({
   onBack: () => void
   onOpenDetail: (kind: IntelKind, id: string) => void
   onNewTask: (seed: IntelTaskSeed) => void
-  onOpenTasks: () => void
 }) {
   const { message } = AntApp.useApp()
   const [busy, setBusy] = useState(false)
@@ -66,33 +63,10 @@ export function IntelTaskDetailPage({
     return [...new Set(raw.filter((item): item is string => Boolean(item)))]
   }, [activeRun?.error, query?.source_errors])
 
+  const backLabel = kind === 'collection' ? '返回 ICP 查询' : '返回子域名收集'
+
   if (!id) {
-    return (
-      <>
-        <div className="page-bar">
-          <h1>情报工作区</h1>
-          <span className="bar-spacer" />
-          <Button type="primary" onClick={onOpenTasks}>
-            选择情报任务
-          </Button>
-        </div>
-        <section className="table-panel icw-unavailable-panel">
-          <Empty
-            image={<RadarChartOutlined className="icw-unavailable-icon" />}
-            description={
-              <div className="icw-unavailable-copy">
-                <strong>尚未选择情报任务</strong>
-                <p className="muted">从情报总览或情报任务台账中点击任意任务进入实时工作区。</p>
-              </div>
-            }
-          >
-            <Button type="primary" onClick={onOpenTasks}>
-              前往情报任务台账
-            </Button>
-          </Empty>
-        </section>
-      </>
-    )
+    return null
   }
 
   const handleExport = async () => {
@@ -155,10 +129,13 @@ export function IntelTaskDetailPage({
   return (
     <>
       <div className="page-bar">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>
-          返回
-        </Button>
-        <h1>{title}</h1>
+        <span className="wb-breadcrumb">
+          <Button type="text" className="wb-back-btn" icon={<ArrowLeftOutlined />} onClick={onBack}>
+            {backLabel}
+          </Button>
+          <span className="wb-breadcrumb-sep">/</span>
+          <h1>{title}</h1>
+        </span>
         {activeRun && <Status value={activeRun.status} />}
         <span className={`status-dot ${streamTone}`}>{streamStatusLabel}</span>
         <span className="bar-spacer" />
@@ -296,7 +273,7 @@ export function IntelTaskDetailPage({
         </>
       )}
 
-      <SendToScanDrawer
+      <SendToScanModal
         open={!!sendToScanSource}
         icw={icw}
         source={sendToScanSource}

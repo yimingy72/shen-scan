@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Drawer, Input, Pagination, Select, Space, Table, Tag, Tooltip } from 'antd'
-import { ArrowDownOutlined, ArrowUpOutlined, GlobalOutlined, HddOutlined, SearchOutlined } from '@ant-design/icons'
+import { Alert, Button, Input, Modal, Pagination, Select, Space, Table, Tag, Tooltip } from 'antd'
+import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, GlobalOutlined, HddOutlined, SearchOutlined } from '@ant-design/icons'
 import { ApiClient, type PageData, type Run, type TargetResult } from './api'
 import { CopyValue, LoadError, NoData, PageActivity, PageSkeleton, Refresh, SmallTags, Status, isIP, number, useResultLoad, useLoad } from './ui'
 import { useDebouncedValue } from './useLoad'
@@ -10,11 +10,12 @@ import { HTTPTable, type OpenEvidence } from './HTTPResults'
 import { TargetDetails } from './TargetDetails'
 import { RunMetrics, RunMonitor } from './RunMonitor'
 import { queryPath } from './resultHelpers'
-import type { EvidenceSelection } from './EvidenceDrawer'
+import type { EvidenceSelection } from './EvidenceModal'
 
-const EvidenceDrawer = lazy(() => import('./EvidenceDrawer').then(m => ({ default: m.EvidenceDrawer })))
+const EvidenceModal = lazy(() => import('./EvidenceModal').then(m => ({ default: m.EvidenceModal })))
 const FindingsTable = lazy(() => import('./Findings').then(m => ({ default: m.FindingsTable })))
 const RunInfo = lazy(() => import('./RunInfo').then(m => ({ default: m.RunInfo })))
+
 type TargetPage = PageData<TargetResult> & {
   summary: {
     targets: number
@@ -29,9 +30,16 @@ type TargetPage = PageData<TargetResult> & {
     targets_with_partial_http?: number
   }
 }
-const targetFilters = [{ value: '', label: '全部目标' }, { value: 'ports', label: '发现开放端口' }, { value: 'http', label: '有 HTTP 响应' }, { value: 'errors', label: '执行失败' }, { value: 'limited', label: '指纹受限' }, { value: 'empty', label: '未发现开放端口' }]
 
-// Keep list rendering independent of drawer selection and task counter polling.
+const targetFilters = [
+  { value: '', label: '全部目标' },
+  { value: 'ports', label: '发现开放端口' },
+  { value: 'http', label: '有 HTTP 响应' },
+  { value: 'errors', label: '执行失败' },
+  { value: 'limited', label: '指纹受限' },
+  { value: 'empty', label: '未发现开放端口' },
+]
+
 const TargetList = memo(function TargetList({ rows, loading, paused, open }: { rows: TargetResult[]; loading: boolean; paused: boolean; open: (target: string) => void }) {
   const columns = [
     { title: 'IP / 域名', key: 'target', width: 215, render: (_: unknown, r: TargetResult) => <div className="name-cell"><button className="text-link target-name mono" onClick={() => open(r.target)}>{isIP(r.target) ? <HddOutlined aria-hidden /> : <GlobalOutlined aria-hidden />}{r.target}</button>{!isIP(r.target) && <span className="cell-secondary mono">{r.ips.join(' · ') || '尚无连接结果'}</span>}</div> },
@@ -44,7 +52,27 @@ const TargetList = memo(function TargetList({ rows, loading, paused, open }: { r
   return <Table rowKey="target" size="small" columns={columns} dataSource={rows} loading={loading} pagination={false} scroll={{ x: 1170 }} locale={{ emptyText: <NoData text="没有符合条件的目标" /> }} />
 })
 
-export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, deletedRun, active = true }: { api: ApiClient; runs: Run[]; runId: string; selectRun: (id: string) => void; reloadRuns: () => void; copyRun: (id: string) => void; deletedRun: (id: string) => void; active?: boolean }) {
+export function ResultsPage({
+  api,
+  runs,
+  runId,
+  selectRun,
+  onBack,
+  reloadRuns,
+  copyRun,
+  deletedRun,
+  active = true,
+}: {
+  api: ApiClient
+  runs: Run[]
+  runId: string
+  selectRun: (id: string) => void
+  onBack?: () => void
+  reloadRuns: () => void
+  copyRun: (id: string) => void
+  deletedRun: (id: string) => void
+  active?: boolean
+}) {
   const [view, setView] = useState('targets')
   const [filter, setFilter] = useState('')
   const [draft, setDraft] = useState('')
@@ -56,6 +84,7 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
   const [info, setInfo] = useState(false)
   const [resetKey, setResetKey] = useState(0)
   const clearQuery = useCallback(() => setDraft(''), [])
+
   const listedRun = runs.find(r => r.id === runId)
   const single = useLoad<Run>(api, runId && !listedRun ? `/runs/${encodeURIComponent(runId)}` : null)
   const [liveRun, setLiveRun] = useState<Run>()
@@ -63,11 +92,13 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
   const run = (liveRun?.id === runId ? liveRun : undefined) || listedRun || single.data
   const polling = !!run && ['pending', 'running', 'paused'].includes(run.status)
   const live = useLoad<Run>(api, active && runId && polling ? `/runs/${encodeURIComponent(runId)}` : null, polling ? 6000 : 0)
+
   useEffect(() => {
     if (!live.data || live.data.id !== runId) return
     setLiveRun(live.data)
     if (!['pending', 'running', 'paused'].includes(live.data.status)) reloadRuns()
   }, [live.data, runId, reloadRuns])
+
   const result = useResultLoad<TargetPage>(api, runId && view === 'targets' ? queryPath(runId, 'results', { q: query, filter, limit: size, offset: (page - 1) * size }) : null, polling)
   const rows = useMemo(() => result.data?.items || [], [result.data])
   const selected = rows.find(r => r.target === target)
@@ -75,52 +106,193 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
   const openTarget = useCallback((value: string) => setTarget(value), [])
   const openEvidence = useCallback<OpenEvidence>((id, ids = [id], tab) => setEvidence({ id, ids, tab }), [])
   const selectEvidence = useCallback((id: string) => setEvidence(s => s && ({ ...s, id })), [])
+
   useEffect(() => { if (!active) { setEvidence(undefined); setTarget(''); setInfo(false) } }, [active])
-  useEffect(() => {
-    if (!active || runId || !runs.length) return
-    selectRun((runs.find(r => r.status === 'running') || runs.find(r => r.open_port_count || r.http_count) || runs[0]).id)
-  }, [active, runId, runs, selectRun])
   useEffect(() => { setPage(1); setTarget(''); setEvidence(undefined); setDraft(''); setFilter(''); setView('targets'); setInfo(false) }, [runId])
+
   const [previousQuery, setPreviousQuery] = useState(query)
   if (query !== previousQuery) { setPreviousQuery(query); setPage(1) }
+
   const tabs = [
-    ['overview', '任务概览'], ['targets', '资产 / 端口'], ['http', 'HTTP 端点'], ['screenshots', '截图画廊'],
-    ...(run?.poc_enabled ? [['poc', `漏洞发现 · ${number(run.finding_count)}`]] : []), ['logs', '失败记录'],
+    ['overview', '任务概览'],
+    ['targets', '资产 / 端口'],
+    ['http', 'HTTP 端点'],
+    ['screenshots', '截图画廊'],
+    ...(run?.poc_enabled ? [['poc', `漏洞发现 · ${number(run.finding_count)}`]] : []),
+    ['logs', '失败记录'],
   ]
-  return <>
-    <div className="page-bar results-bar"><h1>任务工作区</h1><Select className="run-picker" showSearch optionFilterProp="label" aria-label="选择扫描任务" placeholder="选择扫描任务" value={runId || undefined} onChange={selectRun} options={[...runs, ...(run && !runs.some(r => r.id === run.id) ? [run] : [])].map(r => ({ label: r.name, value: r.id }))} />{run && <Status value={run.status} />}<span className="bar-spacer" />{run && <><RunActions api={api} run={run} changed={() => { reloadRuns(); void live.reload(); void result.reload() }} /><TaskTools key={run.id} api={api} run={run} copy={copyRun} deleted={deletedRun} /><Button type="text" onClick={() => setInfo(true)}>任务信息</Button></>}<Refresh onClick={() => { void result.reload(); void live.reload(); reloadRuns() }} loading={result.loading} /></div>
-    {run && <RunMetrics run={run} />}
-    <LoadError error={result.error || single.error} retry={() => void result.reload()} />
-    {runId ? <>
-      <nav className="workspace-tabs" aria-label="任务结果视图">{tabs.map(([key, label]) => <button key={key} aria-current={view === key ? 'page' : undefined} onClick={() => { setView(key); setTarget('') }}>{label}</button>)}</nav>
-      {view === 'overview' || view === 'logs' ? run && <RunMonitor key={`${run.id}-${view}`} api={api} run={run} logsOnly={view === 'logs'} /> : <section className="table-panel">
-        {view !== 'poc' && <div className="filter-bar result-filters">{view === 'targets' && <Select className="result-filter" aria-label="目标状态筛选" value={filter} onChange={v => { setFilter(v); setPage(1) }} options={targetFilters} />}
-          <Input className="result-search" prefix={<SearchOutlined />} placeholder="搜索 IP、端口、服务、指纹、标题" aria-label="搜索扫描结果" value={draft} allowClear onChange={e => setDraft(e.target.value)} />
-          {(draft || filter) && <Button type="text" onClick={() => { setDraft(''); setFilter(''); setPage(1); setResetKey(k => k + 1) }}>清空全部</Button>}
-        </div>}
-        {(query || filter) && view === 'targets' && <div className="filter-summary" role="status"><span>筛选已启用 · {number(result.data?.total)} 个目标</span>{query && <Tag closable onClose={() => setDraft('')}>{query}</Tag>}{filter && <Tag closable onClose={() => { setFilter(''); setPage(1) }}>{targetFilters.find(f => f.value === filter)?.label}</Tag>}</div>}
-        {view === 'targets' && result.data?.summary && (() => {
-          const s = result.data.summary
-          const items = [
-            s.targets_with_errors > 0 && `${number(s.targets_with_errors)} 个目标存在连接异常/失败`,
-            (s.targets_with_no_response ?? 0) > 0 && `${number(s.targets_with_no_response)} 个目标含无响应 HTTP 端点`,
-            (s.targets_with_redirect_blocked ?? 0) > 0 && `${number(s.targets_with_redirect_blocked)} 个目标含跨站/降级重定向未跟随`,
-            (s.targets_with_waf ?? 0) > 0 && `${number(s.targets_with_waf)} 个目标触发 WAF 拦截`,
-            (s.limited_targets ?? 0) > 0 && `${number(s.limited_targets)} 个目标受 open_flood 采样限制`,
-            (s.targets_with_non_html ?? 0) > 0 && `${number(s.targets_with_non_html)} 个目标含非 HTML 跳过渲染`,
-            (s.targets_with_partial_http ?? 0) > 0 && `${number(s.targets_with_partial_http)} 个目标含部分覆盖 HTTP 观测`,
-          ].filter((item): item is string => Boolean(item))
-          if (!items.length) return null
-          return <Alert className="inline-alert" type={run?.task_failed ? 'warning' : 'info'} showIcon title={run?.status === 'completed' ? '任务已完成 · 目标级提示' : '目标级提示'} description={<Space wrap size={8}><span>{items.join(' · ')}</span>{s.targets_with_errors > 0 && filter !== 'errors' && <Button size="small" onClick={() => { setFilter('errors'); setPage(1) }}>筛选异常目标</Button>}{(s.limited_targets ?? 0) > 0 && filter !== 'limited' && <Button size="small" onClick={() => { setFilter('limited'); setPage(1) }}>筛选受限目标</Button>}</Space>} />
-        })()}
-        {view === 'targets' ? <><TargetList rows={rows} paused={run?.status === 'paused'} loading={result.loading} open={openTarget} /><div className="table-pagination"><span role="status">{number(result.data?.total)} 个目标</span><Pagination current={page} pageSize={size} total={result.data?.total || 0} showSizeChanger pageSizeOptions={[20, 50, 100]} onChange={(p, s) => { setPage(s !== size ? 1 : p); setSize(s); setTarget('') }} size="small" /></div></>
-          : view === 'poc' ? <Suspense fallback={<PageSkeleton />}><FindingsTable key={runId} api={api} runId={runId} polling={polling} openEvidence={openEvidence} /></Suspense>
-          : <HTTPTable key={runId} api={api} runId={runId} query={query} polling={polling} gallery={view === 'screenshots'} resetKey={resetKey} clearQuery={clearQuery} openEvidence={openEvidence} />}
-      </section>}
-    </> : <NoData text="请先创建扫描任务" />}
-    <Drawer open={!!selected} onClose={() => setTarget('')} title={selected && <CopyValue value={selected.target} />} size={1160} zIndex={1000} destroyOnHidden keyboard={!evidence} extra={<Space><Button size="small" icon={<ArrowUpOutlined />} aria-label="上一个目标" disabled={selectedIndex <= 0} onClick={() => setTarget(rows[selectedIndex - 1].target)} /><Button size="small" icon={<ArrowDownOutlined />} aria-label="下一个目标" disabled={selectedIndex < 0 || selectedIndex >= rows.length - 1} onClick={() => setTarget(rows[selectedIndex + 1].target)} /></Space>}>
-      {selected && <PageActivity active={active && !evidence}><TargetDetails key={`${runId}-${selected.target}`} api={api} runId={runId} result={selected} openEvidence={openEvidence} /></PageActivity>}
-    </Drawer>
-    <Suspense fallback={<PageSkeleton />}>{evidence && <EvidenceDrawer api={api} selection={evidence} runName={run?.name} terminal={!!run && !polling} close={() => setEvidence(undefined)} select={selectEvidence} />}{info && run && <RunInfo api={api} run={run} close={() => setInfo(false)} />}</Suspense>
-  </>
+
+  return (
+    <>
+      <div className="page-bar results-bar">
+        {onBack ? (
+          <span className="wb-breadcrumb">
+            <Button type="text" className="wb-back-btn" icon={<ArrowLeftOutlined />} onClick={onBack}>
+              返回扫描任务
+            </Button>
+            <span className="wb-breadcrumb-sep">/</span>
+            <h1>{run?.name || '扫描结果'}</h1>
+          </span>
+        ) : (
+          <>
+            <h1>扫描结果</h1>
+            <Select
+              className="run-picker"
+              showSearch
+              optionFilterProp="label"
+              aria-label="选择扫描任务"
+              placeholder="选择扫描任务"
+              value={runId || undefined}
+              onChange={selectRun}
+              options={[...runs, ...(run && !runs.some(r => r.id === run.id) ? [run] : [])].map(r => ({ label: r.name, value: r.id }))}
+            />
+          </>
+        )}
+        {run && <Status value={run.status} />}
+        <span className="bar-spacer" />
+        {run && (
+          <>
+            <RunActions api={api} run={run} changed={() => { reloadRuns(); void live.reload(); void result.reload() }} />
+            <TaskTools key={run.id} api={api} run={run} copy={copyRun} deleted={deletedRun} />
+            <Button type="text" onClick={() => setInfo(true)}>任务信息</Button>
+          </>
+        )}
+        <Refresh onClick={() => { void result.reload(); void live.reload(); reloadRuns() }} loading={result.loading} />
+      </div>
+
+      {run && <RunMetrics run={run} />}
+      <LoadError error={result.error || single.error} retry={() => void result.reload()} />
+
+      {runId ? (
+        <>
+          <nav className="workspace-tabs" aria-label="任务结果视图">
+            {tabs.map(([key, label]) => (
+              <button key={key} aria-current={view === key ? 'page' : undefined} onClick={() => { setView(key); setTarget('') }}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          {view === 'overview' || view === 'logs' ? (
+            run && <RunMonitor key={`${run.id}-${view}`} api={api} run={run} logsOnly={view === 'logs'} />
+          ) : (
+            <section className="table-panel">
+              {view !== 'poc' && (
+                <div className="filter-bar result-filters">
+                  {view === 'targets' && (
+                    <Select
+                      className="result-filter"
+                      aria-label="目标状态筛选"
+                      value={filter}
+                      onChange={v => { setFilter(v); setPage(1) }}
+                      options={targetFilters}
+                    />
+                  )}
+                  <Input
+                    className="result-search"
+                    prefix={<SearchOutlined />}
+                    placeholder="搜索 IP、端口、服务、指纹、标题"
+                    aria-label="搜索扫描结果"
+                    value={draft}
+                    allowClear
+                    onChange={e => setDraft(e.target.value)}
+                  />
+                  {(draft || filter) && (
+                    <Button type="text" onClick={() => { setDraft(''); setFilter(''); setPage(1); setResetKey(k => k + 1) }}>
+                      清空全部
+                    </Button>
+                  )}
+                </div>
+              )}
+              {(query || filter) && view === 'targets' && (
+                <div className="filter-summary" role="status">
+                  <span>筛选已启用 · {number(result.data?.total)} 个目标</span>
+                  {query && <Tag closable onClose={() => setDraft('')}>{query}</Tag>}
+                  {filter && <Tag closable onClose={() => { setFilter(''); setPage(1) }}>{targetFilters.find(f => f.value === filter)?.label}</Tag>}
+                </div>
+              )}
+              {view === 'targets' && result.data?.summary && (() => {
+                const s = result.data.summary
+                const items = [
+                  s.targets_with_errors > 0 && `${number(s.targets_with_errors)} 个目标异常`,
+                  (s.targets_with_no_response ?? 0) > 0 && `${number(s.targets_with_no_response)} 个无响应 HTTP`,
+                  (s.targets_with_redirect_blocked ?? 0) > 0 && `${number(s.targets_with_redirect_blocked)} 个跨站跳转未跟随`,
+                  (s.targets_with_waf ?? 0) > 0 && `${number(s.targets_with_waf)} 个 WAF 拦截`,
+                  (s.limited_targets ?? 0) > 0 && `${number(s.limited_targets)} 个采样受限`,
+                  (s.targets_with_non_html ?? 0) > 0 && `${number(s.targets_with_non_html)} 个非 HTML`,
+                  (s.targets_with_partial_http ?? 0) > 0 && `${number(s.targets_with_partial_http)} 个部分覆盖`,
+                ].filter((item): item is string => Boolean(item))
+                if (!items.length) return null
+                return (
+                  <Alert
+                    className="inline-alert"
+                    style={{ margin: '10px 14px 0' }}
+                    type={run?.task_failed ? 'warning' : 'info'}
+                    showIcon
+                    title={items.join(' · ')}
+                    action={
+                      <Space size={4}>
+                        {s.targets_with_errors > 0 && filter !== 'errors' && <Button size="small" onClick={() => { setFilter('errors'); setPage(1) }}>筛选异常</Button>}
+                        {(s.limited_targets ?? 0) > 0 && filter !== 'limited' && <Button size="small" onClick={() => { setFilter('limited'); setPage(1) }}>筛选受限</Button>}
+                      </Space>
+                    }
+                  />
+                )
+              })()}
+              {view === 'targets' ? (
+                <>
+                  <TargetList rows={rows} paused={run?.status === 'paused'} loading={result.loading} open={openTarget} />
+                  <div className="table-pagination">
+                    <span role="status" className="wb-num">{number(result.data?.total)} 个目标</span>
+                    <Pagination current={page} pageSize={size} total={result.data?.total || 0} showSizeChanger pageSizeOptions={[20, 50, 100]} onChange={(p, s) => { setPage(s !== size ? 1 : p); setSize(s); setTarget('') }} size="small" />
+                  </div>
+                </>
+              ) : view === 'poc' ? (
+                <Suspense fallback={<PageSkeleton />}>
+                  <FindingsTable key={runId} api={api} runId={runId} polling={polling} openEvidence={openEvidence} />
+                </Suspense>
+              ) : (
+                <HTTPTable key={runId} api={api} runId={runId} query={query} polling={polling} gallery={view === 'screenshots'} resetKey={resetKey} clearQuery={clearQuery} openEvidence={openEvidence} />
+              )}
+            </section>
+          )}
+        </>
+      ) : (
+        <NoData text="请先创建扫描任务" />
+      )}
+
+      <Modal
+        open={!!selected}
+        centered
+        width={1060}
+        zIndex={1000}
+        footer={null}
+        onCancel={() => setTarget('')}
+        destroyOnHidden
+        keyboard={!evidence}
+        title={
+          selected && (
+            <Space size={10}>
+              <CopyValue value={selected.target} />
+              {selectedIndex >= 0 && <span className="muted wb-num" style={{ fontWeight: 400, fontSize: 12 }}>{selectedIndex + 1} / {rows.length}</span>}
+              <Button size="small" icon={<ArrowUpOutlined />} aria-label="上一个目标" disabled={selectedIndex <= 0} onClick={() => setTarget(rows[selectedIndex - 1].target)} />
+              <Button size="small" icon={<ArrowDownOutlined />} aria-label="下一个目标" disabled={selectedIndex < 0 || selectedIndex >= rows.length - 1} onClick={() => setTarget(rows[selectedIndex + 1].target)} />
+            </Space>
+          )
+        }
+      >
+        <div className="wb-modal-body-scroll">
+          {selected && (
+            <PageActivity active={active && !evidence}>
+              <TargetDetails key={`${runId}-${selected.target}`} api={api} runId={runId} result={selected} openEvidence={openEvidence} />
+            </PageActivity>
+          )}
+        </div>
+      </Modal>
+
+      <Suspense fallback={null}>
+        {evidence && <EvidenceModal api={api} selection={evidence} runName={run?.name} terminal={!!run && !polling} close={() => setEvidence(undefined)} select={selectEvidence} />}
+        {info && run && <RunInfo api={api} run={run} close={() => setInfo(false)} />}
+      </Suspense>
+    </>
+  )
 }
