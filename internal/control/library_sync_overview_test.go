@@ -92,6 +92,69 @@ func TestSyncJobLifecycleAndDoubleSyncGuard(t *testing.T) {
 	}
 }
 
+func TestConcurrentSingleAndSyncAllActiveGuard(t *testing.T) {
+	s := &Server{
+		adminHash:     sha256.Sum256([]byte("test-admin")),
+		sourceRunning: map[string]bool{},
+	}
+	h := s.Handler()
+
+	// Start sync-all job first, then concurrently start and finish a single job.
+	syncAllJob := s.createSyncJob("sync_all", "http", []string{rulesource.FingersID, rulesource.WappalyzerID})
+	s.setSyncSourceStage(rulesource.FingersID, "compiling_ir")
+
+	singleJob := s.createSyncJob("single", "custom", []string{rulesource.NucleiID})
+	s.setSyncSourceStage(rulesource.NucleiID, "fetching")
+
+	// While single is running, sync-all guard must still reuse syncAllJob (not singleJob).
+	var guardResp struct {
+		Job            *SyncJob `json:"job"`
+		AlreadyRunning bool     `json:"already_running"`
+	}
+	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"scope": "http"}, http.StatusAccepted, &guardResp)
+	if !guardResp.AlreadyRunning || guardResp.Job == nil || guardResp.Job.ID != syncAllJob.ID {
+		t.Fatalf("sync-all guard bypassed while single job running: %+v", guardResp)
+	}
+
+	// Complete the single job; syncAllJob must remain active in overview/sync-status and guard.
+	s.completeSyncJobSource(singleJob.ID, rulesource.NucleiID, ruleSourceStatus{ID: rulesource.NucleiID, Status: "ready"}, "")
+
+	var statusResp struct {
+		ActiveJob  *SyncJob   `json:"active_job"`
+		ActiveJobs []*SyncJob `json:"active_jobs"`
+	}
+	callAPI(t, h, http.MethodGet, "/api/library/sync-status", "test-admin", nil, http.StatusOK, &statusResp)
+	if statusResp.ActiveJob == nil || statusResp.ActiveJob.ID != syncAllJob.ID || len(statusResp.ActiveJobs) != 1 {
+		t.Fatalf("single job completion cleared syncAllJob: %+v", statusResp)
+	}
+
+	guardResp = struct {
+		Job            *SyncJob `json:"job"`
+		AlreadyRunning bool     `json:"already_running"`
+	}{}
+	callAPI(t, h, http.MethodPost, "/api/library/sources/sync-all", "test-admin", map[string]any{"scope": "http"}, http.StatusAccepted, &guardResp)
+	if !guardResp.AlreadyRunning || guardResp.Job == nil || guardResp.Job.ID != syncAllJob.ID {
+		t.Fatalf("sync-all guard failed after single job finished: %+v", guardResp)
+	}
+
+	// Verify setSyncJobSourceRunning transitions queued -> running when waiting on an existing source.
+	s.setSyncJobSourceRunning(syncAllJob.ID, rulesource.WappalyzerID, "compiling_ir")
+	got := s.getSyncJob(syncAllJob.ID)
+	if got.Sources[rulesource.WappalyzerID].Status != "running" || got.Sources[rulesource.WappalyzerID].Stage != "compiling_ir" {
+		t.Fatalf("expected wappalyzer running/compiling_ir, got %+v", got.Sources[rulesource.WappalyzerID])
+	}
+}
+
+func TestRollbackSourceStartClearsRunningOnCancelledContext(t *testing.T) {
+	s := &Server{sourceRunning: map[string]bool{rulesource.WappalyzerID: true}}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.rollbackSourceStart(cancelled, rulesource.WappalyzerID, "cancelled")
+	if s.sourceRunning[rulesource.WappalyzerID] {
+		t.Fatal("rollbackSourceStart did not clear sourceRunning")
+	}
+}
+
 func TestHTTPExecutionModeAndDiffFilterHelpers(t *testing.T) {
 	cases := []struct {
 		name string
@@ -209,6 +272,21 @@ func TestLibraryOverviewAndResetPG(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for unknown snapshot detail, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// P1-3: rollbackSourceStart with an already-cancelled request context must still restore status='failed' in PG.
+	if _, err := s.db.Exec(ctx, `UPDATE rule_sources SET status='updating',update_token='tok-1' WHERE id=$1`, rulesource.WappalyzerID); err != nil {
+		t.Fatal(err)
+	}
+	s.sourceMu.Lock()
+	s.sourceRunning[rulesource.WappalyzerID] = true
+	s.sourceMu.Unlock()
+	cancelledCtx, cancelReq := context.WithCancel(ctx)
+	cancelReq()
+	s.rollbackSourceStart(cancelledCtx, rulesource.WappalyzerID, "client disconnected")
+	st, err := s.loadRuleSource(ctx, rulesource.WappalyzerID)
+	if err != nil || st.Status != "failed" || st.Error != "client disconnected" {
+		t.Fatalf("rollbackSourceStart left PG stuck in updating: %+v err=%v", st, err)
 	}
 	_ = bytes.NewBuffer(nil)
 	_ = json.Marshal

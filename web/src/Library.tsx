@@ -41,7 +41,7 @@ import { useDebouncedValue } from './useLoad'
 import { RulePurpose, Severity, severityNames } from './RuleBadges'
 import { UpstreamCatalog, saveBlob } from './UpstreamCatalog'
 import { MergeFunnelStrip, SourceSyncPanel, SyncJobBanner } from './SourceSyncPanel'
-import { executionModeInfo, shouldPollSync } from './librarySyncHelpers'
+import { evaluateSyncJobPollError, executionModeInfo, shouldPollSync, syncJobPollDelayMs } from './librarySyncHelpers'
 
 export type LibraryPageData = {
   items: LibraryRule[]
@@ -775,24 +775,60 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
     }
   }, [overview.data, trackedJob, active, kind, portView, data.reload])
 
-  // Poll specific job while running so stage chips update smoothly even between overview refreshes.
+  // Poll specific job while running with bounded exponential backoff and immediate stop on 404.
   useEffect(() => {
     if (!active || !trackedJob || trackedJob.status !== 'running') return
-    const timer = window.setInterval(() => {
+    let cancelled = false
+    let timer = 0
+    let consecutiveErrors = 0
+    const trackedID = trackedJob.id
+
+    const pollOnce = () => {
       void api
-        .request<{ job: SyncJob }>(`/library/sync-jobs/${encodeURIComponent(trackedJob.id)}`)
+        .request<{ job: SyncJob }>(`/library/sync-jobs/${encodeURIComponent(trackedID)}`)
         .then(res => {
-          if (res?.job) {
-            setTrackedJob(res.job)
-            if (res.job.status !== 'running') {
+          if (cancelled) return
+          consecutiveErrors = 0
+          if (!res?.job) {
+            setTrackedJob(null)
+            setPollInterval(0)
+            void overview.reload()
+            return
+          }
+          setTrackedJob(res.job)
+          if (res.job.status !== 'running') {
+            setPollInterval(0)
+            void overview.reload()
+            if (!(kind === 'port' && portView === 'probes')) void data.reload()
+            return
+          }
+          timer = window.setTimeout(pollOnce, syncJobPollDelayMs(0))
+        })
+        .catch(err => {
+          if (cancelled) return
+          const decision = evaluateSyncJobPollError(err, consecutiveErrors)
+          consecutiveErrors += 1
+          if (decision.stopPolling) {
+            if (decision.clearTrackedJob) {
+              setTrackedJob(null)
+              setPollInterval(0)
+            }
+            if (decision.reloadOverview) {
               void overview.reload()
+              void api.request('/library/sync-status').catch(() => null)
               if (!(kind === 'port' && portView === 'probes')) void data.reload()
             }
+            return
           }
+          timer = window.setTimeout(pollOnce, decision.nextDelayMs)
         })
-        .catch(() => {})
-    }, 1500)
-    return () => window.clearInterval(timer)
+    }
+
+    timer = window.setTimeout(pollOnce, syncJobPollDelayMs(0))
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [active, trackedJob?.id, trackedJob?.status, api, overview.reload, data.reload, kind, portView])
 
   const syncAll = async (scope: 'http' | 'all' = 'http') => {
@@ -1302,6 +1338,9 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 value={sourceID}
                 onChange={value => {
                   setSourceID(value)
+                  if (value === 'wappalyzer' && engine && engine !== 'httpx-cff') setEngine('')
+                  else if (value === 'nuclei-templates' && engine && engine !== 'nuclei') setEngine('')
+                  else if (value === 'fingers' && engine && !['fingers', 'fingerprinthub', 'ehole', 'goby'].includes(engine)) setEngine('')
                   setPage(1)
                 }}
                 style={{ width: 140 }}
@@ -1317,6 +1356,9 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 value={engine}
                 onChange={v => {
                   setEngine(v)
+                  if (v === 'httpx-cff' && sourceID && sourceID !== 'wappalyzer') setSourceID('')
+                  else if (v === 'nuclei' && sourceID && sourceID !== 'nuclei-templates') setSourceID('')
+                  else if (['fingers', 'fingerprinthub', 'ehole', 'goby'].includes(v) && sourceID && sourceID !== 'fingers') setSourceID('')
                   setPage(1)
                 }}
                 style={{ width: 140 }}

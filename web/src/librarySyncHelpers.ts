@@ -23,6 +23,33 @@ export const SOURCE_DISPLAY_NAMES: Record<string, string> = {
   'nuclei-templates': 'Nuclei 上游模板目录',
 }
 
+export const MAX_SYNC_JOB_POLL_ERRORS = 4
+
+export function syncJobPollDelayMs(consecutiveErrors: number): number {
+  if (consecutiveErrors <= 0) return 1500
+  return Math.min(12000, 1500 * Math.pow(2, consecutiveErrors))
+}
+
+export function evaluateSyncJobPollError(
+  error: unknown,
+  consecutiveErrors: number,
+): { stopPolling: boolean; clearTrackedJob: boolean; reloadOverview: boolean; nextDelayMs: number } {
+  const status = typeof error === 'object' && error !== null && 'status' in error ? Number((error as { status: unknown }).status) : 0
+  if (status === 404) {
+    return { stopPolling: true, clearTrackedJob: true, reloadOverview: true, nextDelayMs: 0 }
+  }
+  const nextErrors = consecutiveErrors + 1
+  if (nextErrors >= MAX_SYNC_JOB_POLL_ERRORS) {
+    return { stopPolling: true, clearTrackedJob: true, reloadOverview: true, nextDelayMs: 0 }
+  }
+  return {
+    stopPolling: false,
+    clearTrackedJob: false,
+    reloadOverview: false,
+    nextDelayMs: syncJobPollDelayMs(nextErrors),
+  }
+}
+
 export function shouldPollSync(overview?: LibraryOverviewData | null, trackedJob?: SyncJob | null): boolean {
   if (trackedJob && trackedJob.status === 'running') return true
   if (overview?.active_sync_job && overview.active_sync_job.status === 'running') return true

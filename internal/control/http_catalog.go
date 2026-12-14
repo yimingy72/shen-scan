@@ -166,6 +166,9 @@ func deriveContributingSources(item *httpCatalogItem) []string {
 	if item.SourceID != "" {
 		return []string{item.SourceID}
 	}
+	if item.Upstream != nil && item.Upstream.SourceID != "" {
+		return []string{item.Upstream.SourceID}
+	}
 	if item.Builtin {
 		return []string{"builtin"}
 	}
@@ -208,12 +211,13 @@ func (s *Server) listHTTPFingerprints(w http.ResponseWriter, r *http.Request) {
 		dedupFilter,
 		localState,
 	}
-	const filter = ` FROM entries WHERE ($1='' OR rule::text ILIKE '%'||$1||'%') AND ($2='' OR source_id=$2)
+	const filter = ` FROM entries WHERE ($1='' OR rule::text ILIKE '%'||$1||'%')
+ AND ($2='' OR source_id=$2 OR ($2='nuclei-templates' AND (rule#>>'{upstream,source_id}'='nuclei-templates' OR (rule->>'engine'='nuclei' AND NOT COALESCE((rule->>'builtin')::boolean,false)))))
  AND ($3='' OR rule->>'engine'=$3) AND ($4='' OR rule->>'enabled'=$4)
  AND ($5='' OR rule->'capabilities' ? $5 OR ($5='http_passive' AND rule->>'engine'='httpx-cff'))
  AND ($6='' OR
   ($6='catalog-only' AND (COALESCE((rule#>>'{nuclei,catalog_only}')::boolean,false) OR (source_id='fingers' AND rule->>'enabled'='false'))) OR
-  ($6='active' AND (rule->'capabilities' ? 'http_active' OR rule->'collection' IS NOT NULL OR rule->>'engine'='nuclei')) OR
+  ($6='active' AND NOT COALESCE((rule#>>'{nuclei,catalog_only}')::boolean,false) AND NOT (source_id='fingers' AND rule->>'enabled'='false') AND (rule->'capabilities' ? 'http_active' OR rule->'collection' IS NOT NULL OR rule->>'engine'='nuclei')) OR
   ($6='wappalyzer' AND rule->>'engine'='httpx-cff') OR
   ($6='passive-ir' AND NOT COALESCE((rule#>>'{nuclei,catalog_only}')::boolean,false) AND NOT (rule->'capabilities' ? 'http_active') AND rule->'collection' IS NULL AND rule->>'engine'<>'nuclei' AND rule->>'engine'<>'httpx-cff' AND NOT (source_id='fingers' AND rule->>'enabled'='false'))
  )
@@ -262,6 +266,9 @@ func (s *Server) listHTTPFingerprints(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			break
+		}
+		if item.SourceID == "" && item.Upstream != nil && item.Upstream.SourceID != "" {
+			item.SourceID = item.Upstream.SourceID
 		}
 		item.LocalModified = localMod
 		item.HasEnabledOverride = hasOverride

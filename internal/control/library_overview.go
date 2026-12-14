@@ -329,6 +329,7 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		"poc_templates":   pocStats,
 		"sources":         cards,
 		"active_sync_job": s.activeSyncJob(),
+		"active_jobs":     s.activeSyncJobs(),
 		"latest_sync_job": s.latestSyncJob(),
 	})
 }
@@ -635,9 +636,10 @@ func (s *Server) resetLibraryRuleToUpstream(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var upstreamRaw []byte
-	err = tx.QueryRow(r.Context(), `SELECT c.rule FROM rule_source_catalog c
+	var upstreamRevision string
+	err = tx.QueryRow(r.Context(), `SELECT c.rule,s.revision FROM rule_source_catalog c
 		JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
-		WHERE c.source_id=$1 AND c.id=$2`, sourceID, id).Scan(&upstreamRaw)
+		WHERE c.source_id=$1 AND c.id=$2`, sourceID, id).Scan(&upstreamRaw, &upstreamRevision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "upstream rule not found in current source revision")
 		return
@@ -650,6 +652,23 @@ func (s *Server) resetLibraryRuleToUpstream(w http.ResponseWriter, r *http.Reque
 	if json.Unmarshal(upstreamRaw, &upstream) != nil {
 		writeError(w, http.StatusInternalServerError, "decode upstream rule failed")
 		return
+	}
+	if upstream.Engine == "nuclei" && upstream.Upstream != nil && upstream.Upstream.Path != "" {
+		rev := upstream.Upstream.Revision
+		if rev == "" {
+			rev = upstreamRevision
+		}
+		var template []byte
+		if err = tx.QueryRow(r.Context(), `SELECT data FROM rule_source_files WHERE source_id=$1 AND revision=$2 AND path=$3`,
+			upstream.Upstream.SourceID, rev, upstream.Upstream.Path).Scan(&template); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				writeError(w, http.StatusNotFound, "upstream rule template file not found")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "load upstream rule template failed")
+			return
+		}
+		upstream.Template = string(template)
 	}
 	upstream.Builtin = false
 	upstream.Revision = current.Revision + 1

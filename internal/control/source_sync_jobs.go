@@ -55,10 +55,11 @@ type SyncJob struct {
 }
 
 type syncJobRegistry struct {
-	mu       sync.Mutex
-	jobs     map[string]*SyncJob
-	order    []string
-	activeID string
+	mu              sync.Mutex
+	jobs            map[string]*SyncJob
+	order           []string
+	activeIDs       map[string]bool
+	activeSyncAllID string
 }
 
 func cloneSyncJob(job *SyncJob) *SyncJob {
@@ -82,7 +83,7 @@ func cloneSyncJob(job *SyncJob) *SyncJob {
 	return &copyJob
 }
 
-func (s *Server) createSyncJob(trigger, scope string, sourceIDs []string) *SyncJob {
+func newSyncJob(trigger, scope string, sourceIDs []string) *SyncJob {
 	now := time.Now().UTC()
 	job := &SyncJob{
 		ID:        newID(),
@@ -107,35 +108,97 @@ func (s *Server) createSyncJob(trigger, scope string, sourceIDs []string) *SyncJ
 			Stage:    "queued",
 		}
 	}
-	s.syncJobs.mu.Lock()
-	defer s.syncJobs.mu.Unlock()
+	return job
+}
+
+func (s *Server) registerSyncJobLocked(job *SyncJob) {
 	if s.syncJobs.jobs == nil {
 		s.syncJobs.jobs = make(map[string]*SyncJob)
 	}
+	if s.syncJobs.activeIDs == nil {
+		s.syncJobs.activeIDs = make(map[string]bool)
+	}
 	s.syncJobs.jobs[job.ID] = job
 	s.syncJobs.order = append(s.syncJobs.order, job.ID)
-	s.syncJobs.activeID = job.ID
-	if len(s.syncJobs.order) > maxSyncJobHistory {
-		evict := s.syncJobs.order[0]
-		s.syncJobs.order = s.syncJobs.order[1:]
-		if evict != s.syncJobs.activeID {
-			delete(s.syncJobs.jobs, evict)
+	s.syncJobs.activeIDs[job.ID] = true
+	if job.Trigger == "sync_all" {
+		s.syncJobs.activeSyncAllID = job.ID
+	}
+	for len(s.syncJobs.order) > maxSyncJobHistory {
+		evictIdx := -1
+		for i, id := range s.syncJobs.order {
+			if !s.syncJobs.activeIDs[id] {
+				evictIdx = i
+				break
+			}
+		}
+		if evictIdx < 0 {
+			break
+		}
+		evict := s.syncJobs.order[evictIdx]
+		s.syncJobs.order = append(s.syncJobs.order[:evictIdx], s.syncJobs.order[evictIdx+1:]...)
+		delete(s.syncJobs.jobs, evict)
+	}
+}
+
+func (s *Server) createSyncJob(trigger, scope string, sourceIDs []string) *SyncJob {
+	job := newSyncJob(trigger, scope, sourceIDs)
+	s.syncJobs.mu.Lock()
+	defer s.syncJobs.mu.Unlock()
+	s.registerSyncJobLocked(job)
+	return cloneSyncJob(job)
+}
+
+func (s *Server) claimOrCreateSyncAllJob(scope string, sourceIDs []string) (*SyncJob, bool) {
+	s.syncJobs.mu.Lock()
+	defer s.syncJobs.mu.Unlock()
+	if s.syncJobs.activeSyncAllID != "" && s.syncJobs.jobs != nil {
+		if existing := s.syncJobs.jobs[s.syncJobs.activeSyncAllID]; existing != nil && existing.Status == "running" {
+			return cloneSyncJob(existing), true
 		}
 	}
-	return cloneSyncJob(job)
+	job := newSyncJob("sync_all", scope, sourceIDs)
+	s.registerSyncJobLocked(job)
+	return cloneSyncJob(job), false
 }
 
 func (s *Server) activeSyncJob() *SyncJob {
 	s.syncJobs.mu.Lock()
 	defer s.syncJobs.mu.Unlock()
-	if s.syncJobs.activeID == "" || s.syncJobs.jobs == nil {
+	if s.syncJobs.jobs == nil {
 		return nil
 	}
-	job := s.syncJobs.jobs[s.syncJobs.activeID]
-	if job == nil || job.Status != "running" {
-		return nil
+	if s.syncJobs.activeSyncAllID != "" {
+		if job := s.syncJobs.jobs[s.syncJobs.activeSyncAllID]; job != nil && job.Status == "running" {
+			return cloneSyncJob(job)
+		}
 	}
-	return cloneSyncJob(job)
+	for i := len(s.syncJobs.order) - 1; i >= 0; i-- {
+		id := s.syncJobs.order[i]
+		if !s.syncJobs.activeIDs[id] {
+			continue
+		}
+		if job := s.syncJobs.jobs[id]; job != nil && job.Status == "running" {
+			return cloneSyncJob(job)
+		}
+	}
+	return nil
+}
+
+func (s *Server) activeSyncJobs() []*SyncJob {
+	s.syncJobs.mu.Lock()
+	defer s.syncJobs.mu.Unlock()
+	var active []*SyncJob
+	for i := len(s.syncJobs.order) - 1; i >= 0; i-- {
+		id := s.syncJobs.order[i]
+		if !s.syncJobs.activeIDs[id] {
+			continue
+		}
+		if job := s.syncJobs.jobs[id]; job != nil && job.Status == "running" {
+			active = append(active, cloneSyncJob(job))
+		}
+	}
+	return active
 }
 
 func (s *Server) latestSyncJob() *SyncJob {
@@ -252,8 +315,9 @@ func (s *Server) recomputeSyncJobTotalsLocked(job *SyncJob, now time.Time) {
 		} else {
 			job.Status = "completed"
 		}
-		if s.syncJobs.activeID == job.ID {
-			s.syncJobs.activeID = ""
+		delete(s.syncJobs.activeIDs, job.ID)
+		if s.syncJobs.activeSyncAllID == job.ID {
+			s.syncJobs.activeSyncAllID = ""
 		}
 	}
 }
@@ -336,10 +400,6 @@ func (s *Server) syncAllRuleSources(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if active := s.activeSyncJob(); active != nil && active.Trigger == "sync_all" {
-		writeJSON(w, http.StatusAccepted, map[string]any{"job": active, "already_running": true})
-		return
-	}
 	scope := strings.ToLower(strings.TrimSpace(request.Scope))
 	var targets []string
 	if len(request.SourceIDs) > 0 {
@@ -370,7 +430,11 @@ func (s *Server) syncAllRuleSources(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	job := s.createSyncJob("sync_all", scope, targets)
+	job, alreadyRunning := s.claimOrCreateSyncAllJob(scope, targets)
+	if alreadyRunning {
+		writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "already_running": true})
+		return
+	}
 	go s.runSyncAllJob(job.ID, targets)
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "already_running": false})
 }
@@ -388,6 +452,7 @@ func (s *Server) runSyncAllJob(jobID string, targets []string) {
 			continue
 		}
 		if already {
+			s.setSyncJobSourceRunning(jobID, id, s.currentSourceStage(id, "fetching"))
 			if err := s.waitForRunningSource(ctx, id); err != nil {
 				s.completeSyncJobSource(jobID, id, ruleSourceStatus{ID: id, Status: "failed"}, err.Error())
 				continue
@@ -458,9 +523,46 @@ func (s *Server) getSyncStatus(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(running)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"active_job":      s.activeSyncJob(),
+		"active_jobs":     s.activeSyncJobs(),
 		"latest_job":      s.latestSyncJob(),
 		"running_sources": running,
 	})
+}
+
+func (s *Server) setSyncJobSourceRunning(jobID, sourceID, stage string) {
+	s.syncJobs.mu.Lock()
+	defer s.syncJobs.mu.Unlock()
+	job := s.syncJobs.jobs[jobID]
+	if job == nil || job.Status != "running" {
+		return
+	}
+	progress, ok := job.Sources[sourceID]
+	if !ok || (progress.Status != "queued" && progress.Status != "running") {
+		return
+	}
+	now := time.Now().UTC()
+	if progress.StartedAt == nil {
+		started := now
+		progress.StartedAt = &started
+	}
+	progress.Status = "running"
+	progress.Stage = stage
+	job.UpdatedAt = now
+}
+
+func (s *Server) currentSourceStage(sourceID, fallback string) string {
+	s.syncJobs.mu.Lock()
+	defer s.syncJobs.mu.Unlock()
+	for i := len(s.syncJobs.order) - 1; i >= 0; i-- {
+		job := s.syncJobs.jobs[s.syncJobs.order[i]]
+		if job == nil || job.Status != "running" {
+			continue
+		}
+		if p, ok := job.Sources[sourceID]; ok && p.Status == "running" && p.Stage != "" {
+			return p.Stage
+		}
+	}
+	return fallback
 }
 
 func (s *Server) getSyncJobHandler(w http.ResponseWriter, r *http.Request) {

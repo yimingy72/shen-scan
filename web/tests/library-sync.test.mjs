@@ -6,11 +6,15 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 import {
+  MAX_SYNC_JOB_POLL_ERRORS,
   computeSyncJobPercent,
+  evaluateSyncJobPollError,
   executionModeInfo,
   formatSyncDiffBadges,
   shouldPollSync,
+  syncJobPollDelayMs,
 } from '../../.cache/platform-auth-api/librarySyncHelpers.js'
+import { ApiError } from '../../.cache/platform-auth-api/api.js'
 
 test('sync polling and helper state transitions', () => {
   assert.equal(shouldPollSync(null, null), false)
@@ -112,6 +116,28 @@ test('sync polling and helper state transitions', () => {
   )
   assert.equal(executionModeInfo('passive-ir').label, '被动 IR')
   assert.equal(executionModeInfo(undefined, ['http_active'], 'fingers', false).label, '主动探测')
+
+  // P1-2: 404 immediately stops polling; transient errors back off and stop after MAX_SYNC_JOB_POLL_ERRORS.
+  assert.deepEqual(evaluateSyncJobPollError(new ApiError('sync job not found', 404), 0), {
+    stopPolling: true,
+    clearTrackedJob: true,
+    reloadOverview: true,
+    nextDelayMs: 0,
+  })
+  assert.equal(syncJobPollDelayMs(0), 1500)
+  assert.equal(syncJobPollDelayMs(1), 3000)
+  assert.equal(syncJobPollDelayMs(2), 6000)
+  for (let i = 0; i < MAX_SYNC_JOB_POLL_ERRORS - 1; i++) {
+    const decision = evaluateSyncJobPollError(new ApiError('upstream busy', 503), i)
+    assert.equal(decision.stopPolling, false)
+    assert.equal(decision.nextDelayMs, syncJobPollDelayMs(i + 1))
+  }
+  assert.deepEqual(evaluateSyncJobPollError(new ApiError('upstream busy', 503), MAX_SYNC_JOB_POLL_ERRORS - 1), {
+    stopPolling: true,
+    clearTrackedJob: true,
+    reloadOverview: true,
+    nextDelayMs: 0,
+  })
 })
 
 test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, and service probes', { timeout: 90000 }, async t => {
@@ -445,8 +471,57 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     await page.getByRole('tab', { name: /漏洞 PoC 模板/ }).click()
     await page.waitForSelector('text=漏洞 PoC 模板与 HTTP 指纹严格隔离')
 
+    assert.deepEqual(pageErrors, [], `page errors before 404 test: ${pageErrors.join('; ')}`)
+    assert.deepEqual(consoleErrors, [], `console errors before 404 test: ${consoleErrors.join('; ')}`)
+
+    // P1-2: Verify 404 on sync-jobs/{id} stops polling immediately without infinite loop.
+    await page.getByRole('tab', { name: /HTTP 指纹库/ }).click()
+    let notFoundJobPolls = 0
+    let overviewReloadsAfter404 = 0
+    await page.unroute('**/api/**')
+    await page.route('**/api/**', async route => {
+      const url = new URL(route.request().url())
+      const p = url.pathname
+      const method = route.request().method()
+      const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+      if (p === '/api/library/sources/sync-all' && method === 'POST') {
+        const lostJob = {
+          id: 'job-evicted-404',
+          trigger: 'sync_all',
+          scope: 'http',
+          status: 'running',
+          source_ids: ['fingers'],
+          sources: { fingers: { source_id: 'fingers', name: 'fingers', status: 'running', stage: 'fetching' } },
+          total: 1,
+          done: 0,
+          succeeded: 0,
+          failed: 0,
+          started_at: '2026-12-14T04:00:00Z',
+          updated_at: '2026-12-14T04:00:01Z',
+        }
+        return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ job: lostJob }) })
+      }
+      if (p === '/api/library/sync-jobs/job-evicted-404') {
+        notFoundJobPolls++
+        return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'sync job not found' }) })
+      }
+      if (p === '/api/library/overview') {
+        if (notFoundJobPolls > 0) overviewReloadsAfter404++
+        syncJobState = null
+        return ok(baseOverview())
+      }
+      if (p === '/api/library/sync-status') return ok({ active_job: null, active_jobs: [], latest_job: null, running_sources: [] })
+      if (p === '/api/library/http-fingerprints') return ok({ total: 0, counts: { http: 6910, port: 22, poc: 42 }, items: [] })
+      return ok({})
+    })
+    await page.getByRole('button', { name: /一键同步全部来源/ }).click()
+    await page.waitForTimeout(3600)
+    assert.equal(notFoundJobPolls, 1, `expected exactly 1 poll returning 404 before stopping, got ${notFoundJobPolls}`)
+    assert.ok(overviewReloadsAfter404 >= 1, 'expected overview refresh after 404 stopped job polling')
+
     assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join('; ')}`)
-    assert.deepEqual(consoleErrors, [], `console errors: ${consoleErrors.join('; ')}`)
+    const unexpectedConsole = consoleErrors.filter(msg => !msg.includes('status of 404'))
+    assert.deepEqual(unexpectedConsole, [], `unexpected console errors: ${unexpectedConsole.join('; ')}`)
   } finally {
     try {
       await browser?.close()

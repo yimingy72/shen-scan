@@ -130,8 +130,7 @@ func (s *Server) updateRuleSource(w http.ResponseWriter, r *http.Request) {
 	}
 	item, err := s.loadRuleSource(r.Context(), id)
 	if err != nil {
-		s.finishSourceRun(id)
-		_, _ = s.db.Exec(r.Context(), `UPDATE rule_sources SET status='failed',error='failed to load started update',updated_at=now() WHERE id=$1`, id)
+		s.rollbackSourceStart(r.Context(), id, "failed to load started update")
 		writeError(w, http.StatusInternalServerError, "load rule source failed")
 		return
 	}
@@ -209,6 +208,19 @@ func (s *Server) runRuleSourceUpdate(id string) {
 		}
 		_ = s.failSourceIR(ctx, publication, err)
 	}
+}
+
+func (s *Server) rollbackSourceStart(ctx context.Context, id, reason string) {
+	s.finishSourceRun(id)
+	if s.db == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, _ = s.db.Exec(rbCtx, `UPDATE rule_sources SET status='failed',error=$2,update_token='',updated_at=now() WHERE id=$1 AND status='updating'`, id, reason)
 }
 
 func (s *Server) failRuleSourceUpdate(id string, err error, token ...string) {
