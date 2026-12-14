@@ -279,6 +279,12 @@ def _hunter_query_view(row: dict) -> HunterQueryView:
 
 
 def _proxy_pool_settings_view(data: dict) -> ProxyPoolSettingsView:
+    from app.settings import (
+        resolve_allow_direct_bootstrap,
+        resolve_hunter_egress_mode,
+        resolve_hunter_source_daily_max_points,
+    )
+
     key = str(data.get("hunter_key") or "")
     return ProxyPoolSettingsView(
         hunter_key_masked="",
@@ -288,6 +294,9 @@ def _proxy_pool_settings_view(data: dict) -> ProxyPoolSettingsView:
         probe_concurrency=int(data.get("probe_concurrency") or 20),
         failure_threshold=int(data.get("failure_threshold") or 3),
         cleanup_days=int(data.get("cleanup_days") or 7),
+        hunter_source_daily_max_points=resolve_hunter_source_daily_max_points(data),
+        hunter_egress_mode=resolve_hunter_egress_mode(data),
+        allow_direct_bootstrap=resolve_allow_direct_bootstrap(data),
         last_fetch_at=data.get("last_fetch_at"),
         last_probe_at=data.get("last_probe_at"),
         last_error=str(data.get("last_error") or ""),
@@ -1612,6 +1621,9 @@ async def save_proxy_pool_settings(request: ProxyPoolSettingsRequest) -> ProxyPo
         probe_concurrency=request.probe_concurrency,
         failure_threshold=request.failure_threshold,
         cleanup_days=request.cleanup_days,
+        hunter_source_daily_max_points=request.hunter_source_daily_max_points,
+        hunter_egress_mode=request.hunter_egress_mode,
+        allow_direct_bootstrap=request.allow_direct_bootstrap,
     )
     return _proxy_pool_settings_view(data)
 

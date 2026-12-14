@@ -148,3 +148,24 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def resolve_hunter_egress_mode(pool_settings: dict | None = None) -> Literal["proxy", "direct"]:
+    raw = (pool_settings or {}).get("hunter_egress_mode")
+    if raw in ("proxy", "direct"):
+        return raw
+    return settings.hunter_egress_mode
+
+
+def resolve_hunter_source_daily_max_points(pool_settings: dict | None = None) -> int:
+    raw = (pool_settings or {}).get("hunter_source_daily_max_points")
+    if raw is not None:
+        return max(0, min(500, int(raw)))
+    return settings.hunter_source_daily_max_points
+
+
+def resolve_allow_direct_bootstrap(pool_settings: dict | None = None) -> bool:
+    raw = (pool_settings or {}).get("allow_direct_bootstrap")
+    if raw is not None:
+        return bool(raw)
+    return True

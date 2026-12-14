@@ -47,6 +47,7 @@ const {
   credentialStatusBadge,
   filterSubdomainSources,
   formatManualProxyDisplayUrl,
+  formatProxySkippedReasons,
   getSourceTestBlocker,
   isRevisionConflictError,
   maskProxyUrlCredentials,
@@ -55,6 +56,9 @@ const {
   parseProxyBatchInput,
   planManualProxyEdit,
   poolAvailabilityForSource,
+  proxyRunReasonSummary,
+  proxySourceReasonSummary,
+  proxySourceStatusMeta,
   sanitizeProxyError,
 } = infraMod
 
@@ -485,4 +489,67 @@ test('corrupted credentials (configured=false with credential_error) allow clear
   assert.equal(cleared.source.credential_error, null)
   assert.equal(cleared.source.revision, 4)
   assert.deepEqual(cleared.cleared_fields, ['api_key'])
+})
+
+test('proxy source blocked status, skipped reasons rendering, and 3 runtime settings roundtrip', async () => {
+  const blockedMeta = proxySourceStatusMeta('blocked')
+  assert.equal(blockedMeta.color, 'warning')
+  assert.equal(blockedMeta.label, '已拦截 / 已跳过')
+  assert.notEqual(blockedMeta.color, 'success')
+
+  assert.equal(
+    formatProxySkippedReasons(['automatic_budget_disabled', 'source_cooldown']),
+    '每日积分上限为 0；冷却中',
+  )
+  assert.equal(
+    proxySourceReasonSummary({
+      last_error: '',
+      stats: { skipped_reasons: ['automatic_budget_disabled'] },
+    }),
+    '每日积分上限为 0',
+  )
+  assert.equal(
+    proxyRunReasonSummary({
+      error: '',
+      summary: { skipped_reasons: ['source_cooldown'] },
+    }),
+    '冷却中',
+  )
+
+  const sent = []
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, method: init.method || 'GET', body: init.body })
+    return new Response(
+      JSON.stringify({
+        hunter_key_masked: '',
+        has_hunter_key: true,
+        fetch_interval_seconds: 86400,
+        probe_interval_seconds: 21600,
+        probe_concurrency: 20,
+        failure_threshold: 3,
+        cleanup_days: 7,
+        hunter_source_daily_max_points: 100,
+        hunter_egress_mode: 'direct',
+        allow_direct_bootstrap: true,
+        last_error: '',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )
+  }
+
+  const client = new IcwInfraClient('/api/icw')
+  const saved = await client.saveProxyPoolSettings({
+    hunter_source_daily_max_points: 100,
+    hunter_egress_mode: 'direct',
+    allow_direct_bootstrap: true,
+  })
+  assert.equal(sent[0].method, 'PUT')
+  assert.deepEqual(JSON.parse(sent[0].body), {
+    hunter_source_daily_max_points: 100,
+    hunter_egress_mode: 'direct',
+    allow_direct_bootstrap: true,
+  })
+  assert.equal(saved.hunter_source_daily_max_points, 100)
+  assert.equal(saved.hunter_egress_mode, 'direct')
+  assert.equal(saved.allow_direct_bootstrap, true)
 })

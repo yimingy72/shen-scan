@@ -1774,6 +1774,9 @@ class Repository(ScanTelemetryRepository):
         probe_concurrency: int | None = None,
         failure_threshold: int | None = None,
         cleanup_days: int | None = None,
+        hunter_source_daily_max_points: int | None = None,
+        hunter_egress_mode: str | None = None,
+        allow_direct_bootstrap: bool | None = None,
     ) -> dict[str, Any]:
         await self.pool.execute(
             """
@@ -1783,11 +1786,15 @@ class Repository(ScanTelemetryRepository):
                    probe_concurrency=COALESCE($3, probe_concurrency),
                    failure_threshold=COALESCE($4, failure_threshold),
                    cleanup_days=COALESCE($5, cleanup_days),
+                   hunter_source_daily_max_points=COALESCE($6, hunter_source_daily_max_points),
+                   hunter_egress_mode=COALESCE($7, hunter_egress_mode),
+                   allow_direct_bootstrap=COALESCE($8, allow_direct_bootstrap),
                    updated_at=now()
              WHERE id=1
             """,
             fetch_interval_seconds, probe_interval_seconds, probe_concurrency,
-            failure_threshold, cleanup_days,
+            failure_threshold, cleanup_days, hunter_source_daily_max_points,
+            hunter_egress_mode, allow_direct_bootstrap,
         )
         if hunter_key is not None:
             from app.subdomain_sources import SubdomainSourceService
@@ -2318,7 +2325,8 @@ class Repository(ScanTelemetryRepository):
                    refresh_seconds=COALESCE($3,refresh_seconds)
                  WHERE id=$1 RETURNING *""", source_id, enabled, refresh_seconds)
 
-    async def enqueue_proxy_source_run(self, source_ids: list[str]) -> dict[str, Any]:
+    async def enqueue_proxy_source_run(self, source_ids: list[str], *, trigger: str = "schedule") -> dict[str, Any]:
+        normalized_trigger = "manual" if trigger == "manual" else "schedule"
         async with self.pool.acquire() as connection:
             async with connection.transaction():
                 # Sorted row locks serialize overlapping refresh-all/single
@@ -2336,7 +2344,10 @@ class Repository(ScanTelemetryRepository):
                             raise ProxySourceBusy(run["id"])
                         return dict(run)
                 run = await connection.fetchrow(
-                    "INSERT INTO proxy_source_runs(source_ids) VALUES($1) RETURNING *", source_ids)
+                    "INSERT INTO proxy_source_runs(source_ids, stats) VALUES($1, $2::jsonb) RETURNING *",
+                    source_ids,
+                    json.dumps({"trigger": normalized_trigger}),
+                )
                 await connection.execute(
                     "UPDATE proxy_sources SET running_run_id=$2 WHERE id=ANY($1::text[])", source_ids, run["id"])
                 return dict(run)

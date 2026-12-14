@@ -117,9 +117,9 @@ async def patch_source(source_id: str, request: Request):
     return next(s for s in await ProxySourceService(repo).sources() if s["id"] == source_id)
 
 
-async def enqueue(source_ids=None):
+async def enqueue(source_ids=None, *, trigger: str = "manual"):
     try:
-        result = await ProxySourceService(current_repo()).enqueue(source_ids)
+        result = await ProxySourceService(current_repo()).enqueue(source_ids, trigger=trigger)
     except ProxySourceBusy:
         return failure(409, "SOURCE_BUSY", "部分来源已有采集任务，请等待后重试")
     except ValueError:
@@ -131,7 +131,7 @@ async def enqueue(source_ids=None):
 
 @router.post("/proxy-sources/refresh-all")
 async def refresh_all():
-    return await enqueue()
+    return await enqueue(trigger="manual")
 
 
 @router.post("/proxy-sources/refresh-configured")
@@ -145,12 +145,12 @@ async def refresh_configured(request: Request):
             return failure(422, "INVALID_TRIGGER", "刷新已配置来源不接受请求参数")
     if request.query_params:
         return failure(422, "INVALID_TRIGGER", "刷新已配置来源不接受请求参数")
-    return await enqueue()
+    return await enqueue(trigger="manual")
 
 
 @router.post("/proxy-sources/{source_id}/refresh")
 async def refresh_source(source_id: str):
-    return await enqueue([source_id])
+    return await enqueue([source_id], trigger="manual")
 
 
 @router.get("/proxy-source-runs")

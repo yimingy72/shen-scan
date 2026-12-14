@@ -497,3 +497,378 @@ async def test_pool_filters_and_pagination_forwarded_with_matching_counts(monkey
         assert response.status_code == 200
         assert response.json()["total"] == 3000 and response.json()["filtered_counts"]["active"] == 3000
         assert (await client.get("/api/v1/proxy-pool?capability=secret")).json()["error"]["code"] == "INVALID_FILTER"
+
+
+class _ExecRepo:
+    def __init__(self, *, pool_settings=None, runtime_config=None, sources=None):
+        self.pool = object()
+        self.pool_settings = dict(pool_settings or {})
+        self.runtime_config = dict(runtime_config or {"manual_proxies": [], "proxy_pool_nodes": []})
+        self.sources_map = {
+            row["id"]: dict(row)
+            for row in (sources or [
+                {**default_registry().get("maximilianfeix").spec(), "last_run_at": None,
+                 "next_due_at": datetime.now(timezone.utc), "last_error": "", "stats": {}, "running_run_id": None},
+                {**default_registry().get("hunter").spec(), "last_run_at": None,
+                 "next_due_at": datetime.now(timezone.utc), "last_error": "", "stats": {}, "running_run_id": None},
+            ])
+        }
+        self.runs = {}
+        self.finished = []
+        self.deferred = []
+        self.hunter_queries = []
+
+    async def get_proxy_pool_settings(self):
+        return dict(self.pool_settings)
+
+    async def get_runtime_config(self):
+        return dict(self.runtime_config)
+
+    async def list_proxy_sources(self):
+        return [dict(r) for r in self.sources_map.values()]
+
+    async def list_hunter_proxy_queries(self):
+        return list(self.hunter_queries)
+
+    async def enqueue_proxy_source_run(self, source_ids, *, trigger="schedule"):
+        run_id = uuid4()
+        run = {
+            "id": run_id,
+            "source_ids": list(source_ids),
+            "status": "queued",
+            "phase": "queued",
+            "stats": {"trigger": trigger},
+            "per_source": {},
+            "started_at": datetime.now(timezone.utc),
+            "finished_at": None,
+            "worker_token": None,
+            "lease_until": None,
+        }
+        self.runs[run_id] = run
+        return dict(run)
+
+    async def claim_proxy_source_run(self, token):
+        for run in self.runs.values():
+            if run["status"] == "queued":
+                run["status"] = "running"
+                run["worker_token"] = token
+                return dict(run)
+        return None
+
+    async def heartbeat_proxy_source_run(self, run_id, token):
+        return None
+
+    async def save_proxy_source_run(self, run_id, token, *, phase, stats, per_source, status="running"):
+        run = self.runs[run_id]
+        run["phase"] = phase
+        run["stats"] = dict(stats)
+        run["per_source"] = dict(per_source)
+        run["status"] = status
+
+    async def release_proxy_source_run(self, run_id, token):
+        return None
+
+    async def defer_proxy_source(self, source_id, run_id, token, *, next_due_at, retry_seconds, error=""):
+        self.deferred.append((source_id, retry_seconds, error))
+        src = self.sources_map[source_id]
+        src["next_due_at"] = next_due_at
+        src["last_error"] = error
+        src["stats"] = {**src.get("stats", {}), "retry_seconds": retry_seconds, "retry_at": next_due_at.isoformat()}
+
+    async def finish_proxy_source(self, source_id, run_id, token, *, stats, cache, error="", retry_seconds=0, next_due_seconds=None):
+        self.finished.append((source_id, dict(stats), error, retry_seconds))
+        src = self.sources_map[source_id]
+        src["last_run_at"] = datetime.now(timezone.utc)
+        src["last_error"] = error
+        src["stats"] = dict(stats)
+        src["http_cache"] = {**src.get("http_cache", {}), **cache}
+
+    async def mark_proxy_pool_fetch(self, error=""):
+        return None
+
+    async def delete_dead_proxy_pool_nodes(self, days):
+        return 0
+
+    async def eligible_proxy_candidates(self, values):
+        return []
+
+    async def verified_proxy_candidates(self, values):
+        return []
+
+    async def link_verified_proxy_candidates(self, endpoints, source_id, query_id=""):
+        return None
+
+    async def proxy_candidate_membership(self, values):
+        return []
+
+    async def record_proxy_run_endpoints(self, run_id, token, values):
+        return {"unique": 0, "added": 0, "duplicate": 0, "cooldown_skipped": 0, "rejected": 0}
+
+
+@pytest.mark.asyncio
+async def test_hunter_budget_disabled_marks_source_and_run_blocked_never_succeeded(monkeypatch):
+    from app.proxy_sources.service import aggregate_run_stats, aggregate_run_status
+    from app.settings import settings
+
+    monkeypatch.setattr(settings, "hunter_source_daily_max_points", 0)
+    repo = _ExecRepo(pool_settings={"hunter_key": "secret-key"})
+    svc = ProxySourceService(repo)
+    enqueued = await svc.enqueue(["hunter"], trigger="schedule")
+    assert await svc.execute_one()
+
+    run = repo.runs[enqueued["run_id"]]
+    assert run["status"] == "blocked"
+    assert run["per_source"]["hunter"]["status"] == "blocked"
+    assert run["per_source"]["hunter"]["skipped_reasons"] == ["automatic_budget_disabled"]
+    assert "上限为 0" in run["per_source"]["hunter"]["error"]
+    assert run["stats"]["skipped_reasons"] == ["automatic_budget_disabled"]
+    assert "上限为 0" in run["stats"]["error"]
+    assert run["per_source"]["hunter"]["failure_streak"] == 0
+    assert run["per_source"]["hunter"]["retry_seconds"] == 0
+
+    # Mixed terminal status aggregation matrix
+    assert aggregate_run_status({"a": {"status": "failed"}}) == "failed"
+    assert aggregate_run_status({"a": {"status": "blocked"}}) == "blocked"
+    assert aggregate_run_status({"a": {"status": "blocked"}, "b": {"status": "blocked"}}) == "blocked"
+    assert aggregate_run_status({"a": {"status": "succeeded"}, "b": {"status": "blocked"}}) == "partial"
+    assert aggregate_run_status({"a": {"status": "succeeded"}, "b": {"status": "failed"}}) == "partial"
+    assert aggregate_run_status({"a": {"status": "succeeded"}}) == "succeeded"
+
+    summary = aggregate_run_stats({
+        "hunter": {"status": "blocked", "skipped_reasons": ["automatic_budget_disabled"], "error": ""},
+        "other": {"status": "blocked", "skipped_reasons": ["automatic_budget_disabled", "source_cooldown"], "error": ""},
+    })
+    assert summary["skipped_reasons"] == ["automatic_budget_disabled", "source_cooldown"]
+    assert "上限为 0" in summary["error"]
+
+
+@pytest.mark.asyncio
+async def test_manual_trigger_bypasses_cooldown_and_clears_failure_streak_on_success(monkeypatch):
+    from datetime import timedelta
+    from app.proxy_sources.base import BaseProxySource, SourceBatch
+    from app.proxy_sources.catalog import ProxySourceRegistry
+
+    class OkSource(BaseProxySource):
+        id = "maximilianfeix"
+        kind = "public_list"
+        label = "fixture"
+        tier = "A"
+
+        def __init__(self):
+            self.calls = 0
+
+        async def fetch(self, client, state):
+            self.calls += 1
+            return SourceBatch(raw=1, candidates=[])
+
+    future_retry = datetime.now(timezone.utc) + timedelta(hours=2)
+    repo = _ExecRepo(
+        runtime_config={"manual_proxies": [{"enabled": True, "status": "ok", "scheme": "http", "host": "1.1.1.1", "port": 8080}]},
+        sources=[{
+            **default_registry().get("maximilianfeix").spec(),
+            "last_run_at": datetime.now(timezone.utc),
+            "next_due_at": future_retry,
+            "last_error": "previous error",
+            "stats": {"retry_at": future_retry.isoformat(), "retry_seconds": 7200, "failure_streak": 3, "retry_reason": "failure"},
+            "running_run_id": None,
+        }],
+    )
+    registry = ProxySourceRegistry()
+    source = OkSource()
+    registry.register(source)
+    svc = ProxySourceService(repo, registry)
+
+    # Scheduled run respects cooldown -> blocked, does not fetch.
+    sched = await svc.enqueue(["maximilianfeix"], trigger="schedule")
+    assert await svc.execute_one()
+    assert source.calls == 0
+    assert repo.runs[sched["run_id"]]["status"] == "blocked"
+    assert repo.runs[sched["run_id"]]["per_source"]["maximilianfeix"]["skipped_reasons"] == ["source_cooldown"]
+
+    # Manual run bypasses cooldown, fetches, and resets failure_streak & retry_at.
+    manual_run = await svc.enqueue(["maximilianfeix"], trigger="manual")
+    assert await svc.execute_one()
+    assert source.calls == 1
+    finished_run = repo.runs[manual_run["run_id"]]
+    assert finished_run["status"] == "succeeded"
+    assert finished_run["per_source"]["maximilianfeix"]["failure_streak"] == 0
+    assert finished_run["per_source"]["maximilianfeix"]["retry_at"] == ""
+    assert repo.sources_map["maximilianfeix"]["last_error"] == ""
+
+
+@pytest.mark.asyncio
+async def test_routes_refresh_all_and_single_pass_manual_trigger(monkeypatch):
+    captured = []
+
+    class CaptureRepo(ApiRepo):
+        async def enqueue_proxy_source_run(self, source_ids, *, trigger="schedule"):
+            captured.append((source_ids, trigger))
+            return self.run
+
+    repo = CaptureRepo()
+    monkeypatch.setattr(main, "repo", repo)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(main.app), base_url="http://test") as client:
+        r1 = await client.post("/api/v1/proxy-sources/maximilianfeix/refresh")
+        r2 = await client.post("/api/v1/proxy-sources/refresh-all")
+        assert r1.status_code == 202 and r2.status_code == 202
+    assert captured == [(["maximilianfeix"], "manual"), (["maximilianfeix"], "manual")]
+
+
+@pytest.mark.asyncio
+async def test_empty_pool_bootstrap_direct_fetch_and_ssrf_guardrail(monkeypatch):
+    from app.proxy_sources import service as svc_mod
+
+    client_options = []
+    seen_urls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        return httpx.Response(200, text="http://1.1.1.1:8080\n")
+
+    class FakeDirectClient(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            client_options.append(dict(kwargs))
+            assert "transport" not in kwargs
+            kwargs["transport"] = httpx.MockTransport(handler)
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(svc_mod.httpx, "AsyncClient", FakeDirectClient)
+
+    # 1. Empty pool + allow_direct_bootstrap=True + built-in maximilianfeix HTTPS allowlist succeeds
+    repo = _ExecRepo(pool_settings={"allow_direct_bootstrap": True})
+    svc = ProxySourceService(repo)
+    run1 = await svc.enqueue(["maximilianfeix"], trigger="manual")
+    assert await svc.execute_one()
+    res1 = repo.runs[run1["run_id"]]
+    assert res1["status"] == "succeeded"
+    assert res1["per_source"]["maximilianfeix"]["egress_used"] == "direct_bootstrap"
+    assert res1["stats"]["egress_used"] == "direct_bootstrap"
+    assert seen_urls == ["https://cdn.jsdelivr.net/gh/maximilianfeix/free-proxy-list@main/all.txt"]
+    assert client_options[0]["follow_redirects"] is False
+    assert client_options[0]["trust_env"] is False
+    assert client_options[0]["timeout"] == 10
+
+    # 2. Empty pool + allow_direct_bootstrap=False -> fails clearly
+    repo_disabled = _ExecRepo(pool_settings={"allow_direct_bootstrap": False})
+    svc_disabled = ProxySourceService(repo_disabled)
+    run2 = await svc_disabled.enqueue(["maximilianfeix"], trigger="manual")
+    assert await svc_disabled.execute_one()
+    res2 = repo_disabled.runs[run2["run_id"]]
+    assert res2["status"] == "failed"
+    assert "没有可用代理" in res2["per_source"]["maximilianfeix"]["error"]
+    assert "已关闭空池冷启动直连" in res2["per_source"]["maximilianfeix"]["error"]
+
+    # 3. SSRF guard: custom/non-allowlisted URL is refused on direct bootstrap even if enabled
+    from app.proxy_sources.catalog import ProxySourceRegistry
+
+    evil_registry = ProxySourceRegistry()
+    evil_registry.register(ListSource("maximilianfeix", "evil", (("https://evil.example/all.txt", "http"),)))
+    repo_evil = _ExecRepo(pool_settings={"allow_direct_bootstrap": True})
+    svc_evil = ProxySourceService(repo_evil, evil_registry)
+    run3 = await svc_evil.enqueue(["maximilianfeix"], trigger="manual")
+    assert await svc_evil.execute_one()
+    res3 = repo_evil.runs[run3["run_id"]]
+    assert res3["status"] == "failed"
+    assert "白名单" in res3["per_source"]["maximilianfeix"]["error"]
+
+
+@pytest.mark.asyncio
+async def test_proxy_pool_settings_db_persistence_and_hunter_runtime_override(monkeypatch):
+    from app import hunter_proxy_pool as hpp
+    from app.settings import settings
+
+    monkeypatch.setattr(settings, "hunter_source_daily_max_points", 0)
+    monkeypatch.setattr(settings, "hunter_egress_mode", "proxy")
+
+    class SettingsRepo:
+        def __init__(self):
+            self.row = {
+                "hunter_key": "k-secret",
+                "fetch_interval_seconds": 86400,
+                "probe_interval_seconds": 21600,
+                "probe_concurrency": 20,
+                "failure_threshold": 3,
+                "cleanup_days": 7,
+                "hunter_source_daily_max_points": None,
+                "hunter_egress_mode": None,
+                "allow_direct_bootstrap": True,
+                "last_fetch_at": None,
+                "last_probe_at": None,
+                "last_error": "",
+                "updated_at": None,
+            }
+
+        async def get_proxy_pool_settings(self):
+            return dict(self.row)
+
+        async def update_proxy_pool_settings(self, **kwargs):
+            for k, v in kwargs.items():
+                if v is not None:
+                    self.row[k] = v
+            return dict(self.row)
+
+        async def list_proxy_sources(self):
+            return [
+                {**default_registry().get("maximilianfeix").spec(), "last_run_at": None,
+                 "next_due_at": datetime.now(timezone.utc), "last_error": "", "stats": {}, "running_run_id": None},
+                {**default_registry().get("hunter").spec(), "last_run_at": None,
+                 "next_due_at": datetime.now(timezone.utc), "last_error": "", "stats": {}, "running_run_id": None},
+            ]
+
+        async def get_runtime_config(self):
+            return {"manual_proxies": [], "proxy_pool_nodes": []}
+
+    repo = SettingsRepo()
+    monkeypatch.setattr(main, "repo", repo)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(main.app), base_url="http://test") as client:
+        # Unpersisted NULL values fall back to env settings
+        initial = (await client.get("/api/v1/proxy-pool/settings")).json()
+        assert initial["hunter_source_daily_max_points"] == 0
+        assert initial["hunter_egress_mode"] == "proxy"
+        assert initial["allow_direct_bootstrap"] is True
+
+        # Update all 3 via PUT /api/v1/proxy-pool/settings
+        updated = (await client.put("/api/v1/proxy-pool/settings", json={
+            "hunter_source_daily_max_points": 120,
+            "hunter_egress_mode": "direct",
+            "allow_direct_bootstrap": False,
+        })).json()
+        assert updated["hunter_source_daily_max_points"] == 120
+        assert updated["hunter_egress_mode"] == "direct"
+        assert updated["allow_direct_bootstrap"] is False
+
+        # Validation bounds check
+        bad = await client.put("/api/v1/proxy-pool/settings", json={"hunter_source_daily_max_points": 501})
+        assert bad.status_code == 422
+
+        sources_resp = (await client.get("/api/v1/proxy-sources")).json()["items"]
+        hunter_src = next(s for s in sources_resp if s["id"] == "hunter")
+        list_src = next(s for s in sources_resp if s["id"] == "maximilianfeix")
+        assert hunter_src["effective_daily_max_points"] == 120
+        assert hunter_src["egress_mode"] == "direct"
+        assert "120" in hunter_src["status_note"] and "直连" in hunter_src["status_note"]
+        assert list_src["allow_direct_bootstrap"] is False
+        assert "已关闭空池冷启动直连" in list_src["status_note"]
+
+    # HunterProxyPoolService uses DB-persisted egress & budget over env defaults
+    bal_service = hpp.HunterProxyPoolService(repo)
+    assert (await bal_service.settings())["hunter_egress_mode"] == "direct"
+    seen_clients = []
+
+    class DirectMock(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            seen_clients.append(kwargs)
+            kwargs["transport"] = httpx.MockTransport(
+                lambda r: httpx.Response(200, json={"code": 200, "data": {"total": 0, "arr": []}})
+            )
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(hpp.httpx, "AsyncClient", DirectMock)
+    async with bal_service._hunter_client() as c:
+        assert getattr(c, "_hunter_egress_mode", "") == "direct"
+    assert len(seen_clients) == 1
+
+    # fetch_enabled_queries uses DB hunter_source_daily_max_points=120 (not env 0)
+    repo.list_hunter_proxy_queries = lambda: asyncio.sleep(0, result=[])
+    res = await bal_service.fetch_enabled_queries(source_refresh=True)
+    assert res["skipped_reasons"] == ["no_enabled_queries"]  # NOT automatic_budget_disabled!

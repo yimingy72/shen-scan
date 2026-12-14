@@ -45,3 +45,18 @@ def default_registry() -> ProxySourceRegistry:
     registry.get("maximilianfeix").label = "全网高产免费代理聚合"
     registry.register(HunterSource())
     return registry
+
+
+def bootstrap_allowed_urls() -> frozenset[str]:
+    """Fixed built-in HTTPS mirror allowlist for empty-pool bootstrap fetches."""
+    urls: list[str] = []
+    for source in default_registry().sources.values():
+        if source.kind != "public_list":
+            continue
+        for endpoint_urls, _ in getattr(source, "endpoints", ()):
+            items = (endpoint_urls,) if isinstance(endpoint_urls, str) else tuple(endpoint_urls)
+            urls.extend(url for url in items if url.startswith("https://"))
+        fallback = getattr(source, "fallback", "")
+        if fallback and fallback.startswith("https://"):
+            urls.append(fallback)
+    return frozenset(urls)

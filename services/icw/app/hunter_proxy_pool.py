@@ -36,7 +36,11 @@ from app.proxy_pool import (
     requires_generic_probe,
 )
 from app.repository import Repository
-from app.settings import settings
+from app.settings import (
+    resolve_hunter_egress_mode,
+    resolve_hunter_source_daily_max_points,
+    settings,
+)
 
 log = logging.getLogger(__name__)
 
@@ -112,7 +116,9 @@ class HunterProxyPoolService:
         # direct is an explicit deployment opt-in: this host is the domestic
         # egress, so no manual cn proxy is required or consulted. Never fall
         # back to it when the setting is absent.
-        if settings.hunter_egress_mode == "direct":
+        getter = getattr(self.repo, "get_proxy_pool_settings", None)
+        pool_settings = await getter() if getter is not None else {}
+        if resolve_hunter_egress_mode(pool_settings) == "direct":
             global _direct_egress_logged
             if not _direct_egress_logged:
                 log.warning(
@@ -164,7 +170,7 @@ class HunterProxyPoolService:
 
     async def balance(self) -> dict[str, Any]:
         stored = await self.settings()
-        egress = settings.hunter_egress_mode
+        egress = resolve_hunter_egress_mode(stored)
         key = str(stored.get("hunter_key") or "").strip()
         if not key:
             return {"configured": False, "rest_free_point": None,
@@ -481,7 +487,7 @@ class HunterProxyPoolService:
                 "skipped": skipped, "limited": stop.is_set(), "message": message}
 
     async def fetch_enabled_queries(self, *, probe_inline: bool = True, source_refresh: bool = False,
-                                    run_id=None, token=None) -> dict[str, Any]:
+                                    manual: bool = False, run_id=None, token=None) -> dict[str, Any]:
         settings = await self.settings()
         key = str(settings.get("hunter_key") or "").strip()
         if not key:
@@ -491,8 +497,7 @@ class HunterProxyPoolService:
         skipped = []
         daily_limit = None
         if source_refresh:
-            from app.settings import settings as app_settings
-            daily_limit = app_settings.hunter_source_daily_max_points
+            daily_limit = resolve_hunter_source_daily_max_points(settings)
             sources = await self.repo.list_proxy_sources()
             source = next((dict(row) for row in sources if row["id"] == "hunter"), {})
             reason = ("source_disabled" if not source.get("enabled") else
@@ -500,14 +505,15 @@ class HunterProxyPoolService:
             if reason:
                 return {"queries": 0, "records": 0, "nodes": 0, "errors": [],
                         "skipped_reasons": [reason], "retry_reason": "", "retry_after": 0}
-            now = datetime.now(timezone.utc)
-            due = []
-            for query in enabled:
-                if query.get("last_run_at") and (now-query["last_run_at"]).total_seconds() < source["refresh_seconds"]:
-                    skipped.append("query_not_due")
-                else:
-                    due.append(query)
-            enabled = due
+            if not manual:
+                now = datetime.now(timezone.utc)
+                due = []
+                for query in enabled:
+                    if query.get("last_run_at") and (now - query["last_run_at"]).total_seconds() < source["refresh_seconds"]:
+                        skipped.append("query_not_due")
+                    else:
+                        due.append(query)
+                enabled = due
         if not enabled:
             return {"queries": 0, "records": 0, "nodes": 0, "errors": [],
                     "skipped_reasons": skipped or ["no_enabled_queries"],
@@ -531,12 +537,14 @@ class HunterProxyPoolService:
                 result = await self.fetch_query(
                     query, probe_inline=False, background_probe=False, seen_endpoints=seen,
                     daily_limit=daily_limit, usage=usage,
-                    refresh_seconds=source["refresh_seconds"] if source_refresh else None,
+                    refresh_seconds=(None if manual else source["refresh_seconds"]) if source_refresh else None,
                     run_id=run_id, token=token
                 )
             except HunterProxyPoolQuotaError as exc:
                 errors.append(f"{query.get('label') or query.get('syntax')}: {exc}")
                 quota_hit = True
+                if not records:
+                    skipped.append("daily_budget_exhausted")
                 break
             except HunterProxyPoolRateLimited as exc:
                 # A real 429 carries an upstream Retry-After. Keep that exact

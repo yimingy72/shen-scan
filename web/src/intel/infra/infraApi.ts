@@ -406,6 +406,81 @@ export const PROXY_SOURCE_LABELS: Record<string, string> = {
   manual: '手动加入池',
 }
 
+export const PROXY_SOURCE_STATUS_META: Record<
+  string,
+  { label: string; color: 'success' | 'warning' | 'error' | 'processing' | 'default' }
+> = {
+  succeeded: { label: '成功', color: 'success' },
+  partial: { label: '部分完成', color: 'warning' },
+  failed: { label: '失败', color: 'error' },
+  blocked: { label: '已拦截 / 已跳过', color: 'warning' },
+  running: { label: '运行中', color: 'processing' },
+  queued: { label: '排队中', color: 'default' },
+  done: { label: '完成', color: 'success' },
+}
+
+export const PROXY_SKIPPED_REASON_LABELS: Record<string, string> = {
+  automatic_budget_disabled: '每日积分上限为 0',
+  no_enabled_queries: '未启用 Hunter 检索规则',
+  source_cooldown: '冷却中',
+  source_disabled: '渠道已停用',
+  daily_budget_exhausted: '当日积分预算已用尽',
+  no_hunter_key: '未配置 Hunter Key',
+  query_not_due: '未到规则刷新间隔',
+  blocked_or_rate_limited: '出口受阻或触发限流',
+  bootstrap_direct_disabled: '池空且未开启冷启动直连',
+}
+
+export function proxySourceStatusMeta(status?: string | null): {
+  label: string
+  color: 'success' | 'warning' | 'error' | 'processing' | 'default'
+} {
+  if (!status) return { label: '暂无记录', color: 'default' }
+  return PROXY_SOURCE_STATUS_META[status] || { label: status, color: 'default' }
+}
+
+export function formatProxySkippedReasons(
+  reasons?: string[] | null,
+  fallbackError?: string | null,
+): string {
+  const mapped: string[] = []
+  for (const item of reasons || []) {
+    const code = String(item || '').trim()
+    if (!code) continue
+    const label = PROXY_SKIPPED_REASON_LABELS[code] || code
+    if (!mapped.includes(label)) mapped.push(label)
+  }
+  if (mapped.length) return mapped.join('；')
+  return sanitizeProxyError(String(fallbackError || '').trim())
+}
+
+export function proxySourceReasonSummary(
+  source: Pick<ProxySource, 'last_error' | 'status_note' | 'stats'>,
+): string {
+  const explicit =
+    source.stats?.reason_message ||
+    source.stats?.error ||
+    source.last_error ||
+    ''
+  if (explicit.trim()) return sanitizeProxyError(explicit.trim())
+  const skipped = formatProxySkippedReasons(source.stats?.skipped_reasons)
+  if (skipped) return skipped
+  return ''
+}
+
+export function proxyRunReasonSummary(
+  run: Pick<ProxySourceRun, 'error' | 'reason_message' | 'skipped_reasons' | 'summary'>,
+): string {
+  const explicit =
+    run.reason_message ||
+    run.summary?.reason_message ||
+    run.error ||
+    run.summary?.error ||
+    ''
+  if (explicit.trim()) return sanitizeProxyError(explicit.trim())
+  return formatProxySkippedReasons(run.skipped_reasons ?? run.summary?.skipped_reasons)
+}
+
 export function proxySourceLabel(id?: string | null): string {
   return (id && PROXY_SOURCE_LABELS[id]) || id || '来源未记录'
 }

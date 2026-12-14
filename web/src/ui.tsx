@@ -5,7 +5,7 @@ export { useResultLoad, useLoad, clearLoadCache, PageActivity, usePageActive } f
 const statuses: Record<string, [string, string]> = {
   complete: ['完整', 'green'], not_applicable: ['不适用', 'muted'], not_selected: ['未开启', 'muted'], error: ['异常', 'red'],
   pending: ['排队中', 'muted'], queued: ['排队中', 'muted'], running: ['执行中', 'blue'], completed: ['已完成', 'green'], succeeded: ['已完成', 'green'],
-  cancelled: ['已取消', 'muted'], cancelling: ['取消中', 'amber'], failed: ['失败', 'red'], partial: ['部分完成', 'amber'], paused: ['已暂停', 'amber'],
+  cancelled: ['已取消', 'muted'], cancelling: ['取消中', 'amber'], failed: ['失败', 'red'], partial: ['部分完成', 'amber'], blocked: ['已拦截 / 已跳过', 'amber'], paused: ['已暂停', 'amber'],
   ready: ['空闲', 'green'], busy: ['扫描中', 'blue'], starting: ['启动中', 'blue'], draining: ['排空中', 'amber'],
   interruption: ['即将回收', 'amber'], offline: ['离线', 'red'], released: ['已释放', 'muted'], unknown: ['待确认', 'amber'], stopped: ['已停止', 'muted'],
 }
