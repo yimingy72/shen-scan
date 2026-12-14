@@ -969,20 +969,38 @@ func (s *Server) patchPool(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
+	var storedProvider string
 	var storedConfigured bool
-	if err = tx.QueryRow(r.Context(), `SELECT configured FROM worker_pool WHERE singleton FOR UPDATE`).Scan(&storedConfigured); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT provider, configured FROM worker_pool WHERE singleton FOR UPDATE`).Scan(&storedProvider, &storedConfigured); err != nil {
 		writeError(w, 503, "无法读取 Worker 池配置")
 		return
 	}
-	if request.Enabled && (!configured || !storedConfigured) {
+	effectiveProvider := provider
+	if effectiveProvider == "" {
+		effectiveProvider = storedProvider
+	}
+	if effectiveProvider == "manual" {
+		configured = true
+		storedConfigured = true
+	}
+	if effectiveProvider != "manual" && request.Enabled && (!configured || !storedConfigured) {
 		writeError(w, 409, "请先配置阿里云账号并准备云网络")
 		return
+	}
+	if effectiveProvider == "manual" && request.Enabled {
+		if _, err = tx.Exec(r.Context(), `UPDATE workers
+			SET spec = spec - 'drain_reason' - 'termination_at',
+			    status = CASE WHEN status='draining' AND COALESCE(spec->>'drain_reason','') IN ('', 'worker pool disabled') AND COALESCE(spec->>'termination_at','')='' THEN CASE WHEN current_task_id IS NOT NULL THEN 'running' ELSE 'ready' END ELSE status END
+			WHERE COALESCE(spec->>'drain_reason','')='worker pool disabled' OR (status='draining' AND COALESCE(spec->>'drain_reason','')='' AND COALESCE(spec->>'termination_at','')='')`); err != nil {
+			writeError(w, http.StatusInternalServerError, "resume manual workers failed")
+			return
+		}
 	}
 	var pool Pool
 	err = tx.QueryRow(r.Context(), `UPDATE worker_pool SET desired_workers=$1,enabled=$2,generation=generation+1,
 		provider=$3,configured=$4,error='',updated_at=now() WHERE singleton AND generation=$5
 		RETURNING desired_workers,enabled,generation,healthy_workers,starting_workers,draining_workers,provider,configured,error`,
-		request.DesiredWorkers, request.Enabled, provider, configured, request.ExpectedGeneration).Scan(
+		request.DesiredWorkers, request.Enabled, effectiveProvider, configured, request.ExpectedGeneration).Scan(
 		&pool.DesiredWorkers, &pool.Enabled, &pool.Generation, &pool.HealthyWorkers, &pool.StartingWorkers,
 		&pool.DrainingWorkers, &pool.Provider, &pool.Configured, &pool.Error)
 	if errors.Is(err, pgx.ErrNoRows) {

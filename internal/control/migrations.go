@@ -380,5 +380,22 @@ CREATE TABLE IF NOT EXISTS run_summaries (
  discovery_match_count bigint NOT NULL,
  checked_count bigint NOT NULL
 );
+CREATE TABLE IF NOT EXISTS admin_users (
+  username text PRIMARY KEY,
+  password_hash text NOT NULL,
+  must_change_password boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash bytea PRIMARY KEY,
+  username text NOT NULL REFERENCES admin_users(username) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  user_agent text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS admin_sessions_username_idx ON admin_sessions(username);
+CREATE INDEX IF NOT EXISTS admin_sessions_expires_idx ON admin_sessions(expires_at);
 
 `

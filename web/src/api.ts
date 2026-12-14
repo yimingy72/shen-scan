@@ -230,6 +230,13 @@ export interface Pool {
   error?: string
 }
 
+export interface AuthUser {
+  authenticated: boolean
+  username: string
+  auth_mode: 'session' | 'token'
+  must_change_password?: boolean
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -239,12 +246,83 @@ export class ApiError extends Error {
   }
 }
 
+async function parseErrorMessage(response: Response, fallback: string) {
+  const text = await response.text().catch(() => '')
+  if (!text) return fallback
+  try {
+    const data = JSON.parse(text) as unknown
+    if (typeof data === 'object' && data && 'error' in data) {
+      return String((data as { error: unknown }).error)
+    }
+  } catch { /* non-JSON body */ }
+  return fallback
+}
+
+export async function fetchAuthMe(base = '/api', signal?: AbortSignal): Promise<AuthUser> {
+  const response = await fetch(`${base}/auth/me`, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    signal: signal ?? AbortSignal.timeout(15000),
+  })
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response, `认证检查失败（HTTP ${response.status}）`), response.status)
+  }
+  const text = await response.text()
+  let user: AuthUser | undefined
+  try { user = text ? JSON.parse(text) as AuthUser : undefined } catch { user = undefined }
+  if (!user || user.authenticated !== true || typeof user.username !== 'string') {
+    throw new Error('API 地址返回了无效响应，请检查连接设置')
+  }
+  return user
+}
+
+export async function loginWithCredentials(
+  base: string,
+  payload: { username?: string; password?: string; token?: string },
+  signal?: AbortSignal,
+): Promise<AuthUser> {
+  const response = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify(payload),
+    signal: signal ?? AbortSignal.timeout(30000),
+  })
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response, `登录失败（HTTP ${response.status}）`), response.status)
+  }
+  const text = await response.text()
+  let user: AuthUser | undefined
+  try { user = text ? JSON.parse(text) as AuthUser : undefined } catch { user = undefined }
+  if (!user || user.authenticated !== true || typeof user.username !== 'string') {
+    throw new Error('API 地址返回了无效响应，请检查连接设置')
+  }
+  return user
+}
+
+export async function logoutSession(base = '/api'): Promise<void> {
+  await fetch(`${base}/auth/logout`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => undefined)
+}
+
 export class ApiClient {
   private readonly lifetime = new AbortController()
 
   constructor(
     private readonly base: string,
-    private readonly token: string,
+    private readonly token = '',
     private readonly onUnauthorized?: () => void,
   ) {}
 
@@ -255,14 +333,14 @@ export class ApiClient {
   private async fetch(path: string, options: RequestInit, timeout: number) {
     const signal = AbortSignal.any([this.signal, options.signal ?? AbortSignal.timeout(timeout)])
     signal.throwIfAborted()
-    const response = await fetch(`${this.base}${path}`, { ...options, signal })
+    const response = await fetch(`${this.base}${path}`, { credentials: 'same-origin', ...options, signal })
     // A response belongs only to the client/session that sent it, even if the
     // transport finishes after cancellation or a later login uses the same token.
     signal.throwIfAborted()
     if (response.status === 401) {
       this.dispose()
       this.onUnauthorized?.()
-      throw new ApiError('访问令牌不正确', 401)
+      throw new ApiError('登录会话已失效，请重新登录', 401)
     }
     return { response, signal }
   }
@@ -275,10 +353,20 @@ export class ApiClient {
     }
   }
 
+  async changePassword(currentPassword: string, newPassword: string) {
+    return this.request<{ changed: boolean; username: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    })
+  }
+
   async blob(path: string, signal?: AbortSignal): Promise<Blob> {
     const result = await this.fetch(path, {
       signal,
-      headers: { Authorization: `Bearer ${this.token}` },
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
     }, 120000)
     const response = result.response
     if (!response.ok) {
@@ -296,7 +384,8 @@ export class ApiClient {
       ...options,
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${this.token}`,
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
       },

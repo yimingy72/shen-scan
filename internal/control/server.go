@@ -54,11 +54,13 @@ type Server struct {
 	cloudAdmin   http.HandlerFunc
 	runtimeHints RuntimeHints
 
-	sourceMu        sync.Mutex
-	sourceRunning   map[string]bool
-	syncJobs        syncJobRegistry
-	servicePressure servicePressureCache
-	storage         storageStatusCache
+	sourceMu         sync.Mutex
+	sourceRunning    map[string]bool
+	syncJobs         syncJobRegistry
+	servicePressure  servicePressureCache
+	storage          storageStatusCache
+	defaultAdminUser string
+	authRate         loginRateLimiter
 }
 
 func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Server, error) {
@@ -107,6 +109,11 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		db.Close()
 		return nil, fmt.Errorf("initialize fingerprint bundles: %w", err)
 	}
+	defaultAdminUser, err := seedAdminUser(ctx, db, adminToken)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("initialize admin user: %w", err)
+	}
 	serverCtx, cancel := context.WithCancel(ctx)
 	var clockDomain string
 	if err = db.QueryRow(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&clockDomain); err != nil || clockDomain == "" {
@@ -117,14 +124,15 @@ func New(ctx context.Context, databaseURL, adminToken, joinToken string) (*Serve
 		slog.Warn("PostgreSQL clock domain unavailable", "error", err)
 	}
 	return &Server{
-		db:            db,
-		clockDomain:   clockDomain,
-		adminHash:     sha256.Sum256([]byte(adminToken)),
-		joinHash:      sha256.Sum256([]byte(joinToken)),
-		allowLocal:    strings.EqualFold(os.Getenv("SCAN_ALLOW_PRIVATE_TARGETS"), "true"),
-		ctx:           serverCtx,
-		cancel:        cancel,
-		sourceRunning: make(map[string]bool),
+		db:               db,
+		clockDomain:      clockDomain,
+		adminHash:        sha256.Sum256([]byte(adminToken)),
+		joinHash:         sha256.Sum256([]byte(joinToken)),
+		allowLocal:       strings.EqualFold(os.Getenv("SCAN_ALLOW_PRIVATE_TARGETS"), "true"),
+		ctx:              serverCtx,
+		cancel:           cancel,
+		sourceRunning:    make(map[string]bool),
+		defaultAdminUser: defaultAdminUser,
 	}, nil
 }
 
@@ -170,6 +178,10 @@ func hasDatabaseURLParam(databaseURL, key string) bool {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("POST /api/auth/login", s.loginHandler)
+	mux.HandleFunc("POST /api/auth/logout", s.logoutHandler)
+	mux.HandleFunc("GET /api/auth/me", s.authMeHandler)
+	mux.HandleFunc("POST /api/auth/change-password", s.admin(s.changePasswordHandler))
 	mux.HandleFunc("GET /api/scheduler/status", s.admin(s.schedulerStatus))
 	mux.HandleFunc("GET /api/storage/status", s.admin(s.storageStatus))
 	mux.HandleFunc("GET /api/library/overview", s.admin(s.getLibraryOverview))
@@ -516,11 +528,16 @@ func (s *Server) MarkInstanceDraining(ctx context.Context, instanceID, reason st
 
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !tokenMatches(r, s.adminHash) {
+		identity, ok := s.authenticateAdmin(r)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid administrator token")
 			return
 		}
-		next(w, r)
+		if identity.AuthMode == "session" && isMutatingMethod(r.Method) && !validCookieCSRF(r) {
+			writeError(w, http.StatusForbidden, "cross-site request rejected")
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), adminIdentityKey{}, identity)))
 	}
 }
 
