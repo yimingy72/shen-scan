@@ -1,0 +1,538 @@
+import { useEffect, useState } from 'react'
+import {
+  Descriptions,
+  Input,
+  Pagination,
+  Popover,
+  Segmented,
+  Select,
+  Table,
+  Tag,
+  Tooltip,
+} from 'antd'
+import type { TableProps } from 'antd'
+import { ExportOutlined, SearchOutlined } from '@ant-design/icons'
+import { CopyValue, LoadError, NoData, SmallTags, Status, number } from '../ui'
+import { useDebouncedValue } from '../useLoad'
+import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
+import { isTerminalIcwStatus, safeHttpUrl } from './icwFormatters'
+import type {
+  SourceCatalog,
+  SourceExecution,
+  SubdomainResultItem,
+  SubdomainResultsResponse,
+  SubdomainResultView,
+  SubdomainRun,
+} from './icwTypes'
+
+const SKIP_REASONS: Record<string, string> = {
+  not_configured: '未配置密钥',
+  missing_key: '缺少 API Key',
+  missing_credentials: '缺少凭证',
+  proxy_unavailable: '无可用代理',
+  disabled: '已停用',
+  retired: '已退役',
+  quota_exhausted: '额度不足',
+}
+
+const SOURCE_STATUS_LABELS: Record<string, [string, string]> = {
+  complete: ['已完成', 'completed'],
+  succeeded: ['已完成', 'completed'],
+  failed: ['未完整', 'partial'],
+  skipped: ['已跳过', 'stopped'],
+  running: ['执行中', 'running'],
+}
+
+function IpList({ ips }: { ips: string[] }) {
+  if (!ips.length) return <span className="muted">—</span>
+  return (
+    <div className="intel-ip-cell">
+      <CopyValue value={ips[0]} />
+      {ips.length > 1 && (
+        <Popover
+          content={
+            <div className="intel-popover-list">
+              {ips.map((ip) => (
+                <CopyValue key={ip} value={ip} />
+              ))}
+            </div>
+          }
+        >
+          <Tag>+{ips.length - 1}</Tag>
+        </Popover>
+      )}
+    </div>
+  )
+}
+
+function SourcesExecutionPanel({
+  icw,
+  run,
+  active,
+}: {
+  icw: IcwApiClient
+  run: SubdomainRun
+  active: boolean
+}) {
+  const [executions, setExecutions] = useState<SourceExecution[]>([])
+  const [catalog, setCatalog] = useState<SourceCatalog>()
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const debouncedProgress = useDebouncedValue(run.progress, 1200)
+
+  useEffect(() => {
+    if (!active) return
+    const controller = new AbortController()
+    let mounted = true
+    setLoading(true)
+
+    void Promise.all([
+      icw.getSourceExecutions(run.id, controller.signal),
+      icw.getSourceCatalog(controller.signal).catch(() => undefined),
+    ])
+      .then(([res, cat]) => {
+        if (!mounted || controller.signal.aborted) return
+        setExecutions(res.items)
+        if (cat) setCatalog(cat)
+        setError('')
+      })
+      .catch((err) => {
+        if (!mounted || controller.signal.aborted) return
+        if (err instanceof IcwApiError && err.status === 401) return
+        setError(icwErrorText(err))
+      })
+      .finally(() => {
+        if (mounted && !controller.signal.aborted) setLoading(false)
+      })
+
+    return () => {
+      mounted = false
+      controller.abort()
+    }
+  }, [icw, run.id, run.status, debouncedProgress, active])
+
+  const sourceName = (id: string) =>
+    catalog?.items.find((item) => item.id === id)?.name ?? id
+
+  const skipped = (run.skipped_sources ?? []).map((item) => ({
+    sourceId: item.source_id,
+    name: sourceName(item.source_id),
+    reason: SKIP_REASONS[item.reason] ?? (item.reason || '未说明原因'),
+  }))
+
+  const columns: TableProps<SourceExecution>['columns'] = [
+    {
+      title: '根域名 / 数据源',
+      width: 240,
+      render: (_, row) => (
+        <div className="name-cell">
+          <CopyValue value={row.root_domain} />
+          <span className="cell-secondary">
+            {sourceName(row.source_id)} ({row.source_id})
+          </span>
+        </div>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 115,
+      render: (value: string) => {
+        const [label, statusKey] = SOURCE_STATUS_LABELS[value] ?? [value, 'stopped']
+        return <Status value={statusKey} label={label} />
+      },
+    },
+    {
+      title: '命中数',
+      dataIndex: 'candidate_count',
+      width: 90,
+      align: 'right',
+      render: number,
+    },
+    {
+      title: '页 / 请求',
+      width: 105,
+      align: 'right',
+      render: (_, row) => (
+        <span className="mono">
+          {number(row.pages)} / {number(row.requests)}
+        </span>
+      ),
+    },
+    {
+      title: '耗时',
+      dataIndex: 'elapsed_ms',
+      width: 105,
+      align: 'right',
+      render: (ms: number) => <span className="mono">{number(ms)} ms</span>,
+    },
+    {
+      title: '跳过 / 错误或覆盖说明',
+      render: (_, row) => {
+        const errMsg = typeof row.error === 'string' ? row.error : row.error?.message
+        return (
+          <span className={errMsg ? 'error-text' : 'muted'}>
+            {errMsg || row.coverage_note || (row.cache_hit ? '命中缓存' : '—')}
+          </span>
+        )
+      },
+    },
+  ]
+
+  return (
+    <section className="table-panel">
+      {skipped.length > 0 && (
+        <div className="filter-summary">
+          <span>未参与来源 ({skipped.length})：</span>
+          {skipped.map((item) => (
+            <Tag key={item.sourceId}>
+              {item.name}：{item.reason}
+            </Tag>
+          ))}
+        </div>
+      )}
+      <LoadError error={error} />
+      <Table<SourceExecution>
+        size="small"
+        rowKey={(row) => `${row.root_domain}:${row.source_id}`}
+        columns={columns}
+        dataSource={executions}
+        loading={loading && !executions.length}
+        scroll={{ x: 860 }}
+        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
+        locale={{ emptyText: <NoData text="暂无来源执行记录" /> }}
+      />
+    </section>
+  )
+}
+
+export function SubdomainResultsPanel({
+  icw,
+  run,
+  streamed,
+  active,
+}: {
+  icw: IcwApiClient
+  run: SubdomainRun
+  streamed?: SubdomainResultsResponse
+  active: boolean
+}) {
+  const [tab, setTab] = useState<'results' | 'sources'>('results')
+  const [page, setPage] = useState(1)
+  const [size, setSize] = useState(20)
+  const [keyword, setKeyword] = useState('')
+  const [source, setSource] = useState('')
+  const [httpAlive, setHttpAlive] = useState('all')
+  const [view, setView] = useState<SubdomainResultView>('all')
+  const term = useDebouncedValue(keyword, 200)
+  const ended = isTerminalIcwStatus(run.status)
+
+  const [pagedData, setPagedData] = useState<SubdomainResultsResponse>()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [nonce, setNonce] = useState(0)
+
+  useEffect(() => {
+    if (!ended || !active || tab !== 'results') return
+    const controller = new AbortController()
+    let mounted = true
+    setLoading(true)
+
+    void icw
+      .getSubdomainResults(
+        run.id,
+        size,
+        undefined,
+        (page - 1) * size,
+        term,
+        view,
+        source,
+        httpAlive,
+        controller.signal,
+      )
+      .then((res) => {
+        if (!mounted || controller.signal.aborted) return
+        setPagedData(res)
+        setError('')
+      })
+      .catch((err) => {
+        if (!mounted || controller.signal.aborted) return
+        if (err instanceof IcwApiError && err.status === 401) return
+        setError(icwErrorText(err))
+      })
+      .finally(() => {
+        if (mounted && !controller.signal.aborted) setLoading(false)
+      })
+
+    return () => {
+      mounted = false
+      controller.abort()
+    }
+  }, [icw, run.id, ended, active, tab, page, size, term, view, source, httpAlive, nonce])
+
+  const liveFiltered = (streamed?.items ?? []).filter(
+    (row) =>
+      (!term ||
+        `${row.hostname} ${row.title} ${row.ips.join(' ')}`
+          .toLowerCase()
+          .includes(term.toLowerCase())) &&
+      (!source || row.sources.includes(source)) &&
+      (httpAlive === 'all' ||
+        (httpAlive === 'alive'
+          ? row.http_status != null && row.http_status > 0
+          : !row.http_status)) &&
+      (view === 'all' || (view === 'web' ? !!row.http_status : row.wildcard)),
+  )
+
+  const rows = ended
+    ? loading
+      ? []
+      : pagedData?.items ?? []
+    : liveFiltered.slice((page - 1) * size, page * size)
+
+  const total = ended
+    ? loading
+      ? 0
+      : pagedData?.total ?? 0
+    : liveFiltered.length
+
+  const sources = [
+    ...new Set([
+      ...(run.selected_sources ?? []),
+      ...(streamed?.items ?? []).flatMap((row) => row.sources),
+    ]),
+  ]
+
+  const columns: TableProps<SubdomainResultItem>['columns'] = [
+    {
+      title: '子域名',
+      dataIndex: 'hostname',
+      width: 245,
+      render: (value: string, row) => {
+        const href = safeHttpUrl(row.http_url)
+        return (
+          <div className="intel-host-cell">
+            <CopyValue value={value} />
+            {href && (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`访问 ${value}`}
+                className="text-link"
+              >
+                <ExportOutlined />
+              </a>
+            )}
+          </div>
+        )
+      },
+    },
+    {
+      title: '解析 IP',
+      width: 165,
+      render: (_, row) => <IpList ips={row.ips} />,
+    },
+    {
+      title: 'DNS / CDN / 泛解析',
+      width: 190,
+      render: (_, row) => (
+        <div className="name-cell">
+          <span className="tag-list">
+            {row.cdn?.is_cdn ? (
+              <Tag color="blue">CDN · {row.cdn.provider ?? '已识别'}</Tag>
+            ) : (
+              <Tag>{row.canonical_name ? 'CNAME' : 'A / AAAA'}</Tag>
+            )}
+            {row.wildcard && (
+              <Tooltip title={row.wildcard_reason || '命中泛解析特征'}>
+                <Tag color="warning">泛解析</Tag>
+              </Tooltip>
+            )}
+          </span>
+          {row.canonical_name && (
+            <Tooltip title={row.canonical_name}>
+              <span className="cell-secondary mono ellipsis">{row.canonical_name}</span>
+            </Tooltip>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: 'HTTP 状态 / 站点标题',
+      width: 255,
+      render: (_, row) => {
+        const tone = !row.http_status
+          ? ''
+          : row.http_status < 400
+            ? 'green'
+            : row.http_status < 500
+              ? 'amber'
+              : 'red'
+        return (
+          <div className="intel-http-cell">
+            <span className={`http-code ${tone}`}>
+              {row.http_status ?? (run.options.http_probe ? '无响应' : '未探测')}
+            </span>
+            <Tooltip title={row.title}>
+              <span className="muted ellipsis">{row.title || '—'}</span>
+            </Tooltip>
+          </div>
+        )
+      },
+    },
+    {
+      title: '发现来源',
+      width: 175,
+      render: (_, row) => <SmallTags items={row.sources} max={2} />,
+    },
+  ]
+
+  return (
+    <div>
+      <nav className="workspace-tabs" aria-label="子域名结果视图">
+        <button
+          type="button"
+          aria-current={tab === 'results' ? 'page' : undefined}
+          onClick={() => setTab('results')}
+        >
+          子域名结果 · {number(run.discovered)}
+        </button>
+        <button
+          type="button"
+          aria-current={tab === 'sources' ? 'page' : undefined}
+          onClick={() => setTab('sources')}
+        >
+          来源执行明细
+        </button>
+      </nav>
+
+      {tab === 'sources' ? (
+        <SourcesExecutionPanel icw={icw} run={run} active={active} />
+      ) : (
+        <section className="table-panel">
+          <div className="facet-toolbar">
+            <Segmented
+              value={view}
+              options={[
+                { label: '全部', value: 'all' },
+                { label: '有响应', value: 'web' },
+                { label: '泛解析', value: 'wildcard' },
+              ]}
+              onChange={(value) => {
+                setView(value as SubdomainResultView)
+                setPage(1)
+              }}
+            />
+            <Select
+              aria-label="按来源筛选"
+              className="facet-select"
+              value={source}
+              options={[
+                { label: '全部来源', value: '' },
+                ...sources.map((s) => ({ label: s, value: s })),
+              ]}
+              onChange={(value) => {
+                setSource(value)
+                setPage(1)
+              }}
+            />
+            <Select
+              aria-label="HTTP 响应筛选"
+              className="facet-select"
+              value={httpAlive}
+              options={[
+                { label: 'HTTP 全部', value: 'all' },
+                { label: '有 HTTP 响应', value: 'alive' },
+                { label: '无 HTTP 响应', value: 'dead' },
+              ]}
+              onChange={(value) => {
+                setHttpAlive(value)
+                setPage(1)
+              }}
+            />
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="搜索主机、IP、标题"
+              aria-label="搜索子域名结果"
+              value={keyword}
+              onChange={(e) => {
+                setKeyword(e.target.value)
+                setPage(1)
+              }}
+              className="result-search"
+            />
+          </div>
+
+          <div className="filter-summary" role="status">
+            <span>
+              {ended
+                ? loading
+                  ? '正在按筛选条件加载分页数据…'
+                  : `服务端精确分页 · 全任务共 ${number(pagedData?.counts.all ?? run.discovered)} 条结果`
+                : `实时流增量 · 已接收 ${number(streamed?.items.length ?? 0)} 条 / 累计发现 ${number(run.discovered)} 条`}
+            </span>
+          </div>
+
+          <LoadError error={error} retry={() => setNonce((n) => n + 1)} />
+
+          <Table<SubdomainResultItem>
+            size="small"
+            rowKey="id"
+            columns={columns}
+            dataSource={rows}
+            loading={ended && loading}
+            pagination={false}
+            scroll={{ x: 1020 }}
+            expandable={{
+              expandedRowRender: (row) => (
+                <Descriptions
+                  size="small"
+                  column={2}
+                  items={[
+                    { key: 'root', label: '根域名', children: <CopyValue value={row.root_domain} /> },
+                    { key: 'dns', label: 'DNS 状态', children: row.dns_status },
+                    {
+                      key: 'cname',
+                      label: 'CNAME',
+                      children: row.canonical_name ? <CopyValue value={row.canonical_name} /> : '—',
+                    },
+                    {
+                      key: 'ips',
+                      label: '全部 IP',
+                      children: row.ips.length ? row.ips.join('、') : '—',
+                    },
+                    { key: 'sources', label: '来源明细', children: row.sources.join(' · ') || '—' },
+                    {
+                      key: 'url',
+                      label: 'HTTP URL',
+                      children: row.http_url ? <CopyValue value={row.http_url} /> : '—',
+                    },
+                  ]}
+                />
+              ),
+            }}
+            locale={{ emptyText: <NoData text="暂无符合条件的子域名结果" /> }}
+          />
+
+          <div className="table-pagination">
+            <span role="status">{number(total)} 条结果</span>
+            <Pagination
+              current={page}
+              pageSize={size}
+              total={total}
+              showSizeChanger
+              pageSizeOptions={[10, 20, 50, 100]}
+              onChange={(nextPage, nextSize) => {
+                setPage(nextSize === size ? nextPage : 1)
+                setSize(nextSize)
+              }}
+              size="small"
+            />
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
