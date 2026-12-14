@@ -326,20 +326,18 @@ func (c *controller) Reconcile(ctx context.Context, pool control.Pool) error {
 }
 
 func (c *controller) reconcileManual(ctx context.Context, pool control.Pool) error {
+	if !pool.Enabled {
+		_, _ = c.db.Exec(ctx, `UPDATE workers SET status='draining' WHERE status IN ('ready','running')`)
+	} else {
+		_, _ = c.db.Exec(ctx, `UPDATE workers
+			SET spec = spec - 'drain_reason' - 'termination_at',
+			    status = CASE WHEN status='draining' AND COALESCE(spec->>'drain_reason','') IN ('', 'worker pool disabled') AND COALESCE(spec->>'termination_at','')='' THEN CASE WHEN current_task_id IS NOT NULL THEN 'running' ELSE 'ready' END ELSE status END
+			WHERE COALESCE(spec->>'drain_reason','')='worker pool disabled' OR (status='draining' AND COALESCE(spec->>'drain_reason','')='' AND COALESCE(spec->>'termination_at','')='')`)
+	}
 	workers, err := c.server.WorkerInstances(ctx)
 	if err != nil {
 		_ = c.server.UpdatePoolRuntime(ctx, "manual", true, pool.HealthyWorkers, pool.StartingWorkers, pool.DrainingWorkers, err.Error())
 		return err
-	}
-	if !pool.Enabled {
-		for id, worker := range workers {
-			if worker.Status != "draining" {
-				if err := c.server.MarkInstanceDraining(ctx, id, "worker pool disabled", nil); err == nil {
-					worker.Status = "draining"
-					workers[id] = worker
-				}
-			}
-		}
 	}
 	healthy, draining := 0, 0
 	for _, worker := range workers {

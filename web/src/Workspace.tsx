@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { App as AntApp } from 'antd'
-import { CloudServerOutlined, DatabaseOutlined, FileSearchOutlined, LogoutOutlined, BookOutlined } from '@ant-design/icons'
-import { ApiClient, type Run } from './api'
+import { Alert, App as AntApp, Button, Form, Input, Modal, Tooltip } from 'antd'
+import { CloudServerOutlined, DatabaseOutlined, FileSearchOutlined, KeyOutlined, LogoutOutlined, BookOutlined } from '@ant-design/icons'
+import { ApiClient, type AuthUser, type Run } from './api'
 import { Brand, LoadError, PageActivity, Status, clearLoadCache, useLoad, PageSkeleton } from './ui'
 import { RunsPage } from './RunsPage'
 
@@ -34,8 +34,12 @@ function PageSlot({ active, children }: { active: boolean; children: ReactNode }
   return <div className="page-slot" hidden={!active}>{children}</div>
 }
 
-export function Workspace({ api, logout }: { api: ApiClient; logout: () => void }) {
+export function Workspace({ api, user, logout }: { api: ApiClient; user: AuthUser; logout: () => void }) {
   const { message } = AntApp.useApp()
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordForm] = Form.useForm()
   const [route, setRoute] = useState<Route>(readRoute)
   const [mounted, setMounted] = useState<Set<Route['page']>>(() => new Set([route.page]))
   const currentPage = useRef(route.page)
@@ -93,6 +97,22 @@ export function Workspace({ api, logout }: { api: ApiClient; logout: () => void 
   }, [reloadRuns])
   const pageActive = (page: Route['page']) => route.page === page
 
+  const submitPassword = async (values: { current_password: string; new_password: string }) => {
+    setPasswordBusy(true)
+    setPasswordError('')
+    try {
+      await api.changePassword(values.current_password, values.new_password)
+      setPasswordOpen(false)
+      passwordForm.resetFields()
+      message.success('密码已更新，其他设备会话已退出')
+    } catch (e) {
+      setPasswordError(e instanceof Error ? e.message : '修改密码失败')
+    } finally {
+      setPasswordBusy(false)
+    }
+  }
+  const avatarText = (user.username || 'AD').slice(0, 2).toUpperCase()
+
   return <div className="app-shell">
     <aside className="sidebar">
       <Brand />
@@ -104,7 +124,39 @@ export function Workspace({ api, logout }: { api: ApiClient; logout: () => void 
       <div className="sidebar-footer">
         <Status value={runsData.error ? 'offline' : 'ready'} label={runsData.error ? '连接异常' : '控制面在线'} />
         <a className="scanner-source" href="/downloads/masscan-source-1.3.2-scan-platform.tar.gz">扫描器源码 · AGPLv3</a>
-        <button className="user-button" onClick={logout}><span className="avatar">AD</span><span>管理员</span><LogoutOutlined /></button>
+        <div className="sidebar-account">
+          <div className="sidebar-user">
+            <span className="avatar" aria-hidden="true">{avatarText}</span>
+            <div className="sidebar-user-meta">
+              <span className="sidebar-username">{user.username}</span>
+              <span className="sidebar-auth-mode">{user.auth_mode === 'token' ? '令牌会话' : '安全会话'}</span>
+            </div>
+          </div>
+          <div className="sidebar-account-actions">
+            <Tooltip title="修改密码">
+              <button
+                type="button"
+                className="sidebar-action-btn"
+                aria-label="修改密码"
+                onClick={() => { setPasswordError(''); passwordForm.resetFields(); setPasswordOpen(true) }}
+              >
+                <KeyOutlined />
+                <span>修改密码</span>
+              </button>
+            </Tooltip>
+            <Tooltip title="退出登录">
+              <button
+                type="button"
+                className="sidebar-action-btn danger"
+                aria-label="退出登录"
+                onClick={logout}
+              >
+                <LogoutOutlined />
+                <span>退出登录</span>
+              </button>
+            </Tooltip>
+          </div>
+        </div>
       </div>
     </aside>
     <main className="workspace">
@@ -137,5 +189,56 @@ export function Workspace({ api, logout }: { api: ApiClient; logout: () => void 
       </PageSlot>}
     </main>
     <Suspense fallback={<PageSkeleton />}>{createOpen && <CreateRun key={createKey} api={api} source={createSource} open={createOpen} close={() => setCreateOpen(false)} created={run => { setCreateOpen(false); void runsData.reload(); go('results', run.id) }} />}</Suspense>
+    <Modal
+      open={passwordOpen}
+      title="修改管理员密码"
+      onCancel={() => { if (!passwordBusy) setPasswordOpen(false) }}
+      footer={null}
+      destroyOnHidden
+    >
+      {passwordError && <Alert className="inline-alert" type="error" showIcon title={passwordError} />}
+      <Form
+        form={passwordForm}
+        layout="vertical"
+        requiredMark={false}
+        disabled={passwordBusy}
+        onFinish={submitPassword}
+        onValuesChange={() => { if (passwordError) setPasswordError('') }}
+      >
+        <Form.Item label="当前密码" name="current_password" rules={[{ required: true, message: '请输入当前密码' }]}>
+          <Input.Password autoComplete="current-password" placeholder="输入当前密码" />
+        </Form.Item>
+        <Form.Item
+          label="新密码"
+          name="new_password"
+          rules={[
+            { required: true, message: '请输入新密码' },
+            { min: 8, message: '新密码长度至少为 8 位' },
+          ]}
+        >
+          <Input.Password autoComplete="new-password" placeholder="至少 8 位字符" />
+        </Form.Item>
+        <Form.Item
+          label="确认新密码"
+          name="confirm_password"
+          dependencies={['new_password']}
+          rules={[
+            { required: true, message: '请再次输入新密码' },
+            ({ getFieldValue }) => ({
+              validator(_, value) {
+                if (!value || getFieldValue('new_password') === value) return Promise.resolve()
+                return Promise.reject(new Error('两次输入的新密码不一致'))
+              },
+            }),
+          ]}
+        >
+          <Input.Password autoComplete="new-password" placeholder="再次输入新密码" />
+        </Form.Item>
+        <div className="drawer-actions">
+          <Button onClick={() => setPasswordOpen(false)} disabled={passwordBusy}>取消</Button>
+          <Button type="primary" htmlType="submit" loading={passwordBusy}>确认修改</Button>
+        </div>
+      </Form>
+    </Modal>
   </div>
 }

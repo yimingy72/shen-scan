@@ -148,5 +148,65 @@ func (s *Server) setWorkerMaintenance(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "commit maintenance failed")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"worker_id": id, "session_id": sessionID, "maintenance": *request.Enabled, "active_tasks": active})
+	response := map[string]any{"worker_id": id, "session_id": sessionID, "maintenance": *request.Enabled, "active_tasks": active}
+	if !*request.Enabled {
+		poolEnabled, errPool := s.enableManualPoolIfDisabled(r.Context())
+		if errPool != nil {
+			writeError(w, 503, "enable manual worker pool failed")
+			return
+		}
+		response["pool_enabled"] = poolEnabled
+	}
+	writeJSON(w, 200, response)
+}
+
+func (s *Server) enableManualPoolIfDisabled(ctx context.Context) (bool, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, controlLockID); err != nil {
+		return false, err
+	}
+	var pool Pool
+	err = tx.QueryRow(ctx, `SELECT desired_workers,enabled,generation,healthy_workers,starting_workers,draining_workers,provider,configured,error
+		FROM worker_pool WHERE singleton FOR UPDATE`).Scan(
+		&pool.DesiredWorkers, &pool.Enabled, &pool.Generation, &pool.HealthyWorkers, &pool.StartingWorkers,
+		&pool.DrainingWorkers, &pool.Provider, &pool.Configured, &pool.Error)
+	if err != nil {
+		return false, err
+	}
+	s.providerMu.RLock()
+	provider := s.provider
+	s.providerMu.RUnlock()
+	if provider == "" {
+		provider = pool.Provider
+	}
+	if provider != "manual" {
+		return pool.Enabled, nil
+	}
+	if !pool.Enabled {
+		err = tx.QueryRow(ctx, `UPDATE worker_pool
+			SET enabled=true,configured=true,generation=generation+1,provider='manual',error='',updated_at=now()
+			WHERE singleton
+			RETURNING desired_workers,enabled,generation,healthy_workers,starting_workers,draining_workers,provider,configured,error`).Scan(
+			&pool.DesiredWorkers, &pool.Enabled, &pool.Generation, &pool.HealthyWorkers, &pool.StartingWorkers,
+			&pool.DrainingWorkers, &pool.Provider, &pool.Configured, &pool.Error)
+		if err != nil {
+			return false, err
+		}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE workers
+		SET spec = spec - 'drain_reason' - 'termination_at',
+		    status = CASE WHEN status='draining' AND COALESCE(spec->>'drain_reason','') IN ('', 'worker pool disabled') AND COALESCE(spec->>'termination_at','')='' THEN CASE WHEN current_task_id IS NOT NULL THEN 'running' ELSE 'ready' END ELSE status END
+		WHERE COALESCE(spec->>'drain_reason','')='worker pool disabled' OR (status='draining' AND COALESCE(spec->>'drain_reason','')='' AND COALESCE(spec->>'termination_at','')='')`); err != nil {
+		return false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	s.triggerReconcile(pool)
+	notifyClaims()
+	return true, nil
 }

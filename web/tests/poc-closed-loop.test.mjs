@@ -197,6 +197,9 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
       const json = (status, data) =>
         route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
 
+      if (path === '/auth/me') {
+        return json(200, { authenticated: true, username: 'admin', auth_mode: 'session', must_change_password: false })
+      }
       if (path === '/worker-pool') {
         return json(200, { enabled: true, desired_workers: 1, pool_workers: 0, online_workers: 1, busy_workers: 0 })
       }

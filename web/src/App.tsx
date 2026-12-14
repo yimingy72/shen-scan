@@ -1,57 +1,109 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { App as AntApp, Button, Form, Input } from 'antd'
-import { ArrowRightOutlined, SafetyOutlined } from '@ant-design/icons'
-import { ApiClient } from './api'
-import { Brand, LoadError, clearLoadCache, PageSkeleton } from './ui'
+import { App as AntApp, Spin } from 'antd'
+import { ApiClient, ApiError, type AuthUser, fetchAuthMe, logoutSession } from './api'
+import { Login } from './Login'
+import { Brand, LoadError, PageSkeleton, clearLoadCache } from './ui'
 
 const Workspace = lazy(() => import('./Workspace').then(m => ({ default: m.Workspace })))
-const AUTH_KEY = 'scan-platform-connection'
 const LAST_RUN_KEY = 'scan-platform-last-run'
-export type Connection = { base: string; token: string }
-function readConnection(): Connection | null {
-  try { const c = JSON.parse(sessionStorage.getItem(AUTH_KEY) || 'null'); return c && typeof c.base === 'string' && typeof c.token === 'string' ? c : null } catch { return null }
-}
-function Login({ connect, checking, error, base, retry }: { connect: (connection: Connection) => void; checking: boolean; error: string; base?: string; retry?: () => void }) {
-  const submit = (values: Connection) => {
-    const connection = { base: (values.base?.trim() || '/api').replace(/\/$/, ''), token: values.token.trim() }
-    connect(connection)
-  }
-  return <main className="login-shell"><section className="login-identity"><Brand /><div><h1>发现端口。<br />看清服务。</h1><p>TCP 全端口 / 服务指纹 / HTTP 指纹</p><div className="login-grid" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => <span key={i} />)}</div></div><span className="login-caption">ASSET DISCOVERY</span></section><section className="login-main"><div className="login-form"><div className="mobile-brand"><Brand /></div><h2>登录工作台</h2><p className="muted">{checking ? '正在验证访问令牌…' : '扫描平台'}</p><LoadError error={error} retry={retry} /><Form layout="vertical" initialValues={{ base: base || '/api' }} onFinish={submit} disabled={checking} requiredMark={false}><Form.Item label="访问令牌" name="token" rules={[{ required: true, whitespace: true, message: '请输入管理员令牌' }]}><Input.Password autoComplete="current-password" placeholder="输入管理员令牌" size="large" /></Form.Item><Button type="primary" block size="large" htmlType="submit" loading={checking}>登录 <ArrowRightOutlined /></Button><details className="connection-settings"><summary>连接设置</summary><Form.Item label="API 地址" name="base"><Input placeholder="/api" /></Form.Item></details></Form><span className="login-session"><SafetyOutlined /> 当前浏览器会话</span></div></section></main>
-}
+
+type AuthState =
+  | { status: 'bootstrapping' }
+  | { status: 'unauthenticated'; error: string }
+  | { status: 'bootstrap_error'; error: string }
+  | { status: 'authenticated'; user: AuthUser; api: ApiClient }
 
 export default function App() {
-  const [connection, setConnection] = useState<Connection | null>(readConnection)
-  const [api, setApi] = useState<ApiClient | null>(null)
-  const current = useRef<ApiClient | null>(null)
-  const [checking, setChecking] = useState(!!connection)
-  const [error, setError] = useState('')
-  const [retry, setRetry] = useState(0)
-  const disconnect = useCallback((reason = '') => {
-    current.current?.dispose()
-    current.current = null
+  const [auth, setAuth] = useState<AuthState>({ status: 'bootstrapping' })
+  const [retryCount, setRetryCount] = useState(0)
+  const activeClient = useRef<ApiClient | null>(null)
+
+  const transitionUnauthenticated = useCallback((reason = '') => {
+    activeClient.current?.dispose()
+    activeClient.current = null
     clearLoadCache()
-    try { sessionStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(LAST_RUN_KEY) } catch { /* storage may be unavailable */ }
-    setApi(null); setConnection(null); setChecking(false); setError(reason)
+    try { sessionStorage.removeItem(LAST_RUN_KEY) } catch { /* storage may be unavailable */ }
+    setAuth({ status: 'unauthenticated', error: reason })
   }, [])
+
+  const establishSession = useCallback((user: AuthUser) => {
+    activeClient.current?.dispose()
+    clearLoadCache()
+    const client = new ApiClient('/api', '', () => {
+      if (activeClient.current === client) {
+        transitionUnauthenticated('登录会话已失效，请重新登录')
+      }
+    })
+    activeClient.current = client
+    setAuth({ status: 'authenticated', user, api: client })
+  }, [transitionUnauthenticated])
+
+  const handleLogout = useCallback(() => {
+    void logoutSession('/api')
+    transitionUnauthenticated('')
+  }, [transitionUnauthenticated])
+
   useEffect(() => {
-    if (!connection) return
-    const client = new ApiClient(connection.base, connection.token, () => {
-      if (current.current === client) disconnect('访问令牌不正确，请重新登录')
-    })
-    current.current = client
-    setChecking(true); setError(''); clearLoadCache()
-    void client.verify().then(() => {
-      if (current.current !== client || client.signal.aborted) return
-      try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(connection)) } catch { /* allow this login without persistence */ }
-      setApi(client)
+    const controller = new AbortController()
+    setAuth(prev => prev.status === 'authenticated' ? prev : { status: 'bootstrapping' })
+    void fetchAuthMe('/api', controller.signal).then(user => {
+      if (controller.signal.aborted) return
+      establishSession(user)
     }).catch(reason => {
-      if (current.current === client && !client.signal.aborted) setError(reason instanceof Error ? reason.message : '登录失败')
-    }).finally(() => {
-      if (current.current === client) setChecking(false)
+      if (controller.signal.aborted) return
+      if (reason instanceof ApiError && reason.status === 401) {
+        transitionUnauthenticated('')
+        return
+      }
+      setAuth({
+        status: 'bootstrap_error',
+        error: reason instanceof Error ? reason.message : '无法连接到控制面',
+      })
     })
-    return () => { client.dispose() }
-  }, [connection, retry, disconnect])
-  // Context-owned confirmations, messages and notifications belong to this session.
-  return api ? <AntApp><Suspense fallback={<PageSkeleton />}><Workspace api={api} logout={() => disconnect()} /></Suspense></AntApp>
-    : <Login connect={setConnection} checking={checking} error={error} base={connection?.base} retry={connection && !checking ? () => setRetry(value => value + 1) : undefined} />
+    return () => {
+      controller.abort()
+    }
+  }, [retryCount, establishSession, transitionUnauthenticated])
+
+  useEffect(() => () => {
+    activeClient.current?.dispose()
+    activeClient.current = null
+  }, [])
+
+  if (auth.status === 'authenticated') {
+    return (
+      <AntApp>
+        <Suspense fallback={<PageSkeleton />}>
+          <Workspace api={auth.api} user={auth.user} logout={handleLogout} />
+        </Suspense>
+      </AntApp>
+    )
+  }
+
+  if (auth.status === 'bootstrapping') {
+    return (
+      <main className="login-backdrop" aria-busy="true">
+        <section className="login-card login-bootstrap-card">
+          <Brand />
+          <div className="login-bootstrap-status">
+            <Spin size="small" />
+            <span>正在恢复登录会话…</span>
+          </div>
+        </section>
+      </main>
+    )
+  }
+
+  if (auth.status === 'bootstrap_error') {
+    return (
+      <main className="login-backdrop">
+        <section className="login-card login-bootstrap-card">
+          <Brand />
+          <LoadError error={auth.error} retry={() => setRetryCount(c => c + 1)} />
+        </section>
+      </main>
+    )
+  }
+
+  return <Login initialError={auth.error} onAuthenticated={establishSession} />
 }
