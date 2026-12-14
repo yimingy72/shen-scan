@@ -84,6 +84,7 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 		if analysis, e := rulelib.AnalyzeNucleiFingerprint(data); e == nil {
 			metadata = analysis.Metadata
 		} else {
+			metadata.CatalogOnly = true
 			metadata.RuntimeReason = e.Error()
 		}
 	}

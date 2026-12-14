@@ -527,7 +527,8 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	const filtered = ` FROM rule_library WHERE deleted_at IS NULL AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2)
-	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%') AND ($5='' OR source_id=$5)
+	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%')
+	 AND ($5='' OR source_id=$5 OR ($5='nuclei-templates' AND (rule#>>'{upstream,source_id}'='nuclei-templates' OR (rule->>'engine'='nuclei' AND NOT COALESCE((rule->>'builtin')::boolean,false)))))
 	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
 	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)`
 	var total int64
@@ -1198,7 +1199,8 @@ func (s *Server) exportLibrary(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id FROM rule_library WHERE deleted_at IS NULL
 		AND ($1='' OR rule->>'kind'=$1) AND ($2='' OR rule->>'engine'=$2) AND ($3='' OR rule->>'enabled'=$3)
-		AND ($4='' OR rule::text ILIKE '%'||$4||'%') AND ($5='' OR source_id=$5)
+		AND ($4='' OR rule::text ILIKE '%'||$4||'%')
+		AND ($5='' OR source_id=$5 OR ($5='nuclei-templates' AND (rule#>>'{upstream,source_id}'='nuclei-templates' OR (rule->>'engine'='nuclei' AND NOT COALESCE((rule->>'builtin')::boolean,false)))))
 		AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
 		AND (NOT $7 OR id=ANY($8))
 		ORDER BY rule->>'kind',lower(rule->>'name'),id`, kind, engine, enabled, query, sourceID, purpose, len(ids) != 0, ids)

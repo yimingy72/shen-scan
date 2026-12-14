@@ -82,6 +82,7 @@ func (s *Server) updateFingerprintBundle(ctx context.Context) error {
 		s.failRuleSourceUpdate(rulesource.FingersID, err)
 		return err
 	}
+	s.setSyncSourceStage(rulesource.FingersID, "fetching")
 	revision, err := rulesource.LatestRevision(ctx, rulesource.FingersID)
 	if err != nil {
 		return s.failSourceIR(ctx, publication, err)
@@ -95,6 +96,7 @@ func (s *Server) updateFingerprintBundle(ctx context.Context) error {
 	for path, raw := range input.Files {
 		publication.Files = append(publication.Files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
 	}
+	s.setSyncSourceStage(rulesource.FingersID, "validating")
 	data, err := prepareFingerprintBundle(ctx, input)
 	if err != nil {
 		return s.failSourceIR(ctx, publication, err)
@@ -107,11 +109,13 @@ func (s *Server) publishFingerprintBundleIR(ctx context.Context, input fingerpri
 	for path, raw := range input.Files {
 		files = append(files, storedSourceFile{Path: path, SHA256: fingerprintbundle.Digest(raw), Data: raw})
 	}
+	s.setSyncSourceStage(rulesource.FingersID, "compiling_ir")
 	err := s.prepareSourceIR(ctx, publication, input.SourceRevision, files, data)
 	if err == nil && !publication.Result.Publishable {
 		err = errors.New(publication.Result.Reason)
 	}
 	if err == nil {
+		s.setSyncSourceStage(rulesource.FingersID, "publishing")
 		err = s.applyFingerprintBundlePrepared(ctx, input, data, publication)
 	}
 	if err != nil {

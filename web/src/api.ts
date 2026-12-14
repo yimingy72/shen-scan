@@ -326,6 +326,10 @@ export interface NucleiMetadata {
 }
 export interface LibraryRule {
   source_managed?: boolean; bundle?: string; capabilities?: string[]
+  execution_mode?: 'passive-ir' | 'active' | 'wappalyzer' | 'catalog-only' | string
+  contributing_sources?: string[]
+  duplicate_of?: string; similar_to?: string
+  local_modified?: boolean; has_enabled_override?: boolean; upstream_retired?: boolean
   record?: { stable_id?: string; duplicate_of?: string; similar_to?: string; engine: string; source: string; source_revision: string; original_id: string; path: string; index: number; content_hash: string; capabilities: string[]; load_status: string; original_reference: string }
   original?: unknown
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
@@ -333,7 +337,111 @@ export interface LibraryRule {
   nuclei?: NucleiMetadata; execution_profile?: string; template_id?: string; content_sha256?: string
   purpose_class?: string; purpose_reasons?: string[]; purpose_risk_flags?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean
   fingerprint?: Record<string, unknown>; execution_available?: boolean; runtime_reason?: string
+  catalog_only?: boolean; default_disabled_reason?: string
   id: string; kind: RuleKind; name: string; description?: string; engine: 'native' | 'nuclei' | 'httpx-cff' | 'fingers' | 'fingerprinthub' | 'ehole' | 'goby'
   severity: string; enabled: boolean; builtin: boolean; revision: number; tags?: string[]; source?: string
   definition?: Record<string, unknown>; template?: string; match_summary?: string; applies_to?: string[]; source_id?: string
+}
+
+export interface SyncSourceDiff {
+  revision?: string; snapshot_id?: string
+  added: number; updated: number; removed: number; unchanged: number
+  preserved_local_edits: number; conflicts: number
+  ir_equivalent: number; ir_retained: number
+}
+
+export interface SyncSourceProgress {
+  source_id: string; name: string
+  status: 'queued' | 'running' | 'ready' | 'failed'
+  stage: 'queued' | 'fetching' | 'validating' | 'compiling_ir' | 'publishing' | 'done' | 'failed'
+  error?: string; started_at?: string; finished_at?: string
+  diff?: SyncSourceDiff
+}
+
+export interface SyncJob {
+  id: string; trigger: 'single' | 'sync_all'; scope: string
+  status: 'running' | 'completed' | 'completed_with_errors'
+  source_ids: string[]; sources: Record<string, SyncSourceProgress>
+  total: number; done: number; succeeded: number; failed: number
+  started_at: string; updated_at: string; finished_at?: string
+}
+
+export interface SourceSubEngineSummary {
+  key: string; label: string; total: number; loaded: number
+  exact_duplicates: number; similar_records: number
+  ir_equivalent: number; ir_retained: number; ir_catalog_only: number; ir_rejected: number
+}
+
+export interface SourceOverviewCard {
+  id: string; name: string; repository: string; license: string
+  status: 'idle' | 'updating' | 'ready' | 'failed'
+  revision?: string; updated_at?: string; error?: string
+  ir_snapshot_id?: string; ir_candidate_id?: string; ir_current?: boolean
+  kind: 'http_bundle' | 'http_rules' | 'nuclei_catalog'
+  merged_contribution: number; dedup_shared: number; enabled_count: number
+  local_overrides: number; conflicts_count: number
+  ir_breakdown: { equivalent: number; retained: number; catalog_only: number; rejected: number }
+  diff_summary?: SyncSourceDiff
+  sub_sources?: SourceSubEngineSummary[]
+  stats?: {
+    bundle?: string; engine_revision?: string
+    validation?: Record<string, { total: number; loaded: number; exact_duplicates?: number; similar_records?: number; excluded_active: number; excluded_unsupported: number; compile_failed: number }>
+    catalog?: { total: number; purpose: Record<string, number>; protocols: Record<string, number>; risks: Record<string, number>; severities: Record<string, number>; duplicates: { exact_groups: number; exact_entries: number; exact_redundant: number; near_groups: number; near_entries: number }; conflicts: { same_template_id: number; shared_cve: number } }
+    total: number; accepted: number; skipped: number; reasons: Record<string, number>
+    added: number; updated: number; unchanged: number; preserved: number; retired: number
+  }
+  samples?: { path: string; reason: string }[]
+  incremental?: {
+    id?: string; outcome: string; snapshot_id: string; error?: string
+    result: {
+      stats?: { Added: number; Modified: number; Removed: number; Reused: number; Rejected: number; KeptLastGood: number; AdapterCalls: number; LocalPreserved?: number; Unchanged?: number }
+      files?: { added: number; modified: number; deleted: number; records_reused: number; files?: number }
+      sources?: Record<string, Record<string, number>>
+    }
+  }
+}
+
+export interface ServiceProbeSpec {
+  id: string; service: string; mode: 'active_probe' | 'passive_banner' | 'tls_probe'
+  default_port?: string; description: string
+}
+
+export interface LibraryOverviewData {
+  funnel: {
+    raw_upstream_records: number; merged_http_catalog: number; unique_http_catalog: number
+    exact_duplicates: number; similar_records: number; dedup_rate_pct: number
+    active_http_enabled: number; passive_ir_equivalent: number; passive_retained: number
+    active_http_capable: number; wappalyzer_rules: number; wappalyzer_js_dom: number
+    catalog_only_http: number; local_modified: number; local_overrides: number
+    local_custom: number; conflicts_or_pending: number
+  }
+  port_service: {
+    engine: string; fallback: string
+    active_probes_count: number; passive_tls_parsers_count: number
+    total_native_capabilities: number; distinct_services_count: number
+    matcher_rules_count: number; probes: ServiceProbeSpec[]
+  }
+  poc_templates: {
+    library_total: number; library_enabled: number; verification_count: number
+    upstream_catalog_total: number; upstream_vulnerability_count: number
+  }
+  sources: SourceOverviewCard[]
+  active_sync_job?: SyncJob | null
+  latest_sync_job?: SyncJob | null
+}
+
+export interface IncrementalDiffItem {
+  lineage_id: string; name: string; source: string; path: string
+  change: string; disposition: string; ir_status: string; ir_reason?: string
+  duplicate_of?: string; local_modified?: boolean; local_deleted?: boolean; conflict?: string
+}
+
+export interface IncrementalSnapshotDetail {
+  source_id: string; snapshot_id: string; previous_snapshot_id?: string
+  revision: string; schema: string; outcome: string; error?: string
+  stats?: Record<string, number>; files?: Record<string, number>
+  sources?: Record<string, Record<string, number>>
+  ir_breakdown: Record<string, number>
+  conflicts_count?: number; preserved_count?: number
+  total_matching: number; items: IncrementalDiffItem[]
 }

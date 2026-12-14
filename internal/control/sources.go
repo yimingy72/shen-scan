@@ -110,50 +110,42 @@ func (s *Server) updateRuleSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "rule source not found")
 		return
 	}
-	s.sourceMu.Lock()
-	if s.sourceRunning[id] {
-		s.sourceMu.Unlock()
-		item, err := s.loadRuleSource(r.Context(), id)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "load rule source failed")
-			return
-		}
-		writeJSON(w, http.StatusAccepted, map[string]any{"source": item})
-		return
-	}
-	result, err := s.db.Exec(r.Context(), `UPDATE rule_sources SET status='updating',error='',update_token=$2,updated_at=now()
-		WHERE id=$1 AND status<>'updating'`, id, newID())
+	already, err := s.claimSourceStart(r.Context(), id)
 	if err != nil {
-		s.sourceMu.Unlock()
 		writeError(w, http.StatusInternalServerError, "start rule source update failed")
 		return
 	}
-	if result.RowsAffected() == 0 {
-		s.sourceMu.Unlock()
+	if already {
 		item, loadErr := s.loadRuleSource(r.Context(), id)
 		if loadErr != nil {
 			writeError(w, http.StatusInternalServerError, "load rule source failed")
 			return
 		}
-		writeJSON(w, http.StatusAccepted, map[string]any{"source": item})
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"source":          item,
+			"job_id":          s.activeJobForSource(id),
+			"already_running": true,
+		})
 		return
 	}
-	s.sourceRunning[id] = true
-	s.sourceMu.Unlock()
 	item, err := s.loadRuleSource(r.Context(), id)
 	if err != nil {
-		s.finishSourceRun(id)
-		_, _ = s.db.Exec(r.Context(), `UPDATE rule_sources SET status='failed',error='failed to load started update',updated_at=now() WHERE id=$1`, id)
+		s.rollbackSourceStart(r.Context(), id, "failed to load started update")
 		writeError(w, http.StatusInternalServerError, "load rule source failed")
 		return
 	}
-	go s.runRuleSourceUpdate(id)
-	writeJSON(w, http.StatusAccepted, map[string]any{"source": item})
+	job := s.createSyncJob("single", "custom", []string{id})
+	go s.runTrackedSourceUpdate(job.ID, id)
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"source":          item,
+		"job_id":          job.ID,
+		"already_running": false,
+	})
 }
 
 func (s *Server) runRuleSourceUpdate(id string) {
 	defer s.finishSourceRun(id)
-	ctx, cancel := context.WithTimeout(s.ctx, sourceUpdateTimeout)
+	ctx, cancel := context.WithTimeout(s.serverBaseContext(), sourceUpdateTimeout)
 	defer cancel()
 	// Across control processes, admit only one memory-heavy source conversion.
 	release, err := s.sourceCompilerSlot(ctx)
@@ -171,6 +163,7 @@ func (s *Server) runRuleSourceUpdate(id string) {
 		s.failRuleSourceUpdate(id, err)
 		return
 	}
+	s.setSyncSourceStage(id, "fetching")
 	revision, err := rulesource.LatestRevision(ctx, id)
 	var catalog rulesource.Catalog
 	if err == nil {
@@ -198,6 +191,7 @@ func (s *Server) runRuleSourceUpdate(id string) {
 					files = append(files, storedSourceFile{Path: "LICENSE.md", SHA256: fingerprintbundle.Digest(b), Data: b})
 				}
 			}
+			s.setSyncSourceStage(id, "compiling_ir")
 			err = s.prepareSourceIR(ctx, publication, revision, files, nil)
 		}
 	}
@@ -205,6 +199,7 @@ func (s *Server) runRuleSourceUpdate(id string) {
 		err = errors.New(publication.Result.Reason)
 	}
 	if err == nil {
+		s.setSyncSourceStage(id, "publishing")
 		err = s.applyRuleSourceCatalogPrepared(ctx, id, catalog, publication)
 	}
 	if err != nil {
@@ -213,6 +208,19 @@ func (s *Server) runRuleSourceUpdate(id string) {
 		}
 		_ = s.failSourceIR(ctx, publication, err)
 	}
+}
+
+func (s *Server) rollbackSourceStart(ctx context.Context, id, reason string) {
+	s.finishSourceRun(id)
+	if s.db == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, _ = s.db.Exec(rbCtx, `UPDATE rule_sources SET status='failed',error=$2,update_token='',updated_at=now() WHERE id=$1 AND status='updating'`, id, reason)
 }
 
 func (s *Server) failRuleSourceUpdate(id string, err error, token ...string) {
