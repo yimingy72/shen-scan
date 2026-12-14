@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type Key } from 'react'
 import {
+  Button,
   Descriptions,
   Input,
   Pagination,
@@ -11,11 +12,12 @@ import {
   Tooltip,
 } from 'antd'
 import type { TableProps } from 'antd'
-import { ExportOutlined, SearchOutlined } from '@ant-design/icons'
+import { ExportOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons'
 import { CopyValue, LoadError, NoData, SmallTags, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { isTerminalIcwStatus, safeHttpUrl } from './icwFormatters'
+import { SendToScanDrawer, type SendToScanSource } from './SendToScanDrawer'
 import type {
   SourceCatalog,
   SourceExecution,
@@ -211,11 +213,13 @@ export function SubdomainResultsPanel({
   run,
   streamed,
   active,
+  onSendToScan,
 }: {
   icw: IcwApiClient
   run: SubdomainRun
   streamed?: SubdomainResultsResponse
   active: boolean
+  onSendToScan?: (source: SendToScanSource) => void
 }) {
   const [tab, setTab] = useState<'results' | 'sources'>('results')
   const [page, setPage] = useState(1)
@@ -231,6 +235,14 @@ export function SubdomainResultsPanel({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [nonce, setNonce] = useState(0)
+  const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
+  const selectedItemsMapRef = useRef<Map<number, SubdomainResultItem>>(new Map())
+  const [localSendSource, setLocalSendSource] = useState<SendToScanSource | null>(null)
+
+  useEffect(() => {
+    setSelectedKeys([])
+    selectedItemsMapRef.current.clear()
+  }, [run.id])
 
   useEffect(() => {
     if (!ended || !active || tab !== 'results') return
@@ -302,6 +314,31 @@ export function SubdomainResultsPanel({
       ...(streamed?.items ?? []).flatMap((row) => row.sources),
     ]),
   ]
+
+  const runTitle = run.title || run.domains.join('、') || '子域名收集任务'
+  const hasAnyResults =
+    selectedKeys.length > 0 || run.discovered > 0 || (streamed?.items.length ?? 0) > 0
+
+  const triggerSendToScan = (useSelected: boolean) => {
+    const selectedItems = useSelected
+      ? selectedKeys
+          .map((key) => selectedItemsMapRef.current.get(Number(key)))
+          .filter((item): item is SubdomainResultItem => Boolean(item))
+      : undefined
+    const nextSource: SendToScanSource = {
+      kind: 'subdomain',
+      runId: run.id,
+      title: runTitle,
+      ...(selectedItems?.length
+        ? {
+            items: selectedItems,
+            selectionLabel: `已选 ${selectedItems.length} 条子域名`,
+          }
+        : {}),
+    }
+    if (onSendToScan) onSendToScan(nextSource)
+    else setLocalSendSource(nextSource)
+  }
 
   const columns: TableProps<SubdomainResultItem>['columns'] = [
     {
@@ -463,7 +500,43 @@ export function SubdomainResultsPanel({
               }}
               className="result-search"
             />
+            <Button
+              type="primary"
+              ghost={selectedKeys.length === 0}
+              icon={<SendOutlined />}
+              disabled={!hasAnyResults}
+              onClick={() => triggerSendToScan(selectedKeys.length > 0)}
+            >
+              {selectedKeys.length > 0
+                ? `一键送扫（已选 ${selectedKeys.length}）`
+                : '送扫全部非泛解析'}
+            </Button>
           </div>
+
+          {selectedKeys.length > 0 && (
+            <div className="library-selection">
+              <span>已跨页选择 {number(selectedKeys.length)} 条子域名结果</span>
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<SendOutlined />}
+                onClick={() => triggerSendToScan(true)}
+              >
+                一键送扫（已选 {selectedKeys.length}）
+              </Button>
+              <Button
+                type="link"
+                size="small"
+                onClick={() => {
+                  setSelectedKeys([])
+                  selectedItemsMapRef.current.clear()
+                }}
+              >
+                清空选择
+              </Button>
+            </div>
+          )}
 
           <div className="filter-summary" role="status">
             <span>
@@ -485,6 +558,20 @@ export function SubdomainResultsPanel({
             loading={ended && loading}
             pagination={false}
             scroll={{ x: 1020 }}
+            rowSelection={{
+              selectedRowKeys: selectedKeys,
+              preserveSelectedRowKeys: true,
+              onChange: (nextKeys, nextRows) => {
+                const keySet = new Set(nextKeys.map((k) => Number(k)))
+                for (const row of nextRows) {
+                  selectedItemsMapRef.current.set(row.id, row)
+                }
+                for (const key of selectedItemsMapRef.current.keys()) {
+                  if (!keySet.has(key)) selectedItemsMapRef.current.delete(key)
+                }
+                setSelectedKeys(nextKeys)
+              },
+            }}
             expandable={{
               expandedRowRender: (row) => (
                 <Descriptions
@@ -532,6 +619,14 @@ export function SubdomainResultsPanel({
             />
           </div>
         </section>
+      )}
+      {!onSendToScan && (
+        <SendToScanDrawer
+          open={!!localSendSource}
+          icw={icw}
+          source={localSendSource}
+          onClose={() => setLocalSendSource(null)}
+        />
       )}
     </div>
   )

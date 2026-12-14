@@ -1,6 +1,6 @@
 [Unit]
 Description=Shen-Scan YMICP ICP Query Sidecar
-After=network-online.target docker.service
+After=network-online.target postgresql.service docker.service
 Wants=network-online.target
 
 [Service]
