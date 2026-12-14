@@ -1,0 +1,53 @@
+# /etc/default/ymicp - YMICP host process overrides.
+#
+# Read by ymicp.service through EnvironmentFile= after the unit's built-in
+# Environment= defaults. Edit, then:
+#   sudo systemctl restart ymicp
+#
+# DATABASE_URL and ICP_PROXY_CONTROL_TOKEN MUST match the API and worker.
+# When PostgreSQL is a Compose service published on 127.0.0.1:5432, keep
+# 127.0.0.1 below. Use the same URL as backend/.env, only the host differs when
+# the API/worker run in containers.
+DATABASE_URL="postgresql://workbench:workbench@127.0.0.1:5432/workbench"
+ICP_PROXY_CONTROL_TOKEN="asset-workbench-local"
+
+# YMICP request hard limits (seconds). Keep QUERY below the backend cold-page
+# timeout (backend/app/miit.py ICP_PAGE_TIMEOUT_SECONDS=45) and WARMUP at or
+# below the backend warmup timeout (ICP_WARMUP_TIMEOUT_SECONDS=45), otherwise
+# the client cancels first and the diagnostic is less useful.
+YMICP_QUERY_HARD_TIMEOUT_SECONDS=43
+YMICP_WARMUP_HARD_TIMEOUT_SECONDS=40
+
+# The YMICP event loop itself does not have a worker-count variable. The real
+# ICP concurrency gate is the PostgreSQL budget shared by API, worker and this
+# process (one live page lease per proxy, 5 page starts / 8 s, 0.4 s completion
+# gap, dynamic global capacity (at most 256), 120 s lease with a 20 s heartbeat). Those values are
+# per-entry limits remain fixed. ICP_GLOBAL_MAX_INFLIGHT=0 follows the healthy
+# pool; set the same positive cap on API, worker and YMICP for a smaller ceiling.
+#
+# Workbench-side knobs are read by api / worker, NOT by ymicp. Set them in the
+# API/worker environment (Compose .env or their systemd units):
+#   ICP_PROXY_CONCURRENCY_PER_NODE=1   local session lanes per proxy, 1-8; a
+#                                      repeated route never multiplies the
+#                                      per-egress 5 pages / 8 s budget
+#   ICP_CONCURRENCY=256                local company scheduling safety cap; the
+#                                      single page lease per egress is the real
+#                                      upstream gate, extra lanes only queue
+#   ICP_WARMUP_CONCURRENCY=8           egresses warmed in parallel; every warm
+#                                      lane starts serving immediately
+#   ICP_WARMUP_TIMEOUT_SECONDS=45      per-lane warmup deadline
+#   ICP_COMPANY_RETRY_ROUNDS=1         enable bounded adaptive tail convergence
+#                                      after the main queue (0 disables)
+#   ICP_CONVERGENCE_MAX_ROUNDS=15      hard cap on convergence retry rounds
+#   ICP_CONVERGENCE_ZERO_PROGRESS_ROUNDS=3  circuit breaker on zero-progress rounds
+#   ICP_CONVERGENCE_MAX_SECONDS=1800   convergence wall-time breaker (seconds)
+#   ICP_ROUTE_WAIT_TIMEOUT_SECONDS=120 standalone route_wait timeout (outside 80s active budget)
+#   ICP_PROXY_REQUEST_LIMIT=5          local burst per proxy before the pause
+#   ICP_PROXY_REQUEST_GAP_SECONDS=0.4  local minimum gap on one proxy
+#   ICP_BATCH_PAUSE_SECONDS=8          local cooldown after the burst
+#   WORKER_CONCURRENCY=2               task runners in the worker
+#   PROVIDER_REQUEST_CONCURRENCY=80    company-data requests per provider
+#   PROVIDER_PAGE_CONCURRENCY=12        company-data page concurrency
+# "Pool size" is the number of enabled/ready rows in manual_proxy_nodes (each
+# independent egress adds capacity); YMICP's own proxy pool config is unused
+# because the workbench passes a proxy per request.

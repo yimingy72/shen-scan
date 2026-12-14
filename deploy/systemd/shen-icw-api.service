@@ -1,0 +1,31 @@
+[Unit]
+Description=Shen-Scan Information Collection Workbench API
+After=network-online.target docker.service shen-ymicp.service
+Wants=network-online.target shen-ymicp.service
+
+[Service]
+Type=simple
+User=scanplatform
+Group=scanplatform
+WorkingDirectory=/opt/scan-platform/icw
+CacheDirectory=shen-icw
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/opt/scan-platform/icw
+Environment=XDG_CACHE_HOME=/var/cache/shen-icw
+Environment=TLDEXTRACT_CACHE=/var/cache/shen-icw/tldextract
+Environment=DATABASE_POOL_MIN_SIZE=1
+Environment=DATABASE_POOL_MAX_SIZE=6
+EnvironmentFile=/opt/scan-platform/icw.env
+ExecStart=/opt/scan-platform/icw/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+MemoryMax=300M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

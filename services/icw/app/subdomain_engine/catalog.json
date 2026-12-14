@@ -1,0 +1,1099 @@
+[
+  {
+    "id": "crtsh",
+    "name": "crt.sh",
+    "category": "certificates",
+    "description": "证书透明度日志候选；分页拉取后统一做 DNS 验证。",
+    "homepage": "https://crt.sh/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "certspotter",
+    "name": "CertSpotter",
+    "category": "certificates",
+    "description": "未过期证书；支持受限免密和可选 Token，需完整翻页。",
+    "homepage": "https://sslmate.com/ct_search_api/",
+    "key_url": "https://sslmate.com/account/api_keys",
+    "auth_mode": "optional",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": false,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "http",
+    "min_interval_seconds": 3
+  },
+  {
+    "id": "hackertarget",
+    "name": "HackerTarget",
+    "category": "datasets",
+    "description": "hostsearch 免费版有每日/行数限制。",
+    "homepage": "https://hackertarget.com/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "rapiddns",
+    "name": "RapidDNS",
+    "category": "datasets",
+    "description": "HTML 页面解析候选；需完整翻页，最终以 DNS 验证为准。",
+    "homepage": "https://rapiddns.io/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "urlscan",
+    "name": "urlscan.io",
+    "category": "datasets",
+    "description": "只搜索既有索引，不提交新扫描；遍历 search_after。",
+    "homepage": "https://urlscan.io/",
+    "key_url": "https://urlscan.io/user/profile/",
+    "auth_mode": "optional",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": false,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "wayback",
+    "name": "Wayback CDX",
+    "category": "datasets",
+    "description": "CDX 历史存档索引；按游标完整翻页。",
+    "homepage": "https://web.archive.org/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "dns_records",
+    "name": "DNS 记录",
+    "category": "check",
+    "description": "系统解析 MX/NS/SOA/TXT/SPF，不再通过 HTTP DoH 批量发现。",
+    "homepage": "https://github.com/shmilylty/OneForAll",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": true,
+    "network_transport": "system_dns",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "srv_records",
+    "name": "SRV 记录",
+    "homepage": "https://dnspython.readthedocs.io/",
+    "category": "check",
+    "default_enabled": true,
+    "availability": "supported",
+    "allowed_proxy_modes": [],
+    "proxy_mode": "pool",
+    "network_transport": "system_dns",
+    "timeout_seconds": 10,
+    "min_interval_seconds": 1,
+    "description": "使用系统异步解析器查询常见服务记录，无 HTTP 请求",
+    "quota_note": "系统 DNS，遵守本机解析器配置"
+  },
+  {
+    "id": "ip138",
+    "name": "IP138",
+    "category": "datasets",
+    "description": "网页子域名查询；需完整分页并遵守站点限速。",
+    "homepage": "https://site.ip138.com/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "chaziyu",
+    "name": "查子域",
+    "category": "datasets",
+    "description": "网页子域名查询；需完整分页并遵守站点限速。",
+    "homepage": "https://chaziyu.com/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "robtex",
+    "name": "Robtex",
+    "category": "datasets",
+    "description": "被动 DNS 为 NDJSON；只采用当前授权根范围内名字。",
+    "homepage": "https://www.robtex.com/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "myssl",
+    "name": "MySSL",
+    "category": "certificates",
+    "description": "证书查询接口；免密模式返回有限样本，分页深度受套餐限制。",
+    "homepage": "https://myssl.com/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "racent",
+    "name": "Racent",
+    "category": "certificates",
+    "description": "CT 日志分页查询；部分接口需要 Token，权限随账户套餐。",
+    "homepage": "https://www.racent.com/ctlog",
+    "key_url": "https://www.racent.com/ctlog",
+    "auth_mode": "optional",
+    "credential_fields": [
+      {
+        "name": "token",
+        "label": "Token",
+        "secret": true,
+        "required": false,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "chaos_dataset",
+    "name": "Chaos 公共数据集",
+    "category": "datasets",
+    "description": "公开项目数据集，覆盖有限；只读取匹配授权根的数据。",
+    "homepage": "https://chaos.projectdiscovery.io/",
+    "key_url": null,
+    "auth_mode": "none",
+    "credential_fields": [],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "web_metadata",
+    "name": "站点元数据",
+    "homepage": "https://developer.mozilla.org/",
+    "category": "check",
+    "default_enabled": false,
+    "availability": "experimental",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "proxy_mode": "pool",
+    "network_transport": "http",
+    "timeout_seconds": 10,
+    "min_interval_seconds": 1,
+    "description": "显式开启后读取授权根域 robots / sitemap / crossdomain / CSP / TLS SAN",
+    "quota_note": "仅在 checks=web_metadata 时执行站点轻探"
+  },
+  {
+    "id": "fofa",
+    "name": "FOFA",
+    "category": "search",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://fofa.info/",
+    "key_url": "https://fofa.info/userInfo",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "email",
+        "label": "账号邮箱",
+        "secret": false,
+        "required": false,
+        "input_type": "email",
+        "max_length": 320,
+        "help": ""
+      },
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "hunter",
+    "name": "奇安信 Hunter 鹰图",
+    "category": "search",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://hunter.qianxin.com/",
+    "key_url": "https://hunter.qianxin.com/home/userInfo",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "cn_pool",
+    "allowed_proxy_modes": [
+      "cn_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 8
+  },
+  {
+    "id": "quake",
+    "name": "360 Quake",
+    "category": "search",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://quake.360.net/",
+    "key_url": "https://quake.360.net/quake/#/personal",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "zoomeye",
+    "name": "ZoomEye v2",
+    "category": "search",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.zoomeye.ai/",
+    "key_url": "https://www.zoomeye.ai/profile",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "shodan",
+    "name": "Shodan",
+    "category": "search",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.shodan.io/",
+    "key_url": "https://account.shodan.io/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "censys",
+    "name": "Censys Platform",
+    "category": "certificates",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://platform.censys.io/",
+    "key_url": "https://accounts.censys.io/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "token",
+        "label": "Personal Access Token",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      },
+      {
+        "name": "organization_id",
+        "label": "Organization ID",
+        "secret": false,
+        "required": false,
+        "input_type": "text",
+        "max_length": 128,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "securitytrails",
+    "name": "SecurityTrails",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://securitytrails.com/",
+    "key_url": "https://securitytrails.com/app/account/credentials",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "virustotal",
+    "name": "VirusTotal v3",
+    "category": "intelligence",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.virustotal.com/",
+    "key_url": "https://www.virustotal.com/gui/my-apikey",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 15
+  },
+  {
+    "id": "chaos",
+    "name": "ProjectDiscovery Chaos API",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://chaos.projectdiscovery.io/",
+    "key_url": "https://cloud.projectdiscovery.io/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "fullhunt",
+    "name": "FullHunt",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://fullhunt.io/",
+    "key_url": "https://fullhunt.io/profile",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      },
+      {
+        "name": "base_url",
+        "label": "API Host",
+        "secret": false,
+        "required": false,
+        "input_type": "url",
+        "max_length": 200,
+        "help": "",
+        "allowed_values": [
+          "https://fullhunt.io/api/v1/",
+          "https://enterprise-api.fullhunt.io/api/v1/"
+        ]
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "github",
+    "name": "GitHub Code Search",
+    "category": "search",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://github.com/",
+    "key_url": "https://github.com/settings/tokens",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "token",
+        "label": "Personal Access Token",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 6
+  },
+  {
+    "id": "cloudflare",
+    "name": "Cloudflare 自有 Zone",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.cloudflare.com/",
+    "key_url": "https://dash.cloudflare.com/profile/api-tokens",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "token",
+        "label": "DNS Read Token",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      },
+      {
+        "name": "zone_id",
+        "label": "Zone ID",
+        "secret": false,
+        "required": true,
+        "input_type": "text",
+        "max_length": 128,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "netlas",
+    "name": "Netlas",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://netlas.io/",
+    "key_url": "https://app.netlas.io/profile/",
+    "auth_mode": "optional",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": false,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "leakix",
+    "name": "LeakIX",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://leakix.net/",
+    "key_url": "https://leakix.net/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "bevigil",
+    "name": "BeVigil OSINT",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://bevigil.com/",
+    "key_url": "https://bevigil.com/osint-api",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "otx",
+    "name": "AlienVault OTX",
+    "category": "intelligence",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://otx.alienvault.com/",
+    "key_url": "https://otx.alienvault.com/api",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "dnsdumpster",
+    "name": "DNSDumpster API",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://dnsdumpster.com/",
+    "key_url": "https://dnsdumpster.com/membership/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "supported",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 2
+  },
+  {
+    "id": "threatbook",
+    "name": "微步 ThreatBook",
+    "category": "intelligence",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://x.threatbook.com/",
+    "key_url": "https://x.threatbook.com/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "chinaz",
+    "name": "Chinaz API",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://open.chinaz.net/",
+    "key_url": "https://open.chinaz.net/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "dnsdb",
+    "name": "DomainTools DNSDB",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.dnsdb.info/",
+    "key_url": "https://www.dnsdb.info/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "circl",
+    "name": "CIRCL Passive DNS",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.circl.lu/",
+    "key_url": "https://www.circl.lu/services/passive-dns/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "username",
+        "label": "Username",
+        "secret": false,
+        "required": true,
+        "input_type": "text",
+        "max_length": 320,
+        "help": ""
+      },
+      {
+        "name": "password",
+        "label": "Password",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  },
+  {
+    "id": "binaryedge",
+    "name": "BinaryEdge",
+    "category": "datasets",
+    "description": "需按账户套餐核验权限；无凭证时跳过。",
+    "homepage": "https://www.binaryedge.io/",
+    "key_url": "https://app.binaryedge.io/",
+    "auth_mode": "required",
+    "credential_fields": [
+      {
+        "name": "api_key",
+        "label": "API Key",
+        "secret": true,
+        "required": true,
+        "input_type": "password",
+        "max_length": 4096,
+        "help": ""
+      }
+    ],
+    "availability": "experimental",
+    "proxy_mode": "pool",
+    "allowed_proxy_modes": [
+      "pool",
+      "cn_pool",
+      "overseas_pool"
+    ],
+    "timeout_seconds": 10,
+    "max_concurrency": 1,
+    "default_enabled": false,
+    "network_transport": "http",
+    "min_interval_seconds": 1
+  }
+]

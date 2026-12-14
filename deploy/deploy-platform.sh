@@ -25,9 +25,14 @@ SKIP_SYSTEMD=0
 SKIP_DB=0
 SKIP_LOCAL_AGENT=0
 SKIP_LOCAL_BROWSER=0
+WITHOUT_ICW=0
+WITH_ICW=0
 NO_START=0
 LOCAL_AGENT_DEPLOYED=0
 LOCAL_BROWSER_STATUS="skipped"
+ICW_DEPLOYED=0
+ICW_PYTHON_BIN=""
+ICW_STATUS="skipped"
 
 usage() {
   cat <<'EOF'
@@ -48,6 +53,8 @@ usage() {
   --skip-db                不自动拉起 deploy/compose.yaml PostgreSQL
   --skip-local-agent       仅部署控制面，不在本机安装 scan-agent.service
   --skip-local-browser     安装本机 scan-agent，但跳过 Chrome 与网络隔离安装
+  --without-icw            跳过信息收集工作台（ICW API/Worker 与 YMICP）部署
+  --with-icw               强制部署信息收集工作台（缺少 Python >= 3.11 / venv 时直接报错）
   --skip-systemd           仅部署文件、证书与运行配置，不安装或重启 systemd 服务
   --no-start               安装 systemd 单元但不立即启动服务
   -h, --help               显示本帮助信息
@@ -179,6 +186,14 @@ parse_args() {
         SKIP_LOCAL_BROWSER=1
         shift
         ;;
+      --without-icw)
+        WITHOUT_ICW=1
+        shift
+        ;;
+      --with-icw)
+        WITH_ICW=1
+        shift
+        ;;
       --skip-systemd)
         SKIP_SYSTEMD=1
         shift
@@ -199,6 +214,9 @@ parse_args() {
 
   if [[ -n "$CUSTOM_TLS_CERT" || -n "$CUSTOM_TLS_KEY" ]]; then
     [[ -n "$CUSTOM_TLS_CERT" && -n "$CUSTOM_TLS_KEY" ]] || die "--tls-cert 与 --tls-key 必须同时指定"
+  fi
+  if [[ "$WITHOUT_ICW" -eq 1 && "$WITH_ICW" -eq 1 ]]; then
+    die "--without-icw 与 --with-icw 不能同时指定"
   fi
 }
 
@@ -545,6 +563,7 @@ fix_ownership() {
   [[ -f "${INSTALL_DIR}/tls/ca.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/ca.key"
   [[ -f "${INSTALL_DIR}/tls/server.key" ]] && chmod 0600 "${INSTALL_DIR}/tls/server.key"
   [[ -f "${INSTALL_DIR}/runtime.env" ]] && chmod 0600 "${INSTALL_DIR}/runtime.env"
+  [[ -f "${INSTALL_DIR}/icw.env" ]] && chmod 0600 "${INSTALL_DIR}/icw.env"
   [[ -f "${INSTALL_DIR}/agent/agent.env" ]] && chmod 0600 "${INSTALL_DIR}/agent/agent.env"
   if [[ "$(id -u)" -ne 0 ]]; then
     return
@@ -556,9 +575,319 @@ fix_ownership() {
   chown -R "${SERVICE_USER}:${SERVICE_USER}" "$INSTALL_DIR/data"
   chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/runtime.env"
   chmod 0600 "${INSTALL_DIR}/runtime.env"
+  if [[ -f "${INSTALL_DIR}/icw.env" ]]; then
+    chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/icw.env"
+    chmod 0600 "${INSTALL_DIR}/icw.env"
+  fi
   if [[ -f "${INSTALL_DIR}/agent/agent.env" ]]; then
     chown root:root "${INSTALL_DIR}/agent/agent.env"
     chmod 0600 "${INSTALL_DIR}/agent/agent.env"
+  fi
+}
+
+detect_icw_python() {
+  if [[ "$WITHOUT_ICW" -eq 1 ]]; then
+    ICW_STATUS="skipped (--without-icw)"
+    log "已跳过信息收集工作台（ICW / YMICP）部署（--without-icw）"
+    return 1
+  fi
+  if [[ ! -d "${REPO_DIR}/services/icw/app" || ! -f "${REPO_DIR}/services/icw/requirements.txt" ]]; then
+    ICW_STATUS="skipped (services/icw not present)"
+    warn "未找到 services/icw，跳过 ICW 与 YMICP 部署"
+    return 1
+  fi
+
+  local -a candidates=()
+  if [[ -n "${ICW_PYTHON:-}" ]]; then
+    candidates=("$ICW_PYTHON")
+  else
+    candidates=(python3.12 python3.11 python3)
+  fi
+
+  local cand path
+  for cand in "${candidates[@]}"; do
+    path="$(command -v "$cand" 2>/dev/null || true)"
+    [[ -n "$path" ]] || continue
+    if "$path" -c 'import sys, venv, ensurepip; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+      ICW_PYTHON_BIN="$path"
+      return 0
+    fi
+  done
+
+  if [[ "$WITH_ICW" -eq 1 ]]; then
+    die "缺少可用的 Python >= 3.11 与 venv/ensurepip 模块（请安装 python3.11+ 与 python3-venv，或通过 ICW_PYTHON 指定路径）"
+  fi
+  ICW_STATUS="skipped (python3 >= 3.11 with venv unavailable)"
+  warn "未检测到可用的 Python >= 3.11 + venv/ensurepip，跳过 ICW 与 YMICP 部署（可安装 python3-venv 后重试，或传入 --without-icw）"
+  return 1
+}
+
+sync_pip_venv() {
+  local python_bin="$1"
+  local venv_dir="$2"
+  local req_file="$3"
+  local marker_name="$4"
+
+  if [[ -x "${venv_dir}/bin/python" ]]; then
+    if ! "${venv_dir}/bin/python" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+      warn "已有虚拟环境 ${venv_dir} Python 版本低于 3.11，重建中"
+      rm -rf -- "$venv_dir"
+    fi
+  fi
+  if [[ ! -x "${venv_dir}/bin/python" ]]; then
+    log "创建 Python 虚拟环境: ${venv_dir}"
+    "$python_bin" -m venv "$venv_dir"
+  fi
+
+  local req_hash marker_file
+  req_hash="$(sha256sum "$req_file" | awk '{print $1}')"
+  marker_file="${venv_dir}/${marker_name}"
+  if [[ "${ICW_FORCE_DEPS:-0}" != "1" && -f "$marker_file" && "$(cat "$marker_file")" == "$req_hash" ]]; then
+    log "Python 依赖未变更，跳过安装 (${venv_dir})"
+  else
+    log "安装 Python 依赖: ${req_file} -> ${venv_dir}"
+    "${venv_dir}/bin/python" -m pip install --no-cache-dir --disable-pip-version-check \
+      --requirement "$req_file"
+    printf '%s\n' "$req_hash" > "$marker_file"
+  fi
+  chmod -R a+rX "$venv_dir"
+}
+
+deploy_icw_services() {
+  if ! detect_icw_python; then
+    return 0
+  fi
+
+  local icw_src="${REPO_DIR}/services/icw"
+  local ymicp_src="${REPO_DIR}/services/ymicp"
+  local icw_dir="${INSTALL_DIR}/icw"
+  local ymicp_dir="${INSTALL_DIR}/ymicp"
+
+  log "部署 ICW 后端到 ${icw_dir}（Python: ${ICW_PYTHON_BIN}）"
+  install -d -m 0755 "$icw_dir"
+  rm -rf "${icw_dir}/app.next" "${icw_dir}/migrations.next"
+  cp -a "${icw_src}/app" "${icw_dir}/app.next"
+  cp -a "${icw_src}/migrations" "${icw_dir}/migrations.next"
+  find "${icw_dir}/app.next" -type d -name '__pycache__' -exec rm -rf {} +
+  rm -rf "${icw_dir}/app.prev" "${icw_dir}/migrations.prev"
+  [[ -d "${icw_dir}/app" ]] && mv "${icw_dir}/app" "${icw_dir}/app.prev"
+  [[ -d "${icw_dir}/migrations" ]] && mv "${icw_dir}/migrations" "${icw_dir}/migrations.prev"
+  mv "${icw_dir}/app.next" "${icw_dir}/app"
+  mv "${icw_dir}/migrations.next" "${icw_dir}/migrations"
+  rm -rf "${icw_dir}/app.prev" "${icw_dir}/migrations.prev"
+  install -m 0644 "${icw_src}/requirements.txt" "${icw_dir}/requirements.txt"
+  install -m 0644 "${icw_src}/pyproject.toml" "${icw_dir}/pyproject.toml"
+  chmod -R a+rX "${icw_dir}/app" "${icw_dir}/migrations"
+
+  sync_pip_venv "$ICW_PYTHON_BIN" "${icw_dir}/venv" "${icw_dir}/requirements.txt" ".icw-requirements.sha256"
+
+  if [[ -d "${ymicp_src}/third_party/ICP_Query" ]]; then
+    log "部署 YMICP 侧车到 ${ymicp_dir}"
+    install -d -m 0755 "$ymicp_dir" "${ymicp_dir}/templates" "${ymicp_dir}/static" "${ymicp_dir}/routes" "${ymicp_dir}/logs"
+    cp -a "${ymicp_src}/third_party/ICP_Query/src/python/." "${ymicp_dir}/"
+    cp -a "${ymicp_src}/third_party/ICP_Query/templates/." "${ymicp_dir}/templates/"
+    cp -a "${ymicp_src}/third_party/ICP_Query/static/." "${ymicp_dir}/static/"
+    install -m 0644 "${ymicp_src}/third_party/ICP_Query/config.yml" "${ymicp_dir}/config.yml.dist"
+    if [[ ! -f "${ymicp_dir}/config.yml" ]]; then
+      install -m 0644 "${ymicp_src}/third_party/ICP_Query/config.yml" "${ymicp_dir}/config.yml"
+    fi
+    sed -i 's/^[[:space:]]*host:[[:space:]]*0\.0\.0\.0[[:space:]]*$/  host: 127.0.0.1/' "${ymicp_dir}/config.yml"
+    sed -i 's/retry_times: 10/retry_times: 3/' "${ymicp_dir}/config.yml"
+
+    install -m 0644 "${ymicp_src}/ymicp_jsl.py" "${ymicp_dir}/ymicp_jsl.py"
+    install -m 0644 "${ymicp_src}/ymicp_patched.py" "${ymicp_dir}/ymicp.py"
+    install -m 0644 "${ymicp_src}/query_routes_patched.py" "${ymicp_dir}/routes/query_routes.py"
+    install -m 0644 "${ymicp_src}/batch_routes_patched.py" "${ymicp_dir}/routes/batch_routes.py"
+    install -m 0644 "${icw_src}/app/icp_budget.py" "${ymicp_dir}/icp_budget.py"
+    install -m 0644 "${ymicp_src}/ymicp_icp_budget.py" "${ymicp_dir}/ymicp_icp_budget.py"
+    install -m 0644 "${ymicp_src}/requirements-ymicp.txt" "${ymicp_dir}/requirements-ymicp.txt"
+    find "$ymicp_dir" -type d -name '__pycache__' -exec rm -rf {} +
+    chmod -R a+rX "$ymicp_dir"
+
+    sync_pip_venv "$ICW_PYTHON_BIN" "${ymicp_dir}/venv" "${ymicp_dir}/requirements-ymicp.txt" ".ymicp-requirements.sha256"
+
+    if [[ "$(id -u)" -eq 0 ]]; then
+      chown -R "${SERVICE_USER}:${SERVICE_USER}" "$ymicp_dir"
+      chmod 0640 "${ymicp_dir}/config.yml"
+    fi
+  fi
+
+  prepare_icw_env
+  ICW_DEPLOYED=1
+  ICW_STATUS="ready"
+}
+
+generate_fernet_key() {
+  local icw_py="${INSTALL_DIR}/icw/venv/bin/python"
+  if [[ -x "$icw_py" ]]; then
+    "$icw_py" -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+    return 0
+  fi
+  "$ICW_PYTHON_BIN" -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'
+}
+
+prepare_icw_env() {
+  local runtime_env="${INSTALL_DIR}/runtime.env"
+  local icw_env="${INSTALL_DIR}/icw.env"
+  local ts
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+
+  local db_url=""
+  if [[ -f "$runtime_env" ]]; then
+    db_url="$(env_get_val "$runtime_env" "DATABASE_URL")"
+  fi
+  if [[ -z "$db_url" ]]; then
+    db_url="$DATABASE_URL"
+  fi
+
+  if [[ -f "$icw_env" ]]; then
+    cp -p "$icw_env" "${INSTALL_DIR}/backups/icw.env.${ts}"
+    chmod 0600 "${INSTALL_DIR}/backups/icw.env.${ts}"
+    log "检测到已有 icw.env，保留已有密钥与配置"
+  else
+    log "生成 ICW / YMICP 运行配置: ${icw_env}"
+    umask 077
+    : > "$icw_env"
+  fi
+
+  local proxy_secret=""
+  if env_has_key "$icw_env" "ICW_INTERNAL_PROXY_SECRET"; then
+    proxy_secret="$(env_get_val "$icw_env" "ICW_INTERNAL_PROXY_SECRET")"
+  elif [[ -f "$runtime_env" ]] && env_has_key "$runtime_env" "ICW_INTERNAL_PROXY_SECRET"; then
+    proxy_secret="$(env_get_val "$runtime_env" "ICW_INTERNAL_PROXY_SECRET")"
+  else
+    proxy_secret="$(random_hex 32)"
+  fi
+
+  local fernet_key=""
+  if ! env_has_key "$icw_env" "SUBDOMAIN_CREDENTIALS_KEY"; then
+    fernet_key="$(generate_fernet_key)"
+  fi
+
+  local ymicp_token=""
+  if ! env_has_key "$icw_env" "ICP_PROXY_CONTROL_TOKEN"; then
+    ymicp_token="$(random_hex 32)"
+  fi
+
+  local appended=0
+  local kv key
+  local pairs=(
+    "DATABASE_URL=${db_url}"
+    "ICW_DB_SCHEMA=icw"
+    "ICW_INTERNAL_PROXY_SECRET=${proxy_secret}"
+    "MIIT_API_URL=http://127.0.0.1:16181"
+    "YMICP_BASE_URL=http://127.0.0.1:16181"
+    "DATABASE_POOL_MIN_SIZE=1"
+  )
+  if [[ -n "$fernet_key" ]]; then
+    pairs+=("SUBDOMAIN_CREDENTIALS_KEY=${fernet_key}")
+  fi
+  if [[ -n "$ymicp_token" ]]; then
+    pairs+=("ICP_PROXY_CONTROL_TOKEN=${ymicp_token}")
+  fi
+
+  for kv in "${pairs[@]}"; do
+    key="${kv%%=*}"
+    if ! env_has_key "$icw_env" "$key"; then
+      if [[ "$appended" -eq 0 ]]; then
+        ensure_trailing_newline "$icw_env"
+      fi
+      printf '%s\n' "$kv" >> "$icw_env"
+      appended=1
+    fi
+  done
+
+  chmod 0600 "$icw_env"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    chown "${SERVICE_USER}:${SERVICE_USER}" "$icw_env"
+  fi
+
+  if [[ -f "$runtime_env" ]]; then
+    local rt_appended=0
+    for kv in \
+      "SCAN_ICW_UPSTREAM_URL=http://127.0.0.1:8000" \
+      "ICW_INTERNAL_PROXY_SECRET=${proxy_secret}"; do
+      key="${kv%%=*}"
+      if ! env_has_key "$runtime_env" "$key"; then
+        if [[ "$rt_appended" -eq 0 ]]; then
+          ensure_trailing_newline "$runtime_env"
+        fi
+        printf '%s\n' "$kv" >> "$runtime_env"
+        rt_appended=1
+      fi
+    done
+    chmod 0600 "$runtime_env"
+  fi
+}
+
+render_icw_systemd_unit() {
+  local template_name="$1"
+  local target_name="$2"
+  local template_file="${REPO_DIR}/deploy/systemd/${template_name}"
+  local unit_file="/etc/systemd/system/${target_name}"
+  [[ -f "$template_file" ]] || die "缺少 systemd 模板: ${template_file}"
+
+  log "写入 ICW systemd 单元: ${unit_file}"
+  sed \
+    -e "s|/opt/scan-platform|${INSTALL_DIR}|g" \
+    -e "s|^User=scanplatform$|User=${SERVICE_USER}|" \
+    -e "s|^Group=scanplatform$|Group=${SERVICE_USER}|" \
+    "$template_file" > "${unit_file}.next"
+  chmod 0644 "${unit_file}.next"
+  mv "${unit_file}.next" "$unit_file"
+}
+
+install_icw_systemd_units() {
+  if [[ "$ICW_DEPLOYED" -eq 0 ]]; then
+    return 0
+  fi
+  if [[ "$SKIP_SYSTEMD" -eq 1 ]]; then
+    log "已跳过 ICW / YMICP systemd 安装（--skip-systemd）"
+    return 0
+  fi
+  [[ "$(id -u)" -eq 0 ]] || die "安装 ICW systemd 服务需要 root 权限（或使用 --skip-systemd / --without-icw）"
+  require_cmd systemctl
+
+  if [[ -d "${INSTALL_DIR}/ymicp" ]]; then
+    render_icw_systemd_unit "shen-ymicp.service" "shen-ymicp.service"
+  fi
+  render_icw_systemd_unit "shen-icw-api.service" "shen-icw-api.service"
+  render_icw_systemd_unit "shen-icw-worker.service" "shen-icw-worker.service"
+
+  systemctl daemon-reload
+  if [[ -d "${INSTALL_DIR}/ymicp" ]]; then
+    systemctl enable shen-ymicp
+  fi
+  systemctl enable shen-icw-api shen-icw-worker
+
+  if [[ "$NO_START" -eq 1 ]]; then
+    log "已安装并启用 shen-icw-api / shen-icw-worker / shen-ymicp（未启动，--no-start）"
+    return 0
+  fi
+
+  if [[ -d "${INSTALL_DIR}/ymicp" ]]; then
+    log "启动/重启 YMICP 服务: shen-ymicp"
+    systemctl restart shen-ymicp
+  fi
+  log "启动/重启 ICW API 服务: shen-icw-api"
+  systemctl restart shen-icw-api
+  log "启动/重启 ICW Worker 服务: shen-icw-worker"
+  systemctl restart shen-icw-worker
+
+  if command -v curl >/dev/null 2>&1; then
+    local i icw_healthy=0
+    for i in $(seq 1 30); do
+      if curl -fsS --noproxy '*' --max-time 3 "http://127.0.0.1:8000/api/health" >/dev/null 2>&1; then
+        icw_healthy=1
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$icw_healthy" -eq 1 ]]; then
+      log "ICW API 健康检查通过: http://127.0.0.1:8000/api/health"
+    else
+      warn "ICW API 健康检查未就绪，请检查: journalctl -u shen-icw-api -n 100 --no-pager"
+    fi
   fi
 }
 
@@ -979,6 +1308,11 @@ print_summary() {
     agent_summary="已跳过 (--skip-local-agent)"
   fi
 
+  local icw_summary="${ICW_STATUS}"
+  if [[ "$ICW_DEPLOYED" -eq 1 ]]; then
+    icw_summary="已安装 (shen-icw-api, shen-icw-worker, shen-ymicp; 配置文件: ${INSTALL_DIR}/icw.env)"
+  fi
+
   cat <<EOF
 
 ============================================================
@@ -987,6 +1321,7 @@ Shen-Scan 平台部署完成
 访问地址:   ${access_url}
 安装目录:   ${INSTALL_DIR}
 运行配置:   ${env_file}（未包含任何云环境变量）
+信息收集:   ${icw_summary}
 本机 Agent: ${agent_summary}
 公开 CA:    ${INSTALL_DIR}/downloads/shen-scan-ca.crt
 下载目录:   ${INSTALL_DIR}/downloads
@@ -1009,9 +1344,11 @@ main() {
   prepare_tls_and_ca
   prepare_runtime_env
   deploy_artifacts
+  deploy_icw_services
   deploy_local_agent
   fix_ownership
   install_systemd_unit
+  install_icw_systemd_units
   install_local_agent_systemd_unit
   print_summary
 }
