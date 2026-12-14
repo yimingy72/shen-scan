@@ -1,4 +1,4 @@
-export type WebScanOptions = { passive: boolean; active: boolean; js_dom: boolean; screenshot: boolean }
+export type WebScanOptions = { passive: boolean; active: boolean; js_dom: boolean; screenshot: boolean; fingerprint_mode?: string }
 export type ScanSpeed = { scan_speed_profile: 'safe' | 'fast-nomiss' | 'custom'; port_rate_pps: number; port_wait_seconds: number; http_rate_profile: 'safe' | 'fast-nomiss' }
 
 export interface Run {
@@ -9,6 +9,7 @@ export interface Run {
   targets: string[]
   input_count?: number
   poc_enabled?: boolean
+  poc_rules_count?: number
   finding_count?: number
   verification_finding_count?: number
   discovery_match_count?: number
@@ -57,9 +58,18 @@ export interface Asset {
   rule_id?: string
   rule_name?: string
   rule_revision?: number
+  template_id?: string
+  content_sha256?: string
   engine?: string
+  engine_version?: string
   severity?: string
   finding_status?: string
+  matched_at?: string
+  host?: string
+  matcher_name?: string
+  matched_product?: string
+  extracted_results?: string[]
+  curl_command?: string
   evidence?: string
   source_target?: string
   id: string
@@ -196,6 +206,15 @@ export interface RunOverview {
   failures: { category: string; count: number }[]
   recent_failures: { id: string; target: string; stage: string; state: string; error: string; updated_at: string }[]
   target_alerts?: TargetAlerts
+  poc_summary?: {
+    poc_enabled: boolean
+    poc_rules_count: number
+    findings_total: number
+    findings_matched: number
+    findings_not_matched: number
+    findings_error: number
+    findings_incomplete: number
+  }
 }
 export type Snapshot<T> = { text: string; data: T }
 
@@ -318,7 +337,7 @@ export const formatTime = (value?: string) => {
 
 export type RuleKind = 'http' | 'port' | 'poc'
 export interface NucleiMetadata {
-  template_id: string; execution_profile?: string; content_sha256?: string; catalog_only?: boolean
+  template_id: string; execution_profile?: string; compatible_profile?: string; compatibility_reason?: string; content_sha256?: string; catalog_only?: boolean
   protocols?: string[]; raw?: boolean; capabilities?: string[]; request_count?: number
   purpose_class?: 'fingerprint' | 'vulnerability' | 'mixed' | 'unknown' | 'invalid'
   purpose_reasons?: string[]; risk_flags?: string[]
@@ -334,6 +353,8 @@ export interface LibraryRule {
   original?: unknown
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
   purpose?: string; verification?: Verification
+  cves?: string[]
+  http_basic_compatible?: boolean; compatibility_reason?: string; promoted?: boolean
   nuclei?: NucleiMetadata; execution_profile?: string; template_id?: string; content_sha256?: string
   purpose_class?: string; purpose_reasons?: string[]; purpose_risk_flags?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean
   fingerprint?: Record<string, unknown>; execution_available?: boolean; runtime_reason?: string
@@ -422,8 +443,10 @@ export interface LibraryOverviewData {
     matcher_rules_count: number; probes: ServiceProbeSpec[]
   }
   poc_templates: {
-    library_total: number; library_enabled: number; verification_count: number
-    upstream_catalog_total: number; upstream_vulnerability_count: number
+    library_total: number; library_enabled: number; library_disabled?: number
+    http_basic_total?: number; http_basic_enabled?: number
+    verification_count: number
+    upstream_catalog_total: number; upstream_vulnerability_count: number; upstream_compatible_count?: number
   }
   sources: SourceOverviewCard[]
   active_sync_job?: SyncJob | null

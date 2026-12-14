@@ -87,6 +87,11 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 			metadata.CatalogOnly = true
 			metadata.RuntimeReason = e.Error()
 		}
+	} else if _, compatErr := rulelib.AnalyzeNucleiOriginal(data); compatErr == nil {
+		metadata.CompatibleProfile = rulelib.NucleiExecutionProfileHTTPBasic
+		metadata.CompatibilityReason = "compatible"
+	} else {
+		metadata.CompatibilityReason = truncateSourceText(compatErr.Error(), 512)
 	}
 	metadata.PurposeClass = assessment.Class
 	metadata.PurposeReasons = assessment.Reasons

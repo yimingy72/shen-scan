@@ -516,32 +516,43 @@ const runAssetStatsLateral = `LEFT JOIN LATERAL (
 	   SELECT p.observation_id FROM poc_template_receipts p JOIN tasks pt ON pt.id=p.task_id WHERE pt.run_id=r.id
 	  ),
 	  valid AS (
-	   SELECT (a.observation->>'kind') kind,
+	   SELECT a.id, a.observed_at, (a.observation->>'kind') kind,
 	    (a.observation->>'kind'='http' AND t.accepted_attempt_no IS NOT NULL AND t.completion_id IS NOT NULL AND (a.id||chr(31)||t.id||chr(31)||t.accepted_attempt_no::text||chr(31)||t.completion_id) IN (SELECT k FROM browser_obs)) suppressed,
 	    CASE WHEN a.observation->>'kind'='poc' THEN a.observation->>'finding_status' END finding_status,
 	    CASE WHEN a.observation->>'kind'='poc' THEN COALESCE(NULLIF(a.observation->>'purpose',''),'discovery') END purpose,
+	    CASE WHEN a.observation->>'kind'='poc' AND COALESCE(a.observation->>'template_id','')<>'' AND COALESCE(a.observation->>'matched_at','')<>'' THEN (a.observation->>'template_id')||chr(31)||(a.observation->>'matched_at') END poc_dedup_key,
 	    CASE WHEN a.observation->>'kind'='port' AND COALESCE(a.observation->>'error','')='' THEN COALESCE(a.target_key,'<null>')||chr(31)||COALESCE(a.observation->>'port','<null>') END port_key,
 	    CASE WHEN a.observation->>'kind'='http' AND COALESCE((a.observation->>'status_code')::int,0)>0 THEN COALESCE(a.target_key,'<null>')||chr(31)||COALESCE(a.observation->>'url','<null>') END http_key
 	   FROM assets a JOIN tasks t ON t.id=a.task_id AND t.run_id=r.id
 	   LEFT JOIN receipt_ids rc ON rc.observation_id=a.id
 	   WHERE a.run_id=r.id AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR rc.observation_id IS NOT NULL)
+	  ),
+	  dedup_poc AS (
+	   SELECT DISTINCT ON (COALESCE(poc_dedup_key, id))
+	    finding_status, purpose
+	   FROM valid WHERE kind='poc'
+	   ORDER BY COALESCE(poc_dedup_key, id),
+	    CASE finding_status WHEN 'matched' THEN 0 WHEN 'not_matched' THEN 1 WHEN 'incomplete' THEN 2 ELSE 3 END,
+	    observed_at DESC, id DESC
 	  )
 	  SELECT count(*) FILTER(WHERE NOT suppressed) asset_count,
-	   count(*) FILTER(WHERE kind='poc' AND finding_status='matched') finding_count,
-	   count(*) FILTER(WHERE kind='poc' AND finding_status='matched' AND purpose='verification') verification_finding_count,
-	   count(*) FILTER(WHERE kind='poc' AND finding_status='matched' AND purpose='check') check_match_count,
-	   count(*) FILTER(WHERE kind='poc' AND finding_status='matched' AND purpose='discovery') discovery_match_count,
-	   count(*) FILTER(WHERE kind='poc') checked_count,
+	   (SELECT count(*) FILTER(WHERE finding_status='matched') FROM dedup_poc) finding_count,
+	   (SELECT count(*) FILTER(WHERE finding_status='matched' AND purpose='verification') FROM dedup_poc) verification_finding_count,
+	   (SELECT count(*) FILTER(WHERE finding_status='matched' AND purpose='check') FROM dedup_poc) check_match_count,
+	   (SELECT count(*) FILTER(WHERE finding_status='matched' AND purpose='discovery') FROM dedup_poc) discovery_match_count,
+	   (SELECT count(*) FROM dedup_poc) checked_count,
 	   count(DISTINCT port_key) open_port_count,
 	   count(DISTINCT http_key) http_count
 	  FROM valid
 	 ) ast ON true`
 
+const runPOCRulesCountExpr = `CASE WHEN r.poc_enabled AND jsonb_typeof(r.rules_snapshot->'poc')='array' THEN jsonb_array_length(r.rules_snapshot->'poc') ELSE 0 END`
+
 func runSelect(targets, runs string) string {
 	return `SELECT r.id,r.name,` + targets + `,r.modes,r.status,r.created_at,r.updated_at,
 	 COALESCE(ts.task_total,0),COALESCE(ts.task_done,0),COALESCE(ts.task_failed,0),COALESCE(ast.asset_count,0),r.error,
 	 COALESCE(tgs.target_count,0),COALESCE(ast.open_port_count,0),COALESCE(ast.http_count,0),COALESCE(tgs.target_done,0),jsonb_array_length(r.targets),
-	 r.poc_enabled,COALESCE(ast.finding_count,0),COALESCE(ast.verification_finding_count,0),COALESCE(ast.check_match_count,0),COALESCE(ast.discovery_match_count,0),COALESCE(ast.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
+	 r.poc_enabled,` + runPOCRulesCountExpr + `,COALESCE(ast.finding_count,0),COALESCE(ast.verification_finding_count,0),COALESCE(ast.check_match_count,0),COALESCE(ast.discovery_match_count,0),COALESCE(ast.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
 	 FROM ` + runs + ` r
 	 LEFT JOIN LATERAL (SELECT count(*) task_total,count(*) FILTER(WHERE state='completed') task_done,
 	  count(*) FILTER(WHERE state='failed') task_failed FROM tasks WHERE run_id=r.id) ts ON true
@@ -557,7 +568,7 @@ func scanRun(row rowScanner) (Run, error) {
 	var targets, scanOptions, scanSpeed []byte
 	err := row.Scan(&run.ID, &run.Name, &targets, &run.Modes, &run.Status, &run.CreatedAt, &run.UpdatedAt,
 		&run.TaskTotal, &run.TaskDone, &run.TaskFailed, &run.AssetCount, &run.Error, &run.TargetCount, &run.OpenPortCount, &run.HTTPCount, &run.TargetDone, &run.InputCount,
-		&run.POCEnabled, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed)
+		&run.POCEnabled, &run.POCRulesCount, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed)
 	if err == nil {
 		if len(scanSpeed) > 0 && string(scanSpeed) != "null" {
 			if err = json.Unmarshal(scanSpeed, &run.ScanSpeed); err != nil {
@@ -582,7 +593,7 @@ func (s *Server) loadRun(ctx context.Context, id string) (Run, error) {
 	run, err := scanRun(s.db.QueryRow(ctx, `SELECT r.id,r.name,r.targets,r.modes,r.status,r.created_at,r.updated_at,
 	 rs.task_total,rs.task_done,rs.task_failed,rs.asset_count,r.error,
 	 rs.target_count,rs.open_port_count,rs.http_count,rs.target_done,jsonb_array_length(r.targets),
-	 r.poc_enabled,rs.finding_count,rs.verification_finding_count,rs.check_match_count,rs.discovery_match_count,rs.checked_count,
+	 r.poc_enabled,`+runPOCRulesCountExpr+`,rs.finding_count,rs.verification_finding_count,rs.check_match_count,rs.discovery_match_count,rs.checked_count,
 	 r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
 	 FROM runs r JOIN run_summaries rs ON rs.run_id=r.id
 	 WHERE r.id=$1 AND r.status IN ('completed','partial','failed','cancelled') AND rs.run_status=r.status AND rs.run_updated_at=r.updated_at`, id))
@@ -642,7 +653,7 @@ func (s *Server) getRunPOCPolicy(w http.ResponseWriter, r *http.Request) {
 		}
 		selected = append(selected, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"poc_enabled": enabled, "policy": snapshot.POCPolicy,
+	writeJSON(w, http.StatusOK, map[string]any{"poc_enabled": enabled, "poc_rules_count": len(selected), "policy": snapshot.POCPolicy,
 		"explicit_rule_ids": snapshot.ExplicitPOCRuleIDs, "selected_rules": selected, "decisions": snapshot.POCDecisions})
 }
 
@@ -654,7 +665,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	query := `SELECT r.id,r.name,` + targets + `,r.modes,r.status,r.created_at,r.updated_at,
 	 COALESCE(rs.task_total,0),COALESCE(rs.task_done,0),COALESCE(rs.task_failed,0),COALESCE(rs.asset_count,0),r.error,
 	 COALESCE(rs.target_count,0),COALESCE(rs.open_port_count,0),COALESCE(rs.http_count,0),COALESCE(rs.target_done,0),jsonb_array_length(r.targets),
-	 r.poc_enabled,COALESCE(rs.finding_count,0),COALESCE(rs.verification_finding_count,0),COALESCE(rs.check_match_count,0),COALESCE(rs.discovery_match_count,0),COALESCE(rs.checked_count,0),
+	 r.poc_enabled,` + runPOCRulesCountExpr + `,COALESCE(rs.finding_count,0),COALESCE(rs.verification_finding_count,0),COALESCE(rs.check_match_count,0),COALESCE(rs.discovery_match_count,0),COALESCE(rs.checked_count,0),
 	 r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed',
 	 (rs.run_id IS NOT NULL AND r.status IN ('completed','partial','failed','cancelled') AND rs.run_status=r.status AND rs.run_updated_at=r.updated_at) AS cached
 	 FROM runs r
@@ -675,7 +686,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		var cached bool
 		err := rows.Scan(&run.ID, &run.Name, &targetsJSON, &run.Modes, &run.Status, &run.CreatedAt, &run.UpdatedAt,
 			&run.TaskTotal, &run.TaskDone, &run.TaskFailed, &run.AssetCount, &run.Error, &run.TargetCount, &run.OpenPortCount, &run.HTTPCount, &run.TargetDone, &run.InputCount,
-			&run.POCEnabled, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed, &cached)
+			&run.POCEnabled, &run.POCRulesCount, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed, &cached)
 		if err == nil {
 			if len(scanSpeed) > 0 && string(scanSpeed) != "null" {
 				err = json.Unmarshal(scanSpeed, &run.ScanSpeed)

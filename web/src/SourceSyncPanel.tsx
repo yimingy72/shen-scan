@@ -139,9 +139,9 @@ export function MergeFunnelStrip({ overview }: { overview?: LibraryOverviewData 
       </div>
       <div className="metric-card">
         <span>合并去重后统一指纹</span>
-        <b>{overview ? number(f?.merged_http_catalog) : '—'}</b>
+        <b>{overview ? number(f?.unique_http_catalog ?? f?.merged_http_catalog) : '—'}</b>
         <small>
-          精确去重 {number(f?.exact_duplicates || 0)}（{f?.dedup_rate_pct ?? 0}%）· 相似组 {number(f?.similar_records || 0)}
+          合并目录 {number(f?.merged_http_catalog || 0)} · 精确去重 {number(f?.exact_duplicates || 0)}（{f?.dedup_rate_pct ?? 0}%）· 相似组 {number(f?.similar_records || 0)}
         </small>
       </div>
       <div className="metric-card">

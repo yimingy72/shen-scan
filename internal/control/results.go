@@ -229,18 +229,32 @@ func buildHTTPResultQuery(facets string, activeExpr string) string {
   ORDER BY p.target_key,p.obs_url,p.id) FROM page p JOIN assets a ON a.id=p.id),'[]'::jsonb)`
 }
 
-const findingResultBase = `WITH findings AS (SELECT a.id,a.task_id,a.observed_at,a.target_key,
+const findingResultBase = `WITH raw_findings AS (SELECT a.id,a.task_id,a.observed_at,a.target_key,
   a.observation->>'finding_status' finding_status,
   a.observation->>'severity' severity,
-  COALESCE(NULLIF(a.observation->>'purpose',''),'discovery') purpose
+  COALESCE(NULLIF(a.observation->>'purpose',''),'discovery') purpose,
+  COALESCE(NULLIF(a.observation->>'template_id',''),'') template_id,
+  COALESCE(NULLIF(a.observation->>'matched_at',''),'') matched_at,
+  COALESCE(NULLIF(a.observation->>'matched_product',''),a.observation->>'product','') obs_product,
+  COALESCE(t.payload->'rule_triggers'->(a.observation->>'rule_id')->'matched_products',t.payload->'matched_products','[]'::jsonb) task_products
   FROM assets a JOIN tasks t ON t.id=a.task_id AND t.run_id=$1
   LEFT JOIN poc_template_receipts p ON p.observation_id=a.id
   WHERE a.run_id=$1 AND a.observation->>'kind'='poc'
   AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR p.observation_id IS NOT NULL)),
-	 filtered AS (SELECT f.* FROM findings f LEFT JOIN assets a ON a.id=f.id AND $4<>'' WHERE ($2='all' OR f.finding_status=$2)
-	 AND ($3='' OR f.severity=$3) AND ($4='' OR
-	 (a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'checks')::text ILIKE '%'||$4||'%' OR f.target_key ILIKE '%'||$4||'%')
-	 AND ($5='' OR f.purpose=$5))`
+ findings AS (SELECT DISTINCT ON (
+  CASE WHEN template_id<>'' AND matched_at<>'' THEN template_id ELSE id END,
+  CASE WHEN template_id<>'' AND matched_at<>'' THEN matched_at ELSE id END
+ ) id,task_id,observed_at,target_key,finding_status,severity,purpose,obs_product,task_products
+  FROM raw_findings
+  ORDER BY
+   CASE WHEN template_id<>'' AND matched_at<>'' THEN template_id ELSE id END,
+   CASE WHEN template_id<>'' AND matched_at<>'' THEN matched_at ELSE id END,
+   CASE finding_status WHEN 'matched' THEN 0 WHEN 'not_matched' THEN 1 WHEN 'incomplete' THEN 2 ELSE 3 END,
+   observed_at DESC,id DESC),
+ filtered AS (SELECT f.* FROM findings f LEFT JOIN assets a ON a.id=f.id AND $4<>'' WHERE ($2='all' OR f.finding_status=$2)
+  AND ($3='' OR f.severity=$3) AND ($4='' OR
+  (a.observation-'request_raw'-'response_raw'-'body_excerpt'-'headers'-'checks')::text ILIKE '%'||$4||'%' OR f.target_key ILIKE '%'||$4||'%')
+  AND ($5='' OR f.purpose=$5)`
 
 const targetResultPagePrefix = targetResults + `, page AS (SELECT * FROM filtered
  ORDER BY open_port_count DESC,http_count DESC,CASE WHEN target ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN string_to_array(target,'.')::int[] END NULLS LAST,target LIMIT $4 OFFSET $5)
@@ -310,7 +324,8 @@ const httpFacets = ` AND ($7='' OR a.observation->>'status_code'=$7 OR
 var httpResultPageQuery = buildHTTPResultQuery("", "$3<>''")
 var httpFacetedPageQuery = buildHTTPResultQuery(httpFacets, "$3<>'' OR $7<>'' OR $8<>'' OR $9<>'' OR $10<>''")
 
-const findingResultPageQuery = findingResultBase + `, page AS (SELECT id,task_id,observed_at,target_key FROM filtered ORDER BY observed_at DESC,id DESC LIMIT $6 OFFSET $7)
+func buildFindingResultQuery(productClause, extraSelect string) string {
+	return findingResultBase + productClause + `), page AS (SELECT id,task_id,observed_at,target_key FROM filtered ORDER BY observed_at DESC,id DESC LIMIT $6 OFFSET $7)
 	 SELECT (SELECT count(*) FROM filtered),count(*) FILTER(WHERE finding_status='matched'),
 	 count(*) FILTER(WHERE finding_status='not_matched'),count(*) FILTER(WHERE finding_status='error'),count(*) FILTER(WHERE finding_status='incomplete'),
 	 count(*) FILTER(WHERE finding_status='matched' AND purpose='verification'),
@@ -320,9 +335,16 @@ const findingResultPageQuery = findingResultBase + `, page AS (SELECT id,task_id
 	 jsonb_build_object('id',p.id,'run_id',$1::text,'source_target',p.target_key,'observed_at',p.observed_at,
 	 'evidence',split_part(COALESCE(a.observation->>'evidence',''),'; JSONL: ',1),
 	 'has_evidence',COALESCE(a.observation->>'evidence','')<>'',
+	 'matched_product',COALESCE(NULLIF(a.observation->>'matched_product',''),COALESCE(t.payload->'rule_triggers'->(a.observation->>'rule_id')->'matched_products'->>0,t.payload->'matched_products'->>0,'')),
 	 'matched_products',COALESCE(t.payload->'rule_triggers'->(a.observation->>'rule_id')->'matched_products',t.payload->'matched_products','[]'::jsonb),'trigger_reason',COALESCE(t.payload->'rule_triggers'->(a.observation->>'rule_id')->>'trigger_reason',t.payload->>'trigger_reason',''))
-	 ORDER BY p.observed_at DESC,p.id DESC) FROM page p JOIN assets a ON a.id=p.id JOIN tasks t ON t.id=p.task_id),'[]'::jsonb)
+	 ORDER BY p.observed_at DESC,p.id DESC) FROM page p JOIN assets a ON a.id=p.id JOIN tasks t ON t.id=p.task_id),'[]'::jsonb)` + extraSelect + `
 	 FROM findings`
+}
+
+var (
+	findingResultPageQuery   = buildFindingResultQuery("", "")
+	findingFilteredPageQuery = buildFindingResultQuery(" AND ($8='' OR f.obs_product ILIKE '%'||$8||'%' OR f.task_products::text ILIKE '%'||$8||'%')", `,jsonb_build_object('critical',count(*) FILTER(WHERE finding_status='matched' AND severity='critical'),'high',count(*) FILTER(WHERE finding_status='matched' AND severity='high'),'medium',count(*) FILTER(WHERE finding_status='matched' AND severity='medium'),'low',count(*) FILTER(WHERE finding_status='matched' AND severity='low'),'info',count(*) FILTER(WHERE finding_status='matched' AND severity='info'))`)
+)
 
 func (s *Server) requireResultRun(w http.ResponseWriter, r *http.Request) bool {
 	var exists bool
@@ -484,15 +506,17 @@ func (s *Server) listFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	product := strings.TrimSpace(r.URL.Query().Get("product"))
 	var total, matched, notMatched, failed, incomplete, verificationMatched, checkMatched, discoveryMatched int64
-	var items json.RawMessage
-	err = s.db.QueryRow(r.Context(), findingResultPageQuery, r.PathValue("id"), status, severity, query, purpose, limit, offset).Scan(
-		&total, &matched, &notMatched, &failed, &incomplete, &verificationMatched, &checkMatched, &discoveryMatched, &items)
+	var items, severityCounts json.RawMessage
+	err = s.db.QueryRow(r.Context(), findingFilteredPageQuery, r.PathValue("id"), status, severity, query, purpose, limit, offset, product).Scan(
+		&total, &matched, &notMatched, &failed, &incomplete, &verificationMatched, &checkMatched, &discoveryMatched, &items, &severityCounts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load findings failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total,
+		"severity_counts": severityCounts,
 		"summary": map[string]int64{"matched": matched, "not_matched": notMatched, "error": failed, "incomplete": incomplete,
 			"verification_matched": verificationMatched, "check_matched": checkMatched, "discovery_matched": discoveryMatched}})
 }
@@ -524,10 +548,16 @@ func (s *Server) getObservation(w http.ResponseWriter, r *http.Request) {
 	if raw := perRule.Triggers[item.RuleID]; len(raw) > 0 {
 		_ = json.Unmarshal(raw, &trace)
 	}
+	if len(item.MatchedProducts) == 0 && len(trace.MatchedProducts) > 0 {
+		item.MatchedProducts = trace.MatchedProducts
+	}
+	if item.MatchedProduct == "" && len(item.MatchedProducts) > 0 {
+		item.MatchedProduct = item.MatchedProducts[0]
+	}
 	writeJSON(w, 200, struct {
 		Asset
 		MatchedProducts     []string        `json:"matched_products,omitempty"`
 		TriggerReason       string          `json:"trigger_reason,omitempty"`
 		PositivePortReceipt json.RawMessage `json:"positive_port_receipt,omitempty"`
-	}{Asset: item, MatchedProducts: trace.MatchedProducts, TriggerReason: trace.TriggerReason, PositivePortReceipt: positiveReceipt})
+	}{Asset: item, MatchedProducts: item.MatchedProducts, TriggerReason: trace.TriggerReason, PositivePortReceipt: positiveReceipt})
 }

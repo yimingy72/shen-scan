@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
 )
 
@@ -242,26 +243,47 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	severity, err := libraryFilter(r.URL.Query().Get("severity"), "severity", "info", "low", "medium", "high", "critical")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	compatible, err := libraryFilter(r.URL.Query().Get("compatible"), "compatible", "true", "false")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	excludeKind, err := libraryFilter(r.URL.Query().Get("exclude_kind"), "exclude_kind", "http", "port", "poc")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	product := strings.TrimSpace(r.URL.Query().Get("product"))
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	const filtered = ` FROM rule_source_catalog WHERE source_id=$1 AND revision=$2 AND converter_version=$3
 		AND ($4='' OR rule->>'kind'=$4) AND ($5='' OR rule->>'engine'=$5)
 		AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
 		AND ($7='' OR rule->>'enabled'=$7) AND ($8='' OR rule::text ILIKE '%'||$8||'%')
 		AND ($9='' OR CASE WHEN COALESCE(rule#>>'{nuclei,runtime_reason}','')='' THEN 'available' ELSE 'catalog_only' END=$9)
-		AND ($10='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$10)`
-	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime, purposeClass}
+		AND ($10='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$10)
+		AND ($11='' OR lower(COALESCE(rule->>'severity','info'))=$11)
+		AND ($12='' OR ($12='true' AND COALESCE(rule#>>'{nuclei,compatible_profile}','')='http-basic-v1') OR ($12='false' AND COALESCE(rule#>>'{nuclei,compatible_profile}','')<>'http-basic-v1'))
+		AND ($13='' OR rule->>'kind'<>$13)
+		AND ($14='' OR COALESCE(rule->'applies_to','[]'::jsonb)::text ILIKE '%'||$14||'%' OR COALESCE(rule#>>'{nuclei,info,metadata,product}','') ILIKE '%'||$14||'%')`
+	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime, purposeClass, severity, compatible, excludeKind, product}
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, args...).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule source catalog failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,sanitized_fields`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $11 OFFSET $12`,
+	rows, err := s.db.Query(r.Context(), `SELECT rule,sanitized_fields`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $15 OFFSET $16`,
 		append(args, limit, offset)...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule source catalog failed")
 		return
 	}
 	defer rows.Close()
+	promotedSHAs, promotedPaths := s.loadPromotedSourceMarkers(r.Context(), sourceID)
 	items := make([]ruleSummary, 0, limit)
 	for rows.Next() {
 		var raw []byte
@@ -273,6 +295,9 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 		item := summarizeRule(rule, sourceID)
 		item.CatalogSanitizedFields = sanitizedFields
+		if rule.Upstream != nil && (promotedSHAs[rule.Upstream.SHA256] || promotedPaths[rule.Upstream.Path]) {
+			item.Promoted = true
+		}
 		items = append(items, item)
 	}
 	if err = rows.Err(); err != nil {
@@ -280,6 +305,32 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "revision": revision, "converter_version": converterVersion})
+}
+
+func (s *Server) loadPromotedSourceMarkers(ctx context.Context, sourceID string) (map[string]bool, map[string]bool) {
+	shas := map[string]bool{}
+	paths := map[string]bool{}
+	rows, err := s.db.Query(ctx, `SELECT COALESCE(rule#>>'{upstream,sha256}',''),COALESCE(rule#>>'{nuclei,content_sha256}',''),COALESCE(rule#>>'{upstream,path}','')
+		FROM rule_library WHERE deleted_at IS NULL AND (source_id=$1 OR rule#>>'{upstream,source_id}'=$1)`, sourceID)
+	if err != nil {
+		return shas, paths
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var upSHA, contentSHA, upPath string
+		if rows.Scan(&upSHA, &contentSHA, &upPath) == nil {
+			if upSHA != "" {
+				shas[upSHA] = true
+			}
+			if contentSHA != "" {
+				shas[contentSHA] = true
+			}
+			if upPath != "" {
+				paths[upPath] = true
+			}
+		}
+	}
+	return shas, paths
 }
 
 func (s *Server) getRuleSourceCatalogRule(w http.ResponseWriter, r *http.Request) {
@@ -306,16 +357,204 @@ func (s *Server) getRuleSourceCatalogRule(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if rule.Engine == "nuclei" && rule.Nuclei != nil && rule.Upstream != nil {
+		rev := rule.Upstream.Revision
+		if rev == "" {
+			rev = revision
+		}
 		var template []byte
 		if err = s.db.QueryRow(r.Context(), `SELECT data FROM rule_source_files WHERE source_id=$1 AND revision=$2 AND path=$3`,
-			rule.Upstream.SourceID, rule.Upstream.Revision, rule.Upstream.Path).Scan(&template); err != nil {
+			rule.Upstream.SourceID, rev, rule.Upstream.Path).Scan(&template); err != nil {
 			writeError(w, http.StatusInternalServerError, "load source catalog template failed")
 			return
 		}
 		rule.Template = string(template)
+		if rule.Kind == "poc" {
+			if _, compatErr := rulelib.AnalyzeNucleiOriginal(template); compatErr == nil {
+				rule.Nuclei.CompatibleProfile = rulelib.NucleiExecutionProfileHTTPBasic
+				rule.Nuclei.CompatibilityReason = "compatible"
+			} else {
+				rule.Nuclei.CompatibleProfile = ""
+				rule.Nuclei.CompatibilityReason = compatErr.Error()
+			}
+		}
+	}
+	summary := summarizeRule(rule, r.PathValue("id"))
+	promotedSHAs, promotedPaths := s.loadPromotedSourceMarkers(r.Context(), r.PathValue("id"))
+	if rule.Upstream != nil && (promotedSHAs[rule.Upstream.SHA256] || promotedPaths[rule.Upstream.Path]) {
+		summary.Promoted = true
 	}
 	writeJSON(w, http.StatusOK, struct {
 		rulelib.Rule
 		CatalogSanitizedFields []string `json:"catalog_sanitized_fields,omitempty"`
-	}{Rule: rule, CatalogSanitizedFields: sanitizedFields})
+		CVEs                   []string `json:"cves,omitempty"`
+		HTTPBasicCompatible    bool     `json:"http_basic_compatible"`
+		CompatibilityReason    string   `json:"compatibility_reason,omitempty"`
+		Promoted               bool     `json:"promoted,omitempty"`
+	}{
+		Rule:                   rule,
+		CatalogSanitizedFields: sanitizedFields,
+		CVEs:                   summary.CVEs,
+		HTTPBasicCompatible:    summary.HTTPBasicCompatible,
+		CompatibilityReason:    summary.CompatibilityReason,
+		Promoted:               summary.Promoted,
+	})
+}
+
+func (s *Server) promoteSourceCatalogRules(w http.ResponseWriter, r *http.Request) {
+	sourceID := r.PathValue("id")
+	var request struct {
+		Revision     string `json:"revision,omitempty"`
+		SkipExisting bool   `json:"skip_existing,omitempty"`
+		Items        []struct {
+			RuleID    string   `json:"rule_id"`
+			AppliesTo []string `json:"applies_to,omitempty"`
+			Enabled   bool     `json:"enabled"`
+		} `json:"items"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(request.Items) == 0 || len(request.Items) > 100 {
+		writeError(w, http.StatusBadRequest, "items must contain 1 to 100 catalog rules")
+		return
+	}
+	seenIDs := make(map[string]bool, len(request.Items))
+	for index := range request.Items {
+		request.Items[index].RuleID = strings.TrimSpace(request.Items[index].RuleID)
+		if request.Items[index].RuleID == "" {
+			writeError(w, http.StatusBadRequest, "each item requires a non-empty rule_id")
+			return
+		}
+		if seenIDs[request.Items[index].RuleID] {
+			writeError(w, http.StatusBadRequest, "duplicate catalog rule_id "+request.Items[index].RuleID)
+			return
+		}
+		seenIDs[request.Items[index].RuleID] = true
+	}
+	revision, converterVersion, err := s.sourceCatalogVersion(r.Context(), sourceID, request.Revision)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "rule source revision not found")
+		return
+	}
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	promoted := make([]ruleSummary, 0, len(request.Items))
+	skipped := 0
+	for _, item := range request.Items {
+		var raw []byte
+		err = tx.QueryRow(r.Context(), `SELECT rule FROM rule_source_catalog WHERE source_id=$1 AND revision=$2 AND converter_version=$3 AND id=$4`,
+			sourceID, revision, converterVersion, item.RuleID).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "source catalog rule not found: "+item.RuleID)
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "load source catalog rule failed")
+			return
+		}
+		var catalogRule rulelib.Rule
+		if json.Unmarshal(raw, &catalogRule) != nil || catalogRule.Upstream == nil {
+			writeError(w, http.StatusInternalServerError, "decode source catalog rule failed")
+			return
+		}
+		if catalogRule.Kind != "poc" || (catalogRule.Nuclei != nil && catalogRule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
+			writeError(w, http.StatusBadRequest, "fingerprint templates cannot be promoted as PoC rules: "+item.RuleID)
+			return
+		}
+		rev := catalogRule.Upstream.Revision
+		if rev == "" {
+			rev = revision
+		}
+		var template []byte
+		err = tx.QueryRow(r.Context(), `SELECT data FROM rule_source_files WHERE source_id=$1 AND revision=$2 AND path=$3`,
+			catalogRule.Upstream.SourceID, rev, catalogRule.Upstream.Path).Scan(&template)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "source catalog template file not found: "+item.RuleID)
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "load source catalog template failed")
+			return
+		}
+		products := item.AppliesTo
+		if len(products) == 0 {
+			products = catalogRule.AppliesTo
+		}
+		rule, parseErr := rulelib.ParseNucleiOriginalWithProducts(string(template), products)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("catalog rule %s is not http-basic-v1 compatible: %v", item.RuleID, parseErr))
+			return
+		}
+		rule.Enabled = item.Enabled
+		rule.Source = catalogRule.Source
+		rule.Upstream = &rulelib.Upstream{
+			SourceID: catalogRule.Upstream.SourceID,
+			Revision: rev,
+			Path:     catalogRule.Upstream.Path,
+			SHA256:   catalogRule.Upstream.SHA256,
+		}
+		assessment := pocpolicy.Annotate(&rule)
+		if assessment.Blocked {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("catalog rule %s blocked by PoC policy: %s", item.RuleID, assessment.BlockReason))
+			return
+		}
+		if _, err = refreshRulePurpose(&rule); err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("catalog rule %s purpose refresh failed: %v", item.RuleID, err))
+			return
+		}
+		if err = rulelib.Validate(rule); err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("catalog rule %s invalid: %v", item.RuleID, err))
+			return
+		}
+		if err = validateRuleRuntimeState(rule); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		var existingRevision int
+		var deletedAt *string
+		err = tx.QueryRow(r.Context(), `SELECT (rule->>'revision')::int, deleted_at::text FROM rule_library WHERE id=$1 FOR UPDATE`, rule.ID).Scan(&existingRevision, &deletedAt)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusInternalServerError, "check existing PoC rule failed")
+			return
+		}
+		restoring := err == nil
+		if restoring && deletedAt == nil {
+			if request.SkipExisting {
+				skipped++
+				continue
+			}
+			writeError(w, http.StatusConflict, "PoC rule already exists in library: "+rule.ID)
+			return
+		}
+		if restoring {
+			rule.Revision = existingRevision + 1
+		}
+		encoded, _ := json.Marshal(rule)
+		hash := sourceRuleHash(rule)
+		if restoring {
+			_, err = tx.Exec(r.Context(), `UPDATE rule_library SET rule=$2,deleted_at=NULL,seed_version=$3,source_id=$4,upstream_hash=$5,
+				local_modified=false,enabled_override=CASE WHEN $6 THEN true ELSE NULL END,upstream_retired=false,updated_at=now() WHERE id=$1`,
+				rule.ID, encoded, currentRuleSeedVersion, sourceID, hash, rule.Enabled)
+		} else {
+			_, err = tx.Exec(r.Context(), `INSERT INTO rule_library(id,rule,seed_version,source_id,upstream_hash,enabled_override) VALUES($1,$2,$3,$4,$5,$6)`,
+				rule.ID, encoded, currentRuleSeedVersion, sourceID, hash, rule.Enabled)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "save promoted PoC rule failed")
+			return
+		}
+		summary := summarizeRule(rule, sourceID)
+		summary.Promoted = true
+		promoted = append(promoted, summary)
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"items": promoted, "count": len(promoted), "skipped_count": skipped})
 }

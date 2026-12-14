@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { App, Button, Drawer, Input, Pagination, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
-import { DownloadOutlined, ImportOutlined } from '@ant-design/icons'
+import { useEffect, useState } from 'react'
+import { Alert, App, Button, Drawer, Input, Pagination, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
+import { CheckCircleOutlined, DownloadOutlined, ImportOutlined } from '@ant-design/icons'
 import { ApiClient, type LibraryRule } from './api'
 import { LoadError, NoData, number, useLoad } from './ui'
+import { useDebouncedValue } from './useLoad'
+import { Severity, severityNames } from './RuleBadges'
 
 export interface Upstream { source_id: string; revision: string; path: string; sha256: string }
 export interface OriginalRule extends Omit<LibraryRule, 'engine'> {
@@ -15,14 +17,73 @@ export function saveBlob(filename: string, blob: Blob) {
 export async function downloadSource(api: ApiClient, id: string) {
   saveBlob(`shen-${id}-upstream.zip`, await api.blob(`/library/sources/${encodeURIComponent(id)}/export`))
 }
-export function UpstreamCatalog({ api, open, close, imported }: { api: ApiClient; open: boolean; close: () => void; imported: () => void }) {
+
+const purposeClassLabels: Record<string, { label: string; color?: string }> = {
+  fingerprint: { label: '产品识别', color: 'cyan' },
+  vulnerability: { label: '漏洞证据', color: 'volcano' },
+  mixed: { label: '混合用途', color: 'gold' },
+  unknown: { label: '待确认', color: undefined },
+  invalid: { label: '无效模板', color: 'error' },
+}
+
+export function NucleiUpstreamCatalogPanel({
+  api,
+  active = true,
+  mode = 'all',
+  onPromoted,
+}: {
+  api: ApiClient
+  active?: boolean
+  mode?: 'all' | 'poc'
+  onPromoted: () => void
+}) {
   const { message } = App.useApp()
-  const [purposeClass, setPurposeClass] = useState(''); const [query, setQuery] = useState(''); const [purpose, setPurpose] = useState(''); const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState(''); const [busy, setBusy] = useState(false); const [importing, setImporting] = useState(false)
+  const [purposeClass, setPurposeClass] = useState('')
+  const [severity, setSeverity] = useState('')
+  const [compatible, setCompatible] = useState(mode === 'poc' ? 'true' : '')
+  const [productDraft, setProductDraft] = useState('')
+  const [draft, setDraft] = useState('')
+  const query = useDebouncedValue(draft.trim())
+  const product = useDebouncedValue(productDraft.trim())
+  const [purpose, setPurpose] = useState('')
+  const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState('')
+  const [selectedRows, setSelectedRows] = useState<OriginalRule[]>([])
+  const [promoteProducts, setPromoteProducts] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [promoting, setPromoting] = useState(false)
+
   const prefix = '/library/sources/nuclei-templates'
-  const data = useLoad<{ items: OriginalRule[]; total: number; revision: string }>(api, open ? `${prefix}/catalog?${new URLSearchParams({ q: query, purpose, purpose_class: purposeClass, limit: '50', offset: String((page - 1) * 50) })}` : null)
+  const params = new URLSearchParams({
+    q: query,
+    purpose: mode === 'poc' ? '' : purpose,
+    purpose_class: purposeClass,
+    severity,
+    compatible,
+    product,
+    ...(mode === 'poc' ? { exclude_kind: 'http' } : {}),
+    limit: '50',
+    offset: String((page - 1) * 50),
+  })
+  const data = useLoad<{ items: OriginalRule[]; total: number; revision: string }>(api, active ? `${prefix}/catalog?${params}` : null)
   const detail = useLoad<OriginalRule>(api, selected ? `${prefix}/catalog/${encodeURIComponent(selected)}?revision=${encodeURIComponent(data.data?.revision || '')}` : null)
-  const download = async () => { setBusy(true); try { await downloadSource(api, 'nuclei-templates') } catch (e) { message.error(e instanceof Error ? e.message : '下载失败') } finally { setBusy(false) } }
+
+  useEffect(() => {
+    if (detail.data) {
+      setPromoteProducts(detail.data.applies_to || [])
+    } else {
+      setPromoteProducts([])
+    }
+  }, [detail.data])
+
+  useEffect(() => {
+    setSelectedRows([])
+  }, [query, purpose, purposeClass, severity, compatible, product, page])
+
+  const download = async () => {
+    setBusy(true)
+    try { await downloadSource(api, 'nuclei-templates') } catch (e) { message.error(e instanceof Error ? e.message : '下载失败') } finally { setBusy(false) }
+  }
   const raw = async () => {
     if (!detail.data?.upstream) return
     try { const ref = detail.data.upstream; const blob = await api.blob(`${prefix}/files/raw?${new URLSearchParams({ revision: ref.revision, path: ref.path })}`); saveBlob(ref.path.split('/').pop() || 'template.yaml', blob) }
@@ -30,28 +91,237 @@ export function UpstreamCatalog({ api, open, close, imported }: { api: ApiClient
   }
   const importFingerprint = async () => {
     if (detail.data?.nuclei?.execution_profile !== 'fingerprint-http-v1' || detail.data.kind !== 'http') return
-    setImporting(true)
+    setPromoting(true)
     try {
       const original = { ...detail.data, enabled: false }
       delete original.catalog_sanitized_fields
       await api.request('/library/import', { method: 'POST', body: JSON.stringify({ format: 'json', content: JSON.stringify(original) }) })
-      message.success('已保留来源与原文导入 HTTP 指纹库，默认禁用'); imported()
-    } catch (e) { message.error(e instanceof Error ? e.message : '导入失败') } finally { setImporting(false) }
+      message.success('已保留来源与原文导入 HTTP 指纹库，默认禁用')
+      onPromoted()
+    } catch (e) { message.error(e instanceof Error ? e.message : '导入失败') } finally { setPromoting(false) }
   }
-  return <><Drawer title="Nuclei 上游原库" open={open} onClose={close} size={1180}>
-    <div className="filter-bar"><Select aria-label="上游规则用途" value={purpose} onChange={v => { setPurpose(v); setPage(1) }} style={{ width: 145 }} options={[{ value: '', label: '全部用途' }, { value: 'discovery', label: '产品发现' }, { value: 'verification', label: '漏洞模板' }, { value: 'check', label: '其他检查' }]} /><Select aria-label="模板分类" value={purposeClass} onChange={v => { setPurposeClass(v); setPage(1) }} style={{ width: 140 }} options={[{value: '', label: '全部分类'}, {value: 'fingerprint', label: '产品识别'}, {value: 'vulnerability', label: '漏洞检查'}, {value: 'mixed', label: '混合用途'}, {value: 'unknown', label: '用途未确认'}]} /><Input.Search aria-label="搜索上游规则" placeholder="名称、ID、标签、产品" onSearch={v => { setQuery(v.trim()); setPage(1) }} allowClear className="result-search" /><span className="bar-spacer" /><Button icon={<DownloadOutlined />} loading={busy} disabled={!data.data?.revision} onClick={() => void download()}>下载原库 ZIP</Button></div>
-    <div className="compact-note">此处保留已同步的上游原文。兼容的产品识别模板可在原文详情中导入指纹库，默认禁用；漏洞与其他检查按各自执行范围处理。</div>
+
+  const promotePoCs = async (items: { rule_id: string; applies_to?: string[]; enabled: boolean }[], skipExisting = false) => {
+    setPromoting(true)
+    try {
+      const res = await api.request<{ count: number; skipped_count?: number }>(`${prefix}/catalog/promote`, {
+        method: 'POST',
+        body: JSON.stringify({ revision: data.data?.revision || undefined, skip_existing: skipExisting, items }),
+      })
+      const msg = items.length === 1
+        ? (items[0].enabled ? '已加入并启用 PoC 模板' : '已加入 PoC 库（默认禁用）')
+        : `已导入 ${res.count} 条 PoC 模板${res.skipped_count ? `（跳过 ${res.skipped_count} 条已存在）` : ''}${items[0]?.enabled ? '并启用' : '（默认禁用）'}`
+      message.success(msg)
+      setSelectedRows([])
+      onPromoted()
+      void data.reload()
+      if (selected) setSelected('')
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '加入 PoC 库失败')
+    } finally {
+      setPromoting(false)
+    }
+  }
+
+  const clearFilters = () => {
+    setPurpose('')
+    setPurposeClass('')
+    setSeverity('')
+    setCompatible('')
+    setProductDraft('')
+    setDraft('')
+    setPage(1)
+  }
+
+  return <>
+    <div className="filter-bar" style={{ flexWrap: 'wrap' }}>
+      {mode === 'all' && (
+        <Select aria-label="上游规则用途" value={purpose} onChange={v => { setPurpose(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部用途' }, { value: 'discovery', label: '产品发现' }, { value: 'verification', label: '漏洞模板' }, { value: 'check', label: '其他检查' }]} />
+      )}
+      <Select aria-label="兼容状态" value={compatible} onChange={v => { setCompatible(v); setPage(1) }} style={{ width: 155 }} options={[{ value: '', label: '全部兼容性' }, { value: 'true', label: 'http-basic-v1 兼容' }, { value: 'false', label: '暂不支持执行' }]} />
+      <Select aria-label="风险级别" value={severity} onChange={v => { setSeverity(v); setPage(1) }} style={{ width: 115 }} options={[{ value: '', label: '全部级别' }, ...Object.entries(severityNames).map(([value, label]) => ({ value, label }))]} />
+      <Select aria-label="模板分类" value={purposeClass} onChange={v => { setPurposeClass(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部分类' }, ...(mode === 'all' ? [{ value: 'fingerprint', label: '产品识别' }] : []), { value: 'vulnerability', label: '漏洞检查' }, { value: 'mixed', label: '混合用途' }, { value: 'unknown', label: '用途未确认' }]} />
+      <Input aria-label="筛选产品" placeholder="关联产品" value={productDraft} allowClear onChange={e => { setProductDraft(e.target.value); setPage(1) }} style={{ width: 130 }} />
+      <Input.Search aria-label="搜索上游规则" placeholder="名称、ID、CVE、标签或路径" value={draft} onChange={e => setDraft(e.target.value)} onSearch={v => { setDraft(v.trim()); setPage(1) }} allowClear className="result-search" style={{ maxWidth: 260 }} />
+      <Button icon={<DownloadOutlined />} loading={busy} disabled={!data.data?.revision} onClick={() => void download()}>下载原库 ZIP</Button>
+    </div>
+    <div className="compact-note" style={{ paddingInline: 12 }}>
+      上游同步目录全部保持 <span className="mono">catalog_only / pending_review</span>（<span className="mono">enabled=false</span>），绝不自动执行。仅通过 <span className="mono">http-basic-v1</span> 静态只读校验（GET/HEAD、最多 3 个静态路径、明确产品绑定）的模板可由管理员显式审核加入 PoC 库。
+      {(purpose || purposeClass || severity || compatible || product || query) && <> <Button type="link" size="small" onClick={clearFilters}>清空筛选</Button></>}
+    </div>
+    {!!selectedRows.length && (
+      <div className="library-selection">
+        <span>已选 <b>{number(selectedRows.length)}</b> 条兼容模板</span>
+        <Button size="small" type="text" onClick={() => setSelectedRows([])}>清空选择</Button>
+        <span className="bar-spacer" />
+        <Button size="small" loading={promoting} onClick={() => void promotePoCs(selectedRows.map(r => ({ rule_id: r.id, applies_to: r.applies_to, enabled: false })), true)}>批量加入 PoC 库（默认禁用）</Button>
+        <Button size="small" type="primary" loading={promoting} onClick={() => void promotePoCs(selectedRows.map(r => ({ rule_id: r.id, applies_to: r.applies_to, enabled: true })), true)}>批量加入并启用 PoC</Button>
+      </div>
+    )}
     <LoadError error={data.error} retry={() => void data.reload()} />
-    <Table<OriginalRule> rowKey="id" size="small" tableLayout="fixed" dataSource={data.data?.items || []} loading={data.loading && !data.data} pagination={false} scroll={{ x: 1000 }} locale={{ emptyText: <NoData text="请先完成 Nuclei 规则源更新" /> }} columns={[
-      { title: '原始规则', key: 'name', width: 320, render: (_, rule) => <div className="name-cell"><button className="text-link strong" onClick={() => setSelected(rule.id)}>{rule.name}</button><Tooltip title={rule.id}><span className="cell-secondary mono line-clamp">{rule.id}</span></Tooltip></div> },
-      { title: '用途 / 级别', key: 'kind', width: 150, render: (_, rule) => <Space size={3} wrap><Tooltip title={rule.purpose_reasons?.join(' · ')}><Tag>{rule.purpose_class === 'mixed' ? '混合用途' : rule.purpose_class === 'unknown' ? '用途未确认' : rule.purpose === 'discovery' ? '识别' : rule.purpose === 'verification' ? '漏洞' : '检查'}</Tag></Tooltip><Tag color={['critical', 'high'].includes(rule.severity) ? 'error' : rule.severity === 'medium' ? 'warning' : undefined}>{rule.severity}</Tag></Space> },
-      { title: '关联产品', key: 'products', width: 160, render: (_, rule) => <Tooltip title={rule.applies_to?.join(' · ')}><span className="line-clamp">{rule.applies_to?.join(' · ') || '未声明'}</span></Tooltip> },
-      { title: '来源路径', key: 'path', width: 240, render: (_, rule) => <Tooltip title={rule.upstream?.path}><span className="mono line-clamp">{rule.upstream?.path || '—'}</span></Tooltip> },
-      { title: '状态', key: 'policy', width: 140, render: (_, rule) => <Tooltip title={[rule.runtime_reason, ...(rule.execution_risk_flags || [])].filter(Boolean).join(' · ') || (rule.purpose === 'discovery' ? '可导入 HTTP 产品识别库，启用后参与指纹识别' : '执行范围由对应检查策略决定')}><Tag>{rule.execution_available ? rule.purpose === 'discovery' ? '可导入识别库' : '可按策略执行' : '已同步 · 仅目录'}</Tag></Tooltip> },
-      { title: '', key: 'detail', width: 70, render: (_, rule) => <Button type="link" size="small" onClick={() => setSelected(rule.id)}>原文</Button> },
-    ]} />
+    <Table<OriginalRule>
+      rowKey="id"
+      size="small"
+      tableLayout="fixed"
+      rowSelection={{
+        selectedRowKeys: selectedRows.map(r => r.id),
+        onChange: (_, rows) => setSelectedRows(rows.filter(Boolean).slice(0, 100)),
+        getCheckboxProps: r => ({
+          disabled: r.kind !== 'poc' || !r.http_basic_compatible || !r.applies_to?.length || !!r.promoted,
+          'aria-label': `选择上游模板 ${r.name}`,
+        }),
+      }}
+      dataSource={data.data?.items || []}
+      loading={data.loading && !data.data}
+      pagination={false}
+      scroll={{ x: 1180 }}
+      locale={{ emptyText: <NoData text="没有匹配的上游模板（请确认已完成 Nuclei 规则源同步或调整筛选条件）" /> }}
+      columns={[
+        {
+          title: '上游模板', key: 'name', width: 290, render: (_, rule) => (
+            <div className="name-cell">
+              <button className="text-link strong" onClick={() => setSelected(rule.id)}>{rule.name}</button>
+              <Space size={4} wrap>
+                {rule.cves?.slice(0, 2).map(cve => <Tag key={cve} color="magenta">{cve}</Tag>)}
+                {rule.promoted && <Tag color="success">已入库</Tag>}
+              </Space>
+              <Tooltip title={rule.upstream?.path || rule.id}><span className="cell-secondary mono line-clamp">{rule.template_id || rule.id} · {rule.upstream?.path || '—'}</span></Tooltip>
+            </div>
+          ),
+        },
+        {
+          title: '用途 / 级别 / 风险', key: 'kind', width: 175, render: (_, rule) => {
+            const cls = purposeClassLabels[rule.purpose_class || 'unknown'] || { label: rule.purpose_class || '未知' }
+            return (
+              <Space size={4} wrap>
+                <Tooltip title={rule.purpose_reasons?.join(' · ')}><Tag color={cls.color}>{cls.label}</Tag></Tooltip>
+                <Severity value={rule.severity} />
+                {rule.execution_risk_flags?.slice(0, 2).map(flag => <Tag key={flag} color="warning">{flag}</Tag>)}
+              </Space>
+            )
+          },
+        },
+        {
+          title: '关联产品', key: 'products', width: 155, render: (_, rule) => rule.applies_to?.length ? (
+            <Tooltip title={rule.applies_to.join(' · ')}><span className="tag-list">{rule.applies_to.slice(0, 2).map(p => <Tag key={p}>{p}</Tag>)}{rule.applies_to.length > 2 && <Tag>+{rule.applies_to.length - 2}</Tag>}</span></Tooltip>
+          ) : <span className="muted">未声明（审核时指定）</span>,
+        },
+        {
+          title: 'http-basic-v1 兼容性', key: 'compat', width: 185, render: (_, rule) => (
+            rule.kind === 'http' ? (
+              <Tag color="cyan">HTTP 指纹模板（隔离）</Tag>
+            ) : rule.http_basic_compatible ? (
+              <Tooltip title={rule.applies_to?.length ? '符合静态只读子集，可安全入库执行' : '模板语法兼容，需在审核弹窗绑定产品后入库'}>
+                <Tag color="success" icon={<CheckCircleOutlined />}>兼容 · 可审核入库</Tag>
+              </Tooltip>
+            ) : (
+              <Tooltip title={rule.compatibility_reason || rule.runtime_reason || '超出 http-basic-v1 静态只读范围'}>
+                <Tag>不支持 · 仅目录</Tag>
+              </Tooltip>
+            )
+          ),
+        },
+        {
+          title: '状态', key: 'policy', width: 120, render: (_, rule) => (
+            <Tag>{rule.promoted ? '已加入 PoC 库' : 'pending_review'}</Tag>
+          ),
+        },
+        {
+          title: '操作', key: 'detail', width: 180, render: (_, rule) => (
+            <Space size={4}>
+              <Button type="link" size="small" onClick={() => setSelected(rule.id)}>预览与审核</Button>
+              {rule.kind === 'poc' && rule.http_basic_compatible && !rule.promoted && (
+                <Tooltip title={rule.applies_to?.length ? '直接加入并启用该 PoC 模板' : '缺少产品绑定，请点击“预览与审核”指定关联产品'}>
+                  <Button
+                    type="link"
+                    size="small"
+                    disabled={!rule.applies_to?.length || promoting}
+                    onClick={() => void promotePoCs([{ rule_id: rule.id, applies_to: rule.applies_to, enabled: true }])}
+                  >
+                    加入并启用
+                  </Button>
+                </Tooltip>
+              )}
+            </Space>
+          ),
+        },
+      ]}
+    />
     <div className="table-pagination"><span>{number(data.data?.total)} 条原始规则 <span className="mono muted">{data.data?.revision.slice(0, 12)}</span></span><Pagination size="small" current={page} pageSize={50} total={data.data?.total || 0} showSizeChanger={false} onChange={setPage} /></div>
-  </Drawer><Drawer title={detail.data?.name || '原始模板'} open={!!selected} onClose={() => setSelected('')} size={850} loading={detail.loading && !detail.data}>
-    <LoadError error={detail.error} retry={() => void detail.reload()} />{detail.data && <><div className="rule-source-toolbar"><Typography.Text className="mono" copyable>{detail.data.nuclei?.template_id || detail.data.id}</Typography.Text><Space>{detail.data.kind === 'http' && detail.data.nuclei?.execution_profile === 'fingerprint-http-v1' && <Button icon={<ImportOutlined />} loading={importing} onClick={() => void importFingerprint()}>导入 HTTP 指纹库</Button>}<Button icon={<DownloadOutlined />} onClick={() => void raw()}>下载原文</Button></Space></div><div className="compact-note mono">{detail.data.upstream?.path}</div><Space wrap>{detail.data.nuclei?.protocols?.map(value => <Tag key={value}>{value}</Tag>)}{detail.data.nuclei?.default_disabled_reason && <Tag color="warning">{detail.data.nuclei.default_disabled_reason}</Tag>}</Space><Tabs items={[{ key: 'yaml', label: 'YAML 原文', children: <Input.TextArea aria-label="上游 YAML 原文" className="mono rule-code" value={detail.data.template} readOnly rows={30} spellCheck={false} /> }, { key: 'metadata', label: '元信息', children: <pre className="evidence-block">{JSON.stringify({ upstream: detail.data.upstream, nuclei: detail.data.nuclei }, null, 2)}</pre> }]} /></>}
-  </Drawer></>
+    <Drawer title={detail.data?.name || '原始模板审核'} open={!!selected} onClose={() => setSelected('')} size={860} destroyOnHidden loading={detail.loading && !detail.data}>
+      <LoadError error={detail.error} retry={() => void detail.reload()} />
+      {detail.data && <>
+        <div className="rule-source-toolbar" style={{ flexWrap: 'wrap' }}>
+          <Space wrap>
+            <Typography.Text className="mono" copyable>{detail.data.nuclei?.template_id || detail.data.id}</Typography.Text>
+            <Severity value={detail.data.severity} />
+            {detail.data.cves?.map(cve => <Tag key={cve} color="magenta">{cve}</Tag>)}
+            {detail.data.promoted && <Tag color="success">已入库</Tag>}
+          </Space>
+          <Space wrap>
+            {detail.data.kind === 'http' && detail.data.nuclei?.execution_profile === 'fingerprint-http-v1' && (
+              <Button icon={<ImportOutlined />} loading={promoting} onClick={() => void importFingerprint()}>导入 HTTP 指纹库</Button>
+            )}
+            {detail.data.kind === 'poc' && detail.data.http_basic_compatible && !detail.data.promoted && (
+              <>
+                <Button
+                  icon={<ImportOutlined />}
+                  loading={promoting}
+                  disabled={!promoteProducts.length}
+                  onClick={() => void promotePoCs([{ rule_id: detail.data!.id, applies_to: promoteProducts, enabled: false }])}
+                >
+                  加入 PoC 库（默认禁用）
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<CheckCircleOutlined />}
+                  loading={promoting}
+                  disabled={!promoteProducts.length}
+                  onClick={() => void promotePoCs([{ rule_id: detail.data!.id, applies_to: promoteProducts, enabled: true }])}
+                >
+                  加入并启用 PoC
+                </Button>
+              </>
+            )}
+            <Button icon={<DownloadOutlined />} onClick={() => void raw()}>下载原文</Button>
+          </Space>
+        </div>
+        <div className="compact-note mono">{detail.data.upstream?.path} · SHA-256 {detail.data.upstream?.sha256?.slice(0, 16)}…</div>
+        {detail.data.kind === 'poc' && (
+          <Alert
+            className="inline-alert"
+            showIcon
+            type={detail.data.http_basic_compatible ? 'success' : 'warning'}
+            title={detail.data.http_basic_compatible ? 'http-basic-v1 兼容性校验通过（GET/HEAD、≤3 静态同源请求）' : '该模板超出 http-basic-v1 静态只读范围，仅保留目录浏览'}
+            description={detail.data.http_basic_compatible ? (detail.data.execution_risk_flags?.length ? `风险标记：${detail.data.execution_risk_flags.join(', ')}（入库后需显式手动指定或复核）` : '无高危执行标记；入库并启用后可按指纹精准匹配执行') : (detail.data.compatibility_reason || detail.data.runtime_reason)}
+          />
+        )}
+        {detail.data.kind === 'poc' && detail.data.http_basic_compatible && !detail.data.promoted && (
+          <div className="fp-provenance-box" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <strong>关联产品绑定（applies_to，必填）</strong>
+              <span className="muted">PoC 仅对命中对应产品的 HTTP 资产派发，绝不无条件遍历目标</span>
+            </div>
+            <Select
+              mode="tags"
+              tokenSeparators={[',']}
+              aria-label="绑定关联产品"
+              placeholder="输入或确认产品名，例如 minio、nacos、grafana"
+              value={promoteProducts}
+              onChange={vals => setPromoteProducts(vals.map(v => v.trim()).filter(Boolean))}
+              style={{ width: '100%' }}
+            />
+          </div>
+        )}
+        <Space wrap style={{ marginBottom: 8 }}>{detail.data.nuclei?.protocols?.map(value => <Tag key={value}>{value}</Tag>)}{detail.data.nuclei?.default_disabled_reason && <Tag color="warning">{detail.data.nuclei.default_disabled_reason}</Tag>}</Space>
+        <Tabs items={[{ key: 'yaml', label: 'YAML 原文', children: <Input.TextArea aria-label="上游 YAML 原文" className="mono rule-code" value={detail.data.template} readOnly rows={26} spellCheck={false} /> }, { key: 'metadata', label: '元信息与兼容性详情', children: <pre className="evidence-block">{JSON.stringify({ upstream: detail.data.upstream, nuclei: detail.data.nuclei, http_basic_compatible: detail.data.http_basic_compatible, compatibility_reason: detail.data.compatibility_reason, purpose_reasons: detail.data.purpose_reasons }, null, 2)}</pre> }]} />
+      </>}
+    </Drawer>
+  </>
+}
+
+export function UpstreamCatalog({ api, open, close, imported }: { api: ApiClient; open: boolean; close: () => void; imported: () => void }) {
+  return <Drawer title="Nuclei 上游原库（catalog_only / pending_review）" open={open} onClose={close} size={1220} destroyOnHidden>
+    <NucleiUpstreamCatalogPanel api={api} active={open} mode="all" onPromoted={imported} />
+  </Drawer>
 }

@@ -85,7 +85,7 @@ export function ResultsPage({ api, runs, runId, selectRun, reloadRuns, copyRun, 
   if (query !== previousQuery) { setPreviousQuery(query); setPage(1) }
   const tabs = [
     ['overview', '任务概览'], ['targets', '资产 / 端口'], ['http', 'HTTP 端点'], ['screenshots', '截图画廊'],
-    ...(run?.poc_enabled ? [['poc', `PoC 检查 · ${number(run.finding_count)}`]] : []), ['logs', '失败记录'],
+    ...(run?.poc_enabled ? [['poc', `漏洞发现 · ${number(run.finding_count)}`]] : []), ['logs', '失败记录'],
   ]
   return <>
     <div className="page-bar results-bar"><h1>任务工作区</h1><Select className="run-picker" showSearch optionFilterProp="label" aria-label="选择扫描任务" placeholder="选择扫描任务" value={runId || undefined} onChange={selectRun} options={[...runs, ...(run && !runs.some(r => r.id === run.id) ? [run] : [])].map(r => ({ label: r.name, value: r.id }))} />{run && <Status value={run.status} />}<span className="bar-spacer" />{run && <><RunActions api={api} run={run} changed={() => { reloadRuns(); void live.reload(); void result.reload() }} /><TaskTools key={run.id} api={api} run={run} copy={copyRun} deleted={deletedRun} /><Button type="text" onClick={() => setInfo(true)}>任务信息</Button></>}<Refresh onClick={() => { void result.reload(); void live.reload(); reloadRuns() }} loading={result.loading} /></div>

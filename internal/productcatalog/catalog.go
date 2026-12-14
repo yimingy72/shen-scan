@@ -31,6 +31,11 @@ var aliases = map[string]string{
 	"nifi": "cpe:/a:apache:nifi", "apache nifi": "cpe:/a:apache:nifi",
 	"hadoop": "cpe:/a:apache:hadoop", "apache hadoop": "cpe:/a:apache:hadoop",
 	"aspnet": "cpe:/a:microsoft:asp.net", "asp net": "cpe:/a:microsoft:asp.net", "asp.net": "cpe:/a:microsoft:asp.net",
+	"alibaba nacos": "product:nacos", "nacos": "product:nacos",
+	"minio": "product:minio",
+	"shiro": "product:shiro", "apache shiro": "product:shiro",
+	"weblogic": "product:weblogic", "oracle weblogic": "product:weblogic",
+	"struts": "product:struts2", "struts2": "product:struts2", "apache struts": "product:struts2", "apache struts2": "product:struts2",
 }
 
 var numericVersion = regexp.MustCompile(`^v?([0-9]+(?:\.[0-9]+){0,7})$`)

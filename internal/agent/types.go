@@ -133,6 +133,13 @@ type Observation struct {
 	Engine            string                  `json:"engine,omitempty"`
 	Severity          string                  `json:"severity,omitempty"`
 	FindingStatus     string                  `json:"finding_status,omitempty"`
+	MatchedAt         string                  `json:"matched_at,omitempty"`
+	Host              string                  `json:"host,omitempty"`
+	MatcherName       string                  `json:"matcher_name,omitempty"`
+	MatchedProduct    string                  `json:"matched_product,omitempty"`
+	MatchedProducts   []string                `json:"matched_products,omitempty"`
+	ExtractedResults  []string                `json:"extracted_results,omitempty"`
+	CurlCommand       string                  `json:"curl_command,omitempty"`
 	Evidence          string                  `json:"evidence,omitempty"`
 	Checks            []rulelib.CheckEvidence `json:"checks,omitempty"`
 	Error             string                  `json:"error,omitempty"`

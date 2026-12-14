@@ -54,9 +54,13 @@ type portServiceOverview struct {
 type pocTemplatesOverview struct {
 	LibraryTotal               int64 `json:"library_total"`
 	LibraryEnabled             int64 `json:"library_enabled"`
+	LibraryDisabled            int64 `json:"library_disabled"`
+	HTTPBasicTotal             int64 `json:"http_basic_total"`
+	HTTPBasicEnabled           int64 `json:"http_basic_enabled"`
 	VerificationCount          int64 `json:"verification_count"`
 	UpstreamCatalogTotal       int64 `json:"upstream_catalog_total"`
 	UpstreamVulnerabilityCount int64 `json:"upstream_vulnerability_count"`
+	UpstreamCompatibleCount    int64 `json:"upstream_compatible_count"`
 }
 
 type sourceSubEngineSummary struct {
@@ -127,12 +131,16 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		COUNT(*) FILTER (WHERE rule->>'kind'='port'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND NOT (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='http-basic-v1' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule->>'purpose'='verification')
 		FROM rule_library WHERE deleted_at IS NULL`).Scan(
 		&httpLibTotal, &httpLibEnabled, &httpLibActiveCapable, &httpWappTotal, &httpWappEnabled,
 		&httpCatalogOnly, &httpLocalMod, &httpLocalOverride, &httpLocalCustom,
 		&portMatchersCount,
-		&pocStats.LibraryTotal, &pocStats.LibraryEnabled, &pocStats.VerificationCount,
+		&pocStats.LibraryTotal, &pocStats.LibraryEnabled, &pocStats.LibraryDisabled,
+		&pocStats.HTTPBasicTotal, &pocStats.HTTPBasicEnabled, &pocStats.VerificationCount,
 	)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load library overview failed")
@@ -252,6 +260,14 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 			}
 			card.EnabledCount = enabledBySource[src.ID]
 			card.LocalOverrides = localOverridesBySource[src.ID]
+			if src.Revision != "" {
+				var compatCount int64
+				if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM rule_source_catalog c
+					JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
+					WHERE c.source_id=$1 AND c.rule->>'kind'='poc' AND c.rule#>>'{nuclei,compatible_profile}'='http-basic-v1'`, src.ID).Scan(&compatCount); err == nil {
+					pocStats.UpstreamCompatibleCount = compatCount
+				}
+			}
 		}
 		if src.Incremental != nil {
 			for subID, counts := range src.Incremental.Result.Sources {

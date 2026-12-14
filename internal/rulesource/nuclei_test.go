@@ -235,6 +235,36 @@ http:
 	if poc.Kind != "poc" || !poc.Nuclei.CatalogOnly || poc.Nuclei.RuntimeReason == "" {
 		t.Fatalf("PoC template must remain catalog_only: %+v", poc)
 	}
+	if poc.Nuclei.CompatibleProfile != rulelib.NucleiExecutionProfileHTTPBasic || poc.Nuclei.CompatibilityReason != "compatible" {
+		t.Fatalf("compatible http-basic-v1 PoC metadata missing: %+v", poc.Nuclei)
+	}
+}
+
+func TestConvertNucleiMarksUnsupportedPoCReason(t *testing.T) {
+	unsupportedTemplate := []byte(`id: acme-dns-cve
+info:
+  name: Acme DNS Check
+  author: tester
+  severity: medium
+  tags: cve,dns
+dns:
+  - name: "{{FQDN}}"
+    type: A
+`)
+	catalog, err := ConvertNuclei(map[string][]byte{
+		"LICENSE.md":                  []byte(testMITLicense),
+		"dns/acme-dns-cve.yaml":       unsupportedTemplate,
+	})
+	if err != nil || len(catalog.Rules) != 1 {
+		t.Fatalf("unexpected catalog: len=%d err=%v", len(catalog.Rules), err)
+	}
+	r := catalog.Rules[0]
+	if r.Enabled || !r.Nuclei.CatalogOnly {
+		t.Fatalf("unsupported rule must stay catalog_only and disabled: %+v", r)
+	}
+	if r.Nuclei.CompatibleProfile != "" || r.Nuclei.CompatibilityReason == "" {
+		t.Fatalf("expected non-empty compatibility reason and empty CompatibleProfile, got %+v", r.Nuclei)
+	}
 }
 
 func TestConvertOfficialNucleiArchive(t *testing.T) {
