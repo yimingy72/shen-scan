@@ -1,0 +1,490 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import { chromium } from 'playwright-core'
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_BIN,
+    '/opt/google/chrome/google-chrome',
+    ...(process.env.PATH || '').split(delimiter).map(dir => join(dir, 'google-chrome')),
+  ].filter(Boolean)
+  return candidates.find(p => existsSync(p))
+}
+
+async function maybeShot(page, name) {
+  const dir = process.env.PREVIEW_DIR
+  if (!dir) return
+  mkdirSync(dir, { recursive: true })
+  await page.screenshot({ path: join(dir, name), fullPage: false })
+}
+
+test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run default OFF, and findings evidence drawer', { timeout: 90000 }, async t => {
+  const executablePath = findChrome()
+  if (!executablePath) {
+    t.skip('requires google-chrome on PATH or CHROME_BIN')
+    return
+  }
+
+  let server, browser
+  try {
+    server = await createServer({
+      root: fileURLToPath(new URL('../', import.meta.url)),
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    await server.listen()
+    const { port } = server.httpServer.address()
+
+    browser = await chromium.launch({
+      executablePath,
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 960 } })
+    const page = await context.newPage()
+
+    // Stateful mock backend covering PoC curation -> run creation -> findings -> evidence drawer
+    const promoteRequests = []
+    const batchEnableRequests = []
+    const createRunRequests = []
+
+    const libraryRules = [
+      {
+        id: 'poc-existing-disabled',
+        kind: 'poc',
+        purpose: 'verification',
+        name: 'Benign Nacos Config Check',
+        description: 'Fixture Nacos check in local library',
+        engine: 'nuclei',
+        severity: 'high',
+        tags: ['nacos'],
+        applies_to: ['Nacos'],
+        enabled: false,
+        builtin: false,
+        revision: 2,
+        updated_at: '2026-12-14T04:00:00Z',
+        source: 'custom',
+        http_basic_compatible: true,
+        compatibility_reason: 'compatible',
+        nuclei: {
+          template_id: 'benign-nacos-fixture',
+          execution_profile: 'http-basic-v1',
+          catalog_only: false,
+          compatible_profile: 'http-basic-v1',
+          compatibility_reason: 'compatible',
+        },
+        template: 'id: benign-nacos-fixture\ninfo:\n  name: Benign Nacos Config Check\n  severity: high\n',
+      },
+    ]
+
+    const upstreamCatalog = [
+      {
+        id: 'src-nuclei-benign-minio',
+        kind: 'poc',
+        purpose: 'check',
+        name: 'Benign MinIO Fixture Check',
+        description: 'Detects benign X-Shen-Test-Fixture header on mock MinIO endpoint',
+        engine: 'nuclei',
+        severity: 'high',
+        tags: ['cve', 'minio'],
+        applies_to: ['MinIO'],
+        cves: ['CVE-2026-0001'],
+        enabled: false,
+        promoted: false,
+        http_basic_compatible: true,
+        compatibility_reason: 'compatible',
+        nuclei: {
+          template_id: 'benign-minio-fixture',
+          catalog_only: true,
+          compatible_profile: 'http-basic-v1',
+          compatibility_reason: 'compatible',
+          purpose_class: 'vulnerability',
+        },
+        template: `id: benign-minio-fixture\ninfo:\n  name: Benign MinIO Fixture Check\n  author: shen-test\n  severity: high\n  metadata:\n    product: minio\nhttp:\n  - method: GET\n    path:\n      - "{{BaseURL}}/health"\n    matchers:\n      - type: word\n        part: header\n        words:\n          - "X-Shen-Test-Fixture: benign-ok"\n`,
+      },
+      {
+        id: 'src-nuclei-dns-unsupported',
+        kind: 'poc',
+        purpose: 'check',
+        name: 'Benign DNS Unsupported Entry',
+        description: 'Unsupported DNS protocol template stays catalog_only',
+        engine: 'nuclei',
+        severity: 'medium',
+        tags: ['dns'],
+        applies_to: [],
+        enabled: false,
+        promoted: false,
+        http_basic_compatible: false,
+        compatibility_reason: 'dns protocol not supported in http-basic-v1',
+        nuclei: {
+          template_id: 'benign-dns-entry',
+          catalog_only: true,
+          compatibility_reason: 'dns protocol not supported in http-basic-v1',
+          purpose_class: 'unknown',
+        },
+      },
+    ]
+
+    const runs = [
+      {
+        id: 'run-1',
+        name: 'benign-poc-verification',
+        status: 'completed',
+        targets: ['127.0.0.1'],
+        target_count: 1,
+        input_count: 1,
+        open_port_count: 1,
+        http_count: 1,
+        asset_count: 1,
+        task_failed: 0,
+        finding_count: 1,
+        poc_checked_count: 1,
+        poc_enabled: true,
+        poc_rules_count: 1,
+        modes: ['port', 'http'],
+        created_at: '2026-12-14T04:10:00Z',
+        web_scan_options: { passive: true, active: true, js_dom: true, screenshot: false, fingerprint_mode: 'fast-v1' },
+      },
+    ]
+
+    const findings = [
+      {
+        id: 'obs-poc-1',
+        run_id: 'run-1',
+        kind: 'poc',
+        target: '127.0.0.1',
+        ip: '127.0.0.1',
+        port: 9000,
+        scheme: 'http',
+        url: 'http://127.0.0.1:9000/health',
+        matched_at: 'http://127.0.0.1:9000/health',
+        host: 'http://127.0.0.1:9000',
+        title: 'Benign MinIO Fixture Check',
+        template_id: 'benign-minio-fixture',
+        rule_id: 'poc-benign-minio-fixture',
+        rule_name: 'Benign MinIO Fixture Check',
+        rule_revision: 1,
+        trigger_reason: 'product_match',
+        matcher_name: 'fixture-header',
+        matched_product: 'MinIO',
+        matched_products: ['MinIO'],
+        extracted_results: ['benign-extracted-token'],
+        curl_command: "curl -X 'GET' 'http://127.0.0.1:9000/health'",
+        severity: 'high',
+        purpose: 'verification',
+        finding_status: 'matched',
+        evidence: 'Header X-Shen-Test-Fixture: benign-ok matched',
+        request_raw: 'GET /health HTTP/1.1\r\nHost: 127.0.0.1:9000\r\n\r\n',
+        response_raw: 'HTTP/1.1 200 OK\r\nX-Shen-Test-Fixture: benign-ok\r\n\r\ntoken=benign-extracted-token',
+        observed_at: '2026-12-14T04:12:00Z',
+        technologies: [{ name: 'MinIO', source: 'nuclei-poc' }],
+      },
+    ]
+
+    await page.addInitScript(() => {
+      sessionStorage.setItem('scan-platform-connection', JSON.stringify({ base: '/api', token: 'test-token' }))
+      sessionStorage.setItem('scan-platform-last-run', 'run-1')
+    })
+
+    await page.route('**/api/**', async route => {
+      const url = new URL(route.request().url())
+      const path = url.pathname.replace(/^\/api/, '')
+      const method = route.request().method()
+      const json = (status, data) =>
+        route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
+
+      if (path === '/worker-pool') {
+        return json(200, { enabled: true, desired_workers: 1, pool_workers: 0, online_workers: 1, busy_workers: 0 })
+      }
+      if (path === '/health' || path === '/system/status') {
+        return json(200, { status: 'ok', version: 'test' })
+      }
+      if (path === '/workers') {
+        return json(200, { items: [], total: 0 })
+      }
+      if (path === '/runs' && method === 'GET') {
+        return json(200, { items: runs, total: runs.length })
+      }
+      if (path === '/runs' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        createRunRequests.push(body)
+        const created = {
+          id: `run-${runs.length + 1}`,
+          name: body.name || 'new-run',
+          status: 'queued',
+          targets: ['127.0.0.1'],
+          target_count: 1,
+          input_count: 1,
+          open_port_count: 0,
+          http_count: 0,
+          asset_count: 0,
+          task_failed: 0,
+          finding_count: 0,
+          poc_checked_count: 0,
+          poc_enabled: !!body.poc_enabled,
+          poc_rules_count: body.poc_enabled ? libraryRules.filter(r => r.enabled).length : 0,
+          modes: body.modes || ['port', 'http'],
+          created_at: new Date().toISOString(),
+          web_scan_options: body.web_scan_options,
+        }
+        runs.unshift(created)
+        return json(201, created)
+      }
+      if (path === '/runs/run-1') {
+        return json(200, runs[0])
+      }
+      if (path === '/runs/run-1/overview') {
+        return json(200, {
+          run: runs[0],
+          workers_online: 1,
+          active_tasks: 0,
+          stages: [
+            { stage: 'port', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
+            { stage: 'service', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
+            { stage: 'http', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
+            { stage: 'browser', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
+            { stage: 'poc', total: 1, queued: 0, running: 0, completed: 1, failed: 0, cancelled: 0 },
+          ],
+          poc_summary: { total: 1, queued: 0, running: 0, completed: 1, failed: 0, findings_matched: 1 },
+          findings: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
+        })
+      }
+      if (path === '/runs/run-1/assets') {
+        return json(200, { items: [], total: 0 })
+      }
+      if (path === '/runs/run-1/findings') {
+        const q = (url.searchParams.get('q') || '').toLowerCase()
+        const product = (url.searchParams.get('product') || '').toLowerCase()
+        const sev = (url.searchParams.get('severity') || '').toLowerCase()
+        const filtered = findings.filter(f => {
+          if (sev && f.severity !== sev) return false
+          if (product && !(f.matched_products || []).some(p => p.toLowerCase().includes(product))) return false
+          if (q && !`${f.title} ${f.template_id} ${f.matched_at}`.toLowerCase().includes(q)) return false
+          return true
+        })
+        return json(200, {
+          items: filtered,
+          total: filtered.length,
+          summary: { matched: filtered.length, error: 0, not_matched: 0, incomplete: 0 },
+          severity_counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
+        })
+      }
+      if (path === '/observations/obs-poc-1' || path === '/runs/run-1/observations/obs-poc-1') {
+        return json(200, findings[0])
+      }
+      if (path === '/runs/run-1/poc-policy') {
+        return json(200, { enabled: true, mode: 'product_match', rule_ids: [], poc_rules_count: 1 })
+      }
+      if (path === '/library/overview') {
+        const libEnabled = libraryRules.filter(r => r.enabled).length
+        const libDisabled = libraryRules.length - libEnabled
+        return json(200, {
+          http_total: 10,
+          http_enabled: 10,
+          port_total: 5,
+          port_enabled: 5,
+          poc_total: libraryRules.length,
+          poc_enabled: libEnabled,
+          poc_templates: {
+            library_total: libraryRules.length,
+            library_enabled: libEnabled,
+            library_disabled: libDisabled,
+            http_basic_total: libraryRules.length,
+            http_basic_enabled: libEnabled,
+            verification_count: libraryRules.length,
+            upstream_catalog_total: upstreamCatalog.length,
+            upstream_vulnerability_count: upstreamCatalog.length,
+            upstream_compatible_count: upstreamCatalog.filter(r => r.http_basic_compatible).length,
+          },
+          sources: [
+            {
+              id: 'nuclei-templates',
+              name: 'Nuclei Templates',
+              kind: 'nuclei_catalog',
+              repository: 'https://github.com/projectdiscovery/nuclei-templates',
+              status: 'ready',
+              revision: 'rev-test-0001',
+              updated_at: '2026-12-14T04:00:00Z',
+              local_overrides: 0,
+              merged_contribution: 0,
+              dedup_shared: 0,
+              enabled_count: 0,
+              stats: { total: upstreamCatalog.length, accepted: upstreamCatalog.length },
+              ir_breakdown: { catalog_only: upstreamCatalog.length },
+              catalog_count: upstreamCatalog.length,
+              catalog_total: upstreamCatalog.length,
+            },
+          ],
+          merge_funnel: {
+            raw_source_total: 100,
+            merged_http_catalog: 100,
+            unique_http_catalog: 80,
+            exact_duplicate_groups: 10,
+            exact_duplicates_merged: 20,
+            similar_groups: 2,
+            executable_http_ir_count: 75,
+            catalog_only_count: upstreamCatalog.length,
+          },
+          port_service: {
+            engine: 'go-fastpath-v1',
+            active_probes_count: 32,
+            passive_tls_parsers_count: 21,
+            total_native_capabilities: 53,
+            distinct_services_count: 46,
+            matcher_rules_count: 5,
+            probes: [],
+          },
+        })
+      }
+      if (path === '/library/products') {
+        return json(200, { items: ['MinIO', 'Nacos', 'Nginx'] })
+      }
+      if (path === '/library' && method === 'GET') {
+        const kind = url.searchParams.get('kind') || 'http'
+        if (kind !== 'poc') return json(200, { items: [], total: 0 })
+        const en = url.searchParams.get('enabled') || ''
+        const items = libraryRules.filter(r => (en === '' ? true : String(r.enabled) === en))
+        return json(200, {
+          items,
+          total: items.length,
+          purpose_counts: { verification: items.length, discovery: 0, check: 0 },
+          poc_counts: {
+            total: libraryRules.length,
+            enabled: libraryRules.filter(r => r.enabled).length,
+            disabled: libraryRules.filter(r => !r.enabled).length,
+            http_basic_v1: libraryRules.length,
+            native: 0,
+            verification: libraryRules.length,
+            discovery: 0,
+            check: 0,
+          },
+        })
+      }
+      if (path === '/library/batch-enable' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        batchEnableRequests.push(body)
+        let updated = 0
+        for (const item of body.items || []) {
+          const rule = libraryRules.find(r => r.id === item.id)
+          if (rule) {
+            rule.enabled = !!body.enabled
+            rule.revision += 1
+            updated += 1
+          }
+        }
+        return json(200, { updated_count: updated, items: libraryRules })
+      }
+      if (path === '/library/sources/nuclei-templates/catalog' && method === 'GET') {
+        const compat = url.searchParams.get('compatible')
+        const items = upstreamCatalog.filter(r => {
+          if (compat === 'true') return r.http_basic_compatible
+          if (compat === 'false') return !r.http_basic_compatible
+          return true
+        })
+        return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '6' })
+      }
+      if (path.startsWith('/library/sources/nuclei-templates/catalog/src-') && method === 'GET') {
+        const id = path.split('/').pop()
+        const found = upstreamCatalog.find(r => r.id === id)
+        return json(found ? 200 : 404, found || { error: 'not found' })
+      }
+      if (path === '/library/sources/nuclei-templates/catalog/promote' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        promoteRequests.push(body)
+        const promoted = []
+        for (const item of body.items || []) {
+          const src = upstreamCatalog.find(r => r.id === item.rule_id)
+          if (!src) continue
+          src.promoted = true
+          const created = {
+            ...src,
+            id: `poc-promoted-${src.nuclei.template_id}`,
+            kind: 'poc',
+            purpose: 'check',
+            enabled: !!item.enabled,
+            applies_to: item.applies_to || src.applies_to,
+            revision: 1,
+            source: 'nuclei-templates',
+            nuclei: { ...src.nuclei, catalog_only: false, execution_profile: 'http-basic-v1' },
+          }
+          if (!libraryRules.some(r => r.id === created.id)) {
+            libraryRules.unshift(created)
+          }
+          promoted.push(created)
+        }
+        return json(201, { items: promoted, count: promoted.length, skipped_count: 0 })
+      }
+      if (path === '/library/sync-status') {
+        return json(200, { sources: [] })
+      }
+      return json(200, { items: [], total: 0 })
+    })
+
+    await page.goto(`http://127.0.0.1:${port}/#library`, { waitUntil: 'networkidle' })
+
+    // 1. Go to 漏洞 PoC 模板 tab
+    await page.getByRole('tab', { name: /漏洞 PoC 模板/ }).click()
+    await page.getByText('已启用可执行 PoC').waitFor()
+    await page.getByText('上游 http-basic-v1 兼容').waitFor()
+    await maybeShot(page, '01-library-poc-tab.png')
+
+    // 2. Switch to 上游待审核目录, open YAML & compatibility drawer, promote & enable
+    await page.getByText(/上游待审核目录 \(2\)/).click()
+    await page.getByText('Benign MinIO Fixture Check').waitFor()
+    await page.getByRole('button', { name: '预览与审核' }).first().click()
+    await page.getByText('关联产品绑定（applies_to，必填）').waitFor()
+    await maybeShot(page, '02-upstream-promote-drawer.png')
+
+    await page.getByRole('button', { name: '加入并启用 PoC' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(promoteRequests.length, 1)
+    assert.equal(promoteRequests[0].items[0].rule_id, 'src-nuclei-benign-minio')
+    assert.equal(promoteRequests[0].items[0].enabled, true)
+
+    // 3. Switch to 已入库未启用, select existing rule, batch enable
+    await page.getByText(/已入库未启用 \(1\)/).click()
+    await page.getByText('Benign Nacos Config Check').waitFor()
+    await page.getByRole('checkbox', { name: '选择 Benign Nacos Config Check' }).check()
+    await page.getByRole('button', { name: '批量启用' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(batchEnableRequests.length, 1)
+    assert.equal(batchEnableRequests[0].enabled, true)
+    assert.equal(batchEnableRequests[0].items[0].id, 'poc-existing-disabled')
+
+    // 4. Open 新建任务 modal: verify PoC switch default OFF + live count, then toggle ON
+    await page.getByRole('button', { name: '扫描任务' }).click()
+    await page.getByRole('button', { name: /新建任务/ }).click()
+    await page.getByText(/当前已启用 2 条兼容 PoC/).waitFor()
+    const pocSwitch = page.getByRole('switch', { name: '漏洞验证 (PoC)' })
+    assert.equal(await pocSwitch.getAttribute('aria-checked'), 'false')
+    await maybeShot(page, '03-create-run-poc.png')
+
+    await pocSwitch.click()
+    assert.equal(await pocSwitch.getAttribute('aria-checked'), 'true')
+    await page.getByPlaceholder('例如：生产环境巡检').fill('verify-closed-loop')
+    await page.getByPlaceholder(/192\.0\.2\.10/).fill('127.0.0.1')
+    await page.getByRole('button', { name: '创建任务' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(createRunRequests.length, 1)
+    assert.equal(createRunRequests[0].poc_enabled, true)
+
+    // 5. Inspect run-1 Overview + Findings + EvidenceDrawer
+    await page.getByRole('button', { name: '扫描任务' }).click()
+    await page.getByRole('button', { name: 'benign-poc-verification', exact: true }).click()
+    await page.getByText('漏洞发现 (PoC)').waitFor()
+    await page.getByRole('button', { name: /漏洞发现 · 1/ }).click()
+    await page.getByText('benign-minio-fixture').waitFor()
+    await page.getByText('fixture-header').waitFor()
+    await page.getByRole('button', { name: '详情' }).first().click()
+    await page.getByText('benign-extracted-token', { exact: true }).waitFor()
+    await page.getByText("curl -X 'GET' 'http://127.0.0.1:9000/health'").waitFor()
+    await maybeShot(page, '04-run-findings-drawer.png')
+  } finally {
+    await browser?.close()
+    await server?.close()
+  }
+})

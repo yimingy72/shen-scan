@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -558,5 +559,152 @@ func TestNucleiOriginalExecutionStates(t *testing.T) {
 	failed := run("id: local-error\ninfo:\n  name: Local error\n  author: shen\n  severity: info\n  metadata:\n    product: ShenFixtureApp\nhttp:\n  - method: GET\n    path: [\"{{BaseURL}}/health\"]\n    matchers:\n      - type: status\n        status: [200]\n")
 	if failed.FindingStatus != "error" {
 		t.Fatalf("unexpected error result: %#v", failed)
+	}
+}
+
+func TestRunNucleiPoCWithBenignMockBinaryClosedLoop(t *testing.T) {
+	var proxyHeaderSeen string
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" {
+			http.NotFound(w, r)
+			return
+		}
+		proxyHeaderSeen = r.Header.Get("X-Forwarded-Check")
+		w.Header().Set("X-Shen-Test-Fixture", "benign-ok")
+		_, _ = io.WriteString(w, "token=benign-extracted-token")
+	}))
+	defer fixture.Close()
+
+	mockDir := t.TempDir()
+	mockBin := filepath.Join(mockDir, "mock-nuclei")
+	eventTemplate := map[string]any{
+		"template-id":       "benign-fixture-poc",
+		"type":              "http",
+		"host":              fixture.URL,
+		"matched-at":        fixture.URL + "/health",
+		"matcher-status":    true,
+		"matcher-name":      "fixture-header",
+		"extracted-results": []string{"benign-extracted-token"},
+		"curl-command":      "curl -X 'GET' -x '__PROXY_PLACEHOLDER__' -H 'Accept: */*' '" + fixture.URL + "/health'",
+		"request":           "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+		"response":          "HTTP/1.1 200 OK\r\nX-Shen-Test-Fixture: benign-ok\r\n\r\ntoken=benign-extracted-token",
+		"info": map[string]any{
+			"name":     "Benign Fixture Header Check",
+			"severity": "info",
+		},
+	}
+	eventJSON, err := json.Marshal(eventTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := fmt.Sprintf(`#!/usr/bin/env bash
+set -euo pipefail
+args="$*"
+case "$args" in
+  *-jsonl*) ;;
+  *) echo "missing -jsonl: $args" >&2; exit 2 ;;
+esac
+case "$args" in
+  *-no-interactsh*) ;;
+  *) echo "missing -no-interactsh: $args" >&2; exit 2 ;;
+esac
+case "$args" in
+  *-proxy*) ;;
+  *) echo "missing -proxy: $args" >&2; exit 2 ;;
+esac
+proxy=""
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-proxy" ]; then proxy="$a"; fi
+  prev="$a"
+done
+if [ -n "$proxy" ] && command -v curl >/dev/null 2>&1; then
+  curl -fsS -x "$proxy" -H "X-Forwarded-Check: through-scope-proxy" "%s/health" >/dev/null || true
+fi
+line='%s'
+printf '%%s\n' "${line/__PROXY_PLACEHOLDER__/$proxy}"
+`, fixture.URL, strings.ReplaceAll(string(eventJSON), `'`, `'\''`))
+	if err := os.WriteFile(mockBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	const yamlTpl = `id: benign-fixture-poc
+info:
+  name: Benign Fixture Header Check
+  author: shen-test
+  severity: info
+  metadata:
+    product: MinIO
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "X-Shen-Test-Fixture: benign-ok"
+`
+	rule, err := rulelib.ParseNucleiOriginalWithProducts(yamlTpl, []string{"MinIO"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule.Enabled = true
+
+	a, err := New(Config{
+		ControlURL:          "http://127.0.0.1:1",
+		JoinToken:           "join",
+		InstanceID:          "test",
+		Hostname:            "test",
+		SessionID:           "test",
+		NucleiBinary:        mockBin,
+		AllowPrivateTargets: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowHTTPFixture(t, a)
+	payload, err := json.Marshal(pocPayload{
+		Endpoint: Endpoint{URL: fixture.URL},
+		Rules:    []rulelib.Rule{rule},
+		MatchedProducts: []string{"MinIO"},
+		RuleTriggers: map[string]pocRuleTrigger{
+			rule.ID: {MatchedProducts: []string{"MinIO"}, TriggerReason: "product_match"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Observation
+	if err := a.runPoC(context.Background(), Task{Payload: payload}, func(obs Observation) error {
+		got = append(got, obs)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d observations, want 1", len(got))
+	}
+	obs := got[0]
+	if obs.FindingStatus != "matched" {
+		t.Fatalf("status=%q error=%q", obs.FindingStatus, obs.Error)
+	}
+	if obs.MatchedAt != fixture.URL+"/health" || obs.Host != fixture.URL {
+		t.Fatalf("matched_at=%q host=%q", obs.MatchedAt, obs.Host)
+	}
+	if obs.MatcherName != "fixture-header" {
+		t.Fatalf("matcher_name=%q", obs.MatcherName)
+	}
+	if len(obs.ExtractedResults) != 1 || obs.ExtractedResults[0] != "benign-extracted-token" {
+		t.Fatalf("extracted_results=%#v", obs.ExtractedResults)
+	}
+	if strings.Contains(obs.CurlCommand, "127.0.0.1:9999") || strings.Contains(obs.CurlCommand, " -x ") {
+		t.Fatalf("curl command leaked local proxy: %q", obs.CurlCommand)
+	}
+	if obs.MatchedProduct != "MinIO" || len(obs.MatchedProducts) != 1 || obs.MatchedProducts[0] != "MinIO" {
+		t.Fatalf("matched product attribution wrong: %q %#v", obs.MatchedProduct, obs.MatchedProducts)
+	}
+	if proxyHeaderSeen != "through-scope-proxy" {
+		t.Fatalf("expected request through scope proxy, proxyHeaderSeen=%q", proxyHeaderSeen)
 	}
 }

@@ -59,6 +59,8 @@ type NucleiMetadata struct {
 
 	TemplateID            string          `json:"template_id" yaml:"template_id"`
 	ExecutionProfile      string          `json:"execution_profile,omitempty" yaml:"execution_profile,omitempty"`
+	CompatibleProfile     string          `json:"compatible_profile,omitempty" yaml:"compatible_profile,omitempty"`
+	CompatibilityReason   string          `json:"compatibility_reason,omitempty" yaml:"compatibility_reason,omitempty"`
 	ContentSHA256         string          `json:"content_sha256,omitempty" yaml:"content_sha256,omitempty"`
 	CatalogOnly           bool            `json:"catalog_only,omitempty" yaml:"catalog_only,omitempty"`
 	Protocols             []string        `json:"protocols,omitempty" yaml:"protocols,omitempty"`

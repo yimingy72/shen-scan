@@ -1626,7 +1626,7 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if typeName == "http" {
+	if typeName == "http" || typeName == "service" {
 		if err := derivePOCTasks(r.Context(), tx, r.PathValue("id"), runID, request.AttemptNo, typeName, sourceTarget, payload); err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return

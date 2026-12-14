@@ -97,11 +97,43 @@ const runTargetAlertsQuery = `WITH ` + browserSupersededKeyCTE + `,
   'targets_with_partial_http',s.targets_with_partial_http
  ) FROM obs_summary s`
 
+const runPOCSummaryQuery = `WITH raw_findings AS (
+ SELECT a.id,a.observed_at,
+  a.observation->>'finding_status' finding_status,
+  a.observation->>'severity' severity,
+  COALESCE(NULLIF(a.observation->>'template_id',''),'') template_id,
+  COALESCE(NULLIF(a.observation->>'matched_at',''),'') matched_at
+ FROM assets a JOIN tasks t ON t.id=a.task_id AND t.run_id=$1
+ LEFT JOIN poc_template_receipts p ON p.observation_id=a.id
+ WHERE a.run_id=$1 AND a.observation->>'kind'='poc'
+  AND ((COALESCE(t.accepted_attempt_no,t.attempt_no)=a.attempt_no AND t.state='completed') OR p.observation_id IS NOT NULL)
+), dedup AS (
+ SELECT DISTINCT ON (
+  CASE WHEN template_id<>'' AND matched_at<>'' THEN template_id ELSE id END,
+  CASE WHEN template_id<>'' AND matched_at<>'' THEN matched_at ELSE id END
+ ) finding_status, severity
+ FROM raw_findings
+ ORDER BY
+  CASE WHEN template_id<>'' AND matched_at<>'' THEN template_id ELSE id END,
+  CASE WHEN template_id<>'' AND matched_at<>'' THEN matched_at ELSE id END,
+  CASE finding_status WHEN 'matched' THEN 0 WHEN 'not_matched' THEN 1 WHEN 'incomplete' THEN 2 ELSE 3 END,
+  observed_at DESC, id DESC
+)
+SELECT jsonb_build_object(
+ 'poc_enabled',r.poc_enabled,
+ 'poc_rules_count',` + runPOCRulesCountExpr + `,
+ 'findings_total',(SELECT count(*) FROM dedup),
+ 'findings_matched',(SELECT count(*) FROM dedup WHERE finding_status='matched'),
+ 'findings_not_matched',(SELECT count(*) FROM dedup WHERE finding_status='not_matched'),
+ 'findings_error',(SELECT count(*) FROM dedup WHERE finding_status='error'),
+ 'findings_incomplete',(SELECT count(*) FROM dedup WHERE finding_status='incomplete')
+) FROM runs r WHERE r.id=$1`
+
 func (s *Server) getRunOverview(w http.ResponseWriter, r *http.Request) {
 	if !s.requireResultRun(w, r) {
 		return
 	}
-	var stages, failures, recent, fetch, alerts json.RawMessage
+	var stages, failures, recent, fetch, alerts, pocSummary json.RawMessage
 	if err := s.db.QueryRow(r.Context(), runOverviewQuery, r.PathValue("id")).Scan(&stages, &failures, &recent, &fetch); err != nil {
 		writeError(w, http.StatusInternalServerError, "读取任务概览失败")
 		return
@@ -110,5 +142,9 @@ func (s *Server) getRunOverview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "读取目标告警汇总失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stages": stages, "failures": failures, "recent_failures": recent, "http_fetch": fetch, "target_alerts": alerts})
+	if err := s.db.QueryRow(r.Context(), runPOCSummaryQuery, r.PathValue("id")).Scan(&pocSummary); err != nil {
+		writeError(w, http.StatusInternalServerError, "读取 PoC 汇总失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stages": stages, "failures": failures, "recent_failures": recent, "http_fetch": fetch, "target_alerts": alerts, "poc_summary": pocSummary})
 }

@@ -110,6 +110,20 @@ func addNucleiVersion(versions map[string][]string, name, version string) {
 	versions[id] = appendUniqueString(versions[id], productcatalog.Version(version))
 }
 
+func appendUniqueProductName(values []string, value string) []string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return values
+	}
+	id := productcatalog.ID(value)
+	for _, existing := range values {
+		if strings.EqualFold(existing, value) || (id != "" && productcatalog.ID(existing) == id) {
+			return values
+		}
+	}
+	return append(values, value)
+}
+
 func nucleiProductBucket(rules []rulelib.Rule) string {
 	var ids []string
 	for _, rule := range rules {
@@ -173,7 +187,10 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 	httpRows, err := tx.Query(ctx, `SELECT a.task_id,a.attempt_no,a.target_key,a.observation,t.payload
 		FROM assets a JOIN tasks t ON t.id=a.task_id AND t.attempt_no=a.attempt_no
 		WHERE a.run_id=$1 AND a.observation->>'kind'='http' AND COALESCE((a.observation->>'status_code')::int,0)>0
-        AND COALESCE(a.observation->>'error','')='' AND COALESCE(a.observation->>'coverage','') NOT IN('partial','incomplete','missing','unconfirmed')
+        AND COALESCE(a.observation->>'error','')='' AND (
+          COALESCE(a.observation->>'coverage','') NOT IN('partial','incomplete','missing','unconfirmed')
+          OR (a.observation->>'coverage'='partial' AND (COALESCE((a.observation->'http_progress'->>'complete')::boolean,false) OR a.observation ? 'browser'))
+        )
 		AND (($2='http' AND t.id=$3 AND t.attempt_no=$4) OR ($2='service' AND a.target_key=$5 AND t.state='completed'))
 		ORDER BY a.task_id,a.attempt_no,a.batch_seq,a.item_index`, runID, triggerType, triggerTaskID, triggerAttempt, sourceTarget)
 	if err != nil {
@@ -249,8 +266,12 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 			}
 			for _, technology := range observation.Technologies {
 				if !technology.Candidate && strings.TrimSpace(technology.Name) != "" {
-					candidate.HTTPProducts = appendUniqueString(candidate.HTTPProducts, technology.Name)
-					addNucleiVersion(candidate.Versions, technology.Name, technology.Version)
+					name := strings.TrimSpace(technology.Name)
+					candidate.HTTPProducts = appendUniqueProductName(candidate.HTTPProducts, name)
+					addNucleiVersion(candidate.Versions, name, technology.Version)
+					if cid := strings.TrimSpace(technology.CanonicalProductID); cid != "" {
+						addNucleiVersion(candidate.Versions, cid, technology.Version)
+					}
 				}
 			}
 			break
@@ -279,9 +300,10 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 				candidate.Versions[id] = appendUniqueString(candidate.Versions[id], version)
 			}
 		}
-		rules := snapshot.POC
-		if optimized {
-			rules = productIndex.candidates(append(append([]string{}, candidate.HTTPProducts...), service...))
+		rules := productIndex.candidates(append(append([]string{}, candidate.HTTPProducts...), service...))
+		if !optimized && len(snapshot.POC) != len(rules) {
+			// Keep non-optimized fallback matching consistent when AppliesTo uses aliases/CPEs.
+			rules = snapshot.POC
 		}
 		for _, rule := range rules {
 			// Defense in depth for snapshots written before purpose evidence was
@@ -292,14 +314,14 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 			matchedProducts := make([]string, 0)
 			httpMatched, serviceMatched := false, false
 			for _, product := range candidate.HTTPProducts {
-				if optimized && nucleiMatchesProduct(rule, product) || !optimized && rulelib.MatchesProducts(rule, []string{product}) {
-					matchedProducts = appendUniqueString(matchedProducts, product)
+				if nucleiMatchesProduct(rule, product) || rulelib.MatchesProducts(rule, []string{product}) {
+					matchedProducts = appendUniqueProductName(matchedProducts, product)
 					httpMatched = true
 				}
 			}
 			for _, product := range service {
-				if optimized && nucleiMatchesProduct(rule, product) || !optimized && rulelib.MatchesProducts(rule, []string{product}) {
-					matchedProducts = appendUniqueString(matchedProducts, product)
+				if nucleiMatchesProduct(rule, product) || rulelib.MatchesProducts(rule, []string{product}) {
+					matchedProducts = appendUniqueProductName(matchedProducts, product)
 					serviceMatched = true
 				}
 			}

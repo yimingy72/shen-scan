@@ -10,10 +10,10 @@ export function RunInfo({ api, run, close }: { api: ApiClient; run: Run; close: 
     <Descriptions size="small" column={1} items={[
       { key: 'id', label: '任务 ID', children: <Typography.Text copyable className="mono">{run.id}</Typography.Text> },
       { key: 'modes', label: '扫描模式', children: run.modes.map(m => m === 'port' ? 'TCP 全端口 + 服务识别' : 'HTTP + 指纹').join(' · ') },
-      { key: 'options', label: 'HTTP 方式', children: options ? Object.entries(options).filter(([, on]) => on).map(([key]) => ({ passive: '被动指纹', active: '主动指纹', js_dom: 'JS / DOM', screenshot: '首页截图' })[key as keyof typeof options]).join(' · ') || '仅基础采集' : '历史任务策略' },
+      { key: 'options', label: 'HTTP 方式', children: options ? (['passive', 'active', 'js_dom', 'screenshot'] as const).filter(key => options[key]).map(key => ({ passive: '被动指纹', active: '主动指纹', js_dom: 'JS / DOM', screenshot: '首页截图' })[key]).join(' · ') || '仅基础采集' : '历史任务策略' },
       { key: 'speed', label: '扫描速度', children: run.scan_speed ? `${run.scan_speed.port_rate_pps} PPS · HTTP ${run.scan_speed.http_rate_profile === 'fast-nomiss' ? '自适应最高 25 RPS / 2 并发' : '10 RPS / 1 并发'} · 接收等待 ${run.scan_speed.port_wait_seconds} 秒` : '历史任务策略' },
       { key: 'steps', label: '执行步骤', children: `${run.task_done} 完成 / ${run.task_total} 总计 · ${run.task_failed} 失败` },
-      { key: 'poc', label: 'PoC', children: run.poc_enabled ? '已显式开启' : '未开启' },
+      { key: 'poc', label: '漏洞验证 (PoC)', children: run.poc_enabled ? `已开启 · 冻结 ${run.poc_rules_count ?? 0} 条规则 · 命中 ${run.finding_count ?? 0}` : '未开启（默认关闭）' },
       { key: 'created', label: '创建时间', children: formatTime(run.created_at) },
       { key: 'updated', label: '更新时间', children: formatTime(run.updated_at) },
     ]} />

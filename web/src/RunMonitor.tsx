@@ -12,7 +12,9 @@ export function RunMetrics({ run }: { run: Run }) {
       { label: '扫描目标', value: run.target_count, note: `${number(run.target_done)} 个已结束` },
       { label: '开放端口', value: run.open_port_count, note: '保留全部端口发现记录' },
       { label: 'HTTP 端点', value: run.http_count, note: '有 HTTP 响应的端点' },
-      { label: '资产观测', value: run.asset_count, note: `${number(run.task_failed)} 个步骤失败`, tone: run.task_failed ? 'amber' : '' },
+      run.poc_enabled
+        ? { label: '漏洞发现 (PoC)', value: run.finding_count ?? 0, note: `已冻结 ${number(run.poc_rules_count)} 条规则 · 检查 ${number(run.poc_checked_count)}`, tone: (run.finding_count ?? 0) > 0 ? 'amber' : '' }
+        : { label: '资产观测', value: run.asset_count, note: `${number(run.task_failed)} 个步骤失败`, tone: run.task_failed ? 'amber' : '' },
     ].map(m => <div className={`metric-card ${m.tone || ''}`} key={m.label}><span>{m.label}</span><b>{number(m.value)}</b><small>{m.note}</small></div>)}
   </div>
 }
@@ -37,15 +39,15 @@ export const RunMonitor = memo(function RunMonitor({ api, run, logsOnly = false 
     {!logsOnly && <>
       {alertParts.length > 0 && <Alert type={run.task_failed > 0 || (alerts?.targets_with_failed_tasks ?? 0) > 0 ? 'warning' : 'info'} showIcon title={run.status === 'completed' ? '全部计划任务已完成 · 目标级提示' : '目标级提示'} description={alertParts.join(' · ')} />}
       <div className="section-heading"><h2>执行进度</h2><span className="muted">完成数 / 当前已生成的任务数 · 后续阶段随发现结果增长</span></div>
-      <div className="stage-grid">{['port', 'service', 'http', 'browser'].map((name, index) => {
+      <div className="stage-grid">{['port', 'service', 'http', 'browser', ...(run.poc_enabled || overview?.stages.some(s => s.stage === 'poc') ? ['poc'] : [])].map((name, index) => {
         const stage = overview?.stages.find(s => s.stage === name)
-        const selected = name === 'port' || name === 'service' ? run.modes.includes('port') : name === 'http' ? run.modes.includes('http') : run.modes.includes('http') && (run.web_scan_options?.screenshot !== false || !!run.web_scan_options?.js_dom)
+        const selected = name === 'port' || name === 'service' ? run.modes.includes('port') : name === 'http' ? run.modes.includes('http') : name === 'poc' ? !!run.poc_enabled : run.modes.includes('http') && (run.web_scan_options?.screenshot !== false || !!run.web_scan_options?.js_dom)
         const total = stage?.total || 0
         const completed = stage?.completed || 0
         return <article className="stage-card" key={name}><div className="stage-card-heading"><span className="stage-number">0{index + 1}</span><h3>{stageNames[name]}</h3></div>
           <div className="stage-count"><b>{stage ? number(completed) : overview ? '0' : '—'}</b><span> / {number(total)}</span></div>
           <Progress percent={total ? Math.round(completed / total * 100) : 0} showInfo={false} size="small" strokeColor={stage?.failed ? 'var(--warning)' : 'var(--accent)'} />
-          <div className="stage-caption">{!selected && !total ? '未开启' : !total ? ['completed', 'failed', 'cancelled', 'partial'].includes(run.status) ? '未生成任务' : '等待上游结果' : <><span>运行 {number(stage?.running)} · 排队 {number(stage?.queued)}</span>{!!stage?.failed && <span className="red">失败 {number(stage.failed)}</span>}{!!stage?.cancelled && <span>取消 {number(stage.cancelled)}</span>}{!!stage?.partial && <span className="amber">部分覆盖 {number(stage.partial)}</span>}</>}</div>
+          <div className="stage-caption">{!selected && !total ? '未开启' : !total ? ['completed', 'failed', 'cancelled', 'partial'].includes(run.status) ? (name === 'poc' ? '未命中产品 PoC' : '未生成任务') : '等待上游结果' : <><span>运行 {number(stage?.running)} · 排队 {number(stage?.queued)}</span>{name === 'poc' && overview?.poc_summary && <span>命中 {number(overview.poc_summary.findings_matched)}</span>}{!!stage?.failed && <span className="red">失败 {number(stage.failed)}</span>}{!!stage?.cancelled && <span>取消 {number(stage.cancelled)}</span>}{!!stage?.partial && <span className="amber">部分覆盖 {number(stage.partial)}</span>}</>}</div>
         <div className="stage-caption">阶段耗时 {seconds(stage?.wall_seconds)} · 累计排队 {seconds(stage?.queue_seconds)}</div></article>
       })}</div><div className="compact-note">阶段耗时为首次开工至最近结束的跨度，可相互重叠；排队为首次领取前的任务累计等待（含当前排队）。</div>
       <div className="monitor-panel"><div className="section-heading"><h3>HTTP 请求观测</h3><span className="muted">按已上报检查点统计，包含失败尝试；运行中会延迟更新</span></div><div className="stage-caption"><span>实际发送 {overview?.http_fetch?.actual_wire_requests == null ? '—' : number(overview.http_fetch.actual_wire_requests)}</span><span>已上报复用 {overview?.http_fetch?.reused_requests == null ? '—' : number(overview.http_fetch.reused_requests)}</span><span>检查点 {number(overview?.http_fetch?.checkpointed_executions)}</span></div><small className="muted">复用计数包含 fetch 重放和主动指纹缓存命中；未观测的数据以 — 表示。</small></div>

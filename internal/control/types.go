@@ -29,6 +29,7 @@ type Run struct {
 	HTTPCount                int64                       `json:"http_count"`
 	InputCount               int                         `json:"input_count"`
 	POCEnabled               bool                        `json:"poc_enabled"`
+	POCRulesCount            int64                       `json:"poc_rules_count"`
 	FindingCount             int64                       `json:"finding_count"`
 	VerificationFindingCount int64                       `json:"verification_finding_count"`
 	CheckMatchCount          int64                       `json:"check_match_count"`
@@ -102,6 +103,13 @@ type Observation struct {
 	Engine            string                          `json:"engine,omitempty"`
 	Severity          string                          `json:"severity,omitempty"`
 	FindingStatus     string                          `json:"finding_status,omitempty"`
+	MatchedAt         string                          `json:"matched_at,omitempty"`
+	Host              string                          `json:"host,omitempty"`
+	MatcherName       string                          `json:"matcher_name,omitempty"`
+	MatchedProduct    string                          `json:"matched_product,omitempty"`
+	MatchedProducts   []string                        `json:"matched_products,omitempty"`
+	ExtractedResults  []string                        `json:"extracted_results,omitempty"`
+	CurlCommand       string                          `json:"curl_command,omitempty"`
 	WorkKey           string                          `json:"work_key,omitempty"`
 	ServiceMethod     string                          `json:"service_method,omitempty"`
 	ServiceTunnel     string                          `json:"service_tunnel,omitempty"`

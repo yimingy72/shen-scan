@@ -53,6 +53,9 @@ type ruleSummary struct {
 	RuntimeReason          string                  `json:"runtime_reason,omitempty"`
 	CatalogOnly            bool                    `json:"catalog_only,omitempty"`
 	ExecutionProfile       string                  `json:"execution_profile,omitempty"`
+	HTTPBasicCompatible    bool                    `json:"http_basic_compatible"`
+	CompatibilityReason    string                  `json:"compatibility_reason,omitempty"`
+	Promoted               bool                    `json:"promoted,omitempty"`
 	TemplateID             string                  `json:"template_id,omitempty"`
 	ContentSHA256          string                  `json:"content_sha256,omitempty"`
 	ExecutionAvailable     bool                    `json:"execution_available"`
@@ -332,6 +335,28 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 		item.PurposeClass = rule.Nuclei.PurposeClass
 		item.PurposeReasons = rule.Nuclei.PurposeReasons
 		item.PurposeRiskFlags = rule.Nuclei.RiskFlags
+		if len(item.CVEs) == 0 && len(rule.Nuclei.Classification) > 0 {
+			item.CVEs = extractNucleiCVEs(rule.Nuclei.Classification)
+		}
+		if rule.Engine == "nuclei" && rule.Kind == "poc" {
+			switch {
+			case rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic:
+				item.HTTPBasicCompatible = true
+				item.CompatibilityReason = "compatible"
+			case rule.Nuclei.CompatibleProfile == rulelib.NucleiExecutionProfileHTTPBasic:
+				item.HTTPBasicCompatible = true
+				item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+			case rule.Nuclei.CompatibilityReason != "":
+				item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+			case rule.Template != "":
+				if _, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template)); err == nil {
+					item.HTTPBasicCompatible = true
+					item.CompatibilityReason = "compatible"
+				} else {
+					item.CompatibilityReason = err.Error()
+				}
+			}
+		}
 		if rule.Engine == "nuclei" && rule.Kind == "poc" && !rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == "" {
 			item.AutoRunEligible = pocpolicy.Assess(rule).AutoEligible
 		}
@@ -513,6 +538,17 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	severity, err := libraryFilter(r.URL.Query().Get("severity"), "severity", "info", "low", "medium", "high", "critical")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	product := strings.TrimSpace(r.URL.Query().Get("product"))
+	compatible, err := libraryFilter(r.URL.Query().Get("compatible"), "compatible", "true", "false")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if purposeClass != "" {
 		// Old libraries may predate purpose evidence. Fill it before count and
 		// page so the same filter cannot show a total that excludes its own rows.
@@ -530,13 +566,16 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 	 AND ($3='' OR rule->>'enabled'=$3) AND ($4='' OR rule::text ILIKE '%'||$4||'%')
 	 AND ($5='' OR source_id=$5 OR ($5='nuclei-templates' AND (rule#>>'{upstream,source_id}'='nuclei-templates' OR (rule->>'engine'='nuclei' AND NOT COALESCE((rule->>'builtin')::boolean,false)))))
 	 AND ($6='' OR CASE WHEN rule->>'purpose' IN ('verification','check') THEN rule->>'purpose' ELSE 'discovery' END=$6)
-	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)`
+	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)
+	 AND ($8='' OR lower(COALESCE(rule->>'severity','info'))=$8)
+	 AND ($9='' OR COALESCE(rule->'applies_to','[]'::jsonb)::text ILIKE '%'||$9||'%' OR COALESCE(rule->'definition'->>'product','') ILIKE '%'||$9||'%')
+	 AND ($10='' OR ($10='true' AND COALESCE(rule#>>'{nuclei,execution_profile}','')='http-basic-v1') OR ($10='false' AND COALESCE(rule#>>'{nuclei,execution_profile}','')<>'http-basic-v1'))`
 	var total int64
-	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass).Scan(&total); err != nil {
+	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $8 OFFSET $9`, kind, engine, enabled, query, sourceID, purpose, purposeClass, limit, offset)
+	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $11 OFFSET $12`, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
@@ -599,7 +638,27 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "counts": counts, "purpose_counts": purposeCounts})
+	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocNativeCount int64
+	if err = s.db.QueryRow(r.Context(), `SELECT
+		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE NOT (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
+		COUNT(*) FILTER (WHERE rule->>'engine'='native')
+		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocNativeCount); err != nil {
+		writeError(w, http.StatusInternalServerError, "load rule library failed")
+		return
+	}
+	pocCounts := map[string]int64{
+		"total":         counts["poc"],
+		"enabled":       pocEnabledCount,
+		"disabled":      pocDisabledCount,
+		"http_basic_v1": pocHTTPBasicCount,
+		"native":        pocNativeCount,
+		"verification":  purposeCounts["verification"],
+		"discovery":     purposeCounts["discovery"],
+		"check":         purposeCounts["check"],
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "counts": counts, "purpose_counts": purposeCounts, "poc_counts": pocCounts})
 }
 
 func (s *Server) loadLibraryRule(ctx context.Context, id string) (rulelib.Rule, error) {
@@ -681,7 +740,9 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		}
 		rule.Purpose = "check"
 		rule.Nuclei = parsed.Nuclei
-		rule.AppliesTo = parsed.AppliesTo
+		if len(rule.AppliesTo) == 0 {
+			rule.AppliesTo = parsed.AppliesTo
+		}
 		rule.Template = parsed.Template
 		if strings.TrimSpace(rule.Name) == "" {
 			rule.Name = parsed.Name
@@ -1014,6 +1075,133 @@ func (s *Server) deleteLibraryRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"deleted_count": len(ids)})
+}
+
+func (s *Server) batchEnableLibraryRules(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Items   []ruleDeleteItem `json:"items"`
+		Enabled bool             `json:"enabled"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(request.Items) == 0 || len(request.Items) > maxRuleBatchCount {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("items must contain 1 to %d rules", maxRuleBatchCount))
+		return
+	}
+	ids := make([]string, 0, len(request.Items))
+	wanted := make(map[string]int, len(request.Items))
+	for _, item := range request.Items {
+		item.ID = strings.TrimSpace(item.ID)
+		if item.ID == "" || item.ExpectedRevision < 1 {
+			writeError(w, http.StatusBadRequest, "each item requires id and positive expected_revision")
+			return
+		}
+		if _, duplicate := wanted[item.ID]; duplicate {
+			writeError(w, http.StatusBadRequest, "items contains duplicate rule id "+item.ID)
+			return
+		}
+		wanted[item.ID] = item.ExpectedRevision
+		ids = append(ids, item.ID)
+	}
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	rows, err := tx.Query(r.Context(), `SELECT id,rule,source_id FROM rule_library WHERE id=ANY($1) AND deleted_at IS NULL FOR UPDATE`, ids)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "batch update rules failed")
+		return
+	}
+	loaded := make(map[string]rulelib.Rule, len(ids))
+	sources := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id, sid string
+		var raw []byte
+		var rule rulelib.Rule
+		if err = rows.Scan(&id, &raw, &sid); err != nil || json.Unmarshal(raw, &rule) != nil {
+			rows.Close()
+			writeError(w, http.StatusInternalServerError, "batch update rules failed")
+			return
+		}
+		loaded[id] = rule
+		sources[id] = sid
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "batch update rules failed")
+		return
+	}
+	updated := make([]ruleSummary, 0, len(ids))
+	for _, id := range ids {
+		rule, ok := loaded[id]
+		if !ok {
+			writeError(w, http.StatusNotFound, "rule not found: "+id)
+			return
+		}
+		if rule.Revision != wanted[id] {
+			writeError(w, http.StatusConflict, "rule revision conflict: "+id)
+			return
+		}
+		rule.Enabled = request.Enabled
+		if request.Enabled {
+			if err = validateRuleRuntimeState(rule); err != nil {
+				writeError(w, http.StatusConflict, err.Error())
+				return
+			}
+			if _, err = refreshRulePurpose(&rule); err != nil {
+				writeError(w, http.StatusConflict, "refresh rule purpose metadata: "+err.Error())
+				return
+			}
+		}
+		rule.Revision = wanted[id] + 1
+		raw, err := json.Marshal(rule)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "encode rule failed")
+			return
+		}
+		if _, err = tx.Exec(r.Context(), `UPDATE rule_library SET rule=$1,
+			enabled_override=CASE WHEN source_id<>'' THEN $2 ELSE enabled_override END,updated_at=now()
+			WHERE id=$3`, raw, request.Enabled, id); err != nil {
+			writeError(w, http.StatusInternalServerError, "batch update rules failed")
+			return
+		}
+		updated = append(updated, summarizeRule(rule, sources[id]))
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"updated_count": len(updated), "items": updated})
+}
+
+func extractNucleiCVEs(raw json.RawMessage) []string {
+	var classification struct {
+		CVEID json.RawMessage `json:"cve-id"`
+	}
+	if json.Unmarshal(raw, &classification) != nil || len(classification.CVEID) == 0 {
+		return nil
+	}
+	var one string
+	var list []string
+	if json.Unmarshal(classification.CVEID, &one) == nil {
+		list = strings.Split(one, ",")
+	} else {
+		_ = json.Unmarshal(classification.CVEID, &list)
+	}
+	out := make([]string, 0, len(list))
+	seen := map[string]bool{}
+	for _, value := range list {
+		value = strings.ToUpper(strings.TrimSpace(value))
+		if value != "" && !seen[value] {
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func decodeRuleJSON(content string) ([]rulelib.Rule, error) {

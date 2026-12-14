@@ -103,14 +103,21 @@ func (capture *boundedCapture) Write(p []byte) (int, error) {
 }
 
 type nucleiEvent struct {
-	TemplateID    string `json:"template-id"`
-	MatchedAt     string `json:"matched-at"`
-	Host          string `json:"host"`
-	Path          string `json:"path"`
-	Request       string `json:"request"`
-	Response      string `json:"response"`
-	MatcherStatus *bool  `json:"matcher-status"`
-	Error         string `json:"error"`
+	TemplateID       string   `json:"template-id"`
+	MatcherName      string   `json:"matcher-name"`
+	MatchedAt        string   `json:"matched-at"`
+	Host             string   `json:"host"`
+	Path             string   `json:"path"`
+	ExtractedResults []string `json:"extracted-results"`
+	CurlCommand      string   `json:"curl-command"`
+	Request          string   `json:"request"`
+	Response         string   `json:"response"`
+	MatcherStatus    *bool    `json:"matcher-status"`
+	Error            string   `json:"error"`
+	Info             *struct {
+		Name     string `json:"name"`
+		Severity string `json:"severity"`
+	} `json:"info"`
 }
 
 func (a *Agent) runNucleiPoC(ctx context.Context, ep Endpoint, baseURL *url.URL, rule rulelib.Rule, obs Observation) Observation {
@@ -281,6 +288,11 @@ func nucleiOutcomeEvidence(obs Observation, rule rulelib.Rule, expectedTemplateI
 	completeResponses := true
 	var requests, responses bytes.Buffer
 	var jsonEvidence bytes.Buffer
+	var matchedAt, matchedHost, curlCommand string
+	var matcherNames []string
+	var extractedResults []string
+	seenMatcher := map[string]bool{}
+	seenExtracted := map[string]bool{}
 	for scanner.Scan() {
 		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
@@ -304,8 +316,45 @@ func nucleiOutcomeEvidence(obs Observation, rule rulelib.Rule, expectedTemplateI
 		}
 		completeResponses = completeResponses && completeNucleiResponse(event, proxy)
 		events++
+		if obs.Host == "" && event.Host != "" {
+			obs.Host = event.Host
+		}
+		if obs.MatchedAt == "" && event.MatchedAt != "" {
+			obs.MatchedAt = event.MatchedAt
+		}
+		if obs.RuleName == "" && event.Info != nil && strings.TrimSpace(event.Info.Name) != "" {
+			obs.RuleName = strings.TrimSpace(event.Info.Name)
+		}
+		if obs.Severity == "" && event.Info != nil && strings.TrimSpace(event.Info.Severity) != "" {
+			obs.Severity = strings.ToLower(strings.TrimSpace(event.Info.Severity))
+		}
 		if *event.MatcherStatus {
 			matched = true
+			if matchedAt == "" && event.MatchedAt != "" {
+				matchedAt = event.MatchedAt
+			}
+			if matchedHost == "" && event.Host != "" {
+				matchedHost = event.Host
+			}
+			if name := strings.TrimSpace(event.MatcherName); name != "" && !seenMatcher[name] {
+				seenMatcher[name] = true
+				matcherNames = append(matcherNames, name)
+			}
+			for _, value := range event.ExtractedResults {
+				if len(extractedResults) >= 16 {
+					break
+				}
+				if len(value) > 512 {
+					value = value[:512]
+				}
+				if value != "" && !seenExtracted[value] {
+					seenExtracted[value] = true
+					extractedResults = append(extractedResults, value)
+				}
+			}
+			if curlCommand == "" && event.CurlCommand != "" {
+				curlCommand = sanitizeNucleiCurl(event.CurlCommand, proxy)
+			}
 		}
 		appendBounded(&requests, event.Request, maxRawRequest)
 		appendBounded(&responses, event.Response, maxRawResponse)
@@ -337,6 +386,23 @@ func nucleiOutcomeEvidence(obs Observation, rule rulelib.Rule, expectedTemplateI
 	if matched {
 		obs.FindingStatus = "matched"
 		obs.Evidence = "nuclei matcher status matched"
+		if matchedAt != "" {
+			obs.MatchedAt = matchedAt
+		} else if obs.MatchedAt == "" {
+			obs.MatchedAt = obs.URL
+		}
+		if matchedHost != "" {
+			obs.Host = matchedHost
+		}
+		if len(matcherNames) > 0 {
+			obs.MatcherName = strings.Join(matcherNames, ", ")
+		}
+		if len(extractedResults) > 0 {
+			obs.ExtractedResults = extractedResults
+		}
+		if curlCommand != "" {
+			obs.CurlCommand = curlCommand
+		}
 	} else {
 		obs.CanProveNoMatch = obs.EvidenceProfile == nucleiSingleResponseProfile &&
 			obs.EngineVersion == "3.11.1" && obs.ContentSHA256 != "" && completeResponses
@@ -389,4 +455,21 @@ func hasNegativeBodyMatcher(rule rulelib.Rule) bool {
 func pocError(obs Observation, message string) Observation {
 	obs.FindingStatus, obs.Error, obs.Evidence = "error", message, message
 	return obs
+}
+
+func sanitizeNucleiCurl(raw string, proxy *scopeProxy) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if proxy != nil && proxy.server != nil {
+		proxyURL := proxy.URL()
+		for _, flag := range []string{" -x '" + proxyURL + "'", " -x \"" + proxyURL + "\"", " -x " + proxyURL, " --proxy '" + proxyURL + "'", " --proxy \"" + proxyURL + "\"", " --proxy " + proxyURL} {
+			raw = strings.ReplaceAll(raw, flag, "")
+		}
+	}
+	if len(raw) > 2048 {
+		raw = raw[:2048]
+	}
+	return strings.TrimSpace(raw)
 }

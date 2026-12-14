@@ -434,7 +434,8 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     })
     await page.goto(`http://127.0.0.1:${port}/#library`)
     await page.waitForSelector('text=上游来源原始条目')
-    await page.waitForSelector('text=6,910')
+    await page.waitForSelector('text=6,680')
+    await page.waitForSelector('text=合并目录 6,910')
     await page.waitForSelector('text=Nginx')
 
     const previewDir = process.env.PREVIEW_DIR

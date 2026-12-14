@@ -39,7 +39,7 @@ import {
 import { LoadError, NoData, Refresh, number, useLoad } from './ui'
 import { useDebouncedValue } from './useLoad'
 import { RulePurpose, Severity, severityNames } from './RuleBadges'
-import { UpstreamCatalog, saveBlob } from './UpstreamCatalog'
+import { UpstreamCatalog, NucleiUpstreamCatalogPanel, saveBlob } from './UpstreamCatalog'
 import { MergeFunnelStrip, SourceSyncPanel, SyncJobBanner } from './SourceSyncPanel'
 import { evaluateSyncJobPollError, executionModeInfo, shouldPollSync, syncJobPollDelayMs } from './librarySyncHelpers'
 
@@ -48,6 +48,16 @@ export type LibraryPageData = {
   total: number
   counts: Record<RuleKind, number>
   purpose_counts?: Record<string, number>
+  poc_counts?: {
+    total: number
+    enabled: number
+    disabled: number
+    http_basic_v1: number
+    native: number
+    verification: number
+    discovery: number
+    check: number
+  }
 }
 
 const engineNames: Record<string, string> = {
@@ -203,6 +213,10 @@ function RuleEditor({
         delete cleanExisting.capabilities
         delete cleanExisting.default_disabled_reason
         delete cleanExisting.runtime_reason
+        delete cleanExisting.cves
+        delete cleanExisting.http_basic_compatible
+        delete cleanExisting.compatibility_reason
+        delete cleanExisting.promoted
       }
       const body = {
         ...cleanExisting,
@@ -469,6 +483,7 @@ function ImportRules({
   useEffect(() => {
     if (open) {
       setFormat(presetFormat)
+      if (presetFormat === 'nuclei') setProfile('http-basic-v1')
       setError('')
     }
   }, [open, presetFormat])
@@ -665,11 +680,15 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
   const { message, modal } = App.useApp()
   const [kind, setKind] = useState<RuleKind>('http')
   const [portView, setPortView] = useState<'probes' | 'matchers'>('probes')
+  const [pocView, setPocView] = useState<'all' | 'enabled' | 'disabled' | 'upstream'>('all')
   const [draft, setDraft] = useState('')
   const query = useDebouncedValue(draft.trim())
   const [previousQuery, setPreviousQuery] = useState(query)
   const [sourceID, setSourceID] = useState('')
   const [purpose, setPurpose] = useState('')
+  const [severity, setSeverity] = useState('')
+  const [productDraft, setProductDraft] = useState('')
+  const productFilter = useDebouncedValue(productDraft.trim())
   const [enabled, setEnabled] = useState('')
   const [engine, setEngine] = useState('')
   const [capability, setCapability] = useState('')
@@ -707,6 +726,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
   const [pollInterval, setPollInterval] = useState(0)
   const overview = useLoad<LibraryOverviewData>(api, '/library/overview', pollInterval)
 
+  const effectivePocEnabled = kind === 'poc' ? (pocView === 'enabled' ? 'true' : pocView === 'disabled' ? 'false' : enabled) : enabled
   const path =
     kind === 'http'
       ? '/library/http-fingerprints?' +
@@ -727,27 +747,30 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         new URLSearchParams({
           kind,
           q: query,
-          enabled,
+          enabled: effectivePocEnabled,
           source_id: sourceID,
           purpose: kind === 'poc' ? purpose : '',
+          severity: kind === 'poc' ? severity : '',
+          product: kind === 'poc' ? productFilter : '',
           engine: kind !== 'port' ? engine : '',
           limit: '50',
           offset: String((page - 1) * 50),
         })
 
-  const data = useLoad<LibraryPageData>(api, kind === 'port' && portView === 'probes' ? null : path)
+  const skipLibraryFetch = (kind === 'port' && portView === 'probes') || (kind === 'poc' && pocView === 'upstream')
+  const data = useLoad<LibraryPageData>(api, skipLibraryFetch ? null : path)
 
   useEffect(() => {
     setSelected([])
-  }, [kind, query, enabled, engine, sourceID, purpose, execMode, dedup, localState])
+  }, [kind, pocView, query, enabled, engine, sourceID, purpose, severity, productFilter, execMode, dedup, localState])
 
   const reloadAll = useCallback(() => {
     setSelected([])
     void overview.reload()
-    if (!(kind === 'port' && portView === 'probes')) {
+    if (!skipLibraryFetch) {
       void data.reload()
     }
-  }, [overview.reload, data.reload, kind, portView])
+  }, [overview.reload, data.reload, skipLibraryFetch])
 
   const lastOverviewSig = useRef<string | undefined>(undefined)
 
@@ -767,13 +790,13 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         .map(s => `${s.id}:${s.status}:${s.revision || ''}:${s.updated_at || ''}`)
         .join('|')
       if (lastOverviewSig.current !== undefined && lastOverviewSig.current !== sig) {
-        if (!(kind === 'port' && portView === 'probes')) {
+        if (!skipLibraryFetch) {
           void data.reload()
         }
       }
       lastOverviewSig.current = sig
     }
-  }, [overview.data, trackedJob, active, kind, portView, data.reload])
+  }, [overview.data, trackedJob, active, skipLibraryFetch, data.reload])
 
   // Poll specific job while running with bounded exponential backoff and immediate stop on 404.
   useEffect(() => {
@@ -799,7 +822,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
           if (res.job.status !== 'running') {
             setPollInterval(0)
             void overview.reload()
-            if (!(kind === 'port' && portView === 'probes')) void data.reload()
+            if (!skipLibraryFetch) void data.reload()
             return
           }
           timer = window.setTimeout(pollOnce, syncJobPollDelayMs(0))
@@ -816,7 +839,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
             if (decision.reloadOverview) {
               void overview.reload()
               void api.request('/library/sync-status').catch(() => null)
-              if (!(kind === 'port' && portView === 'probes')) void data.reload()
+              if (!skipLibraryFetch) void data.reload()
             }
             return
           }
@@ -958,6 +981,31 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       },
     })
 
+  const batchEnable = async (rules: LibraryRule[], nextEnabled: boolean) => {
+    const editable = rules.filter(r => !r.source_managed)
+    if (!editable.length) {
+      message.warning('所选规则均为只读来源规则')
+      return
+    }
+    setBusyID('__batch__')
+    try {
+      const r = await api.request<{ updated_count: number }>('/library/batch-enable', {
+        method: 'POST',
+        body: JSON.stringify({
+          items: editable.map(x => ({ id: x.id, expected_revision: x.revision })),
+          enabled: nextEnabled,
+        }),
+      })
+      reloadAll()
+      message.success(`已${nextEnabled ? '启用' : '停用'} ${number(r.updated_count)} 条规则`)
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '批量更新失败')
+      void data.reload()
+    } finally {
+      setBusyID('')
+    }
+  }
+
   const exportRules = async (onlySelected = false) => {
     setExporting(true)
     try {
@@ -967,9 +1015,11 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
           : {
               kind,
               q: query,
-              enabled,
+              enabled: effectivePocEnabled,
               source_id: kind === 'http' && sourceID === 'fingers' ? '' : sourceID,
               purpose: kind === 'poc' ? purpose : '',
+              severity: kind === 'poc' ? severity : '',
+              product: kind === 'poc' ? productFilter : '',
               engine: kind === 'poc' ? engine : '',
             },
       )
@@ -1175,7 +1225,20 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
     },
   ]
 
-  const hasActiveFilters = !!(draft || enabled || sourceID || engine || capability || purpose || execMode || dedup || localState)
+  const hasActiveFilters = !!(
+    draft ||
+    enabled ||
+    sourceID ||
+    engine ||
+    capability ||
+    purpose ||
+    severity ||
+    productDraft ||
+    execMode ||
+    dedup ||
+    localState ||
+    (kind === 'poc' && pocView !== 'all')
+  )
 
   return (
     <>
@@ -1197,7 +1260,10 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 setExecMode('')
                 setDedup('')
                 setLocalState('')
-                setPurpose(k === 'poc' ? 'verification' : '')
+                setPurpose('')
+                setSeverity('')
+                setProductDraft('')
+                setPocView('all')
               }}
             >
               {kindName[k]} <span className="count-badge">{number(tabCounts[k])}</span>
@@ -1299,23 +1365,76 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       )}
 
       {kind === 'poc' && (
-        <section className="fp-poc-isolation">
-          <div className="fp-port-summary-text">
-            <strong>漏洞 PoC 模板与 HTTP 指纹严格隔离</strong>
-            <span className="muted">
-              PoC 模板绝不自动混入 HTTP 指纹扫描；仅在任务显式启用漏洞检查或手动指定时执行。上游 Nuclei 目录下共有{' '}
-              {number(overview.data?.poc_templates?.upstream_catalog_total || 0)} 条隔离模板。
-            </span>
-          </div>
-          <Button icon={<FolderOpenOutlined />} onClick={() => setCatalogOpen(true)}>
-            浏览上游隔离目录
-          </Button>
-        </section>
+        <>
+          <section className="fp-poc-isolation">
+            <div className="fp-port-summary-text">
+              <strong>漏洞 PoC 模板与 HTTP 指纹严格隔离</strong>
+              <span className="muted">
+                上游 Nuclei 漏洞目录仅保存为 <span className="mono">catalog_only / pending_review</span>（默认禁用），经管理员审阅兼容后才可加入并启用；新建扫描任务默认关闭 PoC。
+              </span>
+            </div>
+            <Space wrap>
+              <Segmented
+                size="small"
+                value={pocView}
+                onChange={v => {
+                  setPocView(v as 'all' | 'enabled' | 'disabled' | 'upstream')
+                  setPage(1)
+                }}
+                options={[
+                  { label: `已入库全部 (${number(overview.data?.poc_templates?.library_total || 0)})`, value: 'all' },
+                  { label: `已启用可执行 (${number(overview.data?.poc_templates?.library_enabled || 0)})`, value: 'enabled' },
+                  { label: `已入库未启用 (${number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))})`, value: 'disabled' },
+                  { label: `上游待审核目录 (${number(overview.data?.poc_templates?.upstream_catalog_total || 0)})`, value: 'upstream' },
+                ]}
+              />
+              <Button
+                icon={<ImportOutlined />}
+                onClick={() => {
+                  setImportPreset('nuclei')
+                  setImportOpen(true)
+                }}
+              >
+                导入 YAML PoC
+              </Button>
+              <Button icon={<FolderOpenOutlined />} onClick={() => setPocView('upstream')}>
+                上游待审目录
+              </Button>
+            </Space>
+          </section>
+
+          <section className="fp-funnel-grid" aria-label="PoC 模板管理漏斗" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+            <div className="metric-card">
+              <div className="metric-label">已启用可执行 PoC</div>
+              <div className="metric-value">{number(overview.data?.poc_templates?.library_enabled || 0)}</div>
+              <div className="metric-sub">http-basic-v1 {number(overview.data?.poc_templates?.http_basic_enabled ?? data.data?.poc_counts?.http_basic_v1 ?? 0)} 条 · 仅按命中产品派发</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-label">已入库未启用 PoC</div>
+              <div className="metric-value">{number(overview.data?.poc_templates?.library_disabled ?? Math.max(0, (overview.data?.poc_templates?.library_total || 0) - (overview.data?.poc_templates?.library_enabled || 0)))}</div>
+              <div className="metric-sub">已入库共 {number(overview.data?.poc_templates?.library_total || 0)} 条 · 需显式启用</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-label">上游 http-basic-v1 兼容</div>
+              <div className="metric-value">{number(overview.data?.poc_templates?.upstream_compatible_count || 0)}</div>
+              <div className="metric-sub">可直接审阅并启用为隔离 PoC</div>
+            </div>
+            <div className="metric-card fp-poc-metric">
+              <div className="metric-label">上游待审核目录</div>
+              <div className="metric-value">{number(overview.data?.poc_templates?.upstream_catalog_total || 0)}</div>
+              <div className="metric-sub">catalog_only · 绝不自动执行</div>
+            </div>
+          </section>
+        </>
       )}
 
       <section className="table-panel">
+        {kind === 'poc' && pocView === 'upstream' ? (
+          <NucleiUpstreamCatalogPanel api={api} active={active} mode="poc" onPromoted={reloadAll} />
+        ) : (
+        <>
         <div className="filter-bar" style={{ flexWrap: 'wrap' }}>
-          {!(kind === 'port' && portView === 'probes') && (
+          {!(kind === 'port' && portView === 'probes') && !(kind === 'poc' && (pocView === 'enabled' || pocView === 'disabled')) && (
             <Select
               aria-label="规则状态"
               value={enabled}
@@ -1418,6 +1537,34 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
           {kind === 'poc' && (
             <>
               <Select
+                aria-label="风险级别"
+                value={severity}
+                onChange={v => {
+                  setSeverity(v)
+                  setPage(1)
+                }}
+                style={{ width: 115 }}
+                options={[
+                  { value: '', label: '全部级别' },
+                  { value: 'critical', label: '严重' },
+                  { value: 'high', label: '高危' },
+                  { value: 'medium', label: '中危' },
+                  { value: 'low', label: '低危' },
+                  { value: 'info', label: '信息' },
+                ]}
+              />
+              <Input
+                aria-label="关联产品筛选"
+                placeholder="产品 / 技术栈（如 nacos）"
+                allowClear
+                value={productDraft}
+                onChange={e => {
+                  setProductDraft(e.target.value)
+                  setPage(1)
+                }}
+                style={{ width: 185 }}
+              />
+              <Select
                 aria-label="检查类型"
                 value={purpose}
                 onChange={value => {
@@ -1511,6 +1658,9 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 setExecMode('')
                 setDedup('')
                 setLocalState('')
+                setSeverity('')
+                setProductDraft('')
+                if (kind === 'poc') setPocView('all')
                 setPage(1)
               }}
             >
@@ -1528,6 +1678,16 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
               清空选择
             </Button>
             <span className="bar-spacer" />
+            {kind === 'poc' && (
+              <>
+                <Button size="small" type="primary" ghost loading={busyID === '__batch__'} onClick={() => void batchEnable(selected, true)}>
+                  批量启用
+                </Button>
+                <Button size="small" loading={busyID === '__batch__'} onClick={() => void batchEnable(selected, false)}>
+                  批量停用
+                </Button>
+              </>
+            )}
             <Button size="small" icon={<DownloadOutlined />} loading={exporting} onClick={() => void exportRules(true)}>
               导出选中
             </Button>
@@ -1609,6 +1769,8 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
               />
             </div>
           </>
+        )}
+        </>
         )}
       </section>
 

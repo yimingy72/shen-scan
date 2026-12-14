@@ -48,7 +48,7 @@ function EvidenceContent({ api, a, runName, tab, terminal }: { api: ApiClient; a
   ]
   const packets = <>{blocks.length ? <Tabs size="small" destroyOnHidden items={blocks.map(b => ({ key: b.key, label: b.label, children: <Packet value={b.value} truncated={a.truncated} /> }))} /> : <NoData text={a.kind === 'port' ? '端口发现记录不包含 HTTP 报文' : '这条结果未保存原始报文'} />}{!!a.checks?.length && <><h3 className="section-caption">逐请求验证 · {a.checks.length} 次</h3>{a.checks.map((c, index) => <details className="verification-check" key={index}><summary>{index + 1}. {c.request_raw.split('\r\n')[0]}</summary><Packet value={c.request_raw} /><Packet value={c.response_raw} /></details>)}</>}</>
   return <div className="evidence-content">{(a.browser?.state === 'pending' || a.screenshot?.state === 'pending') && <Alert type="info" showIcon title={terminal ? "扫描已结束" : "采集阶段记录"} description="此详情保留打开时的采集记录，后续结果可能已更新。关闭详情后可从列表查看最新结果。" />}
-    <div className="evidence-heading"><CopyValue value={a.url || `${a.ip || a.target}:${a.port}`} />{a.kind === 'poc' ? <Space><Severity value={a.severity} /><FindingStatus value={a.finding_status} purpose={a.purpose} /></Space> : a.kind === 'http' ? statusCode(a.status_code) : <Tag>{a.protocol?.toUpperCase() || 'TCP'}</Tag>}</div>
+    <div className="evidence-heading"><CopyValue value={a.matched_at || a.url || `${a.ip || a.target}:${a.port}`} />{a.kind === 'poc' ? <Space><Severity value={a.severity} /><FindingStatus value={a.finding_status} purpose={a.purpose} /></Space> : a.kind === 'http' ? statusCode(a.status_code) : <Tag>{a.protocol?.toUpperCase() || 'TCP'}</Tag>}</div>
     {a.kind === 'http' && <div className="evidence-summary"><h2>{a.title || '无页面标题'}</h2><WAFBadge asset={a} /><span className={`status-dot ${quality.tone}`}>{quality.label}</span>{a.browser?.js_dom && <span>DOM <Status value={a.browser.js_dom.state} /></span>}</div>}
     <Descriptions size="small" column={2} items={[...shared,
       ...(a.kind === 'http' ? [
@@ -57,9 +57,15 @@ function EvidenceContent({ api, a, runName, tab, terminal }: { api: ApiClient; a
         { key: 'shot-state', label: '截图状态', children: `${quality.label}${shotReason && shotReason !== quality.label ? ` · ${shotReason}` : ''}` },
       ] : a.kind === 'poc' ? [
         { key: 'rule', label: '检查规则', children: `${a.rule_name || a.rule_id} · v${a.rule_revision}`, span: 2 },
+        { key: 'template_id', label: '模板 ID', children: <CopyValue value={a.template_id || a.rule_id || '—'} /> },
         { key: 'purpose', label: '检查类型', children: <RulePurpose value={a.purpose} /> },
-        { key: 'engine', label: '执行引擎', children: a.engine || '原生' },
-        { key: 'trigger', label: '触发依据', children: `${a.matched_products?.join(' / ') || ''} ${triggerLabel(a.trigger_reason)}`, span: 2 },
+        { key: 'engine', label: '执行引擎', children: a.engine === 'nuclei' ? `Nuclei${a.engine_version ? ` v${a.engine_version}` : ''}` : '原生只读检查' },
+        { key: 'host', label: '目标 Host', children: a.host ? <span className="mono">{a.host}</span> : '—' },
+        { key: 'trigger', label: '触发依据', children: `${a.matched_products?.join(' / ') || a.matched_product || '未绑定产品'} · ${triggerLabel(a.trigger_reason)}`, span: 2 },
+        ...(a.matcher_name ? [{ key: 'matcher', label: '匹配器', children: <span className="mono">{a.matcher_name}</span>, span: a.content_sha256 ? 1 : 2 }] : []),
+        ...(a.content_sha256 ? [{ key: 'sha', label: '模板摘要', children: <span className="mono">{a.content_sha256.slice(0, 16)}…</span>, span: a.matcher_name ? 1 : 2 }] : []),
+        ...(a.extracted_results?.length ? [{ key: 'extracted', label: '提取结果', children: <Space wrap size={4}>{a.extracted_results.map((val, i) => <Tag key={i} className="mono">{val}</Tag>)}</Space>, span: 2 }] : []),
+        ...(a.curl_command ? [{ key: 'curl', label: '复现命令', children: <Typography.Text copyable className="mono">{a.curl_command}</Typography.Text>, span: 2 }] : []),
         ...(a.verification ? [
           { key: 'cves', label: '关联 CVE', children: a.verification.cves.join(' · '), span: 2 },
           { key: 'proof', label: '验证条件', children: a.verification.summary, span: 2 },

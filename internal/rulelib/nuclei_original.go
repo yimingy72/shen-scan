@@ -67,6 +67,12 @@ var nucleiOriginalMatcherFields = map[string]bool{
 // ParseNucleiOriginal builds an executable PoC rule while retaining the exact
 // uploaded YAML bytes. Nuclei, not the platform, evaluates matchers.
 func ParseNucleiOriginal(content string) (Rule, error) {
+	return ParseNucleiOriginalWithProducts(content, nil)
+}
+
+// ParseNucleiOriginalWithProducts builds an executable http-basic-v1 PoC rule,
+// using explicit product bindings when supplied or info.metadata.product from YAML.
+func ParseNucleiOriginalWithProducts(content string, products []string) (Rule, error) {
 	if len(content) == 0 || len(content) > maxOriginalTemplateBytes {
 		return Rule{}, fmt.Errorf("original nuclei template must be 1..%d bytes", maxOriginalTemplateBytes)
 	}
@@ -74,13 +80,27 @@ func ParseNucleiOriginal(content string) (Rule, error) {
 	if err != nil {
 		return Rule{}, err
 	}
-	if len(analysis.Products) == 0 {
-		return Rule{}, fmt.Errorf("http-basic-v1 requires an explicit info.metadata.product binding")
+	appliesTo := analysis.Products
+	if len(products) > 0 {
+		seen := make(map[string]bool, len(products))
+		appliesTo = make([]string, 0, len(products))
+		for _, p := range products {
+			p = strings.TrimSpace(p)
+			norm := normalizeProduct(p)
+			if p == "" || norm == "" || seen[norm] {
+				continue
+			}
+			seen[norm] = true
+			appliesTo = append(appliesTo, p)
+		}
+	}
+	if len(appliesTo) == 0 {
+		return Rule{}, fmt.Errorf("http-basic-v1 requires an explicit product binding (applies_to or info.metadata.product)")
 	}
 	rule := Rule{
 		ID: originalRuleID(analysis.Plan.TemplateID, analysis.Plan.ContentSHA256), Kind: "poc", Purpose: "check",
 		Name: analysis.Name, Description: analysis.Description, Engine: "nuclei", Severity: analysis.Severity,
-		Enabled: false, Builtin: false, Revision: 1, Tags: analysis.Tags, AppliesTo: analysis.Products,
+		Enabled: false, Builtin: false, Revision: 1, Tags: analysis.Tags, AppliesTo: appliesTo,
 		Source: "Imported original Nuclei HTTP YAML", Nuclei: &analysis.Metadata, Template: content,
 	}
 	if err := Validate(rule); err != nil {
