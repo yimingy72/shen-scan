@@ -37,6 +37,7 @@ import {
   allowedProxyModeOptions,
   availabilityBadge,
   blockedReasonLabel,
+  canClearSourceCredentials,
   credentialStatusBadge,
   filterSubdomainSources,
   getSourceTestBlocker,
@@ -307,7 +308,7 @@ function SourceCredentialModal({
           type="warning"
           showIcon
           title="已保存密文无法解密"
-          description={credErrorText}
+          description={`${credErrorText}。请先点击下方「清空密钥」清除损坏密文，再重新录入并保存。`}
         />
       )}
 
@@ -422,7 +423,7 @@ function SourceCredentialModal({
                 danger
                 type="text"
                 loading={busy === 'clear'}
-                disabled={!current.configured || !!busy || retired}
+                disabled={!canClearSourceCredentials(current) || !!busy}
               >
                 清空密钥
               </Button>

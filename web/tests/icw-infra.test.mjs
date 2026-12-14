@@ -42,6 +42,7 @@ const {
   InfraApiError,
   REVISION_CONFLICT_MESSAGE,
   allowedProxyModeOptions,
+  canClearSourceCredentials,
   classifyProbeOutcome,
   credentialStatusBadge,
   filterSubdomainSources,
@@ -430,3 +431,58 @@ test('IcwInfraClient covers manual proxy, proxy pool, hunter queries, proxy sour
   assert.equal(unauthorizedCalls, 1)
 })
 
+test('corrupted credentials (configured=false with credential_error) allow clearing credentials to recover', async () => {
+  const secretFields = [{ name: 'api_key', label: 'API Key', secret: true, required: true, input_type: 'password' }]
+  const corruptedSource = {
+    id: 'virustotal',
+    availability: 'supported',
+    blocked_reason: 'credentials_corrupted',
+    configured: false,
+    credential_error: {
+      code: 'CREDENTIALS_CORRUPTED',
+      message: '凭证密文损坏、主密钥不匹配或来源绑定无效，请恢复密钥或重新配置',
+    },
+    credential_fields: secretFields,
+  }
+
+  assert.equal(canClearSourceCredentials(corruptedSource), true)
+  assert.equal(
+    canClearSourceCredentials({ ...corruptedSource, credential_error: null, blocked_reason: 'not_configured' }),
+    false,
+  )
+  assert.equal(
+    canClearSourceCredentials({ ...corruptedSource, configured: true, credential_error: null }),
+    true,
+  )
+  assert.equal(
+    canClearSourceCredentials({ ...corruptedSource, availability: 'retired' }),
+    false,
+  )
+
+  let clearCalledWithIfMatch = ''
+  globalThis.fetch = async (url, init) => {
+    clearCalledWithIfMatch = init.headers['If-Match']
+    assert.equal(url, '/api/icw/settings/subdomain-sources/virustotal/credentials')
+    assert.equal(init.method, 'DELETE')
+    return new Response(
+      JSON.stringify({
+        source: {
+          ...corruptedSource,
+          blocked_reason: 'not_configured',
+          credential_error: null,
+          revision: 4,
+          credential_revision: 2,
+        },
+        cleared_fields: ['api_key'],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )
+  }
+
+  const client = new IcwInfraClient('/api/icw')
+  const cleared = await client.clearSubdomainSourceCredentials('virustotal', 3)
+  assert.equal(clearCalledWithIfMatch, '"3"')
+  assert.equal(cleared.source.credential_error, null)
+  assert.equal(cleared.source.revision, 4)
+  assert.deepEqual(cleared.cleared_fields, ['api_key'])
+})

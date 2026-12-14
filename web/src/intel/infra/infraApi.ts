@@ -571,6 +571,22 @@ export function getSourceTestBlocker(
   return undefined
 }
 
+/**
+ * Allows clearing stored credentials when either credentials are configured OR
+ * a decryption fault (`credential_error`) leaves `configured=false` and blocks
+ * normal PATCH saves until the unreadable ciphertext is discarded.
+ */
+export function canClearSourceCredentials(
+  source: Pick<
+    SubdomainSourceItem,
+    'availability' | 'blocked_reason' | 'configured' | 'credential_error' | 'credential_fields'
+  >,
+): boolean {
+  if (isRetiredSubdomainSource(source)) return false
+  if (!source.credential_fields?.some((field) => field.secret)) return false
+  return Boolean(source.configured || source.credential_error)
+}
+
 export function filterSubdomainSources(
   items: SubdomainSourceItem[],
   options: {

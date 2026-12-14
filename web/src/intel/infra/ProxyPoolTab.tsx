@@ -530,9 +530,9 @@ function BatchImportModal({
       {poolResult && (
         <Alert
           style={{ marginTop: 12 }}
-          type="success"
+          type={(poolResult.failed ?? 0) > 0 ? 'warning' : 'success'}
           showIcon
-          title={`已加入自动代理池：新增 ${poolResult.added} 条，探测中 ${poolResult.probing} 条，重复 ${poolResult.duplicates} 条，无效 ${poolResult.invalid} 条`}
+          title={`已加入自动代理池：新增 ${poolResult.added} 条，探测中 ${poolResult.probing} 条，重复 ${poolResult.duplicates} 条，无效 ${poolResult.invalid} 条${onlyHealthy || (poolResult.failed ?? 0) > 0 ? `，测活失败 ${poolResult.failed ?? 0} 条` : ''}`}
           description={
             poolResult.errors
               .slice(0, 5)
