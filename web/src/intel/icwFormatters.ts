@@ -102,6 +102,20 @@ export function sourceTags(value?: string | null): string[] {
   ]
 }
 
+export function safeHttpUrl(raw?: string | null): string | undefined {
+  const value = String(raw ?? '').trim()
+  if (!value) return undefined
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString()
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
 export function icpRowKey(row: IcpRow): string {
   return [
     row.domain,

@@ -15,7 +15,7 @@ import { ExportOutlined, SearchOutlined } from '@ant-design/icons'
 import { CopyValue, LoadError, NoData, SmallTags, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
-import { isTerminalIcwStatus } from './icwFormatters'
+import { isTerminalIcwStatus, safeHttpUrl } from './icwFormatters'
 import type {
   SourceCatalog,
   SourceExecution,
@@ -308,22 +308,25 @@ export function SubdomainResultsPanel({
       title: '子域名',
       dataIndex: 'hostname',
       width: 245,
-      render: (value: string, row) => (
-        <div className="intel-host-cell">
-          <CopyValue value={value} />
-          {row.http_url && (
-            <a
-              href={row.http_url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`访问 ${value}`}
-              className="text-link"
-            >
-              <ExportOutlined />
-            </a>
-          )}
-        </div>
-      ),
+      render: (value: string, row) => {
+        const href = safeHttpUrl(row.http_url)
+        return (
+          <div className="intel-host-cell">
+            <CopyValue value={value} />
+            {href && (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`访问 ${value}`}
+                className="text-link"
+              >
+                <ExportOutlined />
+              </a>
+            )}
+          </div>
+        )
+      },
     },
     {
       title: '解析 IP',

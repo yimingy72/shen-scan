@@ -396,7 +396,7 @@ function TaskForm({
               value={sourceIds}
               onChange={(values) => setSourceIds(values as string[])}
               options={(catalog.data?.items ?? [])
-                .filter((item) => item.availability === 'supported' && item.enabled)
+                .filter((item) => item.availability !== 'retired' && item.enabled)
                 .map((item) => ({
                   label: item.name,
                   value: item.id,

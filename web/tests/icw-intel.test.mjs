@@ -14,7 +14,9 @@ import {
   investmentTree,
   isHoldingUnknown,
   parseDomains,
+  safeHttpUrl,
 } from '../../.cache/platform-auth-api/intel/icwFormatters.js'
+import { startIntelTaskStream } from '../../.cache/platform-auth-api/intel/intelStreamRunner.js'
 import { buildAppHash, isIntelPage, parseAppHash } from '../../.cache/platform-auth-api/intel/route.js'
 
 const originalFetch = globalThis.fetch
@@ -298,3 +300,182 @@ test('route parsing and building covers all 8 Intel and Asset Discovery routes c
   assert.equal(buildAppHash('results', { runId: 'r1' }), '#results?run=r1')
   assert.equal(buildAppHash('intel-infra', { infraTab: 'sources' }), '#intel-infra?tab=sources')
 })
+
+test('safeHttpUrl allows http/https URLs and blocks javascript:/data:/invalid schemes', () => {
+  assert.equal(safeHttpUrl('https://sub.example.com:8443/login?a=1'), 'https://sub.example.com:8443/login?a=1')
+  assert.equal(safeHttpUrl('  http://example.com  '), 'http://example.com/')
+  assert.equal(safeHttpUrl('javascript:alert(1)'), undefined)
+  assert.equal(safeHttpUrl('  JaVaScRiPt:alert(document.cookie)  '), undefined)
+  assert.equal(safeHttpUrl('data:text/html,<script>alert(1)</script>'), undefined)
+  assert.equal(safeHttpUrl('vbscript:msgbox(1)'), undefined)
+  assert.equal(safeHttpUrl('file:///etc/passwd'), undefined)
+  assert.equal(safeHttpUrl('//evil.example/path'), undefined)
+  assert.equal(safeHttpUrl('example.com'), undefined)
+  assert.equal(safeHttpUrl(''), undefined)
+  assert.equal(safeHttpUrl(null), undefined)
+})
+
+test('startIntelTaskStream does not enter reconnecting or duplicate fetchRun when done aborts open SSE stream', async () => {
+  const states = []
+  const errors = []
+  let queryCalls = 0
+  let fetchRunCalls = 0
+  let streamControllerRef
+
+  const baseQuery = (status) => ({
+    run: {
+      id: 'run-done',
+      keyword: '示例科技',
+      provider: 'tianyancha',
+      providers: ['tianyancha'],
+      depth: 1,
+      holding_percent: 0,
+      include_branches: false,
+      fields: ['invest'],
+      status,
+      attempts: 1,
+      progress: 1,
+      total: 1,
+      icp_cache_hits: 0,
+      icp_live_queries: 1,
+      created_at: '2026-12-14T00:00:00Z',
+    },
+    investments: [],
+    shareholders: [],
+    icp_records: [],
+    source_errors: [],
+    relationship_cursor: 0,
+    result_cursor: 0,
+  })
+
+  globalThis.fetch = async (url, init) => {
+    const path = String(url)
+    if (path === '/api/icw/queries/run-done') {
+      queryCalls += 1
+      return new Response(JSON.stringify(baseQuery(queryCalls === 1 ? 'running' : 'succeeded')), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    if (path === '/api/icw/collection-runs/run-done/progress') {
+      return new Response(
+        JSON.stringify({
+          schema_version: 1,
+          run_id: 'run-done',
+          run_kind: 'collection',
+          status: queryCalls === 1 ? 'running' : 'succeeded',
+          observed_at: '2026-12-14T00:00:01Z',
+          elapsed_ms: 1000,
+          producer_sealed: queryCalls > 1,
+          stages: [],
+          completeness: { complete: queryCalls > 1, pending_items: 0, incomplete_items: 0 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (path === '/api/icw/collection-runs/run-done') {
+      fetchRunCalls += 1
+      return new Response(JSON.stringify(baseQuery('succeeded')), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    if (path.startsWith('/api/icw/collection-runs/run-done/events')) {
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream({
+        start(controller) {
+          streamControllerRef = controller
+          // Keep stream open after sending event: done so calibrate()'s abort() races with reader.read().
+          controller.enqueue(encoder.encode('id: 1:1\nevent: done\ndata: {"status":"succeeded"}\n\n'))
+        },
+        cancel() {
+          // Stream aborted cleanly by calibrate()
+        },
+      })
+      init.signal.addEventListener('abort', () => {
+        try {
+          streamControllerRef?.error(new DOMException('Aborted', 'AbortError'))
+        } catch {
+          // already closed/errored
+        }
+      })
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+    }
+    throw new Error(`unexpected URL ${path}`)
+  }
+
+  let resolveEnded
+  const endedPromise = new Promise((resolve) => {
+    resolveEnded = resolve
+  })
+
+  const client = new IcwApiClient('/api/icw')
+  const stop = startIntelTaskStream(
+    client,
+    'collection',
+    'run-done',
+    {
+      onRun: () => {},
+      onQuery: () => {},
+      onResults: () => {},
+      onPipeline: () => {},
+      onConnection: (state) => {
+        states.push(state)
+        if (state === 'ended') resolveEnded()
+      },
+      onError: (err) => {
+        if (err) errors.push(err)
+      },
+    },
+    { isHidden: () => true },
+  )
+
+  await endedPromise
+  await new Promise((r) => setTimeout(r, 20))
+  stop()
+
+  assert.deepEqual(states, ['live', 'ended'])
+  assert.equal(states.includes('reconnecting'), false)
+  assert.equal(fetchRunCalls, 0)
+  assert.equal(queryCalls, 2)
+  assert.deepEqual(errors, [])
+})
+
+test('startIntelTaskStream sets connection to ended on initial 404/410 snapshot error', async () => {
+  for (const status of [404, 410]) {
+    const states = []
+    const errors = []
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ detail: 'run not found' }), { status })
+
+    let resolveEnded
+    const endedPromise = new Promise((resolve) => {
+      resolveEnded = resolve
+    })
+
+    const client = new IcwApiClient('/api/icw')
+    const stop = startIntelTaskStream(client, 'collection', 'missing-run', {
+      onRun: () => {},
+      onQuery: () => {},
+      onResults: () => {},
+      onPipeline: () => {},
+      onConnection: (state) => {
+        states.push(state)
+        if (state === 'ended') resolveEnded()
+      },
+      onError: (err) => {
+        if (err) errors.push(err)
+      },
+    })
+
+    await endedPromise
+    stop()
+    assert.deepEqual(states, ['ended'])
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /任务不存在或已被删除/)
+  }
+})
+
