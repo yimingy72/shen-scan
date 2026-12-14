@@ -216,9 +216,11 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       poc_templates: {
         library_total: 42,
         library_enabled: 38,
+        http_basic_enabled: 0,
         verification_count: 14,
         upstream_catalog_total: 9120,
         upstream_vulnerability_count: 6840,
+        upstream_compatible_count: 1479,
       },
       sources: [
         {
@@ -435,6 +437,7 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     await page.goto(`http://127.0.0.1:${port}/#library`)
     await page.waitForSelector('text=去重 HTTP 指纹')
     await page.waitForSelector('text=6,680')
+    await page.waitForSelector('text=兼容 1,479 · 待审 9,120')
     await page.waitForSelector('text=Nginx')
 
     const previewDir = process.env.PREVIEW_DIR

@@ -27,7 +27,7 @@ import {
   WEB_SCAN_OPTION_ITEMS,
 } from '../CreateRun'
 import type { LibraryPageData } from '../Library'
-import { LoadError, number } from '../ui'
+import { LoadError, clearLoadCache, number } from '../ui'
 import { IcwApiClient, icwErrorText } from './icwApi'
 import { buildAppHash } from './route'
 import {
@@ -430,6 +430,7 @@ export function SendToScanModal({
         method: 'POST',
         body: JSON.stringify(payload),
       })
+      clearLoadCache()
       message.success(`扫描任务「${created.name}」已创建`)
       onCreated?.(created)
       onClose()
