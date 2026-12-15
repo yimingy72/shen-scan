@@ -23,10 +23,10 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
    - 可选跳过参数：`--skip-local-agent`（仅部署控制面，不安装本机 `scan-agent.service`）和 `--skip-local-browser`（安装本机 `scan-agent.service`，但跳过 Chrome 与隔离启动器安装）。
    - 原地升级会完整保留已有数据库管理员账号、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`icw.env`、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启相关 systemd 服务（若已安装）。
 
-部署完成后直接通过 HTTPS 打开平台工作台（左侧分「信息收集」与「资产测绘」两组）：
-- **信息收集工作台**：进入 **信息收集 -> 源与代理池** 配置代理节点与 37 源子域名凭据后，即可在 **情报总览 / 情报任务** 发起企业穿透、ICP 备案查询与子域名收集，并通过「一键送扫」导入资产测绘。
-- **手动节点模式（默认）**：已注册的本机节点在 **资产测绘 -> 节点与设置 -> 节点** 中可见，点击「**启用调度**」即可立即开始本机扫描。
-- **阿里云弹性调度**：前往 **资产测绘 -> 节点与设置 -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可热切换至 `aliyun` 模式，无需修改服务器环境变量或重启控制面。
+部署完成后直接通过 HTTPS 打开平台工作台（左侧分「信息收集」与「资产测绘」3+3 零 Drawer 极简工作台）：
+- **信息收集工作台**：进入 **信息收集 -> 基础配置** 配置代理节点与 37 源子域名凭据后，即可在 **ICP 查询** / **子域名收集** 顶部内联发起企业穿透、ICP 备案查询与子域名收集，并通过「一键送扫」导入资产测绘。
+- **手动节点模式（默认）**：已注册的本机节点在 **资产测绘 -> 节点配置** 中可见，点击「**启动接单**」即可立即开始本机扫描。
+- **阿里云弹性调度**：前往 **资产测绘 -> 节点配置 -> 云配置 -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可热切换至 `aliyun` 模式，无需修改服务器环境变量或重启控制面。
 
 ## 控制面
 
@@ -63,7 +63,7 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 
 | 服务单元 | 源码 / 入口 | 监听 / 职责 | 关键默认参数 |
 |---|---|---|---|
-| `shen-ymicp.service` | `services/ymicp`（`icpApi.py`） | 仅监听 `127.0.0.1:16181`，提供 ICP 备案查询、JSL/验证码解析与共享预算协同 | `MemoryMax=350M`、`YMICP_QUERY_HARD_TIMEOUT_SECONDS=43`、`YMICP_WARMUP_HARD_TIMEOUT_SECONDS=40` |
+| `shen-ymicp.service` | `services/ymicp`（`icpApi.py`、`ymicp_patched.py`、`query_routes_patched.py`） | 仅监听 `127.0.0.1:16181`，提供 ICP 备案查询、JSL/验证码解析、代理传输故障 `502` 归类与共享预算协同 | `MemoryMax=350M`、`YMICP_QUERY_HARD_TIMEOUT_SECONDS=43`、`YMICP_WARMUP_HARD_TIMEOUT_SECONDS=40`、`aiohttp>=3.10` |
 | `shen-icw-api.service` | `services/icw/app/main.py` | Uvicorn 单进程监听 `127.0.0.1:8000`，提供 `/api/health`、`/api/v1/*` 与 SSE 事件流 | `MemoryMax=300M`、`DATABASE_POOL_MIN_SIZE=1`、`DATABASE_POOL_MAX_SIZE=6`、`--workers 1` |
 | `shen-icw-worker.service` | `services/icw/app/worker.py` | 后台消费企业发现/股权穿透/ICP、子域名收集与代理池探测任务 | `MemoryMax=500M`、`WORKER_CONCURRENCY=1`、`SUBDOMAIN_WORKER_CONCURRENCY=1`、`DATABASE_POOL_MAX_SIZE=8` |
 
@@ -72,7 +72,7 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 - 使用 `deploy/compose.yaml` **Docker Compose PostgreSQL**（`127.0.0.1:15439`）时，会在 `docker.service` 后启动；
 - 使用**外部托管 PostgreSQL**（通过 `--database-url` 指定）时，不会因本机未安装 `postgresql.service` 而阻塞或失败。
 
-### 2. Python 3.12+ 依赖准备
+### 2. Python 3.12+ 与依赖 / 迁移说明
 
 `services/icw/pyproject.toml` 声明 `requires-python = ">=3.12"`（`deploy/deploy-platform.sh` 按序探测 `python3.12`、`python3.11`、`python3`，可用 `ICW_PYTHON=/path/to/python3.12` 显式指定）。
 
@@ -88,9 +88,13 @@ sudo apt-get install -y python3.12 python3.12-venv python3.12-dev gcc
 
 部署脚本会分别为 `/opt/scan-platform/icw/venv`（安装 `services/icw/requirements.txt`）与 `/opt/scan-platform/ymicp/venv`（安装 `services/ymicp/requirements-ymicp.txt`）创建隔离虚拟环境，并通过 requirements SHA-256 标记避免重复安装（设置 `ICW_FORCE_DEPS=1` 可强制重装）。
 
-### 3. `icw.env` 与内网共享密钥
+**v2.3.0 升级与依赖注意事项**：
+- **YMICP `aiohttp>=3.10` 要求**：`services/ymicp/ymicp_patched.py` 与 `services/ymicp/query_routes_patched.py` 使用 `aiohttp.ConnectionTimeoutError`（`aiohttp 3.10` 新增异常类）将代理握手/传输失败精准归类为 `502`（`proxy_connect_error: true`），同时避免将慢速读超时（`TimeoutError`/`SocketTimeoutError`）误判为坏代理。由于 `services/ymicp/requirements-ymicp.txt` 最低声明仍为 `aiohttp>=3.9.0`，从旧环境升级 `ymicp/venv` 时需确保已升级至 **`aiohttp>=3.10`**（可执行 `/opt/scan-platform/ymicp/venv/bin/python -c "from aiohttp import ConnectionTimeoutError"` 核验，否则需在 venv 内升级 `aiohttp>=3.10`）；同时保留 Python `>=3.11`（`asyncio.timeout`）、`aiohttp-socks==0.11.0`、`quickjs==1.19.4` 与 `asyncpg==0.30.0`。
+- **ICW Schema 自动迁移（含 `058_proxy_pool_runtime_options.sql`）**：`shen-icw-api` 启动时按序自动执行 `services/icw/migrations/`（当前至 **`058_proxy_pool_runtime_options.sql`**），为 `proxy_pool_settings` 新增运行时持久化字段 `hunter_source_daily_max_points`（`0..500`）、`hunter_egress_mode`（`proxy` / `direct`）与 `allow_direct_bootstrap`（默认 `TRUE`）。
 
-`shen-ymicp`、`shen-icw-api` 与 `shen-icw-worker` 共用 `/opt/scan-platform/icw.env`（权限 `0600`，属主 `scanplatform:scanplatform`），核心变量如下：
+### 3. `icw.env`、内网共享密钥与可选运行时参数
+
+`shen-ymicp`、`shen-icw-api` 与 `shen-icw-worker` 共用 `/opt/scan-platform/icw.env`（权限 `0600`，属主 `scanplatform:scanplatform`；全新安装时 `deploy/deploy-platform.sh` 会写入带注释的可选 Hunter 默认配置），核心及可选变量如下：
 
 | 变量 | 说明 |
 |---|---|
@@ -100,6 +104,11 @@ sudo apt-get install -y python3.12 python3.12-venv python3.12-dev gcc
 | `SUBDOMAIN_CREDENTIALS_KEY` | Fernet 对称加密密钥，用于加密持久化 37 源子域名数据源凭据（`shen-icw-api` 与 `shen-icw-worker` 必须使用同一密钥，请与数据库一并备份） |
 | `ICP_PROXY_CONTROL_TOKEN` | YMICP / ICW 共享 ICP 预算协调控制令牌 |
 | `MIIT_API_URL` / `YMICP_BASE_URL` | YMICP 侧车回环地址，默认 `http://127.0.0.1:16181` |
+| `HUNTER_EGRESS_MODE` | 可选：Hunter 代理采集默认出口模式（`proxy` 仅走已验证国内代理，默认；或 `direct` 服务器直连）。当 Web UI（`基础配置 -> 代理池`）未显式保存数据库覆盖值（`NULL`）时回退读取该环境变量 |
+| `HUNTER_SOURCE_DAILY_MAX_POINTS` | 可选：Hunter 渠道每日采集积分预算默认上限（`0..500`，默认 `0` 表示禁用自动消耗积分）。Web UI 持久化保存非空值后优先以数据库设置为准 |
+
+> [!NOTE]
+> `allow_direct_bootstrap`（空池白名单 HTTPS 冷启动直连开关，默认 `true`）仅通过数据库 `proxy_pool_settings`（迁移 `058`）与 Web UI / `PUT /api/icw/proxy-pool/settings` 持久化配置，无对应进程环境变量。
 
 > [!CAUTION]
 > 切勿将 `shen-icw-api`（`127.0.0.1:8000`）或 `shen-ymicp`（`127.0.0.1:16181`）直接绑定 `0.0.0.0` 对公网暴露；公网统一经 `scan-server` 的 `/api/icw/*` Cookie+CSRF 鉴权反代访问。
@@ -132,10 +141,10 @@ location ^~ /api/icw/ {
 ## 阿里云
 
 默认采用零环境变量平台直配模式（`SCAN_CLOUD_PROVIDER` 未设置或为 `auto`）：
-1. 管理员在工作台 **Workers -> 阿里云账号** 直接输入 AccessKey ID / AccessKey Secret 并点击「验证并保存」，控制面验证通过后立即加密保存凭据、热切换到 `aliyun` 模式并生效，无需改环境变量或重启服务。若停池且无存活实例，也可在账号页一键切回手动模式。
+1. 管理员在工作台 **资产测绘 -> 节点配置 -> 云配置 -> 阿里云账号** 直接输入 AccessKey ID / AccessKey Secret 并点击「验证并保存」，控制面验证通过后立即加密保存凭据、热切换到 `aliyun` 模式并生效，无需改环境变量或重启服务。若停池且无存活实例，也可在账号页一键切回手动模式。
 2. 地域与可用区自动探测阿里云 ECS 元数据（`<= 400ms` 超时），失败时默认 `cn-beijing` / `cn-beijing-h`，可在界面自由修改。
-3. 资源池标识（`pool_id`）、控制面公网地址（`control_public_url`）、公开 CA 证书与 Agent 发布包（自动扫描 `downloads/scan-agent-linux-amd64.tar.gz` 或最新 `scan-agent-*.tar.gz` 并流式缓存 SHA-256）均提供自动默认值，也可在「资源配置 -> 高级运行与安装包设置」或环境变量中按需覆盖（环境变量优先级最高）。
-4. 在 **Workers -> 资源配置** 中，**系统镜像 ID**（留空在准备网络时自动选择官方 Ubuntu 22.04 x86_64 cloud-init 镜像；填自定义镜像 ID 后优先保留且不被覆盖）、**候选实例规格**（留空自动筛选 2核+ 非突发抢占式规格；可填自定义规格列表）、**最小内存**（默认 `2 GiB`）、**公网出带宽**（默认 `10 Mbps`）、**抢占出价上限**（留空随市场价）、**节点注册超时**（平台默认 `30m`，允许 `5m`–`60m`）均为可选项并持久化在数据库中。
+3. 资源池标识（`pool_id`）、控制面公网地址（`control_public_url`）、公开 CA 证书与 Agent 发布包（自动扫描 `downloads/scan-agent-linux-amd64.tar.gz` 或最新 `scan-agent-*.tar.gz` 并流式缓存 SHA-256）均提供自动默认值，也可在「资源与网络 -> 高级运行与安装包设置」或环境变量中按需覆盖（环境变量优先级最高）。
+4. 在 **节点配置 -> 云配置 -> 资源与网络** 中，**系统镜像 ID**（留空在准备网络时自动选择官方 Ubuntu 22.04 x86_64 cloud-init 镜像；填自定义镜像 ID 后优先保留且不被覆盖）、**候选实例规格**（留空自动筛选 2核+ 非突发抢占式规格；可填自定义规格列表）、**最小内存**（默认 `2 GiB`）、**公网出带宽**（默认 `10 Mbps`）、**抢占出价上限**（留空随市场价）、**节点注册超时**（平台默认 `30m`，允许 `5m`–`60m`）均为可选项并持久化在数据库中。
 
 新实例从创建到注册要走完整个 cloud-init：下载发布包（约 90 MB）、安装 Nmap / Masscan、按需安装 Chrome，最后才启动 Agent 注册。`registration_timeout`（及兼容的 `SCAN_ALI_REGISTRATION_TIMEOUT`）控制整个冷启动的注册等待，平台默认 **30 分钟**，接受 `5m` 至 `60m` 的 Go duration。它始终从真实 ECS 创建时间起算；控制面重启不会重置计时，已过期的未注册 Running 实例仍会排空并释放。停池和缩容不等待这个预算。
 

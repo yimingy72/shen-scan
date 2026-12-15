@@ -2,7 +2,7 @@
 
 基于 **Go + Python (FastAPI) + PostgreSQL + React** 的一体化信息收集与分布式资产测绘平台，打通「**企业发现 / 股权穿透 / ICP 备案 / 37 源子域名收集 → 一键送扫 → TCP 全端口发现 / 多协议服务识别 / HTTP 指纹 IR / JS-DOM / WebP 截图 / 可选 Nuclei PoC 验证**」全闭环。支持本机一体部署、手动 Worker 与阿里云抢占式（Spot）弹性节点池。
 
-本文对应版本 **`v2.2.0`**（代码基线 **`9bc1b8d2`**，覆盖 PR #25–#67，包括纯账号密码 Cookie 会话认证、信息收集工作台一体化整合与「一键送扫」闭环，更新于 **2026-12-14**）。仅用于自有或明确授权的目标。下文使用“示例 /24 网段（256 IP）”和匿名节点/目标类别，不披露实际环境地址、真实业务名称或云资源身份。
+本文对应版本 **`v2.3.0`**（代码基线 **`3eab0bf4`**，自 `v2.2.0` 起涵盖 PR #69–#74，包括 **3 + 3 零 Drawer 极简工作台重构**、**紧凑单行流水线与交互式股权穿透树形视图**、**代理池冷启动直连与全量异步测活**及**天眼查 / YMICP 采集韧性加固**，更新于 **2026-12-15**）。仅用于自有或明确授权的目标。下文使用“示例 /24 网段（256 IP）”和匿名节点/目标类别，不披露实际环境地址、真实业务名称或云资源身份。
 
 **目录**
 
@@ -21,14 +21,14 @@
 
 | 核心目标 | 能力与边界 |
 |---|---|
-| 信息收集工作台（ICW + YMICP） | 内嵌 [`services/icw`](services/icw/app/main.py)（FastAPI + 异步 Worker）与 [`services/ymicp`](services/ymicp) 裸机侧车，共享同一 PostgreSQL 实例并通过独立 `icw` Schema 隔离：支持企业发现与多层股权穿透（天眼查，按每出口 IP 共享投资预算）、工信部 ICP 备案查询（共享预算与冷却协调、失败企业一键补查 `retry-icp`）、**37** 源子域名收集与 HTTP 存活探活（含可选字典爆破与泛解析识别）；基于 PostgreSQL `LISTEN/NOTIFY` 的实时 SSE 流水线与完整 Excel（`.xls`）多工作表导出；内置手动代理、开源聚合/Hunter 自动代理池及 37 源凭据配置中心 |
-| 「一键送扫至资产测绘」闭环 | 支持从 ICP 备案域名或子域名结果一键打开 [`SendToScanDrawer`](web/src/intel/SendToScanDrawer.tsx) 送扫至 `POST /api/runs`：自动按 **URL**（优先活跃 HTTP）/ **有效域名** / **解析公网 IP** 分桶，默认排除泛解析域名，并前置执行目标地址守卫校验，自动跳过/拦截内网、回环、链路本地、云元数据与文档保留网段 |
+| 信息收集工作台（ICW + YMICP） | 内嵌 [`services/icw`](services/icw/app/main.py)（FastAPI + 异步 Worker）与 [`services/ymicp`](services/ymicp) 裸机侧车，共享同一 PostgreSQL 实例并通过独立 `icw` Schema 隔离：支持企业发现与多层股权穿透（天眼查，按每出口 IP 共享投资预算，具备 SOCKS 协议容错与 BFS 单企业异常隔离）、工信部 ICP 备案查询（共享预算与冷却协调、坏代理驱逐与多出口 429 隔离、失败企业一键补查 `retry-icp`）、**37** 源子域名收集与 HTTP 存活探活（含可选字典爆破与泛解析识别）；基于 PostgreSQL `LISTEN/NOTIFY` 的实时 SSE 流水线、交互式股权穿透树形视图与完整 Excel（`.xls`）多工作表导出；内置手动代理、开源聚合/Hunter 自动代理池（空池白名单 HTTPS 冷启动直连、后台异步全量测活与全池能力汇总）及 37 源凭据配置中心 |
+| 「一键送扫至资产测绘」闭环 | 支持从 ICP 备案域名、交互式股权树选中子树或子域名结果一键打开 [`SendToScanModal`](web/src/intel/SendToScanModal.tsx) 送扫至 `POST /api/runs`（创建后自动清理加载缓存刷新任务列表）：自动按 **URL**（优先活跃 HTTP）/ **有效域名** / **解析公网 IP** 分桶，默认排除泛解析域名，并前置执行目标地址守卫校验，自动跳过/拦截内网、回环、链路本地、云元数据与文档保留网段 |
 | 分布式全端口与服务发现 | IPv4 TCP **1–65535**，Masscan 单波次弹性分片发现开放端口；Go 原生多协议快路径（`go-fastpath-v1`，具备 **53** 项原生协议探测/解析能力并内置 **22** 条端口产品匹配规则）优先探测常见协议并分派端口优先级，仅对未确认且有未知响应字节的端口执行有界 **4s** Nmap 兜底；10 节点 `/24` 实测 `port` 阶段 **122.6s（~2.0 分钟）**、`service` 阶段 **296.2s（~4.9 分钟）** |
 | 统一 HTTP 指纹与 IR | `agent-fetch-v1` Agent 本地代发与连接池、`httpx v1.12.0` Runner、`WappalyzerGo v0.2.96` 识别、[`http-ir-passive-v1`](internal/httpfpir) 被动 IR 内核；支持一键全源异步同步（实测约 **55s** 将 **27,660** 条合并 HTTP 目录去重 `15.8%` 为 **23,284** 条唯一条目）、增量更新与按任务冻结（10 节点 `/24` 历史验证快照为 **7,732 条** HTTP 规则） |
 | SPA 页面渲染与 WebP 截图 | 可独立选择 JS/DOM 与首页 **1280×720 WebP** 截图；默认 **Headless Chrome**（禁用自动 HTTPS 升级、`256` 槽防淘汰窗口、`httpsWriteMu` 防降级全序、关键资源优先级门控、最高 **8 MiB** 压缩子资源与 `OPTIONS` CORS、同源 SPA 路由重采、WAF 惰性隔离）；显式配置可选 **Obscura v0.2.8-shen.2**，无隐式回退 |
-| 独立漏洞验证 | PoC 默认关闭，显式启用并形成完整闭环：`ConverterVersion=7` 与 `http-basic-v1` 静态兼容性评估从上游目录识别 **1,479** 条兼容模板（严格保持 `catalog_only / pending_review`、`enabled=false` 直至管理员显式晋升）；按多通道规范化产品索引精准匹配并去重派发，真实 `nuclei` 二进制配合 scope-proxy 与 curl 脱敏执行，提供 Findings 证据抽屉与导出 |
+| 独立漏洞验证 | PoC 默认关闭，显式启用并形成完整闭环：`ConverterVersion=7` 与 `http-basic-v1` 静态兼容性评估从上游目录识别 **1,479** 条兼容模板（严格保持 `catalog_only / pending_review`、`enabled=false` 直至管理员显式晋升）；按多通道规范化产品索引精准匹配并去重派发，真实 `nuclei` 二进制配合 scope-proxy 与 curl 脱敏执行，提供 Findings 证据弹窗（[`EvidenceModal`](web/src/EvidenceModal.tsx)）与导出 |
 | 低成本弹性算力 | 支持本机一键默认安装 `scan-agent.service`（含 Chrome 隔离运行环境）与阿里云 Spot 按需扩缩容；支持多 SKU（最多 5 种非突发 2C x86_64 规格）轮询放置、优先 **`SpotDuration=1`** 并自动回退；平台 AES-GCM 加密保存 AK/STS，自动准备 VPC/vSwitch/SecurityGroup；无需手工设置云环境变量即可配置 |
-| 统一双分组深海蓝工作台 | React 19 + Ant Design 6 深海蓝统一导航壳（**信息收集**：`情报总览` / `情报任务` / `情报工作区` / `源与代理池`；**资产测绘**：`扫描任务` / `任务工作区` / `节点与设置` / `指纹库`）；采用纯用户名密码登录与 `HttpOnly; SameSite=Lax` `shen_session` Cookie 会话（变更请求校验 CSRF），支持全源异步同步漏斗、PoC 审阅晋升、`safe` / `fast-nomiss` / `custom` 速度预设、任务完成态与目标级告警（`target_alerts`）分离及 WebP 截图画廊 |
+| 3 + 3 零 Drawer 极简工作台 | React 19 + Ant Design 6 深海蓝 **3 + 3 零 Drawer 极简工作台**（**信息收集**：`ICP 查询` `#icp` / `子域名收集` `#subdomain` / `基础配置` `#intel-config`；**资产测绘**：`扫描任务` `#scans` / `指纹库` `#library` / `节点配置` `#workers`），所有交互均通过页面内联表单、内嵌详情与居中 Modal 完成；采用纯用户名密码登录与 `HttpOnly; SameSite=Lax` `shen_session` Cookie 会话（变更请求校验 CSRF），支持全源异步同步漏斗（优先展示 `upstream_compatible_count`）、PoC 审阅晋升、`safe` / `fast-nomiss` / `custom` 速度预设、任务完成态与目标级告警（`target_alerts`）分离及 WebP 截图画廊 |
 
 “7,732”是最近一次验证部署冻结的 HTTP 规则数，**不是所有新安装的固定条数，也不是独立产品数或请求数**。Fingers 原始来源记录、统一目录条目、启用执行规则和漏洞模板各有不同口径；更新、导入及管理员启停会改变后续任务的快照。已有任务不随规则更新而变化。
 
@@ -36,7 +36,7 @@
 
 ```mermaid
 flowchart TB
-    UI["Web UI（React 19 + AntD 6 双分组工作台：信息收集 + 资产测绘）"] -->|"Cookie + CSRF REST API（gzip）"| C
+    UI["Web UI（React 19 + AntD 6 3+3 零 Drawer 工作台：信息收集 + 资产测绘）"] -->|"Cookie + CSRF REST API（gzip）"| C
     UI -->|"/api/icw/* 零缓冲反代 + SSE"| C
     subgraph ControlPlane["控制面与信息收集服务"]
         C["Control (scan-server)：调度、锁隔离、目标配额、http_credit / ownership、/api/icw/* 反代"]
@@ -85,7 +85,7 @@ flowchart TB
 | [masscan](deploy/masscan/README.md) / [nmap](deploy/nmap/README.md) / [nuclei](deploy/nuclei/README.md) | 分别负责端口发现、深度服务兜底识别、可选漏洞验证；通过独立工具进程执行 |
 | [Chrome](deploy/browser/README.md) / [Obscura](deploy/obscura/README.md) | 渲染页面、采集 JS/DOM 或 WebP 截图；独立 runtime、身份与网络预检；不会将目标页面代码放入 Control 执行 |
 | [internal/cloud](internal/cloud) | 凭据验证与 AES-GCM 加密、网络与多 SKU 发现/放置、SpotDuration 协商与回退、实例创建/释放、抢占通知、注册超时和未知停止配额恢复 |
-| [web](web)、[web/src/intel](web/src/intel) | React 19 + Ant Design 6 双分组深海蓝工作台（「信息收集」4 页签 +「资产测绘」4 页签），内置 SSE 实时流、Excel 导出、源与代理池管理及 `SendToScanDrawer` 一键送扫闭环 |
+| [web](web)、[web/src/intel](web/src/intel) | React 19 + Ant Design 6 **3 + 3 零 Drawer 深海蓝工作台**（「信息收集」3 页签 +「资产测绘」3 页签），内置 SSE 实时流、交互式股权穿透树形视图（[`EquityTreeView`](web/src/intel/EquityTreeView.tsx)）、Excel 导出、居中代理池/源配置 Modal（[`ProxySettingsModal`](web/src/intel/infra/ProxySettingsModal.tsx)）、[`EvidenceModal`](web/src/EvidenceModal.tsx) 及 [`SendToScanModal`](web/src/intel/SendToScanModal.tsx) 一键送扫闭环 |
 
 ## 核心机制与工程实现
 
@@ -126,7 +126,7 @@ Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行�
 - **Nuclei PoC 审阅晋升与闭环执行**（PR #60）：
   - **静态只读盘点与显式晋升**：`rulesource.ConverterVersion` 升级至 **`7`**，[`ConvertNuclei`](internal/rulesource/nuclei.go) 对上游目录执行静态只读 `http-basic-v1` 兼容性评估（从全量上游目录中识别出 **1,479** 条兼容模板），但全部严格保持 `catalog_only / pending_review`、`enabled=false`；必须由管理员通过 `POST /api/library/sources/{id}/catalog/promote` 显式晋升并配合 `POST /api/library/batch-enable` 批量启停，绝不自动激活执行。
   - **多通道规范化产品匹配派发**：[`deriveFingerprintPOCTasks`](internal/control/nuclei_products.go) 结合 [`internal/productcatalog`](internal/productcatalog) 多通道别名/CPE 规范化索引（融合 HTTP 技术栈与服务端口产品识别）精准匹配并去重派生 PoC 任务，通过 `FOR NO KEY UPDATE` 与 `poc-fingerprint` 幂等键防重，并支持版本范围安全排除。
-  - **受控隔离执行与证据呈现**：[不可变指纹包](internal/control/fingerprint_bundles.go)按任务冻结摘要与快照，PoC 默认关闭；Agent 侧 [`runNucleiPoC`](internal/agent/nuclei.go) 调用真实 `nuclei` 二进制并强制经过本地 `scopeProxy` 作用域隔离代理，自动执行 `sanitizeNucleiCurl` 脱敏代理/认证细节；前端在 Create Run 显示 PoC 默认关闭状态与当前已启用条数，并在 Findings 页面提供级别计数筛选、证据抽屉及 JSON/CSV 导出。详见[用途与策略](docs/NUCLEI_POC_CATALOG.md)、[指纹包](docs/FINGERPRINT_BUNDLES.md)、[兼容范围](docs/NUCLEI_MIGRATION_PLAN.md)。
+  - **受控隔离执行与证据呈现**：[不可变指纹包](internal/control/fingerprint_bundles.go)按任务冻结摘要与快照，PoC 默认关闭；Agent 侧 [`runNucleiPoC`](internal/agent/nuclei.go) 调用真实 `nuclei` 二进制并强制经过本地 `scopeProxy` 作用域隔离代理，自动执行 `sanitizeNucleiCurl` 脱敏代理/认证细节；前端在 Create Run 显示 PoC 默认关闭状态与当前已启用条数，并在 Findings 页面提供级别计数筛选、证据弹窗（[`EvidenceModal`](web/src/EvidenceModal.tsx)）及 JSON/CSV 导出。详见[用途与策略](docs/NUCLEI_POC_CATALOG.md)、[指纹包](docs/FINGERPRINT_BUNDLES.md)、[兼容范围](docs/NUCLEI_MIGRATION_PLAN.md)。
 - **进程软内存限制与生命周期回收**：在未显式设置 `GOMEMLIMIT` 时，默认软限制为 Agent **`128 MiB`**（`GC=50`）、Web helper **`192 MiB`**（`GC=50`）、FP **`256 MiB`**（`GC=25`，Agent 拉起 FP 时对 `<=2560 MiB` 宿主传 `GOMEMLIMIT=256MiB`，更大宿主传 `280MiB`）——软限制**不等于 RSS 硬上限**。[helper 生命周期](internal/agent/helper_lifecycle.go)优先在可用内存低于 **768 MiB** 时回收空闲浏览器，在低于 **512 MiB** 且无活动 HTTP 时回收闲置 helper；浏览器任务准入下限为 **`420 MiB`**（`browserMinAvailableMiB = 420`），上下文并发按 `max(1, min(4, int((availableMiB-512)/512)))` 动态伸缩；Agent 通过 [`browserEnvironment`](internal/agent/browser_rpc.go) 转发 `BROWSER_IDLE_SECONDS`（5–300 秒，默认 **15 秒**）。详见[实现与有限本机性能验证](cmd/fingerprint-worker/PERFORMANCE.md)。
 
 ### SPA 渲染、WebP 截图与引擎隔离
@@ -149,14 +149,18 @@ Control 使用 **PostgreSQL 事务、行锁与 `pg_advisory_xact_lock`** 串行�
 - **独立服务进程与 `icw` Schema 隔离**：[`services/icw`](services/icw/app/main.py)（FastAPI API `shen-icw-api.service` 监听 `127.0.0.1:8000` + 异步任务进程 `shen-icw-worker.service`）与 [`services/ymicp`](services/ymicp)（`shen-ymicp.service` 监听 `127.0.0.1:16181`）均运行于独立裸机 systemd venv；与资产测绘控制面共享同一个 PostgreSQL 实例，通过 `ICW_DB_SCHEMA=icw`（`search_path=icw,public`）隔离业务表，且 systemd 单元对 `postgresql.service` 采用 `After=` 软依赖，同时兼容本机系统库、Docker Compose PostgreSQL（`:15439`）与外部 PostgreSQL。
 - **零缓冲鉴权网关与实时 SSE**：`scan-server` 通过 [`internal/control/icw_proxy.go`](internal/control/icw_proxy.go) 暴露 `/api/icw/*`，统一沿用 `shen_session` Cookie + `X-Requested-With: XMLHttpRequest` CSRF 鉴权，转发前剥离客户端伪造头并注入 `X-Shen-Internal-Auth`；路由独立挂载于 `gzipJSON` 之外（`FlushInterval: -1`、`X-Accel-Buffering: no`、`SetWriteDeadline(time.Time{})`），配合后端 [`PostgresEventHub`](services/icw/app/event_hub.py)（PostgreSQL `LISTEN/NOTIFY` + 轮询兜底）与前端 [`createSseParser`](web/src/intel/icwApi.ts) 实现企业穿透/ICP 与子域名发现的零缓冲增量实时流及 `Last-Event-ID` 断点续传。
 - **企业发现、ICP、37 源子域名与代理池**：
-  - **企业发现与股权穿透 / ICP 备案**：支持天眼查企业发现与多层股权穿透（按每出口 IP 共享投资预算 `60/min`、预留 `50/min` 限流防封），并联动 YMICP 侧车执行 ICP 备案查询（24h 命中 / 6h 零记录缓存、支持对缺失或失败企业发起 `retry-icp` 补查）。
+  - **企业发现与股权穿透 / ICP 备案**：支持天眼查企业发现与多层股权穿透（按每出口 IP 共享投资预算 `60/min`、预留 `50/min` 限流防封）；[`tianyancha.py`](services/icw/app/providers/tianyancha.py) 显式捕获 `PROXY_PROTOCOL_ERRORS`（如 SOCKS5 `Malformed reply`）并对异常出口施加 `300s` 冷却，[`collector.py`](services/icw/app/collector.py) 在 BFS 遍历中按单企业隔离传输/解析异常不中断整轮任务；联动 YMICP 侧车执行 ICP 备案查询（24h 命中 / 6h 零记录缓存、支持对缺失或失败企业发起 `retry-icp` 补查），[`ymicp_patched.py`](services/ymicp/ymicp_patched.py) 与 [`query_routes_patched.py`](services/ymicp/query_routes_patched.py) 精准归类传输故障为 `502 proxy_connect_error`（排除裸 `TimeoutError`/`SocketTimeoutError` 误判），配合 [`miit.py`](services/icw/app/miit.py) 实现坏代理连续失败冷却/隔离（`ICP_PAGE_FAILURE_COOLDOWN_THRESHOLD=3`、`ISOLATE=6`）及多出口真实 429 隔离（`rate_limit_isolated`）。
+  - **情报详情与交互式股权穿透树**：[`IntelPipelineMonitor`](web/src/intel/IntelPipelineMonitor.tsx) 提供**单行紧凑流水线步骤条**（阶段进度、速率/耗时、冷却倒计时及详情悬浮提示），[`IntelTaskDetailPage`](web/src/intel/IntelTaskDetailPage.tsx) 提供**友好中文单行告警条**（支持展开查看原始错误）；[`EquityTreeView`](web/src/intel/EquityTreeView.tsx) 与 [`equityTree.ts`](web/src/intel/equityTree.ts) 实现**真正交互式股权穿透树形层级视图**，具备树形连线、自动阻断循环持股死循环、展开层级快捷切换（`仅1层` / `展开2层` / `全部展开` / `全部折叠`）、`仅看控股 ≥51%`、关键词高亮自动展开路径与级联选子树直通一键送扫或子域名收集，虚拟滚动（`VIRTUAL_THRESHOLD=100`）支持 **1,200+** 节点流畅渲染。
   - **37 源子域名收集与探活**：内置 [`catalog.json`](services/icw/app/subdomain_engine/catalog.json) **37** 个子域名数据源，支持从手动域名或历史 ICP 结果（单次最多 200 个主域名）发起，覆盖可选字典爆破（`off` / `small` / `medium` / `large`）、泛解析判定与 HTTP 存活探测；源凭据经 `SUBDOMAIN_CREDENTIALS_KEY`（Fernet）加密保存。
-  - **代理池与源配置中心**：支持 ICP/天眼查手动代理节点（HTTP/HTTPS/SOCKS5/SOCKS5h 批量导入、测活与隔离）及通用自动代理池（多开源聚合源 + Hunter 精准代理采集 + 双阶段探活/地域识别/人工准入开关）；前端 [`icwExport.ts`](web/src/intel/icwExport.ts) 支持完整 Excel（`.xls` 多工作表）与运行中/部分快照导出。
-- **「一键送扫至资产测绘」闭环**：在情报任务台账或情报工作区可随时打开 [`SendToScanDrawer`](web/src/intel/SendToScanDrawer.tsx) 将收集到的 ICP 备案域名或子域名结果送入 `POST /api/runs`。[`sendToScanHelpers.ts`](web/src/intel/sendToScanHelpers.ts) 自动按 **URL**（优先活跃 HTTP）/ **有效域名** / **解析公网 IP** 分桶，默认排除泛解析域名，并同步控制面守卫规则自动跳过/拦截内网（RFC1918 / ULA）、回环、链路本地、云元数据（`169.254.169.254` / `100.100.100.200`）、组播、未指定与文档保留网段（单次上限 65,536 条，含域名/URL 时强制开启 `http`、含 IPv6 时禁用 `port`）。
+  - **代理池韧性与异步全量测活**：支持 ICP/天眼查手动代理节点（HTTP/HTTPS/SOCKS5/SOCKS5h 批量导入、测活与隔离）及通用自动代理池（开源聚合源 + Hunter 精准代理采集 + 双阶段探活/地域识别/人工准入开关）。自动池为空且启用 `allow_direct_bootstrap` 时，允许对内置白名单 HTTPS 镜像以 `follow_redirects=False` 冷启动直连拉取；[`ProxySettingsModal`](web/src/intel/infra/ProxySettingsModal.tsx) 支持持久化配置 Hunter 每日积分上限（`hunter_source_daily_max_points` `0–500`）与出口方式（`hunter_egress_mode` `proxy`/`direct`）；采集运行态支持 `blocked` 终态及可读 `skipped_reasons`，人工手动触发刷新绕过源退避冷却；[`ProxyProbeJobManager`](services/icw/app/hunter_proxy_pool.py) 为自动池与手动代理提供后台异步全量测活（`202` 单例防重入 `already_running` + 实时进度轮询）及 `GET /api/icw/proxy-pool/summary` 全池准确汇总；前端 [`icwExport.ts`](web/src/intel/icwExport.ts) 支持完整 Excel（`.xls` 多工作表）与运行中/部分快照导出。
+- **「一键送扫至资产测绘」闭环**：在情报任务台账或情报详情页（含交互式股权树选中子树）可随时打开 [`SendToScanModal`](web/src/intel/SendToScanModal.tsx) 将收集到的 ICP 备案域名或子域名结果送入 `POST /api/runs`（创建成功后调用 `clearLoadCache()` 刷新扫描台账）。[`sendToScanHelpers.ts`](web/src/intel/sendToScanHelpers.ts) 自动按 **URL**（优先活跃 HTTP）/ **有效域名** / **解析公网 IP** 分桶，默认排除泛解析域名，并同步控制面守卫规则自动跳过/拦截内网（RFC1918 / ULA）、回环、链路本地、云元数据（`169.254.169.254` / `100.100.100.200`）、组播、未指定与文档保留网段（单次上限 65,536 条，含域名/URL 时强制开启 `http`、含 IPv6 时禁用 `port`）。
 
 ### 前端工作台架构、认证与状态语义
 
-Web UI 采用 **React 19.3 + Ant Design 6.6 + Vite 8** 深海蓝双分组八页签懒加载工作台（左侧导航分组：**信息收集** 含 `情报总览` / `情报任务` / `情报工作区` / `源与代理池`；**资产测绘** 含 `扫描任务` / `任务工作区` / `节点与设置` / `指纹库`），结合纯密码会话认证与服务端性能改造：
+Web UI 采用 **React 19.3 + Ant Design 6.6 + Vite 8** 懒加载工作台，在 `v2.3.0` 重构为 **3 + 3 零 Drawer 极简工作台**（[`Workspace.tsx`](web/src/Workspace.tsx)、[`route.ts`](web/src/intel/route.ts)）：
+- **信息收集**：`ICP 查询`（`#icp`，顶部内联发起 + 历史表 + 内嵌详情）、`子域名收集`（`#subdomain`，顶部内联发起 + 高级弹窗 + 历史表 + 内嵌详情）、`基础配置`（`#intel-config`，代理池 + 37 个子域名源，全居中 Modal 配置）；
+- **资产测绘**：`扫描任务`（`#scans`，同页融合进行中进度条与历史任务表 + 内嵌结果工作台 + 居中新建扫描 Modal）、`指纹库`（`#library`，含 PoC 漏斗优先展示 `upstream_compatible_count`）、`节点配置`（`#workers`，居中配置弹窗）。
+- 历史书签路由（`#intel-overview`、`#intel-tasks`、`#intel-detail`、`#intel-infra`、`#runs`、`#results`）自动静默重定向至对应新路由，全站所有弹窗统一使用居中 Modal 替代右侧 Drawer。
 
 - **纯账号密码 Cookie 会话认证**：移除静态 `SCAN_ADMIN_TOKEN`，管理端统一通过 `POST /api/auth/login` 签发 7 天有效期的 `HttpOnly; SameSite=Lax` `shen_session` Cookie（PBKDF2-SHA256 210,000 次迭代 + 登录限流），变更接口统一校验 `X-Requested-With: XMLHttpRequest` / 同源 `Origin` CSRF 防护。
 
@@ -275,9 +279,9 @@ sudo deploy/deploy-platform.sh --host scan.example.com
 
 ### 平台配置阿里云与接入手动 Worker
 
-1. **本机扫描即开即用**：在 **节点与设置 → 节点**中确认本机节点已注册并就绪（含工具能力与 `browser_ready`），点击「**启用调度**」即可立即让本机 Worker 接单扫描。
-2. **接入阿里云弹性调度**：在 **节点与设置 → 阿里云账号**验证并保存 AK/SK 或 STS 凭据；默认 `auto` 模式可热切换为 `aliyun`。
-3. 在资源配置中核对地域/可用区、入口、CA 与包信息，建议将**最小内存设为 `4 GiB`**（代码最低默认仍为 `2 GiB`）。
+1. **本机扫描即开即用**：在 **资产测绘 → 节点配置**中确认本机节点已注册并就绪（含工具能力与 `browser_ready`），点击「**启动接单**」即可立即让本机 Worker 接单扫描。
+2. **接入阿里云弹性调度**：在 **资产测绘 → 节点配置 → 云配置 → 阿里云账号**验证并保存 AK/SK 或 STS 凭据；默认 `auto` 模式可热切换为 `aliyun`。
+3. 在「**资源与网络**」中核对地域/可用区、入口、CA 与包信息，建议将**最小内存设为 `4 GiB`**（代码最低默认仍为 `2 GiB`）。
 4. 一键准备网络创建/复用 VPC、vSwitch、SecurityGroup 并发现多 SKU；设置期望节点数启动池，等待注册、工具能力与 `browser_ready` 后创建扫描任务。
 5. 停池通过平台执行，观察排空、两次直接 `DescribeInstances` 释放确认与 `target_quotas` 回收。
 
@@ -300,7 +304,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 |---|---|---|
 | Control | `DATABASE_URL`、`SCAN_JOIN_TOKEN`（首次初始化另需 `SCAN_ADMIN_PASSWORD`） | 必填；管理采用账号密码（默认 `SCAN_ADMIN_USERNAME=admin`，初始凭据写入 `/opt/scan-platform/admin-credentials`）+ `HttpOnly` Cookie 会话，Worker 注册使用 `SCAN_JOIN_TOKEN` |
 | Control / ICW | `SCAN_ICW_UPSTREAM_URL`、`ICW_INTERNAL_PROXY_SECRET` | Control 启用 `/api/icw/*` 反向代理（默认部署 `http://127.0.0.1:8000`）；`ICW_INTERNAL_PROXY_SECRET` 须在 `runtime.env` 与 `icw.env` 保持一致，通过 `X-Shen-Internal-Auth` 鉴权 |
-| ICW / YMICP | `ICW_DB_SCHEMA`、`SUBDOMAIN_CREDENTIALS_KEY`、`MIIT_API_URL` / `YMICP_BASE_URL` | `icw` Schema 隔离；Fernet 密钥加密 37 源子域名凭据；YMICP 默认监听 `http://127.0.0.1:16181`（配置位于 `icw.env`） |
+| ICW / YMICP | `ICW_DB_SCHEMA`、`SUBDOMAIN_CREDENTIALS_KEY`、`MIIT_API_URL` / `YMICP_BASE_URL`、`HUNTER_EGRESS_MODE`、`HUNTER_SOURCE_DAILY_MAX_POINTS` | `icw` Schema 隔离；Fernet 密钥加密 37 源子域名凭据；YMICP 默认监听 `http://127.0.0.1:16181`；可选 Hunter 出口（`proxy`/`direct`）与每日积分上限（`0–500`）环境变量兜底（UI 配置优先级更高，配置位于 `icw.env`） |
 | Control | `SCAN_DB_MAX_CONNS` | 源码默认 `10`（`MinConns=2`；也可通过 `DATABASE_URL` 的 `pool_max_conns` 指定）；保护低内存宿主 |
 | Control | `SCAN_LISTEN_ADDR`、`SCAN_STATIC_DIR` | `:8080`、`web/dist`；部署脚本监听 `:8443` |
 | Control | `SCAN_TLS_CERT`、`SCAN_TLS_KEY`、`SCAN_CONTROL_CA_FILE` | TLS cert/key 成对提供；公开 CA 用于 Worker 信任，不能包含私钥 |
@@ -324,7 +328,7 @@ AGENT_CA_FILE=certs/control-ca.crt
 | 接口 | 用途与权限 |
 |---|---|
 | `GET /api/health`、`POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`POST /api/auth/change-password` | 控制面健康与管理员账号密码 Cookie 会话认证（变更操作须携带 `X-Requested-With: XMLHttpRequest`） |
-| `/api/icw/health`、`/api/icw/overview`、`/api/icw/collection-runs/*`、`/api/icw/subdomain-runs/*`、`/api/icw/proxy-pool/*`、`/api/icw/settings/subdomain-sources/*` | 信息收集工作台统一鉴权反代网关（Cookie+CSRF 鉴权、自动注入 `X-Shen-Internal-Auth`、绕过 gzip 缓冲支持 SSE 实时流） |
+| `/api/icw/health`、`/api/icw/overview`、`/api/icw/collection-runs/*`、`/api/icw/subdomain-runs/*`、`/api/icw/proxy-pool/*`（含 `/summary`、`/probe-all`、`/probe-status`）、`/api/icw/settings/manual-proxies/probe-all`、`/api/icw/settings/subdomain-sources/*` | 信息收集工作台统一鉴权反代网关（Cookie+CSRF 鉴权、自动注入 `X-Shen-Internal-Auth`、绕过 gzip 缓冲支持 SSE 实时流） |
 | `POST /api/runs`、`GET /api/runs?summary=true`、`GET /api/runs/{id}` | 管理员创建、精简列表（含 `run_summaries` 缓存）与详情（另有 `pause`/`resume`/`cancel`、`DELETE`、`poc-policy`） |
 | `GET /api/runs/{id}/overview` | 管理员分阶段执行进度、耗时、HTTP Fetch 计数及 `target_alerts` 目标告警 |
 | `GET /api/runs/{id}/results`、`/ports`、`/http`、`/findings`、`/export` | 管理员分页结果、漏洞与导出 |
@@ -435,7 +439,7 @@ npm run build --prefix web
 |---|---|
 | [部署与升级](docs/DEPLOYMENT.md) / [Web helpers](deploy/WEB_HELPERS.md) | 环境配置、包构建、能力协议、维护与备份 |
 | [任务管理](docs/TASK_OPERATIONS.md) / [API](docs/API.md) | 复制、导出、终态清理与接口 |
-| [前端重构记录](docs/frontend-overhaul-v2.md) / [工作台设计（早期参考）](docs/WORKBENCH.md) | React 19 + AntD 6 工作台演进及早期信息组织设计（当前已整合为信息收集+资产测绘双分组深海蓝工作台） |
+| [前端重构记录](docs/frontend-overhaul-v2.md) / [工作台设计（早期参考）](docs/WORKBENCH.md) | React 19 + AntD 6 工作台演进及早期信息组织设计（当前已演进为信息收集+资产测绘 3+3 零 Drawer 深海蓝工作台） |
 | [弹性速度档位](docs/opt-scale-60s.md) / [V2 架构基线（历史设计）](docs/SCAN_ARCHITECTURE_V2.md) | 速度预设与早期架构设计背景；默认值以当前源码及本 README 为准 |
 | [HTTP 选项与截图](docs/HTTP_BROWSER.md) / [浏览器验证](docs/HTTP_BROWSER_VALIDATION.md) | 四种选项、WebP 截图持久化、鉴权与有限验证 |
 | [HTTP 执行方案](docs/HTTP_FINGERPRINT_FULL_IMPLEMENTATION.md) / [规则包](docs/FINGERPRINT_BUNDLES.md) | 快照、进度、主动/被动语义与来源；旧文档中的默认数值须结合本 README 基线与当前源码阅读 |
