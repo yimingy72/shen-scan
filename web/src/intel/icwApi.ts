@@ -1,3 +1,4 @@
+import { SwrCache, type SwrFetchOptions, type SwrPeekResult } from '../swrCache.js'
 import type {
   CollectionCreateValues,
   CollectionRun,
@@ -177,8 +178,19 @@ export function icwErrorText(error: unknown): string {
   return '请求失败，请稍后重试'
 }
 
+function icwInvalidationPrefixes(path: string): string[] | undefined {
+  if (path.startsWith('/history') || path.startsWith('/collection-runs') || path.startsWith('/subdomain-runs')) {
+    return ['/history', '/overview', '/collection-runs', '/subdomain-runs', '/icp-domain-runs', '/queries']
+  }
+  if (path.startsWith('/proxy') || path.startsWith('/settings')) {
+    return ['/overview', '/settings', '/proxy-pool', '/proxy-sources', '/proxy-source-runs']
+  }
+  return undefined
+}
+
 export class IcwApiClient {
   private readonly lifetime = new AbortController()
+  private readonly cache = new SwrCache(160)
 
   constructor(
     private readonly base = '/api/icw',
@@ -194,9 +206,32 @@ export class IcwApiClient {
 
   dispose() {
     this.lifetime.abort()
+    this.cache.clear()
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, timeoutMs = 90000): Promise<T> {
+  invalidateCache(prefixes?: string[]) {
+    if (!prefixes) {
+      this.cache.clear()
+      return
+    }
+    for (const prefix of prefixes) {
+      this.cache.invalidate(prefix)
+    }
+  }
+
+  peekSwr<T>(path: string, ttlMs = 8_000, staleMs = 60_000): SwrPeekResult<T> | undefined {
+    return this.cache.peek<T>(path, ttlMs, staleMs)
+  }
+
+  fetchSwr<T>(path: string, options: SwrFetchOptions<T> = {}): Promise<T> {
+    return this.cache.fetch<T>(
+      path,
+      (sig) => this.execRequest<T>(path, { signal: sig }),
+      options,
+    )
+  }
+
+  private async execRequest<T>(path: string, init: RequestInit = {}, timeoutMs = 90000): Promise<T> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     const signals = [
@@ -244,6 +279,39 @@ export class IcwApiClient {
     }
   }
 
+  private async request<T>(path: string, init: RequestInit = {}, timeoutMs = 90000): Promise<T> {
+    const method = (init.method || 'GET').toUpperCase()
+    if (method === 'GET' && !init.headers) {
+      return this.cache.dedupe(
+        `req:${path}`,
+        (sig) => this.execRequest<T>(path, { ...init, signal: sig }, timeoutMs),
+        { signal: init.signal ?? undefined, cacheResult: false },
+      )
+    }
+    const result = await this.execRequest<T>(path, init, timeoutMs)
+    if (method !== 'GET') {
+      this.invalidateCache(icwInvalidationPrefixes(path))
+    }
+    return result
+  }
+
+  historyPath(
+    page: number,
+    pageSize: number,
+    keyword = '',
+    status = '',
+    kind = '',
+  ): string {
+    const query = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String((page - 1) * pageSize),
+    })
+    if (keyword.trim()) query.set('keyword', keyword.trim())
+    if (status.trim()) query.set('status', status.trim())
+    if (kind.trim()) query.set('kind', kind.trim())
+    return `/history?${query.toString()}`
+  }
+
   async getHealth(signal?: AbortSignal): Promise<IcwHealth> {
     return this.request<IcwHealth>('/health', { signal }, 15000)
   }
@@ -260,14 +328,10 @@ export class IcwApiClient {
     kind = '',
     signal?: AbortSignal,
   ): Promise<HistoryListResponse> {
-    const query = new URLSearchParams({
-      limit: String(pageSize),
-      offset: String((page - 1) * pageSize),
-    })
-    if (keyword.trim()) query.set('keyword', keyword.trim())
-    if (status.trim()) query.set('status', status.trim())
-    if (kind.trim()) query.set('kind', kind.trim())
-    return this.request<HistoryListResponse>(`/history?${query.toString()}`, { signal })
+    return this.request<HistoryListResponse>(
+      this.historyPath(page, pageSize, keyword, status, kind),
+      { signal },
+    )
   }
 
   async deleteHistory(items: Array<Pick<HistoryItem, 'id' | 'kind'>>): Promise<{ deleted: number }> {

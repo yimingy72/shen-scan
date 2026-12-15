@@ -1,3 +1,4 @@
+import { SwrCache, type SwrFetchOptions, type SwrPeekResult } from '../../swrCache.js'
 import type { OverviewResponse } from '../icwTypes.js'
 import type {
   HunterBalance,
@@ -709,20 +710,58 @@ export function filterSubdomainSources(
   })
 }
 
+function infraInvalidationPrefixes(path: string): string[] | undefined {
+  if (path.startsWith('/settings/subdomain-sources')) {
+    return ['/settings/subdomain-sources', '/settings', '/overview']
+  }
+  if (path.startsWith('/settings/manual-proxies')) {
+    return ['/settings', '/overview', '/proxy-pool']
+  }
+  if (path.startsWith('/proxy-pool') || path.startsWith('/proxy-sources')) {
+    return ['/proxy-pool', '/proxy-sources', '/proxy-source-runs', '/settings', '/overview']
+  }
+  return undefined
+}
+
 export class IcwInfraClient {
   private readonly lifetime = new AbortController()
+  private readonly cache = new SwrCache(120)
 
   constructor(
     private readonly base = '/api/icw',
     private readonly onUnauthorized?: () => void,
     private readonly parentSignal?: AbortSignal,
+    private readonly onMutate?: (prefixes: string[] | undefined) => void,
   ) {}
 
   dispose() {
     this.lifetime.abort()
+    this.cache.clear()
   }
 
-  private async request<T>(
+  invalidateCache(prefixes?: string[]) {
+    if (!prefixes) {
+      this.cache.clear()
+      return
+    }
+    for (const prefix of prefixes) {
+      this.cache.invalidate(prefix)
+    }
+  }
+
+  peekSwr<T>(path: string, ttlMs = 8_000, staleMs = 60_000): SwrPeekResult<T> | undefined {
+    return this.cache.peek<T>(path, ttlMs, staleMs)
+  }
+
+  fetchSwr<T>(path: string, options: SwrFetchOptions<T> = {}): Promise<T> {
+    return this.cache.fetch<T>(
+      path,
+      (sig) => this.execRequest<T>(path, { signal: sig }),
+      options,
+    )
+  }
+
+  private async execRequest<T>(
     path: string,
     init: RequestInit = {},
     timeoutMs = 90000,
@@ -779,6 +818,41 @@ export class IcwInfraClient {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = 90000,
+  ): Promise<T> {
+    const method = (init.method || 'GET').toUpperCase()
+    if (method === 'GET' && !init.headers) {
+      return this.cache.dedupe(
+        `req:${path}`,
+        (sig) => this.execRequest<T>(path, { ...init, signal: sig }, timeoutMs),
+        { signal: init.signal ?? undefined, cacheResult: false },
+      )
+    }
+    const result = await this.execRequest<T>(path, init, timeoutMs)
+    if (method !== 'GET') {
+      const prefixes = infraInvalidationPrefixes(path)
+      this.invalidateCache(prefixes)
+      this.onMutate?.(prefixes)
+    }
+    return result
+  }
+
+  proxyPoolPath(params: ProxyPoolQueryParams = {}): string {
+    const query = new URLSearchParams()
+    if (params.status) query.set('status', params.status)
+    if (params.source) query.set('source', params.source)
+    if (params.protocol) query.set('protocol', params.protocol)
+    if (params.region) query.set('region', params.region)
+    if (params.capability) query.set('capability', params.capability)
+    if (params.keyword?.trim()) query.set('keyword', params.keyword.trim())
+    query.set('limit', String(params.limit ?? 50))
+    query.set('offset', String(params.offset ?? 0))
+    return `/proxy-pool?${query.toString()}`
   }
 
   async getOverview(signal?: AbortSignal): Promise<OverviewResponse> {
@@ -862,16 +936,7 @@ export class IcwInfraClient {
     params: ProxyPoolQueryParams = {},
     signal?: AbortSignal,
   ): Promise<ProxyPoolNodeList> {
-    const query = new URLSearchParams()
-    if (params.status) query.set('status', params.status)
-    if (params.source) query.set('source', params.source)
-    if (params.protocol) query.set('protocol', params.protocol)
-    if (params.region) query.set('region', params.region)
-    if (params.capability) query.set('capability', params.capability)
-    if (params.keyword?.trim()) query.set('keyword', params.keyword.trim())
-    query.set('limit', String(params.limit ?? 50))
-    query.set('offset', String(params.offset ?? 0))
-    return this.request<ProxyPoolNodeList>(`/proxy-pool?${query.toString()}`, { signal })
+    return this.request<ProxyPoolNodeList>(this.proxyPoolPath(params), { signal })
   }
 
   async addManualProxyPoolNodes(
@@ -1223,6 +1288,8 @@ export function startProxyProbePolling(options: ProxyProbePollingOptions): () =>
   let stopped = Boolean(options.signal?.aborted)
   let consecutiveErrors = 0
 
+  const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+
   const stop = () => {
     if (stopped) return
     stopped = true
@@ -1230,18 +1297,16 @@ export function startProxyProbePolling(options: ProxyProbePollingOptions): () =>
       clearTimeout(timer)
       timer = undefined
     }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
     controller.abort()
     options.signal?.removeEventListener('abort', stop)
   }
 
-  if (stopped) {
-    controller.abort()
-    return stop
-  }
-  options.signal?.addEventListener('abort', stop, { once: true })
-
   const schedule = (delayMs: number) => {
-    if (stopped) return
+    if (stopped || isHidden()) return
+    if (timer !== undefined) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = undefined
       void tick()
@@ -1249,7 +1314,7 @@ export function startProxyProbePolling(options: ProxyProbePollingOptions): () =>
   }
 
   const tick = async () => {
-    if (stopped) return
+    if (stopped || isHidden()) return
     try {
       const status = await options.poll(controller.signal)
       if (stopped) return
@@ -1278,6 +1343,27 @@ export function startProxyProbePolling(options: ProxyProbePollingOptions): () =>
       const backoff = Math.min(maxBackoffMs, intervalMs * 2 ** (consecutiveErrors - 1))
       schedule(backoff)
     }
+  }
+
+  const onVisibility = () => {
+    if (stopped) return
+    if (isHidden()) {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    } else if (timer === undefined) {
+      void tick()
+    }
+  }
+
+  if (stopped) {
+    controller.abort()
+    return stop
+  }
+  options.signal?.addEventListener('abort', stop, { once: true })
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility)
   }
 
   schedule(intervalMs)

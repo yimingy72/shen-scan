@@ -3,26 +3,20 @@ import { createRoot } from 'react-dom/client'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import App from './App'
+import { shouldReloadOnPreloadError } from './intel/routeTransition'
 import './styles.css'
 import './design.css'
-
-const PRELOAD_RELOAD_KEY = 'shen-scan:vite-preload-reloaded-at'
-const PRELOAD_RELOAD_WINDOW_MS = 30_000
 
 // Force a single reload per 30s window if a rolling deploy replaced hashed chunks
 // while an older SPA tab was still open.
 window.addEventListener('vite:preloadError', (event) => {
+  let storage: Storage | undefined
   try {
-    const now = Date.now()
-    const raw = window.sessionStorage.getItem(PRELOAD_RELOAD_KEY)
-    const last = raw ? Number(raw) : 0
-    if (Number.isFinite(last) && last > 0 && now - last < PRELOAD_RELOAD_WINDOW_MS) {
-      return
-    }
-    window.sessionStorage.setItem(PRELOAD_RELOAD_KEY, String(now))
+    storage = window.sessionStorage
   } catch {
     return
   }
+  if (!shouldReloadOnPreloadError(storage)) return
   event.preventDefault()
   window.location.reload()
 })

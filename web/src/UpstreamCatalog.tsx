@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Alert, App, Button, Input, Modal, Pagination, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { CheckCircleOutlined, DownloadOutlined, ImportOutlined } from '@ant-design/icons'
 import { ApiClient, type LibraryRule } from './api'
-import { LoadError, NoData, number, useLoad } from './ui'
+import { LoadError, NoData, number, saveBlob, useLoad } from './ui'
+export { saveBlob } from './ui'
 import { useDebouncedValue } from './useLoad'
 import { Severity, severityNames } from './RuleBadges'
 
@@ -10,9 +11,6 @@ export interface Upstream { source_id: string; revision: string; path: string; s
 export interface OriginalRule extends Omit<LibraryRule, 'engine'> {
   catalog_sanitized_fields?: string[]
   purpose_class?: string; purpose_reasons?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean; engine: string; upstream?: Upstream; capabilities?: string[]; default_disabled_reason?: string; runtime_reason?: string; execution_available?: boolean
-}
-export function saveBlob(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 export async function downloadSource(api: ApiClient, id: string) {
   saveBlob(`shen-${id}-upstream.zip`, await api.blob(`/library/sources/${encodeURIComponent(id)}/export`))

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Key } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type Key } from 'react'
 import {
   App as AntApp,
   Button,
@@ -16,9 +16,12 @@ import type { TableProps } from 'antd'
 import { ArrowRightOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons'
 import { CopyValue, LoadError, NoData, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
+import { prefetchSendToScanModal } from '../prefetch'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
-import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
+import type { SendToScanSource } from './SendToScanModal'
 import { EquityTreeView } from './EquityTreeView'
+
+const SendToScanModal = lazy(() => import('./SendToScanModal').then(m => ({ default: m.SendToScanModal })))
 import {
   filterAndSortInvestments,
   formatHoldingPercent,
@@ -346,8 +349,10 @@ export function CollectionResultsPanel({
   const [icpSort, setIcpSort] = useState<SortState>(null)
   const [investSort, setInvestSort] = useState<SortState>(null)
 
-  const icpTerm = useDebouncedValue(icpKeyword, 150).trim().toLowerCase()
-  const investTerm = useDebouncedValue(investKeyword, 150).trim().toLowerCase()
+  const icpTerm = useDeferredValue(useDebouncedValue(icpKeyword, 150).trim().toLowerCase())
+  const investTerm = useDeferredValue(useDebouncedValue(investKeyword, 150).trim().toLowerCase())
+  const deferredHoldingFilter = useDeferredValue(holdingFilter)
+  const deferredDepthFilter = useDeferredValue(depthFilter)
   const initialSelectedRef = useRef(false)
 
   useEffect(() => {
@@ -415,11 +420,11 @@ export function CollectionResultsPanel({
     () =>
       filterAndSortInvestments(query.investments, {
         term: investTerm,
-        holdingFilter,
-        depthFilter,
+        holdingFilter: deferredHoldingFilter,
+        depthFilter: deferredDepthFilter,
         sort: investSort,
       }),
-    [query.investments, investTerm, holdingFilter, depthFilter, investSort],
+    [query.investments, investTerm, deferredHoldingFilter, deferredDepthFilter, investSort],
   )
 
   const unknownHoldingCount = useMemo(
@@ -441,7 +446,7 @@ export function CollectionResultsPanel({
     else setLocalSendSource(source)
   }
 
-  const investmentColumns: TableProps<InvestmentRow>['columns'] = [
+  const investmentColumns: TableProps<InvestmentRow>['columns'] = useMemo(() => [
     {
       title: '投资方',
       dataIndex: 'parent_name',
@@ -500,9 +505,9 @@ export function CollectionResultsPanel({
         </span>
       ),
     },
-  ]
+  ], [investSort])
 
-  const icpColumns: TableProps<IcpRow>['columns'] = [
+  const icpColumns: TableProps<IcpRow>['columns'] = useMemo(() => [
     {
       title: '域名',
       dataIndex: 'domain',
@@ -557,7 +562,7 @@ export function CollectionResultsPanel({
         </Tooltip>
       ),
     },
-  ]
+  ], [icpSort])
 
   const total =
     tab === 'icp'
@@ -593,9 +598,11 @@ export function CollectionResultsPanel({
       </nav>
 
       {tab === 'subjects' ? (
-        <IcpSubjectsPanel icw={icw} run={query.run} onRetryRun={onRetryRun} />
+        <div key="subjects" className="wb-tab-fade">
+          <IcpSubjectsPanel icw={icw} run={query.run} onRetryRun={onRetryRun} />
+        </div>
       ) : (
-        <section className="table-panel">
+        <section key={tab} className="table-panel wb-tab-fade">
           <div className="facet-toolbar">
             {tab === 'investment' ? (
               <>
@@ -815,13 +822,15 @@ export function CollectionResultsPanel({
           )}
         </section>
       )}
-      {!onSendToScan && (
-        <SendToScanModal
-          open={!!localSendSource}
-          icw={icw}
-          source={localSendSource}
-          onClose={() => setLocalSendSource(null)}
-        />
+      {!onSendToScan && localSendSource && (
+        <Suspense fallback={null}>
+          <SendToScanModal
+            open={!!localSendSource}
+            icw={icw}
+            source={localSendSource}
+            onClose={() => setLocalSendSource(null)}
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { App as AntApp, Button, Popconfirm, Space, Tag, Tooltip } from 'antd'
 import {
   ArrowLeftOutlined,
@@ -8,6 +8,7 @@ import {
   StopOutlined,
 } from '@ant-design/icons'
 import { CopyValue, LoadError, PageSkeleton, Refresh, Status, number } from '../ui'
+import { prefetchSendToScanModal } from '../prefetch'
 import { IcwApiClient, icwErrorText } from './icwApi'
 import { exportPlan, exportQuery, exportSubdomains } from './icwExport'
 import {
@@ -21,9 +22,11 @@ import {
 import { IntelPipelineMonitor } from './IntelPipelineMonitor'
 import { CollectionResultsPanel } from './CollectionResultsPanel'
 import { SubdomainResultsPanel } from './SubdomainResultsPanel'
-import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
+import type { SendToScanSource } from './SendToScanModal'
 import { useIntelTaskStream } from './useIntelTaskStream'
 import type { CollectionRun, IntelKind, IntelTaskSeed, SubdomainRun } from './icwTypes'
+
+const SendToScanModal = lazy(() => import('./SendToScanModal').then(m => ({ default: m.SendToScanModal })))
 
 const DICT_LABELS: Record<string, string> = {
   small: '小型字典',
@@ -176,6 +179,8 @@ export function IntelTaskDetailPage({
             type="primary"
             icon={<SendOutlined />}
             disabled={!activeRun}
+            onMouseEnter={prefetchSendToScanModal}
+            onFocus={prefetchSendToScanModal}
             onClick={() =>
               setSendToScanSource(
                 kind === 'collection'
@@ -305,12 +310,16 @@ export function IntelTaskDetailPage({
         </>
       )}
 
-      <SendToScanModal
-        open={!!sendToScanSource}
-        icw={icw}
-        source={sendToScanSource}
-        onClose={() => setSendToScanSource(null)}
-      />
+      {sendToScanSource && (
+        <Suspense fallback={null}>
+          <SendToScanModal
+            open={!!sendToScanSource}
+            icw={icw}
+            source={sendToScanSource}
+            onClose={() => setSendToScanSource(null)}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

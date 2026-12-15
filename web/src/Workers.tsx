@@ -1,12 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, App as AntApp, Button, Input, InputNumber, Modal, Segmented, Space, Table, Tag, Tooltip } from 'antd'
 import { CloudServerOutlined, PlayCircleOutlined, SearchOutlined, SettingOutlined, StopOutlined } from '@ant-design/icons'
 import { ApiClient, type CloudConfig, type CloudInstance, type Pool, type Worker, formatTime } from './api'
-import { LoadError, NoData, Refresh, Status, number, relativeTime, useLoad, PageSkeleton } from './ui'
+import { LoadError, NoData, Refresh, Status, number, relativeTime, useLoad, usePageVisible, PageSkeleton } from './ui'
 import { useDebouncedValue } from './useLoad'
-import { SchedulerPanel } from './Scheduler'
-import { StoragePanel } from './Storage'
 
+const SchedulerPanel = lazy(() => import('./Scheduler').then(m => ({ default: m.SchedulerPanel })))
+const StoragePanel = lazy(() => import('./Storage').then(m => ({ default: m.StoragePanel })))
 const CloudSettings = lazy(() => import('./CloudSettings').then(m => ({ default: m.CloudSettings })))
 const NodeModal = lazy(() => import('./WorkerDetails').then(m => ({ default: m.NodeModal })))
 
@@ -54,9 +54,10 @@ type ConfigModalTab = 'account' | 'resources' | 'scheduler' | 'storage'
 
 export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; openRun: (id: string) => void; active?: boolean }) {
   const { message, modal } = AntApp.useApp()
+  const pageVisible = usePageVisible()
   const [filter, setFilter] = useState('current')
   const [search, setSearch] = useState('')
-  const searchValue = useDebouncedValue(search.trim().toLowerCase(), 200)
+  const searchValue = useDeferredValue(useDebouncedValue(search.trim().toLowerCase(), 200))
   const [desired, setDesired] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -71,9 +72,10 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
     }
   }, [active])
 
-  const poolData = useLoad<Pool>(api, '/worker-pool', active ? 10000 : 0)
-  const workerData = useLoad<{ items: Worker[] }>(api, '/workers', active ? 10000 : 0)
-  const cloudNodes = useLoad<{ items: CloudInstance[] }>(api, '/cloud/aliyun/instances', active ? 10000 : 0)
+  const pollMs = active && pageVisible ? 10000 : 0
+  const poolData = useLoad<Pool>(api, '/worker-pool', pollMs)
+  const workerData = useLoad<{ items: Worker[] }>(api, '/workers', pollMs)
+  const cloudNodes = useLoad<{ items: CloudInstance[] }>(api, '/cloud/aliyun/instances', pollMs)
   const cloud = useLoad<CloudConfig>(api, '/cloud/aliyun')
 
   const pool = poolData.data
@@ -187,7 +189,10 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
     return <Status value={n.status} />
   }
 
-  const columns = [
+  const actionsRef = useRef({ setMaintenance, openRun, canSetMaintenance, isManualNode, renderNodeStatus })
+  actionsRef.current = { setMaintenance, openRun, canSetMaintenance, isManualNode, renderNodeStatus }
+
+  const columns = useMemo(() => [
     {
       title: '节点',
       key: 'node',
@@ -207,13 +212,13 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
       key: 'kind',
       width: 95,
       render: (_: unknown, n: Node) =>
-        isManualNode(n) ? <Tag>本机</Tag> : <Tag color="blue">阿里云</Tag>,
+        actionsRef.current.isManualNode(n) ? <Tag>本机</Tag> : <Tag color="blue">阿里云</Tag>,
     },
     {
       title: '状态',
       key: 'status',
       width: 115,
-      render: (_: unknown, n: Node) => renderNodeStatus(n),
+      render: (_: unknown, n: Node) => actionsRef.current.renderNodeStatus(n),
     },
     {
       title: '当前任务',
@@ -222,7 +227,7 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
       render: (_: unknown, n: Node) =>
         n.worker?.active_tasks?.length ? (
           <div className="name-cell">
-            <button className="text-link" onClick={() => openRun(n.worker!.active_tasks![0].run_id)}>
+            <button className="text-link" onClick={() => actionsRef.current.openRun(n.worker!.active_tasks![0].run_id)}>
               {n.worker.active_tasks[0].run_name}
             </button>
             <span className="cell-secondary wb-num">
@@ -296,15 +301,15 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
           <Button type="link" size="small" onClick={() => setSelected(n.id)}>
             详情
           </Button>
-          {canSetMaintenance(n) && (
+          {actionsRef.current.canSetMaintenance(n) && (
             <Button
               type="link"
               size="small"
               loading={maintaining === n.worker!.id}
               disabled={!!maintaining && maintaining !== n.worker!.id}
-              onClick={() => void setMaintenance(n)}
+              onClick={() => void actionsRef.current.setMaintenance(n)}
             >
-              {isManualNode(n)
+              {actionsRef.current.isManualNode(n)
                 ? n.worker!.maintenance ? '参与扫描' : '暂停扫描'
                 : n.worker!.maintenance ? '恢复调度' : '暂停'}
             </Button>
@@ -312,7 +317,7 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
         </Space>
       ),
     },
-  ]
+  ], [maintaining])
 
   const isManualMode = pool?.provider === 'manual'
 
@@ -521,9 +526,13 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
             />
           </div>
           {configTab === 'scheduler' ? (
-            <SchedulerPanel api={api} />
+            <Suspense fallback={<PageSkeleton />}>
+              <SchedulerPanel api={api} />
+            </Suspense>
           ) : configTab === 'storage' ? (
-            <StoragePanel api={api} />
+            <Suspense fallback={<PageSkeleton />}>
+              <StoragePanel api={api} />
+            </Suspense>
           ) : cloud.data ? (
             <Suspense fallback={<PageSkeleton />}>
               <CloudSettings

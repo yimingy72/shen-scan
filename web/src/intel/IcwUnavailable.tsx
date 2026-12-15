@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Empty } from 'antd'
 import { CloudServerOutlined, ReloadOutlined } from '@ant-design/icons'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
+import { useVisibilityTrigger } from '../usePageVisible'
 import type { IcwHealth } from './icwTypes'
 
 export type IcwServiceStatus =
@@ -17,22 +18,56 @@ export function evaluateIcwHealth(health: IcwHealth): IcwServiceStatus {
   return { state: 'ready', health }
 }
 
+const HEALTH_TTL_MS = 15_000
+const HEALTH_STALE_MS = 120_000
+
 export function useIcwHealth(icw: IcwApiClient, active: boolean) {
-  const [status, setStatus] = useState<IcwServiceStatus>({ state: 'checking' })
+  const [status, setStatus] = useState<IcwServiceStatus>(() => {
+    const cached = icw.peekSwr<IcwHealth>('/health', HEALTH_TTL_MS, HEALTH_STALE_MS)
+    return cached ? evaluateIcwHealth(cached.data) : { state: 'checking' }
+  })
   const [nonce, setNonce] = useState(0)
+  const [forceReload, setForceReload] = useState(false)
 
   const reload = useCallback(() => {
     setStatus({ state: 'checking' })
+    setForceReload(true)
     setNonce((n) => n + 1)
   }, [])
 
+  useVisibilityTrigger(active, () => {
+    const cached = icw.peekSwr<IcwHealth>('/health', HEALTH_TTL_MS, HEALTH_STALE_MS)
+    if (!cached || !cached.fresh) {
+      setForceReload(false)
+      setNonce((n) => n + 1)
+    }
+  })
+
   useEffect(() => {
     if (!active) return
+    const cached = !forceReload
+      ? icw.peekSwr<IcwHealth>('/health', HEALTH_TTL_MS, HEALTH_STALE_MS)
+      : undefined
+    if (cached) {
+      setStatus(evaluateIcwHealth(cached.data))
+      if (cached.fresh) return
+    }
+
     const controller = new AbortController()
     let mounted = true
 
     void icw
-      .getHealth(controller.signal)
+      .fetchSwr<IcwHealth>('/health', {
+        ttlMs: HEALTH_TTL_MS,
+        staleMs: HEALTH_STALE_MS,
+        force: forceReload,
+        signal: controller.signal,
+        onRevalidate: (fresh) => {
+          if (mounted && !controller.signal.aborted) {
+            setStatus(evaluateIcwHealth(fresh))
+          }
+        },
+      })
       .then((health) => {
         if (!mounted || controller.signal.aborted) return
         setStatus(evaluateIcwHealth(health))
@@ -47,12 +82,15 @@ export function useIcwHealth(icw: IcwApiClient, active: boolean) {
             : icwErrorText(err),
         })
       })
+      .finally(() => {
+        if (forceReload) setForceReload(false)
+      })
 
     return () => {
       mounted = false
       controller.abort()
     }
-  }, [icw, active, nonce])
+  }, [icw, active, nonce, forceReload])
 
   return { status, reload }
 }

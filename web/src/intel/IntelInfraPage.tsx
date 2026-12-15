@@ -1,10 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { PageSkeleton } from '../ui'
+import { ProgressFallback } from '../TopProgressBar'
+import { prefetchProxyPoolTab, prefetchSubdomainSourcesTab } from '../prefetch'
 import { IcwApiClient } from './icwApi'
 import type { IntelInfraTab } from './route'
 import { IcwInfraClient } from './infra/infraApi'
-import { ProxyPoolTab } from './infra/ProxyPoolTab'
-import { SubdomainSourcesTab } from './infra/SubdomainSourcesTab'
 import './infra/infra.css'
+
+const ProxyPoolTab = lazy(() => import('./infra/ProxyPoolTab').then(m => ({ default: m.ProxyPoolTab })))
+const SubdomainSourcesTab = lazy(() => import('./infra/SubdomainSourcesTab').then(m => ({ default: m.SubdomainSourcesTab })))
 
 export function IntelInfraPage({
   icw,
@@ -26,8 +30,14 @@ export function IntelInfraPage({
   }, [icw])
 
   const infra = useMemo(
-    () => new IcwInfraClient('/api/icw', handleUnauthorized, icw.signal),
-    [handleUnauthorized, icw.signal],
+    () =>
+      new IcwInfraClient(
+        '/api/icw',
+        handleUnauthorized,
+        icw.signal,
+        (prefixes) => icw.invalidateCache(prefixes),
+      ),
+    [handleUnauthorized, icw],
   )
 
   const bumpRefresh = useCallback(() => {
@@ -44,6 +54,8 @@ export function IntelInfraPage({
             role="tab"
             aria-selected={tab === 'proxies'}
             onClick={() => onChangeTab('proxies')}
+            onMouseEnter={prefetchProxyPoolTab}
+            onFocus={prefetchProxyPoolTab}
           >
             代理池
           </button>
@@ -52,6 +64,8 @@ export function IntelInfraPage({
             role="tab"
             aria-selected={tab === 'sources'}
             onClick={() => onChangeTab('sources')}
+            onMouseEnter={prefetchSubdomainSourcesTab}
+            onFocus={prefetchSubdomainSourcesTab}
           >
             子域名源
           </button>
@@ -59,21 +73,25 @@ export function IntelInfraPage({
         <span className="bar-spacer" />
       </div>
 
-      {tab === 'proxies' ? (
-        <ProxyPoolTab
-          infra={infra}
-          active={active && tab === 'proxies'}
-          refreshNonce={refreshNonce}
-          onRequestRefresh={bumpRefresh}
-        />
-      ) : (
-        <SubdomainSourcesTab
-          infra={infra}
-          active={active && tab === 'sources'}
-          refreshNonce={refreshNonce}
-          onRequestRefresh={bumpRefresh}
-        />
-      )}
+      <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
+        <div key={tab} className="wb-tab-fade">
+          {tab === 'proxies' ? (
+            <ProxyPoolTab
+              infra={infra}
+              active={active && tab === 'proxies'}
+              refreshNonce={refreshNonce}
+              onRequestRefresh={bumpRefresh}
+            />
+          ) : (
+            <SubdomainSourcesTab
+              infra={infra}
+              active={active && tab === 'sources'}
+              refreshNonce={refreshNonce}
+              onRequestRefresh={bumpRefresh}
+            />
+          )}
+        </div>
+      </Suspense>
     </>
   )
 }

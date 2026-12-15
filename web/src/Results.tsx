@@ -41,14 +41,14 @@ const targetFilters = [
 ]
 
 const TargetList = memo(function TargetList({ rows, loading, paused, open }: { rows: TargetResult[]; loading: boolean; paused: boolean; open: (target: string) => void }) {
-  const columns = [
+  const columns = useMemo(() => [
     { title: 'IP / 域名', key: 'target', width: 215, render: (_: unknown, r: TargetResult) => <div className="name-cell"><button className="text-link target-name mono" onClick={() => open(r.target)}>{isIP(r.target) ? <HddOutlined aria-hidden /> : <GlobalOutlined aria-hidden />}{r.target}</button>{!isIP(r.target) && <span className="cell-secondary mono">{r.ips.join(' · ') || '尚无连接结果'}</span>}</div> },
     { title: '开放端口', key: 'ports', width: 270, render: (_: unknown, r: TargetResult) => r.open_port_count ? <div className="ports-cell"><span className="port-count">{number(r.open_port_count)} 个</span><div className="port-chips">{r.ports.slice(0, 8).map(p => <button key={p} onClick={() => open(r.target)}>{p}</button>)}{r.open_port_count > 8 && <button onClick={() => open(r.target)}>+{number(r.open_port_count - 8)}</button>}</div></div> : <span className="muted">{r.port_state === 'not_scanned' ? '未扫描' : r.port_state === 'completed' ? '无开放端口' : '尚未发现'}</span> },
     { title: '服务 / 产品', key: 'services', width: 185, render: (_: unknown, r: TargetResult) => <div className="name-cell"><SmallTags items={r.services} max={3} /><Tooltip title={r.products.join(' · ')}><span className="cell-secondary product-summary">{r.products.join(' · ')}</span></Tooltip></div> },
     { title: 'HTTP / 标题', key: 'http', width: 220, render: (_: unknown, r: TargetResult) => <div className="name-cell"><span>{r.http_count ? `${number(r.http_count)} 个 HTTP 端点` : '—'}</span><Tooltip title={r.titles.join(' · ')}><span className="cell-secondary line-clamp">{r.titles.join(' · ')}</span></Tooltip></div> },
     { title: '指纹', key: 'tech', width: 185, render: (_: unknown, r: TargetResult) => <SmallTags items={r.technologies} max={3} /> },
     { title: '状态 / 覆盖', key: 'state', width: 140, render: (_: unknown, r: TargetResult) => <div className="name-cell"><Status value={paused && ['running', 'pending'].includes(r.state) ? 'paused' : r.state} /><span className="cell-secondary">{r.task_done}/{r.task_total} 步{r.task_failed ? ` · ${r.task_failed} 失败` : ''}</span>{r.port_coverage === 'partial' && <Tag color="warning">端口覆盖部分完成</Tag>}{r.fingerprint_limited && <Tag color="warning">指纹受限</Tag>}</div> },
-  ]
+  ], [open, paused])
   return <Table rowKey="target" size="small" columns={columns} dataSource={rows} loading={loading} pagination={false} scroll={{ x: 1170 }} locale={{ emptyText: <NoData text="没有符合条件的目标" /> }} />
 })
 
@@ -173,9 +173,13 @@ export function ResultsPage({
             ))}
           </nav>
           {view === 'overview' || view === 'logs' ? (
-            run && <RunMonitor key={`${run.id}-${view}`} api={api} run={run} logsOnly={view === 'logs'} />
+            run && (
+              <div key={view} className="wb-tab-fade">
+                <RunMonitor key={`${run.id}-${view}`} api={api} run={run} logsOnly={view === 'logs'} />
+              </div>
+            )
           ) : (
-            <section className="table-panel">
+            <section key={view === 'poc' ? 'poc' : 'table'} className="table-panel wb-tab-fade">
               {view !== 'poc' && (
                 <div className="filter-bar result-filters">
                   {view === 'targets' && (

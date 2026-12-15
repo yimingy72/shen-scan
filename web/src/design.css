@@ -1129,3 +1129,219 @@ body { background: var(--canvas); }
   .failure-reason { max-width: 250px; }
   .settings-panel { padding: 16px; }
 }
+
+/* ============================================================================
+   GPU-Composited Workbench Motion & Micro-Interactions (transform / opacity)
+   ============================================================================ */
+
+.workspace { position: relative; }
+
+.http-screenshot-thumb,
+.eq-tree-row {
+  contain: layout style;
+}
+
+/* Sidebar smooth transition & icon focus feedback */
+.nav-item {
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-item > .anticon {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-item:hover > .anticon,
+.nav-item.active > .anticon {
+  transform: scale(1.08);
+}
+.nav-item:active {
+  transform: scale(0.985);
+}
+
+/* Top 2px brand-blue route loading progress bar (shown only > 80ms) */
+@keyframes wb-progress-crawl {
+  from { transform: scaleX(0.12); }
+  to { transform: scaleX(0.84); }
+}
+.top-progress-bar {
+  position: sticky;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin: -8px calc(var(--space-6) * -1) 6px;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+.top-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0.15);
+  opacity: 1;
+}
+.top-progress-bar.active .top-progress-fill {
+  animation: wb-progress-crawl 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.top-progress-bar.completing .top-progress-fill {
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 140ms ease 110ms;
+}
+
+/* Module & directional list <-> detail transitions (160ms - 180ms) */
+@keyframes wb-fade-slide-up {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes wb-slide-in-left {
+  from { opacity: 0; transform: translate3d(14px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes wb-slide-in-right {
+  from { opacity: 0; transform: translate3d(-10px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes wb-tab-fade-in {
+  from { opacity: 0; transform: translate3d(0, 3px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.motion-enter-module {
+  animation: wb-fade-slide-up 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.motion-enter-forward {
+  animation: wb-slide-in-left 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.motion-enter-back {
+  animation: wb-slide-in-right 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.wb-tab-fade {
+  animation: wb-tab-fade-in 130ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Centered Modal elastic scale + fade-in (180ms) */
+@keyframes wb-modal-enter {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.ant-modal.ant-zoom-enter,
+.ant-modal.ant-zoom-appear {
+  animation-duration: 180ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.ant-modal-centered .ant-modal.ant-zoom-enter-active,
+.ant-modal-centered .ant-modal.ant-zoom-appear-active {
+  animation-name: wb-modal-enter !important;
+}
+.ant-modal-mask.ant-fade-enter,
+.ant-modal-mask.ant-fade-appear {
+  animation-duration: 150ms !important;
+}
+
+/* EquityTreeView expand caret rotation (140ms) */
+.eq-tree-caret {
+  display: inline-flex;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.eq-tree-caret.expanded {
+  transform: rotate(90deg);
+}
+
+/* Running status dot soft breathing glow */
+@keyframes wb-status-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.35); }
+}
+.status-dot.blue::before {
+  animation: wb-status-breathe 2.2s ease-in-out infinite;
+}
+
+/* Compact Workbench Skeleton Shimmer (GPU transform sweep) */
+@keyframes wb-skel-sweep {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+.page-skeleton.wb-skeleton {
+  padding: 6px 0;
+  background: transparent;
+  margin-block: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wb-skel-bar {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wb-skel-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wb-skel-table {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.wb-skel-row {
+  display: grid;
+  grid-template-columns: 1.5fr 0.8fr 1.8fr 0.6fr;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.wb-skel-row.head {
+  background: #f8fafc;
+  padding-block: 10px;
+}
+.wb-skel-row:last-child {
+  border-bottom: 0;
+}
+.wb-skel-line {
+  position: relative;
+  display: inline-block;
+  height: 12px;
+  border-radius: 4px;
+  background: #edf1f7;
+  overflow: hidden;
+}
+.wb-skel-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+  animation: wb-skel-sweep 1.25s ease-in-out infinite;
+}
+.wb-skel-line.title { width: 132px; height: 20px; }
+.wb-skel-line.pill { width: 42px; height: 18px; }
+.wb-skel-line.btn { width: 78px; height: 26px; border-radius: 6px; }
+.wb-skel-line.wide { width: 74%; }
+.wb-skel-line.mid { width: 52%; }
+.wb-skel-line.short { width: 38%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-enter-module,
+  .motion-enter-forward,
+  .motion-enter-back,
+  .wb-tab-fade,
+  .top-progress-bar.active .top-progress-fill,
+  .status-dot.blue::before,
+  .wb-skel-line::after {
+    animation: none !important;
+  }
+  .nav-item,
+  .nav-item > .anticon,
+  .eq-tree-caret,
+  .top-progress-fill {
+    transition: none !important;
+  }
+}

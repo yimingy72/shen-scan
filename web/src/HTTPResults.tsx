@@ -5,6 +5,7 @@ import { ApiClient, type Asset, type PageData } from './api'
 import { HTTPScreenshot } from './HTTPScreenshot'
 import { LoadError, NoData, Refresh, SmallTags, number, useResultLoad } from './ui'
 import { useDebouncedValue } from './useLoad'
+import { prefetchEvidenceModal } from './prefetch'
 import { activeFingerprintStatus, webResultReasons } from './webCollectionReasons'
 import { domStateLabel, errorNames, queryPath, screenshotQuality, statusCode, WAFBadge } from './resultHelpers'
 
@@ -41,18 +42,18 @@ export const HTTPTable = memo(function HTTPTable({ api, runId, target = '', quer
   const ids = useMemo(() => rows.map(a => a.id), [data.data])
   const update = (key: keyof typeof facets, value: string) => setState(s => ({ ...s, [key]: value, page: 1 }))
   const hasFilters = facets.status !== defaultStatus || !!facets.code || !!facets.screenshot || !!facets.waf || !!facets.error_kind || !!search || !!query
-  const columns = [
-    { title: '端点 / 来源', key: 'url', width: 300, render: (_: unknown, a: Asset) => <div className="name-cell"><button className="text-link mono" onClick={() => openEvidence(a.id, ids)}>{a.url || a.target}</button><span className="cell-secondary mono">{a.ip ? `${a.ip}:${a.port}` : '未建立连接'}{!target && a.source_target !== a.ip ? ` · ${a.source_target || a.target}` : ''}</span></div> },
+  const columns = useMemo(() => [
+    { title: '端点 / 来源', key: 'url', width: 300, render: (_: unknown, a: Asset) => <div className="name-cell"><button className="text-link mono" onMouseEnter={prefetchEvidenceModal} onFocus={prefetchEvidenceModal} onClick={() => openEvidence(a.id, ids)}>{a.url || a.target}</button><span className="cell-secondary mono">{a.ip ? `${a.ip}:${a.port}` : '未建立连接'}{!target && a.source_target !== a.ip ? ` · ${a.source_target || a.target}` : ''}</span></div> },
     { title: 'HTTP / 防护', key: 'code', width: 152, render: (_: unknown, a: Asset) => <div className="name-cell">{statusCode(a.status_code)}<WAFBadge asset={a} /></div> },
     { title: '首页', key: 'shot', width: 132, render: (_: unknown, a: Asset) => <HTTPScreenshot api={api} asset={a} terminal={!polling} onPreview={() => openEvidence(a.id, ids, 'screenshot')} /> },
-    { title: '标题 / Server', key: 'title', width: 250, render: (_: unknown, a: Asset) => <div className="name-cell"><button className="text-link line-clamp" onClick={() => openEvidence(a.id, ids)}>{a.title || (a.status_code ? '无标题' : '未取得页面')}</button><span className="cell-secondary">{a.server || '—'}</span></div> },
+    { title: '标题 / Server', key: 'title', width: 250, render: (_: unknown, a: Asset) => <div className="name-cell"><button className="text-link line-clamp" onMouseEnter={prefetchEvidenceModal} onFocus={prefetchEvidenceModal} onClick={() => openEvidence(a.id, ids)}>{a.title || (a.status_code ? '无标题' : '未取得页面')}</button><span className="cell-secondary">{a.server || '—'}</span></div> },
     { title: '指纹', key: 'tech', width: 195, render: (_: unknown, a: Asset) => <SmallTags max={3} items={a.technologies?.map(t => `${t.name}${t.version ? ` ${t.version}` : ''}${t.candidate ? '（候选）' : ''}`) || []} /> },
     { title: '收集状态 / 原因', key: 'error', width: 240, render: (_: unknown, a: Asset) => {
       const active = activeFingerprintStatus(a)
       const dom = a.browser?.js_dom
-      return <div className="name-cell"><span className="cell-secondary">{active.label}</span>{webResultReasons(a).map(reason => <span className="cell-secondary amber" key={reason}>{reason}</span>)}{a.error && <Tooltip title={a.error}><span className="amber line-clamp">{a.error}</span></Tooltip>}{dom && !['not_selected', 'not_applicable'].includes(dom.state) && <Tag color={dom.state === 'complete' ? 'success' : 'warning'}>DOM · {domStateLabel(dom.state, polling)}</Tag>}<Button type="link" size="small" onClick={() => openEvidence(a.id, ids, 'execution')}>收集原因与证据</Button></div>
+      return <div className="name-cell"><span className="cell-secondary">{active.label}</span>{webResultReasons(a).map(reason => <span className="cell-secondary amber" key={reason}>{reason}</span>)}{a.error && <Tooltip title={a.error}><span className="amber line-clamp">{a.error}</span></Tooltip>}{dom && !['not_selected', 'not_applicable'].includes(dom.state) && <Tag color={dom.state === 'complete' ? 'success' : 'warning'}>DOM · {domStateLabel(dom.state, polling)}</Tag>}<Button type="link" size="small" onMouseEnter={prefetchEvidenceModal} onFocus={prefetchEvidenceModal} onClick={() => openEvidence(a.id, ids, 'execution')}>收集原因与证据</Button></div>
     } },
-  ]
+  ], [api, ids, openEvidence, polling, target])
   return <div className="http-results">
     <div className="facet-toolbar"><Segmented size="small" value={facets.status} onChange={value => update('status', value)} options={[{ value: 'all', label: '全部探测' }, { value: 'responded', label: '有响应' }, { value: 'no_response', label: '无响应' }]} />
       <Select aria-label="HTTP 状态码" className="facet-select" value={facets.code} showSearch optionFilterProp="label" onChange={v => update('code', v)} options={[{ value: '', label: '全部状态码' }, ...['1xx', '2xx', '3xx', '4xx', '5xx'].map(value => ({ value, label: value })), ...codeOptions]} />

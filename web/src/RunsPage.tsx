@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { App as AntApp, Button, Input, Popconfirm, Progress, Segmented, Space, Table, Tag, Tooltip } from 'antd'
 import { PlusOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons'
 import { ApiClient, type Run, formatTime } from './api'
 import { NoData, Refresh, Status, number, shortTime } from './ui'
 import { useDebouncedValue } from './useLoad'
+import { prefetchScanResults } from './prefetch'
 import { TaskTools } from './TaskTools'
 
 const ACTIVE_STATUSES = new Set(['pending', 'running', 'paused'])
@@ -43,7 +44,7 @@ export function RunsPage({
 }) {
   const { message } = AntApp.useApp()
   const [query, setQuery] = useState('')
-  const debouncedQuery = useDebouncedValue(query.trim().toLowerCase(), 200)
+  const debouncedQuery = useDeferredValue(useDebouncedValue(query.trim().toLowerCase(), 200))
   const [filter, setFilter] = useState('all')
   const [stoppingId, setStoppingId] = useState('')
 
@@ -79,14 +80,22 @@ export function RunsPage({
     }
   }
 
-  const columns = [
+  const actionsRef = useRef({ stopRun, copyRun, deletedRun, openRun })
+  actionsRef.current = { stopRun, copyRun, deletedRun, openRun }
+
+  const columns = useMemo(() => [
     {
       title: '任务名称',
       key: 'name',
       width: 245,
       render: (_: unknown, run: Run) => (
         <div className="name-cell">
-          <button className="text-link strong" onClick={() => openRun(run.id)}>
+          <button
+            className="text-link strong"
+            onMouseEnter={prefetchScanResults}
+            onFocus={prefetchScanResults}
+            onClick={() => actionsRef.current.openRun(run.id)}
+          >
             {run.name}
           </button>
           <span className="cell-secondary mono">
@@ -169,26 +178,38 @@ export function RunsPage({
         const isActive = ACTIVE_STATUSES.has(run.status)
         return (
           <Space size={0}>
-            <Button type="link" size="small" onClick={() => openRun(run.id)}>
+            <Button
+              type="link"
+              size="small"
+              onMouseEnter={prefetchScanResults}
+              onFocus={prefetchScanResults}
+              onClick={() => actionsRef.current.openRun(run.id)}
+            >
               查看结果
             </Button>
             {isActive ? (
               <Popconfirm
                 title="停止当前扫描？"
                 description="已收集结果将保留。"
-                onConfirm={() => void stopRun(run.id)}
+                onConfirm={() => void actionsRef.current.stopRun(run.id)}
               >
                 <Button type="link" danger size="small" loading={stoppingId === run.id}>
                   停止
                 </Button>
               </Popconfirm>
             ) : null}
-            <TaskTools api={api} run={run} copy={copyRun} deleted={deletedRun} compact />
+            <TaskTools
+              api={api}
+              run={run}
+              copy={(id) => actionsRef.current.copyRun(id)}
+              deleted={(id) => actionsRef.current.deletedRun(id)}
+              compact
+            />
           </Space>
         )
       },
     },
-  ]
+  ], [api, stoppingId])
 
   return (
     <>
@@ -214,12 +235,21 @@ export function RunsPage({
                     type="button"
                     className="text-link strong"
                     style={{ flex: 1 }}
+                    onMouseEnter={prefetchScanResults}
+                    onFocus={prefetchScanResults}
                     onClick={() => openRun(run.id)}
                   >
                     {run.name}
                   </button>
                   <Space size={4}>
-                    <Button size="small" type="primary" ghost onClick={() => openRun(run.id)}>
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      onMouseEnter={prefetchScanResults}
+                      onFocus={prefetchScanResults}
+                      onClick={() => openRun(run.id)}
+                    >
                       查看实时结果
                     </Button>
                     <Popconfirm
