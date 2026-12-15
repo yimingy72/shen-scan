@@ -10,9 +10,13 @@ export interface SwrPeekResult<T> {
 }
 
 interface InFlightRecord<T = unknown> {
+  key: string
   promise: Promise<T>
   controller: AbortController
   refs: number
+  invalidated: boolean
+  globalEpoch: number
+  keyEpoch: number
 }
 
 export interface SwrFetchOptions<T> {
@@ -72,8 +76,28 @@ function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal, onCancel?:
 export class SwrCache {
   private readonly entries = new Map<string, SwrEntry>()
   private readonly inflight = new Map<string, InFlightRecord>()
+  private readonly activeRecords = new Set<InFlightRecord>()
+  private readonly keyEpochs = new Map<string, number>()
+  private globalEpoch = 0
 
   constructor(private readonly maxEntries = 160) {}
+
+  private getKeyEpoch(key: string): number {
+    return this.keyEpochs.get(key) ?? 0
+  }
+
+  private bumpKeyEpoch(key: string): number {
+    const next = this.getKeyEpoch(key) + 1
+    this.keyEpochs.set(key, next)
+    return next
+  }
+
+  private hasActiveRecordForKey(key: string): boolean {
+    for (const record of this.activeRecords) {
+      if (record.key === key) return true
+    }
+    return false
+  }
 
   get size() {
     return this.entries.size
@@ -113,23 +137,48 @@ export class SwrCache {
 
   invalidate(matcher?: string | RegExp | ((key: string) => boolean)): void {
     if (!matcher) {
+      this.globalEpoch += 1
       this.entries.clear()
+      this.inflight.clear()
+      this.keyEpochs.clear()
+      for (const record of this.activeRecords) {
+        record.invalidated = true
+      }
       return
     }
-    for (const key of [...this.entries.keys()]) {
-      const match =
-        typeof matcher === 'string'
-          ? key.startsWith(matcher)
-          : matcher instanceof RegExp
-            ? matcher.test(key)
-            : matcher(key)
-      if (match) this.entries.delete(key)
+    const matches = (key: string) =>
+      typeof matcher === 'string'
+        ? key.startsWith(matcher)
+        : matcher instanceof RegExp
+          ? matcher.test(key)
+          : matcher(key)
+
+    const matchedKeys = new Set<string>()
+    for (const key of this.entries.keys()) {
+      if (matches(key)) matchedKeys.add(key)
+    }
+    for (const key of this.inflight.keys()) {
+      if (matches(key)) matchedKeys.add(key)
+    }
+    for (const record of this.activeRecords) {
+      if (matches(record.key)) {
+        record.invalidated = true
+        matchedKeys.add(record.key)
+      }
+    }
+    for (const key of matchedKeys) {
+      this.entries.delete(key)
+      this.inflight.delete(key)
+      this.bumpKeyEpoch(key)
     }
   }
 
   clear(): void {
+    this.globalEpoch += 1
     this.entries.clear()
-    for (const record of this.inflight.values()) {
+    this.keyEpochs.clear()
+    for (const record of this.activeRecords) {
+      record.invalidated = true
       record.controller.abort()
     }
     this.inflight.clear()
@@ -142,34 +191,64 @@ export class SwrCache {
   dedupe<T>(
     key: string,
     fetcher: (signal: AbortSignal) => Promise<T>,
-    options: { signal?: AbortSignal; cacheResult?: boolean } = {},
+    options: { signal?: AbortSignal; cacheResult?: boolean; force?: boolean } = {},
   ): Promise<T> {
     if (options.signal?.aborted) {
       return Promise.reject(createAbortError(options.signal.reason))
     }
 
-    let record = this.inflight.get(key) as InFlightRecord<T> | undefined
+    let record = !options.force ? (this.inflight.get(key) as InFlightRecord<T> | undefined) : undefined
     if (!record) {
+      if (options.force) {
+        this.bumpKeyEpoch(key)
+        for (const active of this.activeRecords) {
+          if (active.key === key) {
+            active.invalidated = true
+          }
+        }
+      }
       const controller = new AbortController()
+      const startGlobalEpoch = this.globalEpoch
+      const startKeyEpoch = this.getKeyEpoch(key)
       let rawPromise: Promise<T>
       try {
         rawPromise = Promise.resolve(fetcher(controller.signal))
       } catch (err) {
         rawPromise = Promise.reject(err)
       }
-      const promise = rawPromise
+      const newRecord: InFlightRecord<T> = {
+        key,
+        promise: undefined as unknown as Promise<T>,
+        controller,
+        refs: 0,
+        invalidated: false,
+        globalEpoch: startGlobalEpoch,
+        keyEpoch: startKeyEpoch,
+      }
+      this.activeRecords.add(newRecord)
+      newRecord.promise = rawPromise
         .then((value) => {
-          if (options.cacheResult !== false && !controller.signal.aborted) {
+          if (
+            options.cacheResult !== false &&
+            !controller.signal.aborted &&
+            !newRecord.invalidated &&
+            newRecord.globalEpoch === this.globalEpoch &&
+            newRecord.keyEpoch === this.getKeyEpoch(key)
+          ) {
             this.set(key, value)
           }
           return value
         })
         .finally(() => {
-          if (this.inflight.get(key) === record) {
+          this.activeRecords.delete(newRecord)
+          if (this.inflight.get(key) === newRecord) {
             this.inflight.delete(key)
           }
+          if (!this.hasActiveRecordForKey(key)) {
+            this.keyEpochs.delete(key)
+          }
         })
-      record = { promise, controller, refs: 0 }
+      record = newRecord
       this.inflight.set(key, record)
     }
 
@@ -222,6 +301,10 @@ export class SwrCache {
       }
     }
 
-    return this.dedupe(key, fetcher, { signal: options.signal, cacheResult: true })
+    return this.dedupe(key, fetcher, {
+      signal: options.signal,
+      cacheResult: true,
+      force: options.force,
+    })
   }
 }

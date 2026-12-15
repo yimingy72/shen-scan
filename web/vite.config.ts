@@ -24,11 +24,6 @@ export default defineConfig({
               priority: 30,
             },
             {
-              name: 'vendor-antd-table',
-              test: /node_modules\/(@rc-component\/table|@rc-component\/pagination|antd\/es\/table|antd\/es\/pagination)\//,
-              priority: 20,
-            },
-            {
               name: 'vendor-antd',
               test: /node_modules\/(antd|@ant-design|@rc-component)\//,
               priority: 10,

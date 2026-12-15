@@ -345,3 +345,91 @@ test('shouldReloadOnPreloadError throttles reloads within 30s window and handles
   assert.equal(shouldReloadOnPreloadError(storage, 130_001), true)
   assert.equal(shouldReloadOnPreloadError(null, 200_000), false)
 })
+
+test('SwrCache discards stale in-flight writeback after invalidate() or clear()', async () => {
+  const cache = new SwrCache(10)
+  const pending1 = deferred()
+  let calls = 0
+
+  const p1 = cache.fetch(
+    '/history?page=1',
+    () => {
+      calls += 1
+      return pending1.promise
+    },
+    { ttlMs: 10_000 },
+  )
+  assert.equal(calls, 1)
+  assert.equal(cache.inFlightCount, 1)
+
+  // Mutation invalidates while GET #1 is still in flight
+  cache.invalidate('/history')
+  assert.equal(cache.inFlightCount, 0)
+
+  // Subsequent GET #2 starts fresh instead of joining invalidated GET #1
+  const pending2 = deferred()
+  const p2 = cache.fetch(
+    '/history?page=1',
+    () => {
+      calls += 1
+      return pending2.promise
+    },
+    { ttlMs: 10_000 },
+  )
+  assert.equal(calls, 2)
+
+  // Resolve GET #1 with old data AFTER invalidate() — must NOT populate cache!
+  pending1.resolve({ version: 'old' })
+  assert.deepEqual(await p1, { version: 'old' })
+  assert.equal(cache.peek('/history?page=1'), undefined)
+
+  // Resolve GET #2 with fresh data -> cached cleanly
+  pending2.resolve({ version: 'fresh' })
+  assert.deepEqual(await p2, { version: 'fresh' })
+  assert.deepEqual(cache.peek('/history?page=1')?.data, { version: 'fresh' })
+
+  // Unfiltered invalidate() also discards in-flight writebacks
+  const pending3 = deferred()
+  const p3 = cache.fetch('/other', () => pending3.promise, { ttlMs: 10_000 })
+  cache.invalidate()
+  assert.equal(cache.inFlightCount, 0)
+  pending3.resolve({ stale: true })
+  await p3
+  assert.equal(cache.peek('/other'), undefined)
+})
+
+test('SwrCache fetch({ force: true }) bypasses existing in-flight request and ignores stale finish', async () => {
+  const cache = new SwrCache(10)
+  const slowInflight = deferred()
+  const forcedFresh = deferred()
+  let calls = 0
+
+  const pSlow = cache.fetch(
+    '/runs',
+    () => {
+      calls += 1
+      return slowInflight.promise
+    },
+    { ttlMs: 10_000 },
+  )
+  assert.equal(calls, 1)
+
+  const pForced = cache.fetch(
+    '/runs',
+    () => {
+      calls += 1
+      return forcedFresh.promise
+    },
+    { ttlMs: 10_000, force: true },
+  )
+  assert.equal(calls, 2)
+
+  forcedFresh.resolve({ seq: 2 })
+  assert.deepEqual(await pForced, { seq: 2 })
+  assert.deepEqual(cache.peek('/runs')?.data, { seq: 2 })
+
+  // Even when earlier in-flight resolves later, it must NOT overwrite the forced refresh entry
+  slowInflight.resolve({ seq: 1 })
+  assert.deepEqual(await pSlow, { seq: 1 })
+  assert.deepEqual(cache.peek('/runs')?.data, { seq: 2 })
+})
