@@ -21,7 +21,7 @@ from app.providers.tianyancha import (
     AnonymousTianyancha, ProviderError, SEARCH_URL, TianyanchaLoginRequired, TianyanchaAccessUnconfirmed,
     parse_search_response, search_payload,
 )
-from app.proxy_pool import proxy_http_transport, proxy_tls_context
+from app.proxy_pool import RETRYABLE_TRANSPORT_ERRORS, proxy_http_transport, proxy_tls_context
 from app.proxy_sources.base import Candidate
 from app.settings import settings
 
@@ -113,7 +113,7 @@ async def verify_tianyancha(route: str) -> bool:
         except ProviderError:
             raise TianyanchaCapabilityError("响应缺少成功业务证据", http_status=status) from None
         return True
-    except (httpx.HTTPError, ValueError, OSError, TimeoutError) as exc:
+    except (*RETRYABLE_TRANSPORT_ERRORS, ValueError) as exc:
         # Fixed diagnostics only: upstream text/exception URLs can contain secrets.
         error = TianyanchaCapabilityError(f"检查未完成（{type(exc).__name__}）",
                                          http_status=response.status_code if response is not None else None)

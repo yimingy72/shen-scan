@@ -6,7 +6,17 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from aiohttp import web
+from aiohttp import ClientConnectionError, ClientHttpProxyError, web
+
+try:
+    import aiohttp_socks as _aiohttp_socks
+except ImportError:
+    _aiohttp_socks = None
+
+try:
+    import python_socks as _python_socks
+except ImportError:
+    _python_socks = None
 
 from load_config import config
 from middlewares import jsondump, wj
@@ -40,6 +50,45 @@ def _valid_proxy_url(value: str) -> bool:
                 and parsed.path in {"", "/"} and not parsed.query and not parsed.fragment)
     except ValueError:
         return False
+
+
+def _build_proxy_transport_errors():
+    # Exclude bare TimeoutError so outer asyncio.timeout() still maps to 504.
+    candidates = [
+        ClientConnectionError,
+        ClientHttpProxyError,
+        ConnectionError,
+    ]
+    for mod, names in (
+        (_aiohttp_socks, ("ProxyError", "ProxyConnectionError", "ProxyTimeoutError", "SocksError", "SocksConnectionError")),
+        (_python_socks, ("ProxyError", "ProxyConnectionError", "ProxyTimeoutError")),
+    ):
+        if mod is None:
+            continue
+        for name in names:
+            cls = getattr(mod, name, None)
+            if isinstance(cls, type) and issubclass(cls, BaseException) and cls not in candidates:
+                candidates.append(cls)
+    return tuple(candidates)
+
+
+_PROXY_TRANSPORT_ERRORS = _build_proxy_transport_errors()
+
+
+def _is_proxy_transport_error(exc: BaseException) -> bool:
+    return bool(
+        isinstance(exc, _PROXY_TRANSPORT_ERRORS)
+        or getattr(exc, "proxy_connect_error", False)
+    )
+
+
+def _proxy_error_detail(exc: BaseException) -> str:
+    detail = " ".join(str(exc or "").split())
+    detail = re.sub(r"(?i)((?:https?|socks5h?|socks4)://)[^\s/]*@", r"\1****@", detail)
+    detail = re.sub(r"(https?://[^\s?'\"<>]+)\?[^\s'\"<>]*", r"\1?****", detail)
+    if detail.startswith("代理连接失败"):
+        return detail[:240]
+    return f"代理连接失败（{type(exc).__name__}）：{detail}"[:240] if detail else f"代理连接失败（{type(exc).__name__}）"
 
 
 def _beian_client(request):
@@ -122,7 +171,10 @@ async def warmup_proxy(request):
             }
         except TimeoutError:
             return {"code": 504, "message": "ICP 入口预热超时"}
-        except Exception:
+        except Exception as exc:
+            if _is_proxy_transport_error(exc):
+                logger.warning("ICP 入口预热代理连接失败: %s", type(exc).__name__)
+                return {"code": 502, "proxy_connect_error": True, "message": _proxy_error_detail(exc)}
             logger.exception("ICP 入口预热失败")
             return {"code": 503, "message": "代理配置或共享限流不可用，请检查代理和数据库"}
 
@@ -212,10 +264,13 @@ async def geturl(request):
                 }
             except IcpProxyCooling as exc:
                 return {"code": 503, "proxy_cooling": True, "retry_after": exc.delay, "message": str(exc)}
-            except Exception:
+            except Exception as exc:
+                if _is_proxy_transport_error(exc) or isinstance(exc, OSError):
+                    logger.warning("ICP 代理连接传输失败: %s", type(exc).__name__)
+                    return {"code": 502, "proxy_connect_error": True, "message": _proxy_error_detail(exc)}
                 logger.exception("ICP 代理配置或共享限流失败")
                 return {"code": 503, "message": "代理配置或共享限流不可用，请检查代理和数据库"}
-            if result.get("code") == 429:
+            if result.get("code") in (429, 502) or result.get("proxy_connect_error"):
                 return result
 
             if result.get("code", 500) == 200:

@@ -106,7 +106,7 @@ async def test_icp_429_stops_without_rotating_when_pause_budget_is_exhausted(mon
 
     class Repo(CacheRepo):
         async def get_runtime_config(self):
-            return proxy_config()
+            return proxy_config(1)
 
     async def fetch(client, keyword, page, **kwargs):
         calls.append(keyword)
@@ -130,7 +130,7 @@ async def test_icp_preserves_pending_companies_and_resumes_only_after_shared_coo
     calls = []
     class Repo(CacheRepo):
         async def get_runtime_config(self):
-            return proxy_config(2)
+            return proxy_config(1)
     async def fetch(client, keyword, page, **kwargs):
         calls.append((keyword, kwargs['route_proxy'], asyncio.get_running_loop().time()))
         if len(calls) == 1:
@@ -152,6 +152,9 @@ async def test_icp_preserves_pending_companies_and_resumes_only_after_shared_coo
 @pytest.mark.asyncio
 async def test_icp_repeated_rate_limits_have_bounded_task_resumption(monkeypatch):
     calls = []
+    class Repo(CacheRepo):
+        async def get_runtime_config(self):
+            return proxy_config(1)
     async def fetch(*args, **kwargs):
         calls.append(asyncio.get_running_loop().time())
         raise miit.IcpRateLimited(1, upstream=True)
@@ -159,7 +162,7 @@ async def test_icp_repeated_rate_limits_have_bounded_task_resumption(monkeypatch
     monkeypatch.setattr(miit, 'ICP_CONCURRENCY', 1)
     monkeypatch.setattr(miit, 'ICP_RATE_LIMIT_MAX_PAUSES', 1)
     monkeypatch.setattr(miit, 'ICP_COMPANY_RETRY_BACKOFF_SECONDS', 0)
-    errors = await asyncio.wait_for(miit._collect_icp(CacheRepo(), uuid4(), ['A', 'B', 'C']), 6)
+    errors = await asyncio.wait_for(miit._collect_icp(Repo(), uuid4(), ['A', 'B', 'C']), 6)
     assert len(calls) == 2 and calls[1]-calls[0] >= 0.99
     assert '上限' in errors[0] and '429' in errors[0]
 
