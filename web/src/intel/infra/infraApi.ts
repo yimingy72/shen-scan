@@ -8,6 +8,7 @@ import type {
   InfraSettingsResponse,
   ManualProxy,
   ManualProxyImportResponse,
+  ManualProxyProbeAllParams,
   ManualProxyRequest,
   ManualProxyTestResponse,
   ProxyInventoryMode,
@@ -21,6 +22,9 @@ import type {
   ProxyPoolQueryParams,
   ProxyPoolSettings,
   ProxyPoolSettingsUpdate,
+  ProxyPoolSummary,
+  ProxyProbeAllParams,
+  ProxyProbeStatus,
   ProxySource,
   ProxySourceEnqueueResponse,
   ProxySourceRun,
@@ -841,6 +845,19 @@ export class IcwInfraClient {
     )
   }
 
+  async probeAllManualProxies(
+    params: ManualProxyProbeAllParams = {},
+  ): Promise<ProxyProbeStatus> {
+    return this.request<ProxyProbeStatus>('/settings/manual-proxies/probe-all', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    })
+  }
+
+  async getManualProxyProbeStatus(signal?: AbortSignal): Promise<ProxyProbeStatus> {
+    return this.request<ProxyProbeStatus>('/settings/manual-proxies/probe-status', { signal })
+  }
+
   async listProxyPool(
     params: ProxyPoolQueryParams = {},
     signal?: AbortSignal,
@@ -895,6 +912,21 @@ export class IcwInfraClient {
       method: 'POST',
       body: JSON.stringify({ ids, include_dead: includeDead }),
     })
+  }
+
+  async getProxyPoolSummary(signal?: AbortSignal): Promise<ProxyPoolSummary> {
+    return this.request<ProxyPoolSummary>('/proxy-pool/summary', { signal })
+  }
+
+  async probeAllProxyPool(params: ProxyProbeAllParams = {}): Promise<ProxyProbeStatus> {
+    return this.request<ProxyProbeStatus>('/proxy-pool/probe-all', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    })
+  }
+
+  async getProxyPoolProbeStatus(signal?: AbortSignal): Promise<ProxyProbeStatus> {
+    return this.request<ProxyProbeStatus>('/proxy-pool/probe-status', { signal })
   }
 
   async probeProxyPoolNode(nodeId: string): Promise<ProxyPoolNodeTestResponse> {
@@ -1067,4 +1099,187 @@ export class IcwInfraClient {
       },
     )
   }
+}
+
+export interface ProxyPoolKpiInput {
+  summary?: ProxyPoolSummary | null
+  overview?: OverviewResponse | null
+  settings?: InfraSettingsResponse | null
+  poolData?: ProxyPoolNodeList | null
+  manualProxies: ManualProxy[]
+  poolNodes: ProxyPoolNode[]
+}
+
+export interface ProxyPoolKpis {
+  readyTotal: number
+  routableTotal: number
+  poolActiveCount: number
+  manualReadyCount: number
+  icpOkTotal: number
+  cnReady: number
+  globalReady: number
+  totalTycCount: number
+  manualTycCount: number
+  poolTycOkCount: number
+}
+
+export function computeProxyPoolKpis({
+  summary,
+  overview,
+  settings,
+  poolData,
+  manualProxies,
+  poolNodes,
+}: ProxyPoolKpiInput): ProxyPoolKpis {
+  const localManualReady = manualProxies.filter(
+    (n) => n.enabled && ['ok', 'ready'].includes(n.status) && !(n.cooldown_seconds > 0),
+  ).length
+  const localManualTyc = manualProxies.filter(
+    (n) => n.enabled && n.tyc_ok && !(n.cooldown_seconds > 0),
+  ).length
+  const localPoolIcp = poolNodes.filter((n) => n.status === 'active' && n.capabilities?.icp_ok).length
+  const localPoolTyc = poolNodes.filter((n) => n.status === 'active' && n.capabilities?.tyc_ok).length
+
+  const poolActiveCount =
+    summary?.pool_active ??
+    overview?.proxies?.pool_active ??
+    poolData?.counts?.active ??
+    settings?.proxy_summary?.pool_active ??
+    0
+  const manualReadyCount =
+    summary?.manual_ready ??
+    overview?.proxies?.manual_ready ??
+    localManualReady
+  const readyTotal =
+    summary?.ready ??
+    overview?.proxies?.ready ??
+    settings?.proxy_summary?.total_routable ??
+    manualReadyCount + poolActiveCount
+  const routableTotal =
+    summary?.routable ??
+    overview?.proxies?.routable ??
+    settings?.proxy_summary?.total_routable ??
+    readyTotal
+
+  const icpOkTotal =
+    summary?.icp_ok ??
+    overview?.proxies?.icp_ready ??
+    settings?.proxy_summary?.cn_routable ??
+    manualReadyCount + localPoolIcp
+  const cnReady =
+    summary?.cn_ok ??
+    overview?.proxies?.cn_ready ??
+    0
+  const globalReady =
+    summary?.global_ok ??
+    overview?.proxies?.global_ready ??
+    settings?.proxy_summary?.global_routable ??
+    poolActiveCount
+
+  const manualTycCount =
+    summary?.manual_tyc_ok ??
+    overview?.proxies?.manual_tyc_ok ??
+    localManualTyc
+  const poolTycOkCount =
+    summary?.pool_tyc_ok ??
+    overview?.proxies?.pool_tyc_ok ??
+    localPoolTyc
+  const totalTycCount =
+    summary?.tyc_ok ??
+    overview?.proxies?.tyc_ready ??
+    manualTycCount + poolTycOkCount
+
+  return {
+    readyTotal,
+    routableTotal,
+    poolActiveCount,
+    manualReadyCount,
+    icpOkTotal,
+    cnReady,
+    globalReady,
+    totalTycCount,
+    manualTycCount,
+    poolTycOkCount,
+  }
+}
+
+export interface ProxyProbePollingOptions {
+  poll: (signal: AbortSignal) => Promise<ProxyProbeStatus>
+  onProgress: (status: ProxyProbeStatus) => void
+  onComplete: (status: ProxyProbeStatus) => void
+  onError?: (error: unknown) => void
+  intervalMs?: number
+  maxBackoffMs?: number
+  maxConsecutiveErrors?: number
+  signal?: AbortSignal
+}
+
+export function startProxyProbePolling(options: ProxyProbePollingOptions): () => void {
+  const intervalMs = Math.max(10, options.intervalMs ?? 1200)
+  const maxBackoffMs = Math.max(intervalMs, options.maxBackoffMs ?? 15000)
+  const maxErrors = Math.max(1, options.maxConsecutiveErrors ?? 6)
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = Boolean(options.signal?.aborted)
+  let consecutiveErrors = 0
+
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    controller.abort()
+    options.signal?.removeEventListener('abort', stop)
+  }
+
+  if (stopped) {
+    controller.abort()
+    return stop
+  }
+  options.signal?.addEventListener('abort', stop, { once: true })
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return
+    timer = setTimeout(() => {
+      timer = undefined
+      void tick()
+    }, delayMs)
+  }
+
+  const tick = async () => {
+    if (stopped) return
+    try {
+      const status = await options.poll(controller.signal)
+      if (stopped) return
+      consecutiveErrors = 0
+      if (status.running) {
+        options.onProgress(status)
+        schedule(intervalMs)
+      } else {
+        stop()
+        options.onComplete(status)
+      }
+    } catch (error) {
+      if (stopped || controller.signal.aborted) return
+      const httpStatus = error instanceof InfraApiError ? error.status : undefined
+      if (httpStatus === 404 || httpStatus === 410 || httpStatus === 401 || httpStatus === 403) {
+        stop()
+        options.onError?.(error)
+        return
+      }
+      consecutiveErrors += 1
+      if (consecutiveErrors >= maxErrors) {
+        stop()
+        options.onError?.(error)
+        return
+      }
+      const backoff = Math.min(maxBackoffMs, intervalMs * 2 ** (consecutiveErrors - 1))
+      schedule(backoff)
+    }
+  }
+
+  schedule(intervalMs)
+  return stop
 }

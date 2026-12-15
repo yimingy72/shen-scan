@@ -44,6 +44,7 @@ from app.models import (
     ManualProxyDeleteRequest,
     ManualProxyImportRequest,
     ManualProxyImportResponse,
+    ManualProxyProbeAllRequest,
     ManualProxyTestResponse,
     ManualProxyView,
     HunterBalanceView,
@@ -58,10 +59,13 @@ from app.models import (
     ProxyPoolNodeList,
     ProxyPoolNodeTestResponse,
     ProxyPoolNodeView,
+    ProxyPoolProbeAllRequest,
     ProxyPoolProbeRequest,
     ProxyPoolProbeResponse,
     ProxyPoolSettingsRequest,
     ProxyPoolSettingsView,
+    ProxyPoolSummaryResponse,
+    ProxyProbeStatusResponse,
     InvestmentRow,
     QueryResponse,
     RelationshipItem,
@@ -97,6 +101,7 @@ from app.hunter import mask_hunter_key
 from app.hunter_proxy_pool import (
     HunterProxyPoolError,
     HunterProxyPoolService,
+    probe_job_manager,
     spawn_background,
 )
 from app.icp_budget import IcpProxyCooling, IcpSharedRateLimited, SharedIcpLimiter, icp_http_request
@@ -1236,6 +1241,53 @@ async def delete_manual_proxies(request: ManualProxyDeleteRequest) -> dict[str, 
     return {"deleted": await current_repo().delete_manual_proxies(list(dict.fromkeys(request.ids)))}
 
 
+@app.post("/api/v1/settings/manual-proxies/probe-all", response_model=ProxyProbeStatusResponse, status_code=202)
+async def probe_all_manual_proxies(request: ManualProxyProbeAllRequest | None = None) -> ProxyProbeStatusResponse:
+    req = request or ManualProxyProbeAllRequest()
+    store = current_repo()
+    rows = [dict(row) for row in await store.list_manual_proxies()]
+    effective_ids = list(dict.fromkeys(req.ids))
+    keyword = (req.keyword if req.keyword is not None else req.q) or ""
+    keyword = keyword.strip()
+    if effective_ids:
+        wanted = set(effective_ids)
+        rows = [row for row in rows if row["id"] in wanted]
+    else:
+        if req.protocol:
+            rows = [row for row in rows if str(row.get("scheme") or "") == req.protocol]
+        if req.status:
+            rows = [row for row in rows if str(row.get("status") or "") == req.status]
+        if keyword:
+            term = keyword.lower()
+            rows = [
+                row
+                for row in rows
+                if term in f"{row.get('scheme', '')} {row.get('host', '')}:{row.get('port', '')} {row.get('username', '')}".lower()
+            ]
+    filters = {
+        key: val
+        for key, val in {
+            "status": req.status or None,
+            "protocol": req.protocol or None,
+            "keyword": keyword or None,
+            "ids_count": len(effective_ids) if effective_ids else None,
+        }.items()
+        if val is not None
+    }
+    status = await probe_job_manager.start_manual_probe(
+        store,
+        rows,
+        probe_fn=test_manual_proxy,
+        filters=filters,
+    )
+    return ProxyProbeStatusResponse(**status)
+
+
+@app.get("/api/v1/settings/manual-proxies/probe-status", response_model=ProxyProbeStatusResponse)
+async def get_manual_proxy_probe_status() -> ProxyProbeStatusResponse:
+    return ProxyProbeStatusResponse(**probe_job_manager.status("manual"))
+
+
 @app.post("/api/v1/settings/manual-proxies/{proxy_id}/toggle", response_model=ManualProxyView)
 async def toggle_manual_proxy(proxy_id: UUID) -> ManualProxyView:
     store = current_repo()
@@ -1407,6 +1459,61 @@ async def save_subdomain_api(request: SubdomainApiSettingsRequest) -> SettingsRe
     return settings_view(await store.get_runtime_config())
 
 
+def _validate_proxy_pool_filters(
+    *,
+    status: str | None = None,
+    protocol: str | None = None,
+    region: str | None = None,
+    capability: str | None = None,
+) -> JSONResponse | None:
+    if status and status not in {"active", "probing", "dead"}:
+        raise HTTPException(400, "状态必须是 active / probing / dead")
+    if protocol and protocol not in {"http", "https", "socks4", "socks5", "socks5h"}:
+        return routes_proxy_sources.failure(400, "INVALID_FILTER", "代理协议无效", "protocol")
+    if region and region not in {"cn", "overseas", "unknown"}:
+        return routes_proxy_sources.failure(400, "INVALID_FILTER", "地区无效", "region")
+    if capability and capability not in {"global_ok", "icp_ok", "tyc_ok"}:
+        return routes_proxy_sources.failure(400, "INVALID_FILTER", "能力无效", "capability")
+    return None
+
+
+async def _collect_proxy_pool_rows_for_probe(
+    store: Any,
+    *,
+    ids: list[UUID] | None = None,
+    status: str | None = None,
+    source: str | None = None,
+    protocol: str | None = None,
+    region: str | None = None,
+    capability: str | None = None,
+    keyword: str | None = None,
+    include_dead: bool = False,
+) -> list[dict[str, Any]]:
+    effective_ids = list(dict.fromkeys(ids or []))
+    if effective_ids:
+        rows = await store.proxy_pool_nodes_by_ids(effective_ids)
+        return [dict(row) for row in rows]
+    filters = dict(
+        status=status or None,
+        source=source or None,
+        protocol=protocol or None,
+        region=region or None,
+        capability=capability or None,
+        keyword=(keyword or "").strip() or None,
+    )
+    rows: list[Any] = []
+    offset = 0
+    while True:
+        page, total, _ = await store.list_proxy_pool_nodes(**filters, limit=1000, offset=offset)
+        rows.extend(page)
+        offset += len(page)
+        if offset >= total or not page:
+            break
+    if not include_dead and filters["status"] != "dead":
+        rows = [row for row in rows if row["status"] != "dead"]
+    return [dict(row) for row in rows]
+
+
 @app.get("/api/v1/proxy-pool", response_model=ProxyPoolNodeList)
 async def list_proxy_pool_nodes(
     status: str | None = Query(default=None),
@@ -1418,14 +1525,11 @@ async def list_proxy_pool_nodes(
     capability: str | None = Query(default=None),
     keyword: str | None = Query(default=None, max_length=200),
 ) -> ProxyPoolNodeList:
-    if status and status not in {"active", "probing", "dead"}:
-        raise HTTPException(400, "状态必须是 active / probing / dead")
-    if protocol and protocol not in {"http", "https", "socks4", "socks5", "socks5h"}:
-        return routes_proxy_sources.failure(400, "INVALID_FILTER", "代理协议无效", "protocol")
-    if region and region not in {"cn", "overseas", "unknown"}:
-        return routes_proxy_sources.failure(400, "INVALID_FILTER", "地区无效", "region")
-    if capability and capability not in {"global_ok", "icp_ok", "tyc_ok"}:
-        return routes_proxy_sources.failure(400, "INVALID_FILTER", "能力无效", "capability")
+    invalid = _validate_proxy_pool_filters(
+        status=status, protocol=protocol, region=region, capability=capability
+    )
+    if invalid is not None:
+        return invalid
     filters = dict(status=status, source=source, protocol=protocol, region=region, capability=capability, keyword=keyword)
     rows, total, counts = await current_repo().list_proxy_pool_nodes(
         **filters, limit=limit, offset=offset
@@ -1435,6 +1539,77 @@ async def list_proxy_pool_nodes(
         total=total,
         counts=counts,
         filtered_counts=await current_repo().filtered_proxy_pool_counts(**filters),
+    )
+
+
+@app.get("/api/v1/proxy-pool/summary", response_model=ProxyPoolSummaryResponse)
+async def get_proxy_pool_summary() -> ProxyPoolSummaryResponse:
+    store = current_repo()
+    if hasattr(store, "scan_pool_health"):
+        data = await store.scan_pool_health()
+        return ProxyPoolSummaryResponse(
+            total=int(data.get("total") or 0),
+            routable=int(data.get("routable") or 0),
+            ready=int(data.get("ready") or 0),
+            cooling=int(data.get("cooling") or 0),
+            probing=int(data.get("probing") or 0),
+            dead=int(data.get("dead") or 0),
+            disabled=int(data.get("disabled") or 0),
+            icp_ok=int(data.get("icp_ready") or 0),
+            cn_ok=int(data.get("cn_ready") or 0),
+            tyc_ok=int(data.get("tyc_ready") or 0),
+            global_ok=int(data.get("global_ready") or 0),
+            manual_total=int(data.get("manual_total") or 0),
+            manual_ready=int(data.get("manual_ready") or 0),
+            manual_icp_ok=int(data.get("manual_icp_ok") or 0),
+            manual_tyc_ok=int(data.get("manual_tyc_ok") or 0),
+            pool_total=int(data.get("pool_total") or 0),
+            pool_active=int(data.get("pool_active") or 0),
+            pool_icp_ok=int(data.get("pool_icp_ok") or 0),
+            pool_tyc_ok=int(data.get("pool_tyc_ok") or 0),
+        )
+    config = await store.get_runtime_config()
+    manual = config.get("manual_proxies") or []
+    pool_nodes = config.get("proxy_pool_nodes") or []
+    manual_icp = [
+        r for r in manual
+        if r.get("enabled") and str(r.get("status") or "").lower() in {"ok", "ready"}
+        and not (float(r.get("cooldown_seconds") or 0) > 0)
+        and str(r.get("scheme") or "") != "socks4"
+    ]
+    manual_cn = [r for r in manual_icp if r.get("region_hint") == "cn"]
+    manual_tyc = [r for r in manual_icp if r.get("tyc_ok")]
+    pool_active = [r for r in pool_nodes if r.get("status") == "active" and not r.get("disabled_at")]
+    pool_ready = [
+        r for r in pool_active
+        if r.get("approved", True) and not (float(r.get("cooldown_seconds") or 0) > 0)
+    ]
+    pool_icp = [
+        r for r in pool_ready
+        if str(r.get("scheme") or "") != "socks4" and (r.get("capabilities") or {}).get("icp_ok")
+    ]
+    pool_cn = [r for r in pool_icp if (r.get("region") or r.get("region_hint")) == "cn"]
+    pool_tyc = [
+        r for r in pool_ready
+        if str(r.get("scheme") or "") != "socks4" and (r.get("capabilities") or {}).get("tyc_ok")
+    ]
+    pool_global = [r for r in pool_ready if (r.get("capabilities") or {}).get("global_ok")]
+    return ProxyPoolSummaryResponse(
+        total=len(manual) + len(pool_nodes),
+        routable=len(manual_icp) + len(pool_ready),
+        ready=len(manual_icp) + len(pool_ready),
+        icp_ok=len(manual_icp) + len(pool_icp),
+        cn_ok=len(manual_cn) + len(pool_cn),
+        tyc_ok=len(manual_tyc) + len(pool_tyc),
+        global_ok=len(manual_icp) + len(pool_global),
+        manual_total=len(manual),
+        manual_ready=len(manual_icp),
+        manual_icp_ok=len(manual_icp),
+        manual_tyc_ok=len(manual_tyc),
+        pool_total=len(pool_nodes),
+        pool_active=len(pool_active),
+        pool_icp_ok=len(pool_icp),
+        pool_tyc_ok=len(pool_tyc),
     )
 
 
@@ -1483,25 +1658,81 @@ async def cleanup_proxy_pool(request: ProxyPoolCleanupRequest) -> dict[str, int]
     return {"deleted": await service.cleanup(request.days)}
 
 
-@app.post("/api/v1/proxy-pool/probe", response_model=ProxyPoolProbeResponse)
-async def probe_proxy_pool(request: ProxyPoolProbeRequest) -> ProxyPoolProbeResponse:
+async def _start_pool_probe_job(req: ProxyPoolProbeAllRequest | ProxyPoolProbeRequest) -> ProxyProbeStatusResponse | JSONResponse:
+    invalid = _validate_proxy_pool_filters(
+        status=req.status,
+        protocol=req.protocol,
+        region=req.region,
+        capability=req.capability,
+    )
+    if invalid is not None:
+        return invalid
     store = current_repo()
-    if request.ids:
-        rows = await store.proxy_pool_nodes_by_ids(list(dict.fromkeys(request.ids)))
-    else:
-        rows = []
-        offset = 0
-        while True:
-            page, total, _ = await store.list_proxy_pool_nodes(limit=1000, offset=offset)
-            rows.extend(page)
-            offset += len(page)
-            if offset >= total or not page:
-                break
-        if not request.include_dead:
-            rows = [row for row in rows if row["status"] != "dead"]
+    effective_ids = list(dict.fromkeys(req.ids or req.node_ids))
+    effective_keyword = (req.keyword if req.keyword is not None else req.q) or ""
+    rows = await _collect_proxy_pool_rows_for_probe(
+        store,
+        ids=effective_ids,
+        status=req.status,
+        source=req.source,
+        protocol=req.protocol,
+        region=req.region,
+        capability=req.capability,
+        keyword=effective_keyword,
+        include_dead=req.include_dead,
+    )
+    filters = {
+        key: val
+        for key, val in {
+            "status": req.status or None,
+            "source": req.source or None,
+            "protocol": req.protocol or None,
+            "region": req.region or None,
+            "capability": req.capability or None,
+            "keyword": effective_keyword.strip() or None,
+            "include_dead": True if req.include_dead else None,
+            "ids_count": len(effective_ids) if effective_ids else None,
+        }.items()
+        if val is not None
+    }
+    status = await probe_job_manager.start_pool_probe(store, rows, filters=filters)
+    return ProxyProbeStatusResponse(**status)
+
+
+@app.post("/api/v1/proxy-pool/probe-all", response_model=ProxyProbeStatusResponse, status_code=202)
+async def probe_all_proxy_pool(request: ProxyPoolProbeAllRequest | None = None) -> ProxyProbeStatusResponse | JSONResponse:
+    return await _start_pool_probe_job(request or ProxyPoolProbeAllRequest())
+
+
+@app.get("/api/v1/proxy-pool/probe-status", response_model=ProxyProbeStatusResponse)
+async def get_proxy_pool_probe_status() -> ProxyProbeStatusResponse:
+    return ProxyProbeStatusResponse(**probe_job_manager.status("pool"))
+
+
+@app.post("/api/v1/proxy-pool/probe", response_model=ProxyPoolProbeResponse)
+async def probe_proxy_pool(request: ProxyPoolProbeRequest) -> ProxyPoolProbeResponse | JSONResponse:
+    if request.probe_all or request.async_mode:
+        started = await _start_pool_probe_job(request)
+        if isinstance(started, JSONResponse):
+            return started
+        return JSONResponse(status_code=202, content=started.model_dump(mode="json"))
+    store = current_repo()
+    effective_ids = list(dict.fromkeys(request.ids or request.node_ids))
+    effective_keyword = (request.keyword if request.keyword is not None else request.q) or ""
+    rows = await _collect_proxy_pool_rows_for_probe(
+        store,
+        ids=effective_ids,
+        status=request.status,
+        source=request.source,
+        protocol=request.protocol,
+        region=request.region,
+        capability=request.capability,
+        keyword=effective_keyword,
+        include_dead=request.include_dead,
+    )
     if not rows:
         return ProxyPoolProbeResponse(message="没有需要检测的代理")
-    result = await HunterProxyPoolService(store).probe_nodes([dict(row) for row in rows])
+    result = await HunterProxyPoolService(store).probe_nodes(rows)
     if result["limited"] and not result["items"]:
         raise HTTPException(429, str(result.get("message") or "ICP 共享冷却中"))
     return ProxyPoolProbeResponse(**result)
