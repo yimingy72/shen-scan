@@ -385,6 +385,19 @@ async def collect_subdomains(repo, run_id, domains, options, *, lease_id):
                 await repo.update_subdomain_progress(run_id, processed, len(domains), discovered, "collecting", lease_id=lease_id)
                 await asyncio.sleep(5)
 
-        await supervise(gather_cancel_on_error(*(root_run(root) for root in domains)), [keepalive()])
+        domain_iter = iter(domains)
+        worker_count = min(max(1, api.ROOT_CONCURRENCY), len(domains))
+
+        async def root_worker():
+            while True:
+                root = next(domain_iter, None)
+                if root is None:
+                    return
+                await root_run(root)
+
+        await supervise(
+            gather_cancel_on_error(*(root_worker() for _ in range(worker_count))),
+            [keepalive()],
+        )
     await repo.update_subdomain_progress(run_id, processed, len(domains), discovered, "completed", lease_id=lease_id)
     return warnings

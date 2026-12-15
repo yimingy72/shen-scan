@@ -82,6 +82,7 @@ from app.models import (
     SubdomainRunListResponse,
     SubdomainRunRequest,
     SubdomainRunSummary,
+    SUBDOMAIN_DOMAINS_PREVIEW_LIMIT,
     ShareholderRow,
 )
 from app.providers.names import normalize_providers, provider_label
@@ -406,15 +407,26 @@ def relationship_item(row: asyncpg.Record) -> RelationshipItem:
     return RelationshipItem(**data)
 
 
-def subdomain_run_summary(row: asyncpg.Record) -> SubdomainRunSummary:
+def subdomain_run_summary(
+    row: asyncpg.Record,
+    *,
+    domains_preview_limit: int | None = None,
+) -> SubdomainRunSummary:
     title = str(row["title"] if "title" in row.keys() else "").strip()
-    domains = list(row["domains"] or [])
+    full_domains = list(row["domains"] or [])
+    domain_count = len(full_domains)
+    domains = (
+        full_domains[:domains_preview_limit]
+        if domains_preview_limit is not None
+        else full_domains
+    )
     if not title:
-        title = domains[0] if domains else "子域名查询"
+        title = full_domains[0] if full_domains else "子域名查询"
     return SubdomainRunSummary(
         id=row["id"],
         title=title,
         domains=domains,
+        domain_count=domain_count,
         source_run_ids=list(row["source_run_ids"] or []),
         options=dict(row["options"] or {}),
         status=row["status"],
@@ -927,16 +939,19 @@ async def create_subdomain_run(request: SubdomainRunRequest) -> SubdomainRunSumm
     from app.subdomain_engine.transport import proxy_routes
     if not proxy_routes(config, "pool"):
         raise HTTPException(400, "没有可用代理，请先配置并检测成功至少一个通用代理")
+    source_run_ids = list(dict.fromkeys(request.source_run_ids))
     values = list(request.domains)
-    if not values and request.source_run_ids:
+    if not values and source_run_ids:
         # API callers may submit only an ICP run id. Ignore malformed legacy
         # domain values instead of making every valid domain in that record fail.
-        for value in await store.icp_domains_for_runs(request.source_run_ids):
+        seen_values: set[str] = set()
+        for value in await store.icp_domains_for_runs(source_run_ids):
             try:
                 domain = registrable_domain(value)
             except ValueError:
                 continue
-            if domain not in values:
+            if domain not in seen_values:
+                seen_values.add(domain)
                 values.append(domain)
     try:
         # Preserve explicit child-domain scope instead of silently broadening
@@ -947,13 +962,11 @@ async def create_subdomain_run(request: SubdomainRunRequest) -> SubdomainRunSumm
             raise ValueError("请至少输入一个有效域名")
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    if len(domains) > 200:
-        raise HTTPException(400, "单次最多查询 200 个主域名")
     title = ""
-    if request.source_run_ids:
+    if source_run_ids:
         source_runs = [
             await store.get_run(run_id)
-            for run_id in request.source_run_ids
+            for run_id in source_run_ids
         ]
         keywords = []
         for source in source_runs:
@@ -969,7 +982,7 @@ async def create_subdomain_run(request: SubdomainRunRequest) -> SubdomainRunSumm
     if not title:
         title = domains[0] if len(domains) == 1 else f"{domains[0]} 等 {len(domains)} 个主域名"
     row = await store.create_subdomain_run(
-        domains, request.source_run_ids, request.options.model_dump(), title=title
+        domains, source_run_ids, request.options.model_dump(), title=title
     )
     if hasattr(store, "get_subdomain_source_settings"):
         from app.subdomain_sources import SubdomainSourceService
@@ -985,7 +998,11 @@ async def list_subdomain_runs(
 ) -> SubdomainRunListResponse:
     rows, total = await current_repo().list_subdomain_runs(limit, offset)
     return SubdomainRunListResponse(
-        items=[subdomain_run_summary(row) for row in rows], total=total
+        items=[
+            subdomain_run_summary(row, domains_preview_limit=SUBDOMAIN_DOMAINS_PREVIEW_LIMIT)
+            for row in rows
+        ],
+        total=total,
     )
 
 
@@ -1071,7 +1088,9 @@ async def stream_subdomain_results(
                 if run is None:
                     yield "event: error\ndata: {\"detail\":\"记录已删除\"}\n\n"
                     return
-                summary = subdomain_run_summary(run)
+                summary = subdomain_run_summary(
+                    run, domains_preview_limit=SUBDOMAIN_DOMAINS_PREVIEW_LIMIT
+                )
                 progress = summary.model_dump_json()
                 if progress != last_progress:
                     yield f"id: {cursor}\nevent: progress\ndata: {progress}\n\n"

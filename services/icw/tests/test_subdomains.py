@@ -1149,3 +1149,51 @@ async def test_same_source_is_serialized_across_roots(monkeypatch):
     assert maximum == 1
     assert first[1] == {"api.example.com"}
     assert second[1] == {"api.example.com"}
+
+
+@pytest.mark.asyncio
+async def test_collect_subdomains_uses_bounded_worker_pool_on_large_domain_batch(monkeypatch):
+    import asyncio
+    from app.subdomain_engine import pipeline as engine
+
+    active = 0
+    peak = 0
+    created_pipelines = 0
+    roots = [f"root{i}.example" for i in range(40)]
+
+    class CountingPipeline(engine.StreamingPipeline):
+        def __init__(self, *args, **kwargs):
+            nonlocal created_pipelines
+            created_pipelines += 1
+            super().__init__(*args, **kwargs)
+
+    async def resolve(hostname):
+        return ResolvedHost(hostname, ["93.184.216.34"])
+
+    async def wildcard(root):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return set()
+
+    monkeypatch.setattr(subdomains, "ROOT_CONCURRENCY", 3)
+    monkeypatch.setattr(subdomains, "COMMON_PREFIXES", ("www",))
+    monkeypatch.setattr(subdomains, "resolve_hostname", resolve)
+    monkeypatch.setattr(subdomains, "_wildcard_ips", wildcard)
+    monkeypatch.setattr(engine, "StreamingPipeline", CountingPipeline)
+
+    repo = FakeRepo()
+    warnings = await subdomains.collect_subdomains(
+        repo,
+        uuid4(),
+        roots,
+        {"passive": False, "brute_force": True, "deep_scan": False, "http_probe": False},
+        lease_id=uuid4(),
+    )
+    assert warnings == []
+    assert 1 < peak <= 3
+    assert created_pipelines == len(roots)
+    assert len(repo.results) == len(roots)
+    assert repo.progress[-1][0][1:3] == (len(roots), len(roots))

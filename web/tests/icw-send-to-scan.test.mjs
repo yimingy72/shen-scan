@@ -369,6 +369,7 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
 
     const createdRunPayloads = []
     const createdRunsById = new Map()
+    const sourcesRequests = []
 
     const subdomainRun = {
       id: 'sub-run-1',
@@ -725,11 +726,74 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
         })
       }
 
-      if (path === '/api/icw/subdomain-runs/sub-run-1/sources') {
+      if (path === '/api/icw/settings/subdomain-sources') {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ run_id: 'sub-run-1', items: [] }),
+          body: JSON.stringify({
+            catalog_version: '2026.12.7',
+            policy: { dns_mode: 'system', secret_readback: 'configured_only' },
+            groups: [],
+            proxy_pools: {},
+            items: [
+              {
+                id: 'crtsh',
+                name: 'crt.sh',
+                category: 'cert',
+                description: 'Certificate Transparency',
+                homepage: 'https://crt.sh',
+                availability: 'ready',
+                auth_mode: 'none',
+                configured: true,
+                missing_fields: [],
+                enabled: true,
+                eligible: true,
+                network_transport: 'http',
+                proxy_mode: 'pool',
+                allowed_proxy_modes: ['pool'],
+                timeout_seconds: 20,
+                max_concurrency: 2,
+                revision: 1,
+                credential_revision: 0,
+              },
+            ],
+          }),
+        })
+      }
+
+      if (path === '/api/icw/subdomain-runs/sub-run-1/sources') {
+        sourcesRequests.push(`${url.pathname}${url.search}`)
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            run_id: 'sub-run-1',
+            items: [
+              {
+                root_domain: 'example.com',
+                source_id: 'crtsh',
+                status: 'complete',
+                candidate_count: 4,
+                pages: 1,
+                requests: 1,
+                cache_hit: false,
+                elapsed_ms: 120,
+              },
+            ],
+            total: 1,
+            limit: 50,
+            offset: 0,
+            summary: {
+              total_rows: 1,
+              succeeded: 1,
+              partial: 0,
+              failed: 0,
+              running: 0,
+              skipped: 0,
+              queued: 0,
+              cancelled: 0,
+            },
+          }),
         })
       }
 
@@ -810,10 +874,18 @@ test('SendToScanDrawer end-to-end Playwright verification across subdomain, coll
     assert.ok(subPayload.targets.includes('93.184.216.34'))
     assert.ok(subPayload.targets.includes('1.1.1.1'))
 
-    // 1b. SubdomainResultsPanel row selection -> 一键送扫（已选 1）
+    // 1b. SubdomainResultsPanel row selection -> 一键送扫（已选 1）and lazy /sources tab paging
     await page.goto(`http://127.0.0.1:${port}/#subdomain/sub-run-1`, { waitUntil: 'networkidle' })
+    assert.equal(sourcesRequests.length, 0, 'default results tab must not poll /sources')
     const activeSlot = page.locator('.page-slot:not([hidden])')
+    await activeSlot.getByRole('button', { name: '来源执行明细' }).click()
+    await activeSlot.getByText('1 条来源记录').waitFor()
+    assert.ok(sourcesRequests.length >= 1)
+    assert.ok(sourcesRequests.every((entry) => entry.includes('limit=50&offset=0')))
+    const countAfterTab = sourcesRequests.length
+    await activeSlot.getByRole('button', { name: /子域名结果/ }).click()
     await activeSlot.locator('tr[data-row-key="101"] .ant-checkbox-wrapper').click()
+    assert.equal(sourcesRequests.length, countAfterTab)
     await activeSlot.getByRole('button', { name: /一键送扫（已选 1）/ }).first().click()
     await modal.getByText('已选 1 条子域名').waitFor()
     await modal.getByRole('button', { name: /取\s*消/ }).click()

@@ -323,7 +323,7 @@ export function IcpWorkbenchPage({
     try {
       const q = await icw.getQuery(item.id)
       const domains = [...new Set(q.icp_records.map((r) => r.domain).filter(Boolean))]
-      if (domains.length > 0 && domains.length <= 200) {
+      if (domains.length > 0 && domains.length <= 100) {
         onLaunchSubdomain({ kind: 'subdomain', domains })
       } else {
         onLaunchSubdomain({ kind: 'subdomain', sourceRunIds: [item.id] })

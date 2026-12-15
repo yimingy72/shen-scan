@@ -640,3 +640,180 @@ test('filterEquityTree auto-expands matched paths and flattenEquityTree scales c
   assert.equal(controlOnly.roots[0].children.length, 25) // all 25 branches have >=51% level-2 nodes
 })
 
+test('IcwApiClient.getSourceExecutions sends server-side paging/filter params and parses summary', async () => {
+  const originalFetch = globalThis.fetch
+  const requested = []
+  try {
+    globalThis.fetch = async (url) => {
+      requested.push(String(url))
+      return new Response(
+        JSON.stringify({
+          run_id: 'sub-run-99',
+          items: [
+            {
+              root_domain: 'a.example.com',
+              source_id: 'crtsh',
+              status: 'complete',
+              candidate_count: 10,
+              pages: 1,
+              requests: 1,
+              cache_hit: false,
+              elapsed_ms: 120,
+            },
+          ],
+          total: 350,
+          limit: 50,
+          offset: 100,
+          summary: {
+            total_rows: 1500,
+            succeeded: 1200,
+            partial: 0,
+            failed: 10,
+            running: 5,
+            skipped: 280,
+            queued: 5,
+            cancelled: 0,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+
+    const client = new IcwApiClient('/api/icw')
+    const res = await client.getSourceExecutions('sub-run-99', {
+      limit: 50,
+      offset: 100,
+      status: 'complete',
+      source_id: 'crtsh',
+      q: 'example.com',
+    })
+    assert.equal(
+      requested[0],
+      '/api/icw/subdomain-runs/sub-run-99/sources?limit=50&offset=100&status=complete&source_id=crtsh&q=example.com',
+    )
+    assert.equal(res.total, 350)
+    assert.equal(res.summary.total_rows, 1500)
+    assert.equal(res.summary.succeeded, 1200)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('startIntelTaskStream preserves full initial domains when SSE progress sends preview domains', async () => {
+  const originalFetch = globalThis.fetch
+  const fullDomains = Array.from({ length: 1500 }, (_, i) => `d${i}.example.com`)
+  const previewDomains = fullDomains.slice(0, 20)
+  const receivedRuns = []
+
+  const makeRun = (domains, status, progress) => ({
+    id: 'sub-stream-1500',
+    title: 'd0.example.com 等 1500 个主域名',
+    domains,
+    domain_count: 1500,
+    source_run_ids: [],
+    options: { passive: true, brute_force: false, deep_scan: false, http_probe: false },
+    status,
+    phase: status === 'succeeded' ? 'completed' : 'collecting',
+    attempts: 1,
+    progress,
+    total: 1500,
+    discovered: progress * 2,
+    warnings: [],
+    error: null,
+    created_at: '2026-12-15T00:00:00Z',
+  })
+
+  try {
+    let runCalls = 0
+    globalThis.fetch = async (url) => {
+      const path = String(url)
+      if (path === '/api/icw/subdomain-runs/sub-stream-1500') {
+        runCalls += 1
+        return new Response(
+          JSON.stringify(
+            makeRun(fullDomains, runCalls === 1 ? 'running' : 'succeeded', runCalls === 1 ? 10 : 1500),
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (path.startsWith('/api/icw/subdomain-runs/sub-stream-1500/results')) {
+        return new Response(
+          JSON.stringify({
+            run_id: 'sub-stream-1500',
+            items: [],
+            total: 0,
+            counts: { all: 0, web: 0, wildcard: 0 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (path === '/api/icw/subdomain-runs/sub-stream-1500/progress') {
+        return new Response(
+          JSON.stringify({
+            schema_version: 1,
+            run_id: 'sub-stream-1500',
+            run_kind: 'subdomain',
+            status: 'running',
+            observed_at: '2026-12-15T00:00:01Z',
+            elapsed_ms: 1000,
+            producer_sealed: false,
+            stages: [],
+            completeness: { complete: false, pending_items: 1, incomplete_items: 0 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (path.startsWith('/api/icw/subdomain-runs/sub-stream-1500/events')) {
+        const encoder = new TextEncoder()
+        const progressPayload = JSON.stringify(makeRun(previewDomains, 'running', 500))
+        const donePayload = JSON.stringify({ ...makeRun(previewDomains, 'succeeded', 1500), final_watermark: 0 })
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(`id: 0\nevent: progress\ndata: ${progressPayload}\n\n`))
+            controller.enqueue(encoder.encode(`id: 0\nevent: done\ndata: ${donePayload}\n\n`))
+            controller.close()
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        })
+      }
+      throw new Error(`unexpected URL ${path}`)
+    }
+
+    let resolveDone
+    const donePromise = new Promise((resolve) => {
+      resolveDone = resolve
+    })
+    const client = new IcwApiClient('/api/icw')
+    const stop = startIntelTaskStream(client, 'subdomain', 'sub-stream-1500', {
+      onRun: (run) => receivedRuns.push(run),
+      onQuery: () => {},
+      onResults: () => {},
+      onPipeline: () => {},
+      onConnection: (state) => {
+        if (state === 'ended') resolveDone()
+      },
+      onError: () => {},
+    })
+
+    await donePromise
+    stop()
+
+    const progressUpdate = receivedRuns.find((item) => item.progress === 500)
+    assert.ok(progressUpdate, 'expected progress update to be delivered')
+    assert.equal(progressUpdate.domain_count, 1500)
+    assert.equal(progressUpdate.domains.length, 1500)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('parseDomains supports large domain batches without artificial count limits', () => {
+  const lines = Array.from({ length: 1200 }, (_, i) => `domain-${i}.example.com`)
+  const parsed = parseDomains(lines.join('\n'))
+  assert.equal(parsed.domains.length, 1200)
+  assert.equal(parsed.invalid.length, 0)
+})
+

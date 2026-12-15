@@ -531,3 +531,45 @@ async def test_all_collection_rows_returns_complete_snapshot():
     assert not any("LIMIT" in query and "OFFSET" in query for query in queries)
     assert rels == []
     assert icp_rows == []
+
+
+@pytest.mark.asyncio
+async def test_subdomain_run_sources_page_sql_uses_limit_offset_filter_and_escape():
+    run_id = uuid4()
+
+    class PagingPool(FakePool):
+        async def fetchrow(self, query, *args):
+            self.queries.append((query, args))
+            return {
+                "total_rows": 12,
+                "succeeded": 7,
+                "partial": 1,
+                "failed": 2,
+                "running": 1,
+                "skipped": 1,
+                "queued": 0,
+                "cancelled": 0,
+                "filtered_total": 3,
+            }
+
+    pool = PagingPool()
+    repo = Repository(pool, None)
+    rows, total, summary = await repo.subdomain_run_sources_page(
+        run_id,
+        limit=50,
+        offset=100,
+        status="succeeded",
+        source_id="crtsh",
+        q="a_b%c",
+    )
+    assert rows == []
+    assert total == 3
+    assert summary["total_rows"] == 12
+    assert summary["succeeded"] == 7
+    page_sql, page_args = pool.queries[0]
+    assert "LIMIT $5 OFFSET $6" in page_sql
+    assert "ESCAPE '\\'" in page_sql
+    assert page_args == (run_id, ["complete", "succeeded"], "crtsh", "%a\\_b\\%c%", 50, 100)
+    agg_sql, agg_args = pool.queries[1]
+    assert "FILTER" in agg_sql
+    assert agg_args == (run_id, ["complete", "succeeded"], "crtsh", "%a\\_b\\%c%")

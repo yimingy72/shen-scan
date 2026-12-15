@@ -567,7 +567,6 @@ export function CollectionResultsPanel({
     tab === 'icp'
       ? filteredIcp.slice((page - 1) * size, page * size)
       : filteredInvestments.slice((page - 1) * size, page * size)
-  const overDomainLimit = selectedDomains.length > 200
 
   const tabs: Array<{ key: 'investment' | 'icp' | 'subjects'; label: string }> = [
     { key: 'investment', label: `对外投资 · ${number(query.investments.length)}` },
@@ -687,16 +686,14 @@ export function CollectionResultsPanel({
                 </Button>
                 <Tooltip
                   title={
-                    overDomainLimit
-                      ? `已选 ${selectedDomains.length} 个域名，单次最多支持 200 个`
-                      : selectedDomains.length === 0
-                        ? '请先勾选含域名的 ICP 备案记录'
-                        : undefined
+                    selectedDomains.length === 0
+                      ? '请先勾选含域名的 ICP 备案记录'
+                      : undefined
                   }
                 >
                   <Button
                     type="primary"
-                    disabled={!selectedDomains.length || overDomainLimit}
+                    disabled={!selectedDomains.length}
                     icon={<ArrowRightOutlined />}
                     onClick={() =>
                       onNewTask({ kind: 'subdomain', domains: selectedDomains })
@@ -712,8 +709,7 @@ export function CollectionResultsPanel({
           {tab === 'icp' && selectedDomains.length > 0 && (
             <div className="library-selection">
               <span>
-                已跨页勾选 <b>{selectedDomains.length}</b> 个唯一域名（上限 200 个）
-                {overDomainLimit ? '，请减少后再发起收集' : ''}
+                已跨页勾选 <b>{selectedDomains.length}</b> 个唯一域名
               </span>
               <Button
                 size="small"

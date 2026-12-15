@@ -98,10 +98,26 @@ export function startIntelTaskStream(
   const pendingIcp: IcpRow[] = []
   const cursors = { relationship: 0, result: 0, seq: 0 }
 
+  let currentRun: CollectionRun | SubdomainRun | undefined
+
   const updateRun = (next: CollectionRun | SubdomainRun) => {
     if (!mounted) return
-    callbacks.onRun(next)
-    callbacks.onQuery((prior) => (prior ? { ...prior, run: next as CollectionRun } : prior))
+    const merged: CollectionRun | SubdomainRun =
+      currentRun &&
+      'domains' in currentRun &&
+      'domains' in next &&
+      currentRun.id === next.id &&
+      (currentRun.domains?.length ?? 0) > (next.domains?.length ?? 0)
+        ? {
+            ...next,
+            domains: currentRun.domains,
+            domain_count:
+              next.domain_count ?? currentRun.domain_count ?? currentRun.domains.length,
+          }
+        : next
+    currentRun = merged
+    callbacks.onRun(merged)
+    callbacks.onQuery((prior) => (prior ? { ...prior, run: merged as CollectionRun } : prior))
   }
 
   const flush = () => {

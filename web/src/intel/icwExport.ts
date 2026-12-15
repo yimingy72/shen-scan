@@ -187,9 +187,10 @@ export function exportSubdomains(
   rows: SubdomainResultItem[],
   options: ExportOptions = {},
 ): void {
+  const count = run.domain_count ?? run.domains.length
   const filename =
-    run.domains.length > 1
-      ? `${run.domains[0]}等${run.domains.length}个主域名-子域名`
+    count > 1
+      ? `${run.domains[0] || '子域名'}等${count}个主域名-子域名`
       : `${run.domains[0] || '子域名'}-查询结果`
   exportExcel(filename, buildSubdomainSheets(rows), options)
 }
