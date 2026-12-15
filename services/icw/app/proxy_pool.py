@@ -15,6 +15,21 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 import httpx
 import certifi
 
+try:
+    import httpcore as _httpcore
+except ImportError:  # pragma: no cover - optional runtime dependency
+    _httpcore = None
+
+try:
+    from socksio import exceptions as _socksio_exceptions
+except ImportError:  # pragma: no cover - optional runtime dependency
+    _socksio_exceptions = None
+
+try:
+    import python_socks as _python_socks
+except ImportError:  # pragma: no cover - optional runtime dependency
+    _python_socks = None
+
 from app.icp_budget import IcpSharedRateLimited, retry_after_seconds
 from app.concurrency import shared_semaphore
 from app.settings import settings as app_settings
@@ -46,6 +61,37 @@ class ProxyPoolError(RuntimeError):
     pass
 
 
+def _unique_exc_types(*candidates: type[BaseException] | None) -> tuple[type[BaseException], ...]:
+    seen: list[type[BaseException]] = []
+    for exc_type in candidates:
+        if exc_type is not None and exc_type not in seen:
+            seen.append(exc_type)
+    return tuple(seen)
+
+
+# Raw SOCKS5/HTTP proxy protocol exceptions (e.g. socksio.exceptions.ProtocolError)
+# are not subclasses of httpx.HTTPError or OSError and must be caught explicitly.
+PROXY_PROTOCOL_ERRORS: tuple[type[BaseException], ...] = _unique_exc_types(
+    httpx.ProxyError,
+    getattr(_httpcore, "ProtocolError", None),
+    getattr(_httpcore, "ProxyError", None),
+    getattr(_socksio_exceptions, "ProtocolError", None),
+    getattr(_socksio_exceptions, "SOCKSError", None),
+    getattr(_python_socks, "ProxyError", None),
+    getattr(_python_socks, "ProxyConnectionError", None),
+    getattr(_python_socks, "ProxyTimeoutError", None),
+)
+
+RETRYABLE_TRANSPORT_ERRORS: tuple[type[BaseException], ...] = _unique_exc_types(
+    httpx.HTTPError,
+    *PROXY_PROTOCOL_ERRORS,
+    getattr(_httpcore, "NetworkError", None),
+    getattr(_httpcore, "TimeoutException", None),
+    OSError,
+    TimeoutError,
+)
+
+
 class ProxyConnectionError(ProxyPoolError):
     """The exit listener itself is unreachable (TCP refused / timed out)."""
 
@@ -67,10 +113,23 @@ _CONNECT_FAILURE_MARKERS = (
     "connection timeout",
     "network is unreachable",
     "proxy connection failed",
+    "clientoserror",
+    "proxyconnectionerror",
+    "clientproxyconnectionerror",
+    "clienthttpproxyerror",
+    "serverdisconnectederror",
+    "server disconnected",
+    "proxytimeout",
+    "sockserror",
+    "socksconnectionerror",
+    "malformed reply",
+    "proxy_connect_error",
+    "代理出口连接失败",
+    "代理连接失败",
+    "代理隧道连接失败",
     "tcp 连接失败",
     "隧道建立失败",
     "隧道连接失败",
-    "代理连接失败",
     "代理握手失败",
     "socks5 连接失败",
 )
@@ -385,12 +444,12 @@ async def _fetch_homepage(proxy: str, http_timeout: float) -> httpx.Response:
         raise ProxyPoolError(f"代理 {label} 访问工信部超时（{http_timeout:g} 秒）") from exc
     except TimeoutError as exc:
         raise ProxyPoolError(f"代理 {label} 访问工信部硬超时（{http_timeout:g} 秒）") from exc
-    except (httpx.ProxyError, httpx.ConnectError) as exc:
+    except (*PROXY_PROTOCOL_ERRORS, httpx.ConnectError) as exc:
         # TCP accepted, but the proxy handshake / tunnel never came up.
         raise ProxyConnectionError(
             f"代理 {label} 无法建立隧道：{redact_proxy_error(exc)}"
         ) from exc
-    except (httpx.HTTPError, OSError) as exc:
+    except (*RETRYABLE_TRANSPORT_ERRORS,) as exc:
         raise ProxyPoolError(
             f"代理 {label} 访问工信部失败：{redact_proxy_error(exc)}"
         ) from exc
@@ -563,7 +622,7 @@ class ProxyPoolTransport(httpx.AsyncBaseTransport):
             await permit.acquire()
             try:
                 response = await self.transports[index].handle_async_request(request)
-            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError):
+            except (httpx.ConnectError, httpx.ConnectTimeout, *PROXY_PROTOCOL_ERRORS):
                 permit.release()
                 self.cooldown_until[index] = loop.time() + 15
             except BaseException:

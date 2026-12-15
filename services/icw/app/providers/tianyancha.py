@@ -20,7 +20,14 @@ import httpx
 from app.providers.pagination import ProviderError, ProviderRateLimited, all_pages, bounded_request, reported_total
 from app.icp_budget import retry_after_seconds
 from app.settings import settings
-from app.proxy_pool import ProxyPoolError, require_proxy_urls
+from app.proxy_pool import (
+    PROXY_PROTOCOL_ERRORS,
+    RETRYABLE_TRANSPORT_ERRORS,
+    ProxyPoolError,
+    redact_proxy_error,
+    redact_proxy_url,
+    require_proxy_urls,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +168,8 @@ INVEST_PAGE_DENIAL_RECENT_SECONDS = 600.0
 INVEST_PAGE_DENIAL_MIN_ROUNDS = 2
 # A banned (419) or WAF-marked (418) exit is skipped for this long.
 EGRESS_BLOCK_COOLDOWN_SECONDS = 60.0
+# A broken proxy protocol exit (e.g. SOCKS5 Malformed reply) is cooled longer.
+PROXY_PROTOCOL_COOLDOWN_SECONDS = 300.0
 
 
 def _message_digest(message: str) -> str:
@@ -1550,12 +1559,13 @@ class AnonymousTianyancha:
         explicit_route = route
         for attempt in range(attempts):
             response = None
+            attempt_route: list[str] = []
             try:
                 if path == INVEST_URL:
                     while True:
                         try:
                             response, route = await self._investment_packet(
-                                method, path, page=_page, **kwargs)
+                                method, path, page=_page, _route_sink=attempt_route, **kwargs)
                             break
                         except InvestmentBudgetDeferred as exc:
                             if _defer_budget:
@@ -1565,7 +1575,8 @@ class AnonymousTianyancha:
                             # can sit in a connection queue past its window.
                             await _invest_sleep(min(exc.delay, 1.0) if self._config_loader else exc.delay)
                 else:
-                    response, route = await self._physical_request(explicit_route, method, path, **kwargs)
+                    response, route = await self._physical_request(
+                        explicit_route, method, path, _route_sink=attempt_route, **kwargs)
                 if response.status_code == 405:
                     detail = f"天眼查请求方法或端点错误（HTTP 405，{method} {path}），本次请求已停止"
                     logger.warning("%s", detail)
@@ -1642,8 +1653,23 @@ class AnonymousTianyancha:
                 raise
             except ProviderRateLimited:
                 raise
-            except (httpx.HTTPError, ValueError, ProviderError) as exc:
-                last_error = exc if isinstance(exc, ProviderError) else ProviderError(str(exc))
+            except (*RETRYABLE_TRANSPORT_ERRORS, ValueError, ProviderError) as exc:
+                is_proxy_protocol = isinstance(exc, PROXY_PROTOCOL_ERRORS)
+                failed_route = attempt_route[-1] if attempt_route else (route or explicit_route or self.current_proxy)
+                if isinstance(exc, ProviderError):
+                    last_error = exc
+                elif is_proxy_protocol:
+                    detail = redact_proxy_error(exc)
+                    last_error = ProviderError(f"代理协议异常（{type(exc).__name__}）：{detail}")
+                else:
+                    last_error = ProviderError(redact_proxy_error(exc))
+                if is_proxy_protocol and failed_route and len(self._proxy_routes) > 1:
+                    cooldown_egress(failed_route, PROXY_PROTOCOL_COOLDOWN_SECONDS)
+                    logger.warning(
+                        "tyc_proxy_protocol_cooldown route=%s error=%s",
+                        redact_proxy_url(failed_route),
+                        type(exc).__name__,
+                    )
                 if (
                     path == INVEST_URL
                     and _page is not None
@@ -1653,6 +1679,8 @@ class AnonymousTianyancha:
                     # transport into a retryable collector failure.
                     raise _InvestmentPageDeadlineExceeded from exc
                 if attempt >= attempts - 1:
+                    if is_proxy_protocol and (path != INVEST_URL or len(self._proxy_routes) <= 1):
+                        await self._rotate_proxy()
                     break
                 # A transport/business retry of an investment page asks the
                 # next verified exit, as before. Only an explicit route for a
@@ -1660,27 +1688,32 @@ class AnonymousTianyancha:
                 # page still uses the page-selected exit.
                 if path == INVEST_URL:
                     explicit_route = None
-                if path != INVEST_URL or len(self._proxy_routes) <= 1:
+                if is_proxy_protocol or path != INVEST_URL or len(self._proxy_routes) <= 1:
                     await self._rotate_proxy()
                 await asyncio.sleep(min(3.0, 0.25 * (2 ** min(attempt, 3))))
         detail = str(last_error or "unknown error")
         raise ProviderError(f"Tianyancha request failed after {attempts} attempts: {detail}") from last_error
 
     @bounded_request
-    async def _physical_request(self, route, method, path, **kwargs):
+    async def _physical_request(self, route, method, path, *, _route_sink=None, **kwargs):
         await self.refresh_routes()
         route = self.current_proxy if route is None else route
         if self._config_loader and route not in self._proxy_routes:
             raise ProviderError("天眼查代理已撤销")
+        if _route_sink is not None:
+            _route_sink.append(route)
         return await self._raw_request(self._client_for(route), method, path, **kwargs), route
 
     @bounded_request
     async def _investment_packet(
-        self, method, path, *, page: _InvestmentPageState | None = None, **kwargs,
+        self, method, path, *, page: _InvestmentPageState | None = None,
+        _route_sink: list[str] | None = None, **kwargs,
     ):
         if page is not None and page.remaining_seconds() <= 0:
             raise _InvestmentPageDeadlineExceeded
         route = await self._reserve_invest_route(wait=False, page=page)
+        if _route_sink is not None:
+            _route_sink.append(route)
         if page is not None:
             page.attempts += 1
             page.asked.add(route)

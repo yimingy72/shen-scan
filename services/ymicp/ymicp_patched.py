@@ -14,9 +14,15 @@ import random
 import uuid
 from aiohttp import TCPConnector
 try:
+    import aiohttp_socks as _aiohttp_socks
     from aiohttp_socks import ProxyConnector
 except ImportError:
+    _aiohttp_socks = None
     ProxyConnector = None
+try:
+    import python_socks as _python_socks
+except ImportError:
+    _python_socks = None
 from mlog import logger
 import warnings
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -195,6 +201,52 @@ def _guard_proxy_session(session, socks=False):
 
     session._request = request
     return session
+
+
+def _proxy_connect_message(exc):
+    detail = " ".join(str(exc or "").split())
+    detail = re.sub(r"(?i)((?:https?|socks5h?|socks4)://)[^\s/]*@", r"\1****@", detail)
+    detail = re.sub(r"(https?://[^\s?'\"<>]+)\?[^\s'\"<>]*", r"\1?****", detail)
+    prefix = f"代理连接失败（{type(exc).__name__}）"
+    if not detail:
+        return prefix
+    text = f"{prefix}：{detail}"
+    return text if len(text) <= 240 else text[:239].rstrip() + "…"
+
+
+class _ProxyConnectDetail(str):
+    proxy_connect_error = True
+
+
+class ProxyConnectError(RuntimeError):
+    proxy_connect_error = True
+
+
+def _build_proxy_connect_errors():
+    # Exclude bare TimeoutError / SocketTimeoutError so slow upstream read
+    # timeouts are not misclassified as dead proxy connections (HTTP 502).
+    candidates = [
+        ProxyConnectError,
+        aiohttp.ClientOSError,
+        aiohttp.ClientHttpProxyError,
+        aiohttp.ServerDisconnectedError,
+        aiohttp.ConnectionTimeoutError,
+        ConnectionError,
+    ]
+    for mod, names in (
+        (_aiohttp_socks, ("ProxyError", "ProxyConnectionError", "ProxyTimeoutError", "SocksError", "SocksConnectionError")),
+        (_python_socks, ("ProxyError", "ProxyConnectionError", "ProxyTimeoutError")),
+    ):
+        if mod is None:
+            continue
+        for name in names:
+            cls = getattr(mod, name, None)
+            if isinstance(cls, type) and issubclass(cls, BaseException) and cls not in candidates:
+                candidates.append(cls)
+    return tuple(candidates)
+
+
+_PROXY_CONNECT_ERRORS = _build_proxy_connect_errors()
 
 
 class beian:
@@ -468,33 +520,15 @@ class beian:
         # the actual cloud-function egress IP.
         proxy = _proxy_with_lane(proxy, session_key)
         cache_key = session_key or proxy or "direct"
-        base_header = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.41 Safari/537.36 Edg/101.0.1210.32",
-            "Origin": "https://beian.miit.gov.cn",
-            "Referer": "https://beian.miit.gov.cn/",
-            "Cookie": await ymicp_jsl.solve_clearance(
-                proxy,
-                cache_key=cache_key,
-                session=session,
-            ),
-            "Accept": "application/json, text/plain, */*",
-        }
 
-        cached = self._token_cache.get(cache_key)
-        if cached and cached[1] > int((time.time() + 5) * 1000):
-            return True, cached[0], base_header
-        if not session_key and self.token_expire > int((time.time() + 5) * 1000):
-            return True, self.token, base_header
-
-        timeStamp = round(time.time() * 1000)
-        authSecret = "testtest" + str(timeStamp)
-        authKey = hashlib.md5(authSecret.encode(encoding="UTF-8")).hexdigest()
-        auth_data = {"authKey": authKey, "timeStamp": timeStamp}
-
-        async def request_token(active_session):
+        async def request_token(active_session, base_header):
             current_ip = None
             if hasattr(active_session, '_connector') and hasattr(active_session._connector, '_local_addr'):
                 current_ip = active_session._connector._local_addr[0] if active_session._connector._local_addr else None
+            timeStamp = round(time.time() * 1000)
+            authSecret = "testtest" + str(timeStamp)
+            authKey = hashlib.md5(authSecret.encode(encoding="UTF-8")).hexdigest()
+            auth_data = {"authKey": authKey, "timeStamp": timeStamp}
             async with active_session.post(self.url, data=auth_data, headers=base_header, proxy=proxy if proxy else None) as req:
                 req_text = await req.text()
 
@@ -517,12 +551,35 @@ class beian:
                 return True, token, base_header
 
         try:
+            clearance_cookie = await ymicp_jsl.solve_clearance(
+                proxy,
+                cache_key=cache_key,
+                session=session,
+            )
+            base_header = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.41 Safari/537.36 Edg/101.0.1210.32",
+                "Origin": "https://beian.miit.gov.cn",
+                "Referer": "https://beian.miit.gov.cn/",
+                "Cookie": clearance_cookie,
+                "Accept": "application/json, text/plain, */*",
+            }
+
+            cached = self._token_cache.get(cache_key)
+            if cached and cached[1] > int((time.time() + 5) * 1000):
+                return True, cached[0], base_header
+            if not session_key and self.token_expire > int((time.time() + 5) * 1000):
+                return True, self.token, base_header
+
             if session is not None:
-                return await request_token(session)
+                return await request_token(session, base_header)
             async with self.get_session(proxy) as owned_session:
-                return await request_token(owned_session)
+                return await request_token(owned_session, base_header)
         except IcpSharedRateLimited:
             raise
+        except _PROXY_CONNECT_ERRORS as e:
+            detail = _proxy_connect_message(e)
+            logger.warning(f"get_token ProxyConnectError : {detail}")
+            return False, _ProxyConnectDetail(detail), ""
         except Exception as e:
             logger.warning(f"get_token Faile : {e}")
             return False, str(e) or type(e).__name__, ""
@@ -663,6 +720,10 @@ class beian:
                 res = ujson.loads(res_text)
             except IcpSharedRateLimited:
                 raise
+            except _PROXY_CONNECT_ERRORS as e:
+                detail = _proxy_connect_message(e)
+                logger.info(f"请求验证码连接失败：{detail}")
+                return False, _ProxyConnectDetail(detail), '', '', ''
             except Exception as e:
                 logger.info(f"请求验证码时失败：{e}")
                 return False, f"请求验证码时失败：{e or type(e).__name__}", '', '', ''
@@ -722,6 +783,10 @@ class beian:
             return True, p_uuid, token, sign, base_header
         except IcpSharedRateLimited:
             raise
+        except _PROXY_CONNECT_ERRORS as e:
+            detail = _proxy_connect_message(e)
+            logger.info(f"验证码处理连接失败：{detail}")
+            return False, _ProxyConnectDetail(detail), '', '', ''
         except Exception as e:
             logger.info(f"验证码处理失败：{e}")
             return False, str(e) or type(e).__name__, '', '', ''
@@ -868,6 +933,8 @@ class beian:
                             proxy, session_key, state["session"]
                         )
                     if not success:
+                        if getattr(err, "proxy_connect_error", False):
+                            return {"code": 502, "proxy_connect_error": True, "message": str(err)}
                         return {"code": 500, "message": err or "预热认证失败"}
                     state["auth"] = auth
                     renewed = True
@@ -1193,11 +1260,15 @@ class beian:
                     else await self.getblackbeian(name, sp)
                 )
             if not success:
+                if getattr(data, "proxy_connect_error", False):
+                    return {"code": 502, "proxy_connect_error": True, "message": str(data)}
                 return {"code": 500, "message": data}
             if data.get("code") == 500 or not success:
                 return {"code": 122, "message": "工信部服务器异常"}
         except IcpSharedRateLimited:
             raise
+        except _PROXY_CONNECT_ERRORS as e:
+            return {"code": 502, "proxy_connect_error": True, "message": _proxy_connect_message(e)}
         except Exception as e:
             return {"code": 122, "message": "查询失败", "error": str(e)}
 
@@ -1214,12 +1285,16 @@ class beian:
                 name, 0, pageNum, pageSize, proxy, session_key
             )
             if not success:
+                if getattr(data, "proxy_connect_error", False):
+                    return {"code": 502, "proxy_connect_error": True, "message": str(data)}
                 return {"code": 500, "message": data}
             if data.get("code") == 500:
                 return {"code": 122, "message": "工信部服务器异常"}
             return data
         except IcpSharedRateLimited:
             raise
+        except _PROXY_CONNECT_ERRORS as exc:
+            return {"code": 502, "proxy_connect_error": True, "message": _proxy_connect_message(exc)}
         except Exception as exc:
             return {"code": 122, "message": "查询失败", "error": str(exc)}
 

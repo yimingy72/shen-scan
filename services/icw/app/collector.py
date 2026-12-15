@@ -388,7 +388,7 @@ async def _collect_one(
             await record_work(repo, spec.id, "investment", key, "running")
             try:
                 rows, total = await provider.investments(company.external_id, page)
-            except Exception:
+            except BaseException:
                 await record_work(repo, spec.id, "investment", key, "failed")
                 raise
             await record_work(repo, spec.id, "investment", key, "succeeded" if rows else "zero")
@@ -417,6 +417,15 @@ async def _collect_one(
                 reset = getattr(provider, "reset_after_failure", None)
                 if reset is not None:
                     await reset()
+            except LeaseLost:
+                raise
+            except asyncio.CancelledError:
+                raise
+            except Exception as extra:  # noqa: BLE001 - isolate single company transport/parse errors
+                detail = _clip_error(str(extra) or type(extra).__name__)
+                await record_work(repo, spec.id, "_coverage", f"{provider_id}:{company.external_id}", "failed")
+                errors.append(f"{source}：{company.name} {detail}")
+                return
 
         # Unknown holding_percent is an upstream attribute omission, not a query or
         # coverage failure: retain the relationship, keep holding_percent=NULL, and
