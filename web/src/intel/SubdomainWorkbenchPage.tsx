@@ -312,7 +312,7 @@ export function SubdomainWorkbenchPage({
   const discoveryEnabled = passive || dictionary !== 'off'
   const validTargets =
     inputMode === 'manual'
-      ? parsed.domains.length > 0 && parsed.domains.length <= 200 && parsed.invalid.length === 0
+      ? parsed.domains.length > 0 && parsed.invalid.length === 0
       : sourceRuns.length > 0
   const canSubmit =
     proxyReady &&
@@ -561,14 +561,13 @@ export function SubdomainWorkbenchPage({
                 }}
                 placeholder="输入根域名（支持多行或逗号分隔），例如：example.com, example.org"
                 className="mono"
-                status={parsed.invalid.length || parsed.domains.length > 200 ? 'error' : undefined}
+                status={parsed.invalid.length ? 'error' : undefined}
               />
             ) : (
               <Select
                 mode="multiple"
                 showSearch
                 optionFilterProp="label"
-                maxCount={50}
                 style={{ width: '100%' }}
                 placeholder="选择含备案域名的历史 ICP 任务"
                 value={sourceRuns}
@@ -605,7 +604,7 @@ export function SubdomainWorkbenchPage({
         <div className="wb-launch-subrow">
           {inputMode === 'manual' ? (
             <span className="muted wb-num">
-              有效根域 <b>{parsed.domains.length}</b> / 200
+              有效根域 <b>{parsed.domains.length}</b> 个
               {parsed.invalid.length > 0 && (
                 <span className="error-text" style={{ marginLeft: 8 }}>
                   无效 {parsed.invalid.length} 行（如 {parsed.invalid[0].value}）

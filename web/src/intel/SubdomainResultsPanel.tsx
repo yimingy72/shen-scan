@@ -13,7 +13,7 @@ import {
 } from 'antd'
 import type { TableProps } from 'antd'
 import { ExportOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons'
-import { CopyValue, LoadError, NoData, SmallTags, Status, number } from '../ui'
+import { CopyValue, LoadError, NoData, Refresh, SmallTags, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { isTerminalIcwStatus, safeHttpUrl } from './icwFormatters'
@@ -21,6 +21,7 @@ import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
 import type {
   SourceCatalog,
   SourceExecution,
+  SourceExecutionsSummary,
   SubdomainResultItem,
   SubdomainResultsResponse,
   SubdomainResultView,
@@ -40,10 +41,27 @@ const SKIP_REASONS: Record<string, string> = {
 const SOURCE_STATUS_LABELS: Record<string, [string, string]> = {
   complete: ['已完成', 'completed'],
   succeeded: ['已完成', 'completed'],
+  partial: ['部分完成', 'partial'],
   failed: ['未完整', 'partial'],
   skipped: ['已跳过', 'stopped'],
   running: ['执行中', 'running'],
+  pending: ['排队中', 'queued'],
+  queued: ['排队中', 'queued'],
+  cancelled: ['已取消', 'stopped'],
 }
+
+const SOURCE_STATUS_FILTER_OPTIONS = [
+  { label: '全部状态', value: '' },
+  { label: '已完成', value: 'complete' },
+  { label: '执行中', value: 'running' },
+  { label: '部分完成', value: 'partial' },
+  { label: '失败', value: 'failed' },
+  { label: '已跳过', value: 'skipped' },
+  { label: '排队中', value: 'pending' },
+  { label: '已取消', value: 'cancelled' },
+]
+
+const SOURCES_POLL_INTERVAL_MS = 3000
 
 function IpList({ ips }: { ips: string[] }) {
   if (!ips.length) return <span className="muted">—</span>
@@ -76,11 +94,35 @@ function SourcesExecutionPanel({
   run: SubdomainRun
   active: boolean
 }) {
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const [statusFilter, setStatusFilter] = useState('')
+  const [sourceFilter, setSourceFilter] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const q = useDebouncedValue(keyword, 250)
+
   const [executions, setExecutions] = useState<SourceExecution[]>([])
+  const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState<SourceExecutionsSummary>()
   const [catalog, setCatalog] = useState<SourceCatalog>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const debouncedProgress = useDebouncedValue(run.progress, 1200)
+  const [refreshNonce, setRefreshNonce] = useState(0)
+  const pollBusyRef = useRef(false)
+
+  const ended = isTerminalIcwStatus(run.status)
+
+  useEffect(() => {
+    if (!active || catalog) return
+    const controller = new AbortController()
+    void icw
+      .getSourceCatalog(controller.signal)
+      .then((cat) => {
+        if (!controller.signal.aborted) setCatalog(cat)
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [icw, active, catalog])
 
   useEffect(() => {
     if (!active) return
@@ -88,14 +130,23 @@ function SourcesExecutionPanel({
     let mounted = true
     setLoading(true)
 
-    void Promise.all([
-      icw.getSourceExecutions(run.id, controller.signal),
-      icw.getSourceCatalog(controller.signal).catch(() => undefined),
-    ])
-      .then(([res, cat]) => {
+    void icw
+      .getSourceExecutions(
+        run.id,
+        {
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+          status: statusFilter || undefined,
+          source_id: sourceFilter || undefined,
+          q: q || undefined,
+        },
+        controller.signal,
+      )
+      .then((res) => {
         if (!mounted || controller.signal.aborted) return
         setExecutions(res.items)
-        if (cat) setCatalog(cat)
+        setTotal(res.total ?? res.items.length)
+        setSummary(res.summary)
         setError('')
       })
       .catch((err) => {
@@ -111,10 +162,73 @@ function SourcesExecutionPanel({
       mounted = false
       controller.abort()
     }
-  }, [icw, run.id, run.status, debouncedProgress, active])
+  }, [
+    icw,
+    run.id,
+    run.status,
+    active,
+    page,
+    pageSize,
+    statusFilter,
+    sourceFilter,
+    q,
+    refreshNonce,
+  ])
+
+  useEffect(() => {
+    if (!active || ended) return
+    let mounted = true
+    let pollController: AbortController | undefined
+    const timer = window.setInterval(() => {
+      if (document.hidden || pollBusyRef.current) return
+      pollBusyRef.current = true
+      pollController?.abort()
+      const controller = new AbortController()
+      pollController = controller
+      void icw
+        .getSourceExecutions(
+          run.id,
+          {
+            limit: pageSize,
+            offset: (page - 1) * pageSize,
+            status: statusFilter || undefined,
+            source_id: sourceFilter || undefined,
+            q: q || undefined,
+          },
+          controller.signal,
+        )
+        .then((res) => {
+          if (!mounted || controller.signal.aborted) return
+          setExecutions(res.items)
+          setTotal(res.total ?? res.items.length)
+          setSummary(res.summary)
+          setError('')
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          pollBusyRef.current = false
+        })
+    }, SOURCES_POLL_INTERVAL_MS)
+
+    return () => {
+      mounted = false
+      clearInterval(timer)
+      pollController?.abort()
+      pollBusyRef.current = false
+    }
+  }, [icw, run.id, active, ended, page, pageSize, statusFilter, sourceFilter, q])
 
   const sourceName = (id: string) =>
     catalog?.items.find((item) => item.id === id)?.name ?? id
+
+  const sourceOptions = [
+    ...new Set([
+      ...(run.selected_sources ?? []),
+      ...(run.skipped_sources ?? []).map((item) => item.source_id),
+      ...(catalog?.items ?? []).map((item) => item.id),
+      ...executions.map((item) => item.source_id),
+    ]),
+  ]
 
   const skipped = (run.skipped_sources ?? []).map((item) => ({
     sourceId: item.source_id,
@@ -183,6 +297,70 @@ function SourcesExecutionPanel({
 
   return (
     <section className="table-panel">
+      <div className="facet-toolbar">
+        <Select
+          aria-label="按来源状态筛选"
+          className="facet-select"
+          value={statusFilter}
+          options={SOURCE_STATUS_FILTER_OPTIONS}
+          onChange={(value) => {
+            setStatusFilter(value)
+            setPage(1)
+          }}
+        />
+        <Select
+          aria-label="按数据源筛选"
+          className="facet-select"
+          showSearch
+          optionFilterProp="label"
+          value={sourceFilter}
+          options={[
+            { label: '全部数据源', value: '' },
+            ...sourceOptions.map((id) => ({
+              label: `${sourceName(id)} (${id})`,
+              value: id,
+            })),
+          ]}
+          onChange={(value) => {
+            setSourceFilter(value)
+            setPage(1)
+          }}
+        />
+        <Input
+          allowClear
+          prefix={<SearchOutlined />}
+          placeholder="搜索根域名或数据源 ID"
+          aria-label="搜索来源执行明细"
+          value={keyword}
+          onChange={(e) => {
+            setKeyword(e.target.value)
+            setPage(1)
+          }}
+          className="result-search"
+        />
+        <span className="bar-spacer" />
+        <Refresh onClick={() => setRefreshNonce((n) => n + 1)} loading={loading} />
+      </div>
+
+      {summary && (
+        <div className="filter-summary" role="status">
+          <span>
+            共 <b className="wb-num">{number(summary.total_rows)}</b> 条 · 已完成{' '}
+            <b className="wb-num">{number(summary.succeeded)}</b> · 执行中{' '}
+            <b className="wb-num">{number(summary.running)}</b> · 失败{' '}
+            <b className="wb-num">{number(summary.failed)}</b> · 已跳过{' '}
+            <b className="wb-num">{number(summary.skipped)}</b> · 排队中{' '}
+            <b className="wb-num">{number(summary.queued)}</b>
+            {(summary.partial ?? 0) > 0 && (
+              <>
+                {' '}
+                · 部分完成 <b className="wb-num">{number(summary.partial)}</b>
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
       {skipped.length > 0 && (
         <div className="filter-summary">
           <span>未参与来源 ({skipped.length})：</span>
@@ -193,7 +371,7 @@ function SourcesExecutionPanel({
           ))}
         </div>
       )}
-      <LoadError error={error} />
+      <LoadError error={error} retry={() => setRefreshNonce((n) => n + 1)} />
       <Table<SourceExecution>
         size="small"
         rowKey={(row) => `${row.root_domain}:${row.source_id}`}
@@ -201,9 +379,24 @@ function SourcesExecutionPanel({
         dataSource={executions}
         loading={loading && !executions.length}
         scroll={{ x: 860 }}
-        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
+        pagination={false}
         locale={{ emptyText: <NoData text="暂无来源执行记录" /> }}
       />
+      <div className="table-pagination">
+        <span role="status">{number(total)} 条来源记录</span>
+        <Pagination
+          current={page}
+          pageSize={pageSize}
+          total={total}
+          showSizeChanger
+          pageSizeOptions={[50, 100, 200]}
+          onChange={(nextPage, nextSize) => {
+            setPage(nextSize === pageSize ? nextPage : 1)
+            setPageSize(nextSize)
+          }}
+          size="small"
+        />
+      </div>
     </section>
   )
 }
@@ -315,7 +508,7 @@ export function SubdomainResultsPanel({
     ]),
   ]
 
-  const runTitle = run.title || run.domains.join('、') || '子域名收集任务'
+  const runTitle = run.title || run.domains.slice(0, 3).join('、') || '子域名收集任务'
   const hasAnyResults =
     selectedKeys.length > 0 || run.discovered > 0 || (streamed?.items.length ?? 0) > 0
 
@@ -445,7 +638,7 @@ export function SubdomainResultsPanel({
       </nav>
 
       {tab === 'sources' ? (
-        <SourcesExecutionPanel icw={icw} run={run} active={active} />
+        <SourcesExecutionPanel key={run.id} icw={icw} run={run} active={active} />
       ) : (
         <section className="table-panel">
           <div className="facet-toolbar">

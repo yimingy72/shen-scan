@@ -594,3 +594,194 @@ def test_http_log_filter_never_labels_proxy_or_hunter_requests_as_subdomain(capl
         transport._http_log_scope.reset(token)
     assert "子域名来源 HTTP 请求" in caplog.text
     assert "synthetic-secret" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_subdomain_run_accepts_unbounded_domains_and_source_run_ids(repo, monkeypatch):
+    class RunRepo(SourceRepo):
+        def __init__(self):
+            super().__init__()
+            self.runs = {}
+            self.icp_domains = []
+
+        async def get_run(self, run_id):
+            return {"id": run_id, "keyword": "测试企业"}
+
+        async def icp_domains_for_runs(self, run_ids):
+            return list(self.icp_domains)
+
+        async def create_subdomain_run(self, domains, source_run_ids, options, title=""):
+            rid = uuid4()
+            row = {
+                "id": rid,
+                "title": title,
+                "domains": list(domains),
+                "source_run_ids": list(source_run_ids),
+                "options": dict(options),
+                "status": "queued",
+                "phase": "queued",
+                "attempts": 0,
+                "progress": 0,
+                "total": len(domains),
+                "discovered": 0,
+                "warnings": [],
+                "error": None,
+                "created_at": datetime.now(timezone.utc),
+                "started_at": None,
+                "finished_at": None,
+                "selected_sources": [],
+                "skipped_sources": [],
+            }
+            self.runs[rid] = row
+            return row
+
+        async def get_subdomain_run(self, run_id):
+            return self.runs.get(run_id)
+
+        async def list_subdomain_runs(self, limit, offset):
+            all_rows = list(self.runs.values())
+            return all_rows[offset:offset + limit], len(all_rows)
+
+        async def set_subdomain_source_selection(self, run_id, selected, skipped, *, lease_id=None):
+            if run_id in self.runs:
+                self.runs[run_id]["selected_sources"] = selected
+                self.runs[run_id]["skipped_sources"] = skipped
+
+    run_repo = RunRepo()
+    monkeypatch.setattr(main, "repo", run_repo)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+        for count in (301, 1500):
+            domains = [f"root-{i}.example.com" for i in range(count)]
+            resp = await client.post("/api/v1/subdomain-runs", json={"domains": domains})
+            assert resp.status_code == 201, resp.text
+            payload = resp.json()
+            assert payload["domain_count"] == count
+            assert len(payload["domains"]) == count
+
+        run_repo.icp_domains = [f"icp-{i}.com" for i in range(1500)]
+        icp_ids = [str(uuid4()) for _ in range(60)]
+        resp_icp = await client.post("/api/v1/subdomain-runs", json={"source_run_ids": icp_ids})
+        assert resp_icp.status_code == 201, resp_icp.text
+        assert resp_icp.json()["domain_count"] == 1500
+
+        listed = await client.get("/api/v1/subdomain-runs")
+        assert listed.status_code == 200
+        first_item = next(item for item in listed.json()["items"] if item["domain_count"] == 1500)
+        assert len(first_item["domains"]) == 20
+
+        detail = await client.get(f"/api/v1/subdomain-runs/{first_item['id']}")
+        assert detail.status_code == 200
+        assert detail.json()["domain_count"] == 1500
+        assert len(detail.json()["domains"]) == 1500
+
+
+@pytest.mark.asyncio
+async def test_run_sources_pagination_filtering_and_summary(repo):
+    repo.telemetry = [
+        {"root_domain": "alpha.example.com", "source_id": "crtsh", "status": "complete",
+         "candidate_count": 12, "pages": 1, "requests": 1, "cache_hit": False, "elapsed_ms": 120},
+        {"root_domain": "beta_100%.example.com", "source_id": "anubis", "status": "complete",
+         "candidate_count": 5, "pages": 1, "requests": 1, "cache_hit": False, "elapsed_ms": 80},
+        {"root_domain": "gamma.example.com", "source_id": "crtsh", "status": "failed",
+         "candidate_count": 0, "pages": 0, "requests": 1, "cache_hit": False, "elapsed_ms": 50},
+        {"root_domain": "delta.example.com", "source_id": "hunter", "status": "skipped",
+         "candidate_count": 0, "pages": 0, "requests": 0, "cache_hit": False, "elapsed_ms": 0},
+        {"root_domain": "epsilon.example.com", "source_id": "crtsh", "status": "running",
+         "candidate_count": 2, "pages": 1, "requests": 1, "cache_hit": False, "elapsed_ms": 30},
+        {"root_domain": "zeta.example.com", "source_id": "fofa", "status": "pending",
+         "candidate_count": 0, "pages": 0, "requests": 0, "cache_hit": False, "elapsed_ms": 0},
+    ]
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+        page1 = await client.get(f"/api/v1/subdomain-runs/{repo.run_id}/sources?limit=2&offset=0")
+        assert page1.status_code == 200
+        body = page1.json()
+        assert body["total"] == 6
+        assert body["limit"] == 2 and body["offset"] == 0
+        assert [row["root_domain"] for row in body["items"]] == ["alpha.example.com", "beta_100%.example.com"]
+        assert body["summary"] == {
+            "total_rows": 6, "succeeded": 2, "partial": 0, "failed": 1,
+            "running": 1, "skipped": 1, "queued": 1, "cancelled": 0,
+        }
+
+        filtered = await client.get(
+            f"/api/v1/subdomain-runs/{repo.run_id}/sources",
+            params={"status": "succeeded", "source_id": "crtsh"},
+        )
+        assert filtered.status_code == 200
+        assert filtered.json()["total"] == 1
+        assert filtered.json()["items"][0]["root_domain"] == "alpha.example.com"
+        assert filtered.json()["summary"]["total_rows"] == 6
+
+        search_q = await client.get(
+            f"/api/v1/subdomain-runs/{repo.run_id}/sources",
+            params={"q": "BETA_100%"},
+        )
+        assert search_q.status_code == 200
+        assert search_q.json()["total"] == 1
+        assert search_q.json()["items"][0]["root_domain"] == "beta_100%.example.com"
+
+        bad_status = await client.get(
+            f"/api/v1/subdomain-runs/{repo.run_id}/sources",
+            params={"status": "bogus"},
+        )
+        assert bad_status.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_subdomain_sse_progress_payload_slimmed_for_large_domain_lists(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    run_id = uuid4()
+    large_domains = [f"d{i}.example.com" for i in range(1500)]
+    run_row = {
+        "id": run_id,
+        "title": "大批量测试 1500 个主域名",
+        "domains": large_domains,
+        "source_run_ids": [],
+        "options": {"passive": True, "brute_force": False, "deep_scan": False, "http_probe": False},
+        "status": "succeeded",
+        "phase": "completed",
+        "attempts": 1,
+        "progress": 1500,
+        "total": 1500,
+        "discovered": 42,
+        "warnings": [],
+        "error": None,
+        "created_at": datetime.now(timezone.utc),
+        "started_at": datetime.now(timezone.utc),
+        "finished_at": datetime.now(timezone.utc),
+        "selected_sources": ["crtsh"],
+        "skipped_sources": [],
+    }
+
+    class SseRepo(SourceRepo):
+        async def get_subdomain_run(self, rid):
+            return run_row if rid == run_id else None
+
+        async def subdomain_events_after(self, rid, cursor, limit):
+            return []
+
+    @asynccontextmanager
+    async def noop_sub(_channel, _rid):
+        yield None
+
+    monkeypatch.setattr(main, "repo", SseRepo())
+    monkeypatch.setattr(main, "_subscribe_run_events", noop_sub)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+        resp = await client.get(f"/api/v1/subdomain-runs/{run_id}/events")
+    assert resp.status_code == 200
+    events = {}
+    current_event = None
+    for line in resp.text.splitlines():
+        if line.startswith("event: "):
+            current_event = line.split(": ", 1)[1]
+        elif line.startswith("data: ") and current_event:
+            events[current_event] = json.loads(line.split(": ", 1)[1])
+    assert "progress" in events and "done" in events
+    for event_name in ("progress", "done"):
+        payload = events[event_name]
+        assert payload["domain_count"] == 1500
+        assert len(payload["domains"]) == 20
+        assert payload["discovered"] == 42
+        assert payload["status"] == "succeeded"

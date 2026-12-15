@@ -122,7 +122,7 @@ export function IntelTaskDetailPage({
   const title = activeRun
     ? kind === 'collection'
       ? collectionRun?.keyword || '企业采集任务'
-      : subdomainRun?.title || subdomainRun?.domains?.join('、') || '子域名收集任务'
+      : subdomainRun?.title || subdomainRun?.domains?.slice(0, 3).join('、') || '子域名收集任务'
     : error
       ? '无法加载情报任务'
       : '正在加载任务…'
@@ -231,7 +231,7 @@ export function IntelTaskDetailPage({
             </>
           ) : subdomainRun ? (
             <>
-              <Tag>根域 {subdomainRun.domains?.length ?? 0} 个</Tag>
+              <Tag>共 {number(subdomainRun.domain_count ?? subdomainRun.domains?.length ?? 0)} 个根域</Tag>
               <Tag>被动源 {subdomainRun.options?.passive ? '开启' : '关闭'}</Tag>
               <Tag>
                 字典{' '}

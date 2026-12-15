@@ -112,6 +112,7 @@ export interface HistoryItem {
     progress?: number
     total?: number | null
     domains?: string[]
+    domain_count?: number
     discovered?: number
     phase?: string
   }
@@ -185,6 +186,7 @@ export interface SubdomainRun {
   id: string
   title?: string
   domains: string[]
+  domain_count?: number
   source_run_ids: string[]
   options: SubdomainOptions
   status: IcwRunStatus
@@ -403,6 +405,26 @@ export interface SourceExecution {
   elapsed_ms: number
   coverage_note?: string
   error?: string | { message?: string } | null
+}
+
+export interface SourceExecutionsSummary {
+  total_rows: number
+  succeeded: number
+  partial?: number
+  failed: number
+  running: number
+  skipped: number
+  queued: number
+  cancelled?: number
+}
+
+export interface SourceExecutionsResponse {
+  run_id: string
+  items: SourceExecution[]
+  total: number
+  limit: number
+  offset: number
+  summary: SourceExecutionsSummary
 }
 
 export interface SettingsOverviewResponse {

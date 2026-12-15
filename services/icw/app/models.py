@@ -245,8 +245,8 @@ class SubdomainOptions(BaseModel):
 class SubdomainRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    domains: list[str] = Field(default_factory=list, max_length=200)
-    source_run_ids: list[UUID] = Field(default_factory=list, max_length=50)
+    domains: list[str] = Field(default_factory=list)
+    source_run_ids: list[UUID] = Field(default_factory=list)
     options: SubdomainOptions = Field(default_factory=SubdomainOptions)
     source_selection: SubdomainSourceSelection | None = None
     dictionary: Literal["small", "medium", "large"] | None = None
@@ -280,10 +280,14 @@ class SubdomainRunRequest(BaseModel):
         return self
 
 
+SUBDOMAIN_DOMAINS_PREVIEW_LIMIT = 20
+
+
 class SubdomainRunSummary(BaseModel):
     id: UUID
     title: str = ""
     domains: list[str]
+    domain_count: int = 0
     source_run_ids: list[UUID]
     options: SubdomainOptions
     status: str

@@ -14,7 +14,7 @@ import type {
   QueryResponse,
   SettingsOverviewResponse,
   SourceCatalog,
-  SourceExecution,
+  SourceExecutionsResponse,
   SubdomainOptions,
   SubdomainResultItem,
   SubdomainResultCounts,
@@ -445,10 +445,32 @@ export class IcwApiClient {
 
   async getSourceExecutions(
     runId: string,
-    signal?: AbortSignal,
-  ): Promise<{ run_id: string; items: SourceExecution[] }> {
-    return this.request<{ run_id: string; items: SourceExecution[] }>(
-      `/subdomain-runs/${encodeURIComponent(runId)}/sources`,
+    queryOrSignal?:
+      | {
+          limit?: number
+          offset?: number
+          status?: string
+          source_id?: string
+          q?: string
+        }
+      | AbortSignal,
+    maybeSignal?: AbortSignal,
+  ): Promise<SourceExecutionsResponse> {
+    const isSignal =
+      queryOrSignal != null &&
+      typeof queryOrSignal === 'object' &&
+      'aborted' in queryOrSignal
+    const query = isSignal ? {} : (queryOrSignal ?? {})
+    const signal = isSignal ? (queryOrSignal as AbortSignal) : maybeSignal
+    const params = new URLSearchParams({
+      limit: String(query.limit ?? 200),
+      offset: String(query.offset ?? 0),
+    })
+    if (query.status) params.set('status', query.status)
+    if (query.source_id) params.set('source_id', query.source_id)
+    if (query.q?.trim()) params.set('q', query.q.trim())
+    return this.request<SourceExecutionsResponse>(
+      `/subdomain-runs/${encodeURIComponent(runId)}/sources?${params.toString()}`,
       { signal },
     )
   }

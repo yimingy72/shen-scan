@@ -236,7 +236,6 @@ export function EquityTreeView({
     [selectedIcpRows],
   )
 
-  const overDomainLimit = selectedDomains.length > 200
   const useVirtual = visibleRows.length > VIRTUAL_THRESHOLD
   const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN) : 0
   const endIdx = useVirtual
@@ -317,7 +316,6 @@ export function EquityTreeView({
           <span>
             已选 <b>{number(selectedCompanies.size)}</b> 家企业 · 关联{' '}
             <b>{number(selectedDomains.length)}</b> 个 ICP 域名
-            {overDomainLimit ? '（单次子域名收集上限 200 个）' : ''}
           </span>
           <Tooltip
             title={selectedDomains.length === 0 ? '所选企业暂无关联 ICP 备案域名' : undefined}
@@ -340,18 +338,14 @@ export function EquityTreeView({
           </Tooltip>
           <Tooltip
             title={
-              overDomainLimit
-                ? `已选 ${selectedDomains.length} 个域名，单次最多支持 200 个`
-                : selectedDomains.length === 0
-                  ? '所选企业暂无关联 ICP 备案域名'
-                  : undefined
+              selectedDomains.length === 0 ? '所选企业暂无关联 ICP 备案域名' : undefined
             }
           >
             <Button
               size="small"
               type="primary"
               icon={<ArrowRightOutlined />}
-              disabled={selectedDomains.length === 0 || overDomainLimit}
+              disabled={selectedDomains.length === 0}
               onClick={() => onLaunchSubdomain(selectedDomains)}
             >
               发起子域名收集 ({selectedDomains.length})

@@ -387,6 +387,7 @@ class Repository(ScanTelemetryRepository):
                 created_at,
                 started_at,
                 finished_at,
+                COALESCE(providers, '[]'::jsonb)::text AS haystack,
                 jsonb_build_object(
                   'providers', COALESCE(providers, '[]'::jsonb),
                   'depth', depth,
@@ -404,8 +405,15 @@ class Repository(ScanTelemetryRepository):
                 created_at,
                 started_at,
                 finished_at,
+                (COALESCE(title,'') || ' ' || COALESCE(domains, '[]'::jsonb)::text) AS haystack,
                 jsonb_build_object(
-                  'domains', COALESCE(domains, '[]'::jsonb),
+                  'domains', COALESCE(
+                    (SELECT jsonb_agg(elem ORDER BY ord)
+                       FROM jsonb_array_elements_text(COALESCE(domains, '[]'::jsonb)) WITH ORDINALITY AS t(elem, ord)
+                      WHERE ord <= 20),
+                    '[]'::jsonb
+                  ),
+                  'domain_count', jsonb_array_length(COALESCE(domains, '[]'::jsonb)),
                   'discovered', discovered,
                   'progress', progress,
                   'total', total,
@@ -413,10 +421,10 @@ class Repository(ScanTelemetryRepository):
                 ) AS summary
               FROM subdomain_runs
             )
-            SELECT *
+            SELECT id, kind, title, status, created_at, started_at, finished_at, summary
               FROM combined
              WHERE ($3 = '' OR title ILIKE '%' || $3 || '%'
-                    OR summary::text ILIKE '%' || $3 || '%')
+                    OR haystack ILIKE '%' || $3 || '%')
                AND ($4 = '' OR status = $4)
                AND ($5 = '' OR kind = $5)
              ORDER BY created_at DESC
@@ -1739,6 +1747,81 @@ class Repository(ScanTelemetryRepository):
     async def subdomain_run_sources(self, run_id):
         return await self.pool.fetch(
             "SELECT * FROM subdomain_run_sources WHERE run_id=$1 ORDER BY root_domain,source_id", run_id)
+
+    async def subdomain_run_sources_page(
+        self,
+        run_id: UUID,
+        *,
+        limit: int = 200,
+        offset: int = 0,
+        status: str | None = None,
+        source_id: str | None = None,
+        q: str | None = None,
+    ) -> tuple[list[asyncpg.Record], int, dict[str, int]]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        statuses: list[str] | None = None
+        if status:
+            normalized_status = status.strip().lower()
+            if normalized_status in {"complete", "succeeded"}:
+                statuses = ["complete", "succeeded"]
+            elif normalized_status in {"pending", "queued"}:
+                statuses = ["pending", "queued"]
+            else:
+                statuses = [normalized_status]
+        source_filter = source_id.strip() if source_id and source_id.strip() else None
+        q_clean = q.strip() if q and q.strip() else None
+        if q_clean:
+            escaped = q_clean.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like_pattern: str | None = f"%{escaped}%"
+        else:
+            like_pattern = None
+
+        rows = await self.pool.fetch(
+            r"""
+            SELECT *
+              FROM subdomain_run_sources
+             WHERE run_id=$1
+               AND ($2::text[] IS NULL OR status = ANY($2::text[]))
+               AND ($3::text IS NULL OR source_id=$3)
+               AND ($4::text IS NULL OR root_domain ILIKE $4 ESCAPE '\' OR source_id ILIKE $4 ESCAPE '\')
+             ORDER BY root_domain, source_id
+             LIMIT $5 OFFSET $6
+            """,
+            run_id, statuses, source_filter, like_pattern, limit, offset,
+        )
+        agg = await self.pool.fetchrow(
+            r"""
+            SELECT count(*) AS total_rows,
+                   count(*) FILTER (WHERE status IN ('complete', 'succeeded')) AS succeeded,
+                   count(*) FILTER (WHERE status = 'partial') AS partial,
+                   count(*) FILTER (WHERE status = 'failed') AS failed,
+                   count(*) FILTER (WHERE status = 'running') AS running,
+                   count(*) FILTER (WHERE status = 'skipped') AS skipped,
+                   count(*) FILTER (WHERE status IN ('pending', 'queued')) AS queued,
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+                   count(*) FILTER (
+                     WHERE ($2::text[] IS NULL OR status = ANY($2::text[]))
+                       AND ($3::text IS NULL OR source_id=$3)
+                       AND ($4::text IS NULL OR root_domain ILIKE $4 ESCAPE '\' OR source_id ILIKE $4 ESCAPE '\')
+                   ) AS filtered_total
+              FROM subdomain_run_sources
+             WHERE run_id=$1
+            """,
+            run_id, statuses, source_filter, like_pattern,
+        )
+        summary = {
+            "total_rows": int(agg["total_rows"] or 0) if agg else 0,
+            "succeeded": int(agg["succeeded"] or 0) if agg else 0,
+            "partial": int(agg["partial"] or 0) if agg else 0,
+            "failed": int(agg["failed"] or 0) if agg else 0,
+            "running": int(agg["running"] or 0) if agg else 0,
+            "skipped": int(agg["skipped"] or 0) if agg else 0,
+            "queued": int(agg["queued"] or 0) if agg else 0,
+            "cancelled": int(agg["cancelled"] or 0) if agg else 0,
+        }
+        filtered_total = int(agg["filtered_total"] or 0) if agg else 0
+        return rows, filtered_total, summary
 
     async def set_subdomain_source_selection(self, run_id, selected, skipped, *, lease_id=None):
         return await self.pool.fetchval(
