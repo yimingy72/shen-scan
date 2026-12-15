@@ -3,11 +3,13 @@ import {
   Alert,
   App as AntApp,
   Button,
+  Dropdown,
   Form,
   Input,
   InputNumber,
   Modal,
   Popconfirm,
+  Progress,
   Radio,
   Segmented,
   Select,
@@ -17,11 +19,12 @@ import {
   Tag,
   Tooltip,
 } from 'antd'
-import type { TableProps } from 'antd'
+import type { MenuProps, TableProps } from 'antd'
 import {
   ApiOutlined,
   ClearOutlined,
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   ExperimentOutlined,
   ImportOutlined,
@@ -40,6 +43,7 @@ import {
   IcwInfraClient,
   InfraApiError,
   classifyProbeOutcome,
+  computeProxyPoolKpis,
   cooldownSecondsFromMessage,
   formatManualProxyDisplayUrl,
   hostForUrl,
@@ -49,6 +53,7 @@ import {
   planManualProxyEdit,
   proxySourceLabel,
   regionLabel,
+  startProxyProbePolling,
   summarizeProxyImport,
 } from './infraApi'
 import { ProxySettingsModal, type ProxySettingsSection } from './ProxySettingsModal'
@@ -60,6 +65,8 @@ import type {
   ProxyPoolNode,
   ProxyPoolNodeList,
   ProxyPoolSettings,
+  ProxyPoolSummary,
+  ProxyProbeStatus,
   ProxyRegion,
   ProxySource,
 } from './infraTypes'
@@ -562,6 +569,7 @@ export function ProxyPoolTab({
   const [origin, setOrigin] = useState<PoolOrigin>('pool')
   const [settingsSection, setSettingsSection] = useState<ProxySettingsSection | null>(null)
   const [overview, setOverview] = useState<OverviewResponse>()
+  const [poolSummary, setPoolSummary] = useState<ProxyPoolSummary>()
   const [settings, setSettings] = useState<InfraSettingsResponse>()
   const [poolData, setPoolData] = useState<ProxyPoolNodeList>()
   const [poolSettings, setPoolSettings] = useState<ProxyPoolSettings>()
@@ -571,6 +579,10 @@ export function ProxyPoolTab({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [probeBanner, setProbeBanner] = useState<ProbeBanner>()
+  const [probeJobs, setProbeJobs] = useState<{
+    pool?: ProxyProbeStatus
+    manual?: ProxyProbeStatus
+  }>({})
 
   // Filters & pagination
   const [keyword, setKeyword] = useState('')
@@ -602,35 +614,46 @@ export function ProxyPoolTab({
 
     const loadAll = async () => {
       try {
-        const [ovRes, setRes, poolRes, psRes, hqRes, srcRes] = await Promise.all([
-          infra.getOverview(controller.signal).catch(() => undefined),
-          infra.getSettings(controller.signal),
-          infra.listProxyPool(
-            origin === 'pool'
-              ? {
-                  status: statusFilter || undefined,
-                  source: sourceFilter || undefined,
-                  protocol: protocolFilter || undefined,
-                  region: regionFilter || undefined,
-                  capability: capabilityFilter || undefined,
-                  keyword: debouncedKeyword || undefined,
-                  limit: pageSize,
-                  offset: (page - 1) * pageSize,
-                }
-              : { limit: 1, offset: 0 },
-            controller.signal,
-          ),
-          infra.getProxyPoolSettings(controller.signal).catch(() => undefined),
-          infra.listHunterQueries(controller.signal).catch(() => undefined),
-          infra.listProxySources(controller.signal).catch(() => undefined),
-        ])
+        const [ovRes, sumRes, setRes, poolRes, psRes, hqRes, srcRes, poolJobRes, manualJobRes] =
+          await Promise.all([
+            infra.getOverview(controller.signal).catch(() => undefined),
+            infra.getProxyPoolSummary(controller.signal).catch(() => undefined),
+            infra.getSettings(controller.signal),
+            infra.listProxyPool(
+              origin === 'pool'
+                ? {
+                    status: statusFilter || undefined,
+                    source: sourceFilter || undefined,
+                    protocol: protocolFilter || undefined,
+                    region: regionFilter || undefined,
+                    capability: capabilityFilter || undefined,
+                    keyword: debouncedKeyword || undefined,
+                    limit: pageSize,
+                    offset: (page - 1) * pageSize,
+                  }
+                : { limit: 1, offset: 0 },
+              controller.signal,
+            ),
+            infra.getProxyPoolSettings(controller.signal).catch(() => undefined),
+            infra.listHunterQueries(controller.signal).catch(() => undefined),
+            infra.listProxySources(controller.signal).catch(() => undefined),
+            infra.getProxyPoolProbeStatus(controller.signal).catch(() => undefined),
+            infra.getManualProxyProbeStatus(controller.signal).catch(() => undefined),
+          ])
         if (!mounted || controller.signal.aborted) return
         if (ovRes) setOverview(ovRes)
+        if (sumRes) setPoolSummary(sumRes)
         setSettings(setRes)
         setPoolData(poolRes)
         if (psRes) setPoolSettings(psRes)
         if (Array.isArray(hqRes?.items)) setHunterQueries(hqRes.items)
         if (Array.isArray(srcRes?.items)) setProxySources(srcRes.items)
+        if (poolJobRes?.running) {
+          setProbeJobs((prev) => ({ ...prev, pool: poolJobRes }))
+        }
+        if (manualJobRes?.running) {
+          setProbeJobs((prev) => ({ ...prev, manual: manualJobRes }))
+        }
         setError('')
       } catch (err) {
         if (!mounted || controller.signal.aborted) return
@@ -698,22 +721,117 @@ export function ProxyPoolTab({
   )
 
   const poolNodes = poolData?.items ?? []
+  const poolTotalCount = poolData?.total ?? 0
+  const poolRunning = Boolean(probeJobs.pool?.running)
+  const manualRunning = Boolean(probeJobs.manual?.running)
+  const activeProbeJob = probeJobs[origin]
+
+  useEffect(() => {
+    if (!active || !poolRunning) return
+    const controller = new AbortController()
+    const stop = startProxyProbePolling({
+      signal: controller.signal,
+      poll: (signal) => infra.getProxyPoolProbeStatus(signal),
+      onProgress: (st) => {
+        setProbeJobs((prev) => ({ ...prev, pool: st }))
+      },
+      onComplete: (st) => {
+        setProbeJobs((prev) => ({ ...prev, pool: st }))
+        setProbeBanner({
+          scope: '自动池全量探测',
+          ok: st.healthy,
+          cooling: st.skipped,
+          failed: st.failed,
+          message: st.message || '探测完成',
+        })
+        if (st.status === 'failed') {
+          message.error(st.message || '全量测活失败')
+        } else if (st.limited || st.failed) {
+          message.warning(
+            `全量测活完成：健康 ${st.healthy} · 跳过 ${st.skipped} · 失败 ${st.failed}`,
+          )
+        } else {
+          message.success(`全量测活完成：健康 ${st.healthy} · 跳过 ${st.skipped}`)
+        }
+        reload()
+      },
+      onError: (err) => {
+        setProbeJobs((prev) => ({
+          ...prev,
+          pool: prev.pool ? { ...prev.pool, running: false } : undefined,
+        }))
+        message.warning(`测活状态查询已停止：${infraErrorText(err)}`)
+      },
+    })
+    return () => {
+      stop()
+      controller.abort()
+    }
+  }, [active, poolRunning, infra, message, reload])
+
+  useEffect(() => {
+    if (!active || !manualRunning) return
+    const controller = new AbortController()
+    const stop = startProxyProbePolling({
+      signal: controller.signal,
+      poll: (signal) => infra.getManualProxyProbeStatus(signal),
+      onProgress: (st) => {
+        setProbeJobs((prev) => ({ ...prev, manual: st }))
+      },
+      onComplete: (st) => {
+        setProbeJobs((prev) => ({ ...prev, manual: st }))
+        setProbeBanner({
+          scope: '手动代理全量工信部测活',
+          ok: st.healthy,
+          cooling: st.skipped,
+          failed: st.failed,
+          message: st.message || '测活完成',
+        })
+        if (st.status === 'failed') {
+          message.error(st.message || '手动代理测活失败')
+        } else if (st.limited || st.failed || st.skipped) {
+          message.warning(
+            `手动代理测活完成：通过 ${st.healthy} · 冷却跳过 ${st.skipped} · 失败 ${st.failed}`,
+          )
+        } else {
+          message.success(`手动代理测活完成：全部 ${st.healthy} 条通过`)
+        }
+        reload()
+      },
+      onError: (err) => {
+        setProbeJobs((prev) => ({
+          ...prev,
+          manual: prev.manual ? { ...prev.manual, running: false } : undefined,
+        }))
+        message.warning(`手动测活状态查询已停止：${infraErrorText(err)}`)
+      },
+    })
+    return () => {
+      stop()
+      controller.abort()
+    }
+  }, [active, manualRunning, infra, message, reload])
 
   // KPI computations from real backend data
-  const manualReadyCount = manualProxies.filter(
-    (n) => n.enabled && ['ok', 'ready'].includes(n.status) && !(n.cooldown_seconds > 0),
-  ).length
-  const manualTycCount = manualProxies.filter((n) => n.enabled && n.tyc_ok).length
-  const poolActiveCount = poolData?.counts?.active ?? settings?.proxy_summary?.pool_active ?? 0
-  const poolTotalCount = poolData?.total ?? 0
-  const poolIcpOkCount = poolNodes.filter((n) => n.status === 'active' && n.capabilities?.icp_ok).length
-  const poolTycOkCount = poolNodes.filter((n) => n.status === 'active' && n.capabilities?.tyc_ok).length
-
-  const readyTotal = overview?.proxies?.ready ?? settings?.proxy_summary?.total_routable ?? manualReadyCount + poolActiveCount
-  const routableTotal = overview?.proxies?.routable ?? settings?.proxy_summary?.total_routable ?? readyTotal
-  const cnReady = overview?.proxies?.cn_ready ?? settings?.proxy_summary?.cn_routable ?? (manualReadyCount + poolIcpOkCount)
-  const globalReady = overview?.proxies?.global_ready ?? settings?.proxy_summary?.global_routable ?? poolActiveCount
-  const totalTycCount = manualTycCount + poolTycOkCount
+  const {
+    readyTotal,
+    routableTotal,
+    poolActiveCount,
+    manualReadyCount,
+    icpOkTotal,
+    cnReady,
+    globalReady,
+    totalTycCount,
+    manualTycCount,
+    poolTycOkCount,
+  } = computeProxyPoolKpis({
+    summary: poolSummary,
+    overview,
+    settings,
+    poolData,
+    manualProxies,
+    poolNodes,
+  })
   const enabledHunterRules = hunterQueries.filter((q) => q.enabled).length
 
   const operate = async (key: string, action: () => Promise<unknown>, successText: string) => {
@@ -809,6 +927,71 @@ export function ProxyPoolTab({
     }
     reload()
     setBusy('')
+  }
+
+  const startProbeAllManual = async (ids?: string[]) => {
+    setBusy('probe-all')
+    setProbeBanner(undefined)
+    try {
+      const hasFilters = Boolean(statusFilter || protocolFilter || debouncedKeyword)
+      const st = await infra.probeAllManualProxies(
+        ids?.length
+          ? { ids }
+          : hasFilters
+            ? { ids: filteredManualProxies.map((n) => n.id) }
+            : {},
+      )
+      setProbeJobs((prev) => ({ ...prev, manual: st }))
+      if (!st.running) {
+        if (st.total === 0) {
+          message.info(st.message || '没有需要检测的手动代理')
+        } else {
+          message.success(st.message || '手动代理测活完成')
+          reload()
+        }
+      } else if (st.already_running) {
+        message.info('已有手动代理全量测活任务在后台运行，已同步进度')
+      }
+    } catch (err) {
+      message.error(infraErrorText(err))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const startProbeAllPool = async (includeDead: boolean, ids?: string[]) => {
+    setBusy('probe-all')
+    setProbeBanner(undefined)
+    try {
+      const st = await infra.probeAllProxyPool(
+        ids?.length
+          ? { ids, include_dead: true }
+          : {
+              status: statusFilter || undefined,
+              source: sourceFilter || undefined,
+              protocol: protocolFilter || undefined,
+              region: regionFilter || undefined,
+              capability: capabilityFilter || undefined,
+              keyword: debouncedKeyword || undefined,
+              include_dead: includeDead,
+            },
+      )
+      setProbeJobs((prev) => ({ ...prev, pool: st }))
+      if (!st.running) {
+        if (st.total === 0) {
+          message.info(st.message || '没有需要检测的代理')
+        } else {
+          message.success(st.message || '全量测活完成')
+          reload()
+        }
+      } else if (st.already_running) {
+        message.info('已有全量测活任务在后台运行，已同步进度')
+      }
+    } catch (err) {
+      message.error(infraErrorText(err))
+    } finally {
+      setBusy('')
+    }
   }
 
   const probeSinglePoolNode = async (node: ProxyPoolNode) => {
@@ -1143,6 +1326,36 @@ export function ProxyPoolTab({
   const activeRowsIds =
     origin === 'pool' ? poolNodes.map((n) => n.id) : pagedManualProxies.map((n) => n.id)
 
+  const filteredNonDeadCount = poolData?.filtered_counts
+    ? (poolData.filtered_counts.active ?? 0) + (poolData.filtered_counts.probing ?? 0)
+    : poolTotalCount
+  const filteredDeadCount = poolData?.filtered_counts?.dead ?? 0
+  const poolProbeIncludeDead =
+    statusFilter === 'dead' || (filteredNonDeadCount === 0 && filteredDeadCount > 0)
+  const poolProbeTargetCount = poolProbeIncludeDead ? poolTotalCount : filteredNonDeadCount
+  const manualProbeTargetCount = filteredManualProxies.length
+  const probeTargetCount = origin === 'pool' ? poolProbeTargetCount : manualProbeTargetCount
+  const anyBusy = Boolean(busy) || Boolean(activeProbeJob?.running)
+
+  const probeDropdownItems: MenuProps['items'] = [
+    {
+      key: 'page',
+      label: `仅测活当前页 (${number(activeRowsIds.length)})`,
+      disabled: !activeRowsIds.length,
+    },
+    ...(origin === 'pool' &&
+    statusFilter !== 'dead' &&
+    filteredNonDeadCount > 0 &&
+    filteredDeadCount > 0
+      ? [
+          {
+            key: 'all_with_dead',
+            label: `测活全部（含失效 ${number(poolTotalCount)}）`,
+          },
+        ]
+      : []),
+  ]
+
   return (
     <>
       <section className="wb-summary-strip" aria-label="代理池核心指标">
@@ -1154,10 +1367,10 @@ export function ProxyPoolTab({
           </div>
         </div>
         <div className="wb-summary-item">
-          <span>国内工信部 (icp_ok)</span>
+          <span>工信部 (icp_ok)</span>
           <div>
-            <b>{number(cnReady)}</b>
-            <small>全局可用 {number(globalReady)}</small>
+            <b>{number(icpOkTotal)}</b>
+            <small>国内 cn {number(cnReady)} · 全局可用 {number(globalReady)}</small>
           </div>
         </div>
         <div className="wb-summary-item">
@@ -1349,20 +1562,58 @@ export function ProxyPoolTab({
             <Button icon={<ReloadOutlined />} loading={loading} onClick={reload}>
               刷新
             </Button>
-            <Button
-              icon={<ExperimentOutlined />}
-              disabled={!!busy || !activeRowsIds.length}
-              loading={busy === 'probe-batch'}
-              onClick={() => {
-                const ids = selectedKeys.length ? selectedKeys.map(String) : activeRowsIds
-                if (origin === 'pool') void probeBatchPoolNodes(ids)
-                else void probeBatchManual(ids)
-              }}
-            >
-              {selectedKeys.length
-                ? `${origin === 'manual' ? '工信部测活' : '触发测活'} (${selectedKeys.length})`
-                : `${origin === 'manual' ? '工信部测活当前页' : '触发测活当前页'}`}
-            </Button>
+            {activeProbeJob?.running ? (
+              <Button icon={<ExperimentOutlined />} loading disabled>
+                测活中 {number(activeProbeJob.done)} / {number(activeProbeJob.total)} · 健康{' '}
+                {number(activeProbeJob.healthy)}
+              </Button>
+            ) : selectedKeys.length ? (
+              <Button
+                icon={<ExperimentOutlined />}
+                disabled={anyBusy}
+                loading={busy === 'probe-batch'}
+                onClick={() => {
+                  const ids = selectedKeys.map(String)
+                  if (origin === 'pool') void probeBatchPoolNodes(ids)
+                  else void probeBatchManual(ids)
+                }}
+              >
+                {origin === 'manual'
+                  ? `工信部测活已选 (${selectedKeys.length})`
+                  : `测活已选 (${selectedKeys.length})`}
+              </Button>
+            ) : (
+              <Space.Compact>
+                <Button
+                  icon={<ExperimentOutlined />}
+                  disabled={anyBusy || !probeTargetCount}
+                  loading={busy === 'probe-batch' || busy === 'probe-all'}
+                  onClick={() => {
+                    if (origin === 'pool') void startProbeAllPool(poolProbeIncludeDead)
+                    else void startProbeAllManual()
+                  }}
+                >
+                  测活全部 ({number(probeTargetCount)})
+                </Button>
+                <Dropdown
+                  trigger={['click']}
+                  disabled={anyBusy || !(origin === 'pool' ? poolTotalCount : manualProbeTargetCount)}
+                  menu={{
+                    items: probeDropdownItems,
+                    onClick: ({ key }) => {
+                      if (key === 'page') {
+                        if (origin === 'pool') void probeBatchPoolNodes(activeRowsIds)
+                        else void probeBatchManual(activeRowsIds)
+                      } else if (key === 'all_with_dead' && origin === 'pool') {
+                        void startProbeAllPool(true)
+                      }
+                    },
+                  }}
+                >
+                  <Button icon={<DownOutlined />} aria-label="更多测活选项" />
+                </Dropdown>
+              </Space.Compact>
+            )}
             {!!selectedKeys.length && (
               <Popconfirm
                 title={`删除选中的 ${selectedKeys.length} 个代理节点？`}
@@ -1435,6 +1686,37 @@ export function ProxyPoolTab({
             )}
           </Space>
         </div>
+
+        {activeProbeJob?.running && (
+          <div className="infra-probe-progress" role="status" aria-live="polite">
+            <div className="infra-probe-progress-head">
+              <span>
+                {origin === 'manual' ? '手动代理后台测活中' : '自动代理池后台测活中'}：
+                <b>
+                  {number(activeProbeJob.done)} / {number(activeProbeJob.total)}
+                </b>
+                {' · '}健康 {number(activeProbeJob.healthy)}
+                {' · '}失败 {number(activeProbeJob.failed)}
+                {activeProbeJob.skipped > 0 ? ` · 跳过 ${number(activeProbeJob.skipped)}` : ''}
+              </span>
+              <span className="muted">
+                {activeProbeJob.total > 0
+                  ? `${Math.min(100, Math.round((activeProbeJob.done / activeProbeJob.total) * 100))}%`
+                  : '0%'}
+              </span>
+            </div>
+            <Progress
+              percent={
+                activeProbeJob.total > 0
+                  ? Math.min(100, Math.round((activeProbeJob.done / activeProbeJob.total) * 100))
+                  : 0
+              }
+              size="small"
+              status="active"
+              showInfo={false}
+            />
+          </div>
+        )}
 
         {probeBanner && (
           <Alert

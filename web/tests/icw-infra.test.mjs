@@ -44,6 +44,7 @@ const {
   allowedProxyModeOptions,
   canClearSourceCredentials,
   classifyProbeOutcome,
+  computeProxyPoolKpis,
   credentialStatusBadge,
   filterSubdomainSources,
   formatManualProxyDisplayUrl,
@@ -60,6 +61,7 @@ const {
   proxySourceReasonSummary,
   proxySourceStatusMeta,
   sanitizeProxyError,
+  startProxyProbePolling,
 } = infraMod
 
 const originalFetch = globalThis.fetch
@@ -552,4 +554,282 @@ test('proxy source blocked status, skipped reasons rendering, and 3 runtime sett
   assert.equal(saved.hunter_source_daily_max_points, 100)
   assert.equal(saved.hunter_egress_mode, 'direct')
   assert.equal(saved.allow_direct_bootstrap, true)
+})
+
+test('probe-all client methods, polling completion refresh, 404 stop, unmount cleanup, and bounded backoff', async () => {
+  const requests = []
+  let statusCalls = 0
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, method: init?.method || 'GET', body: init?.body })
+    if (url.endsWith('/proxy-pool/summary')) {
+      return new Response(
+        JSON.stringify({
+          total: 250,
+          routable: 80,
+          ready: 80,
+          cooling: 2,
+          probing: 120,
+          dead: 48,
+          disabled: 0,
+          icp_ok: 42,
+          cn_ok: 0,
+          tyc_ok: 15,
+          global_ok: 18,
+          manual_total: 2,
+          manual_ready: 2,
+          manual_icp_ok: 2,
+          manual_tyc_ok: 1,
+          pool_total: 248,
+          pool_active: 78,
+          pool_icp_ok: 40,
+          pool_tyc_ok: 14,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url.endsWith('/proxy-pool/probe-all')) {
+      return new Response(
+        JSON.stringify({
+          job_id: 'job-1',
+          scope: 'pool',
+          status: 'running',
+          running: true,
+          total: 245,
+          done: 0,
+          healthy: 0,
+          ok: 0,
+          failed: 0,
+          skipped: 0,
+          limited: false,
+          message: '正在后台测活 245 个代理节点...',
+        }),
+        { status: 202, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url.endsWith('/proxy-pool/probe-status')) {
+      statusCalls += 1
+      const finished = statusCalls >= 2
+      return new Response(
+        JSON.stringify({
+          job_id: 'job-1',
+          scope: 'pool',
+          status: finished ? 'succeeded' : 'running',
+          running: !finished,
+          total: 245,
+          done: finished ? 245 : 86,
+          healthy: finished ? 110 : 42,
+          ok: finished ? 110 : 42,
+          failed: finished ? 135 : 44,
+          skipped: 0,
+          limited: false,
+          message: finished ? '全量测活完成' : '测活中 86 / 245 · 健康 42',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url.endsWith('/settings/manual-proxies/probe-all')) {
+      return new Response(
+        JSON.stringify({
+          job_id: 'job-m1',
+          scope: 'manual',
+          status: 'running',
+          running: true,
+          total: 12,
+          done: 0,
+          healthy: 0,
+          ok: 0,
+          failed: 0,
+          skipped: 0,
+          limited: false,
+          message: '正在后台测活 12 个手动代理...',
+        }),
+        { status: 202, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`unexpected URL ${url}`)
+  }
+
+  const client = new IcwInfraClient('/api/icw')
+  const summary = await client.getProxyPoolSummary()
+  assert.equal(summary.icp_ok, 42)
+  assert.equal(summary.cn_ok, 0)
+
+  const started = await client.probeAllProxyPool({ source: 'maximilianfeix', include_dead: false })
+  assert.equal(started.job_id, 'job-1')
+  assert.deepEqual(JSON.parse(requests.find((r) => r.url.endsWith('/proxy-pool/probe-all')).body), {
+    source: 'maximilianfeix',
+    include_dead: false,
+  })
+
+  const manualStart = await client.probeAllManualProxies({})
+  assert.equal(manualStart.scope, 'manual')
+
+  // Polling runs until running=false, reports progress, and triggers completion refresh
+  const progressEvents = []
+  let completedStatus
+  await new Promise((resolve) => {
+    startProxyProbePolling({
+      intervalMs: 10,
+      poll: (signal) => client.getProxyPoolProbeStatus(signal),
+      onProgress: (st) => progressEvents.push(st.done),
+      onComplete: (st) => {
+        completedStatus = st
+        resolve()
+      },
+    })
+  })
+  assert.deepEqual(progressEvents, [86])
+  assert.equal(completedStatus.done, 245)
+  assert.equal(completedStatus.healthy, 110)
+
+  // 404 stops polling immediately without retries
+  let calls404 = 0
+  let err404
+  globalThis.fetch = async () => {
+    calls404 += 1
+    return new Response(JSON.stringify({ detail: 'not found' }), { status: 404 })
+  }
+  await new Promise((resolve) => {
+    startProxyProbePolling({
+      intervalMs: 10,
+      poll: (signal) => client.getProxyPoolProbeStatus(signal),
+      onProgress: () => {},
+      onComplete: () => {},
+      onError: (err) => {
+        err404 = err
+        resolve()
+      },
+    })
+  })
+  assert.equal(calls404, 1)
+  assert.equal(err404.status, 404)
+
+  // Unmount / AbortSignal cleanup cancels polling cleanly
+  let abortCalls = 0
+  globalThis.fetch = async (_url, init) => {
+    abortCalls += 1
+    assert.equal(init.signal.aborted, false)
+    return new Response(
+      JSON.stringify({
+        scope: 'pool',
+        status: 'running',
+        running: true,
+        total: 10,
+        done: 1,
+        healthy: 1,
+        ok: 1,
+        failed: 0,
+        skipped: 0,
+        limited: false,
+        message: 'running',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )
+  }
+  const unmountController = new AbortController()
+  const stop = startProxyProbePolling({
+    intervalMs: 10,
+    signal: unmountController.signal,
+    poll: (signal) => client.getProxyPoolProbeStatus(signal),
+    onProgress: () => {
+      unmountController.abort()
+    },
+    onComplete: () => {
+      throw new Error('must not complete after unmount abort')
+    },
+  })
+  await new Promise((r) => setTimeout(r, 50))
+  stop()
+  assert.equal(abortCalls, 1)
+
+  // Transient 503 uses bounded retries and stops at maxConsecutiveErrors
+  let err503Count = 0
+  let final503Err
+  globalThis.fetch = async () => {
+    err503Count += 1
+    return new Response(JSON.stringify({ detail: 'busy' }), { status: 503 })
+  }
+  await new Promise((resolve) => {
+    startProxyProbePolling({
+      intervalMs: 10,
+      maxBackoffMs: 15,
+      maxConsecutiveErrors: 3,
+      poll: (signal) => client.getProxyPoolProbeStatus(signal),
+      onProgress: () => {},
+      onComplete: () => {},
+      onError: (err) => {
+        final503Err = err
+        resolve()
+      },
+    })
+  })
+  assert.equal(err503Count, 3)
+  assert.equal(final503Err.status, 503)
+})
+
+test('computeProxyPoolKpis uses whole-pool icp_ok total even when cn_ok is 0 due to unknown region', () => {
+  const kpis = computeProxyPoolKpis({
+    summary: {
+      total: 250,
+      routable: 80,
+      ready: 80,
+      cooling: 0,
+      probing: 120,
+      dead: 50,
+      disabled: 0,
+      icp_ok: 42,
+      cn_ok: 0,
+      tyc_ok: 15,
+      global_ok: 18,
+      manual_total: 2,
+      manual_ready: 2,
+      manual_icp_ok: 2,
+      manual_tyc_ok: 1,
+      pool_total: 248,
+      pool_active: 78,
+      pool_icp_ok: 40,
+      pool_tyc_ok: 14,
+    },
+    overview: {
+      schema_version: 1,
+      server_time: '2026-12-15T00:00:00Z',
+      runs: {
+        running: 0,
+        queued: 0,
+        succeeded_today: 0,
+        partial_today: 0,
+        failed_today: 0,
+        total_companies_verified: 0,
+        total_subdomains_discovered: 0,
+      },
+      proxies: {
+        total: 250,
+        routable: 80,
+        ready: 80,
+        cooling: 0,
+        probing: 120,
+        dead: 50,
+        disabled: 0,
+        cn_ready: 0,
+        global_ready: 18,
+        icp_ready: 42,
+        tyc_ready: 15,
+      },
+      active_runs: [],
+      recent_runs: [],
+    },
+    settings: null,
+    poolData: { items: [], total: 248, counts: { active: 78, probing: 120, dead: 50 } },
+    manualProxies: [],
+    poolNodes: [],
+  })
+
+  // Main KPI shows all 42 icp_ok proxies (not 0 from cn_ready!), subtext shows cn=0 and global=18
+  assert.equal(kpis.icpOkTotal, 42)
+  assert.equal(kpis.cnReady, 0)
+  assert.equal(kpis.globalReady, 18)
+  // Whole-pool tyc_ok counts (not truncated to empty current page)
+  assert.equal(kpis.totalTycCount, 15)
+  assert.equal(kpis.manualTycCount, 1)
+  assert.equal(kpis.poolTycOkCount, 14)
 })

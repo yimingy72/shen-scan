@@ -322,6 +322,16 @@ export interface OverviewProxies {
   disabled: number
   cn_ready: number
   global_ready: number
+  icp_ready?: number
+  tyc_ready?: number
+  manual_total?: number
+  manual_ready?: number
+  manual_icp_ok?: number
+  manual_tyc_ok?: number
+  pool_total?: number
+  pool_active?: number
+  pool_icp_ok?: number
+  pool_tyc_ok?: number
   global_cooldown_until?: string | null
   last_probe_at?: string | null
 }

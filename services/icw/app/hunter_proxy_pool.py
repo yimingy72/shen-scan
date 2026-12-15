@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Iterable
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable
+from uuid import uuid4
 
 import httpx
 
@@ -436,6 +438,7 @@ class HunterProxyPoolService:
         *,
         concurrency: int | None = None,
         failure_threshold: int | None = None,
+        on_item: Callable[[bool, bool], Awaitable[None] | None] | None = None,
     ) -> dict[str, Any]:
         rows = [_as_dict(node) for node in nodes]
         # Discovered public/Hunter candidates use generic verification only.
@@ -443,19 +446,39 @@ class HunterProxyPoolService:
         generic = [row for row in rows if requires_generic_probe(row)]
         if generic:
             from app.proxy_sources.service import ProxySourceService
-            generic_result = await ProxySourceService(self.repo).probe_nodes(generic, force=True)
+
+            async def _on_generic_result(result: Any) -> None:
+                if on_item is not None:
+                    maybe = on_item(bool(result.usable), False)
+                    if inspect.isawaitable(maybe):
+                        await maybe
+
+            generic_result = await ProxySourceService(self.repo).probe_nodes(
+                generic,
+                force=True,
+                on_result=_on_generic_result if on_item is not None else None,
+            )
             legacy = [row for row in rows if row not in generic]
             if not legacy:
                 return generic_result
-            old = await self.probe_nodes(legacy, concurrency=concurrency, failure_threshold=failure_threshold)
-            return {**old, "items": old["items"] + generic_result["items"],
-                    **{k: old[k] + generic_result[k] for k in ("ok", "failed", "skipped")}}
+            old = await self.probe_nodes(
+                legacy,
+                concurrency=concurrency,
+                failure_threshold=failure_threshold,
+                on_item=on_item,
+            )
+            return {
+                **old,
+                "items": old["items"] + generic_result["items"],
+                **{k: old[k] + generic_result[k] for k in ("ok", "failed", "skipped")},
+            }
         if not rows:
             return {"items": [], "ok": 0, "failed": 0, "skipped": 0,
                     "limited": False, "message": "没有需要检测的代理"}
-        settings = await self.settings()
-        depth = int(failure_threshold or settings.get("failure_threshold") or 3)
-        width = max(1, int(concurrency or settings.get("probe_concurrency") or 20))
+        pool_settings = await self.settings()
+        depth = int(failure_threshold or pool_settings.get("failure_threshold") or 3)
+        requested_width = int(concurrency or pool_settings.get("probe_concurrency") or 20)
+        width = max(1, min(settings.proxy_probe_stage1_max_concurrency, requested_width))
         limiter = SharedIcpLimiter(self.repo.pool)
         try:
             await limiter.check_global()
@@ -472,9 +495,14 @@ class HunterProxyPoolService:
 
         async def one(node: dict[str, Any]) -> dict[str, Any]:
             async with semaphore:
-                return await self.probe_node(
+                item = await self.probe_node(
                     node, limiter=limiter, stop=stop, failure_threshold=depth
                 )
+            if on_item is not None:
+                maybe = on_item(bool(item["success"]), bool(item["skipped"]))
+                if inspect.isawaitable(maybe):
+                    await maybe
+            return item
 
         items = await asyncio.gather(*(one(node) for node in rows))
         ok = sum(1 for item in items if item["success"])
@@ -675,3 +703,350 @@ async def proxy_pool_loop(repo: Repository, stop: asyncio.Event | None = None) -
             log.exception("hunter proxy pool tick failed")
         if await sleep_or_stop(stop, AUTO_TICK_SECONDS):
             break
+
+
+PROBE_ALL_BATCH_SIZE = 100
+
+
+def _empty_probe_status(scope: str) -> dict[str, Any]:
+    return {
+        "job_id": None,
+        "scope": scope,
+        "status": "idle",
+        "running": False,
+        "already_running": False,
+        "total": 0,
+        "done": 0,
+        "healthy": 0,
+        "ok": 0,
+        "failed": 0,
+        "skipped": 0,
+        "limited": False,
+        "started_at": None,
+        "finished_at": None,
+        "message": "",
+        "filters": {},
+    }
+
+
+class ProxyProbeJobManager:
+    """Singleton-per-scope coordinator for asynchronous full-pool probing."""
+
+    def __init__(self) -> None:
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._jobs: dict[str, dict[str, Any]] = {}
+        self._tasks: dict[str, asyncio.Task[Any]] = {}
+
+    def _lock(self, scope: str) -> asyncio.Lock:
+        lock = self._locks.get(scope)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._locks[scope] = lock
+        return lock
+
+    def status(self, scope: str) -> dict[str, Any]:
+        job = self._jobs.get(scope)
+        if not job:
+            return _empty_probe_status(scope)
+        return {**job, "already_running": False, "filters": dict(job.get("filters") or {})}
+
+    def _finalize_job_cancelled(self, job: dict[str, Any], message: str) -> None:
+        job["status"] = "cancelled"
+        job["running"] = False
+        job["finished_at"] = job.get("finished_at") or datetime.now(timezone.utc)
+        job["message"] = message
+
+    def _cleanup_task(
+        self,
+        scope: str,
+        job: dict[str, Any],
+        current_task: asyncio.Task[Any] | None,
+        cancel_message: str,
+    ) -> None:
+        if current_task is not None and self._tasks.get(scope) is current_task:
+            self._tasks.pop(scope, None)
+        if job.get("running"):
+            job["running"] = False
+            job["finished_at"] = job.get("finished_at") or datetime.now(timezone.utc)
+            if job.get("status") == "running":
+                job["status"] = "cancelled"
+                job["message"] = cancel_message
+
+    def reset(self, scope: str | None = None) -> None:
+        scopes = [scope] if scope else list(set(self._jobs) | set(self._tasks))
+        for item in scopes:
+            task = self._tasks.pop(item, None)
+            if task is not None and not task.done():
+                task.cancel()
+            self._jobs.pop(item, None)
+
+    async def shutdown(self) -> None:
+        tasks: list[tuple[str, asyncio.Task[Any]]] = []
+        for scope, task in list(self._tasks.items()):
+            if task is not None and not task.done():
+                task.cancel()
+                tasks.append((scope, task))
+            else:
+                self._tasks.pop(scope, None)
+        if tasks:
+            await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
+        for scope, task in tasks:
+            if self._tasks.get(scope) is task:
+                self._tasks.pop(scope, None)
+            job = self._jobs.get(scope)
+            if job and job.get("running"):
+                self._finalize_job_cancelled(job, "服务关闭，后台测活已取消")
+
+    async def wait(self, scope: str) -> dict[str, Any]:
+        task = self._tasks.get(scope)
+        if task is not None and not task.done():
+            await task
+        return self.status(scope)
+
+    async def start_pool_probe(
+        self,
+        repo: Repository,
+        rows: list[dict[str, Any]],
+        *,
+        filters: dict[str, Any] | None = None,
+        batch_size: int = PROBE_ALL_BATCH_SIZE,
+    ) -> dict[str, Any]:
+        scope = "pool"
+        async with self._lock(scope):
+            existing = self._jobs.get(scope)
+            task = self._tasks.get(scope)
+            if existing and existing.get("running") and task is not None and not task.done():
+                return {
+                    **existing,
+                    "already_running": True,
+                    "message": "全量测活任务已在后台运行中",
+                    "filters": dict(existing.get("filters") or {}),
+                }
+
+            now = datetime.now(timezone.utc)
+            if not rows:
+                done_job = {
+                    **_empty_probe_status(scope),
+                    "job_id": str(uuid4()),
+                    "status": "succeeded",
+                    "running": False,
+                    "started_at": now,
+                    "finished_at": now,
+                    "message": "没有需要检测的代理",
+                    "filters": dict(filters or {}),
+                }
+                self._jobs[scope] = done_job
+                return {**done_job, "filters": dict(done_job["filters"])}
+
+            job: dict[str, Any] = {
+                "job_id": str(uuid4()),
+                "scope": scope,
+                "status": "running",
+                "running": True,
+                "already_running": False,
+                "total": len(rows),
+                "done": 0,
+                "healthy": 0,
+                "ok": 0,
+                "failed": 0,
+                "skipped": 0,
+                "limited": False,
+                "started_at": now,
+                "finished_at": None,
+                "message": f"正在后台测活 {len(rows)} 个代理节点...",
+                "filters": dict(filters or {}),
+            }
+            self._jobs[scope] = job
+            chunk_size = max(1, int(batch_size))
+
+            async def runner() -> None:
+                service = HunterProxyPoolService(repo)
+                current_task = asyncio.current_task()
+                try:
+                    for offset in range(0, len(rows), chunk_size):
+                        batch = rows[offset : offset + chunk_size]
+                        base_ok = int(job["healthy"])
+                        base_failed = int(job["failed"])
+                        base_skipped = int(job["skipped"])
+                        live_ok = 0
+                        live_failed = 0
+                        live_skipped = 0
+
+                        def on_item(success: bool, skipped: bool) -> None:
+                            nonlocal live_ok, live_failed, live_skipped
+                            if skipped:
+                                live_skipped += 1
+                            elif success:
+                                live_ok += 1
+                            else:
+                                live_failed += 1
+                            job["healthy"] = base_ok + live_ok
+                            job["ok"] = job["healthy"]
+                            job["failed"] = base_failed + live_failed
+                            job["skipped"] = base_skipped + live_skipped
+                            job["done"] = job["healthy"] + job["failed"] + job["skipped"]
+                            job["message"] = (
+                                f"测活中 {job['done']} / {job['total']} · 健康 {job['healthy']}"
+                            )
+
+                        res = await service.probe_nodes(batch, on_item=on_item)
+                        job["healthy"] = base_ok + int(res.get("ok") or 0)
+                        job["ok"] = job["healthy"]
+                        job["failed"] = base_failed + int(res.get("failed") or 0)
+                        job["skipped"] = base_skipped + int(res.get("skipped") or 0)
+                        job["done"] = job["healthy"] + job["failed"] + job["skipped"]
+                        if res.get("limited"):
+                            job["limited"] = True
+                    job["status"] = "succeeded"
+                    job["running"] = False
+                    job["finished_at"] = datetime.now(timezone.utc)
+                    job["message"] = (
+                        f"全量测活完成：健康 {job['healthy']} · 失败 {job['failed']} · 跳过 {job['skipped']}"
+                        if not job["limited"]
+                        else f"全量测活结束（触发共享冷却）：健康 {job['healthy']} · 失败 {job['failed']} · 跳过 {job['skipped']}"
+                    )
+                except asyncio.CancelledError:
+                    self._finalize_job_cancelled(job, "全量测活已取消")
+                    raise
+                except Exception as exc:
+                    job["status"] = "failed"
+                    job["running"] = False
+                    job["finished_at"] = datetime.now(timezone.utc)
+                    job["message"] = f"全量测活异常终止：{_safe_error(exc)}"
+                    log.exception("full proxy pool probe failed")
+                finally:
+                    self._cleanup_task(scope, job, current_task, "全量测活已取消")
+
+            self._tasks[scope] = spawn_background(runner())
+            return {**job, "filters": dict(job["filters"])}
+
+    async def start_manual_probe(
+        self,
+        repo: Repository,
+        rows: list[dict[str, Any]],
+        *,
+        probe_fn: Callable[[Any], Awaitable[Any]],
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        scope = "manual"
+        async with self._lock(scope):
+            existing = self._jobs.get(scope)
+            task = self._tasks.get(scope)
+            if existing and existing.get("running") and task is not None and not task.done():
+                return {
+                    **existing,
+                    "already_running": True,
+                    "message": "手动代理全量测活任务已在后台运行中",
+                    "filters": dict(existing.get("filters") or {}),
+                }
+
+            now = datetime.now(timezone.utc)
+            if not rows:
+                done_job = {
+                    **_empty_probe_status(scope),
+                    "job_id": str(uuid4()),
+                    "status": "succeeded",
+                    "running": False,
+                    "started_at": now,
+                    "finished_at": now,
+                    "message": "没有需要检测的手动代理",
+                    "filters": dict(filters or {}),
+                }
+                self._jobs[scope] = done_job
+                return {**done_job, "filters": dict(done_job["filters"])}
+
+            getter = getattr(repo, "get_proxy_pool_settings", None)
+            pool_settings = dict(await getter()) if getter is not None else {}
+            requested_width = int(pool_settings.get("probe_concurrency") or 8)
+            width = max(
+                1,
+                min(
+                    settings.icp_probe_concurrency,
+                    settings.proxy_probe_stage1_max_concurrency,
+                    requested_width,
+                ),
+            )
+
+            job: dict[str, Any] = {
+                "job_id": str(uuid4()),
+                "scope": scope,
+                "status": "running",
+                "running": True,
+                "already_running": False,
+                "total": len(rows),
+                "done": 0,
+                "healthy": 0,
+                "ok": 0,
+                "failed": 0,
+                "skipped": 0,
+                "limited": False,
+                "started_at": now,
+                "finished_at": None,
+                "message": f"正在后台测活 {len(rows)} 个手动代理...",
+                "filters": dict(filters or {}),
+            }
+            self._jobs[scope] = job
+
+            async def runner() -> None:
+                from fastapi import HTTPException
+
+                current_task = asyncio.current_task()
+                semaphore = asyncio.Semaphore(width)
+
+                async def one(row: dict[str, Any]) -> None:
+                    completed = False
+                    async with semaphore:
+                        try:
+                            await probe_fn(row["id"])
+                            job["healthy"] += 1
+                            job["ok"] = job["healthy"]
+                            completed = True
+                        except HTTPException as exc:
+                            completed = True
+                            if exc.status_code in {409, 429}:
+                                job["skipped"] += 1
+                                detail_text = str(exc.detail or "")
+                                if exc.status_code == 429 and (
+                                    "icp" in detail_text.lower()
+                                    or any(token in detail_text for token in ("工信部", "限流", "429"))
+                                ):
+                                    job["limited"] = True
+                            else:
+                                job["failed"] += 1
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception:
+                            completed = True
+                            job["failed"] += 1
+                        finally:
+                            if completed:
+                                job["done"] += 1
+                                job["message"] = (
+                                    f"测活中 {job['done']} / {job['total']} · 健康 {job['healthy']}"
+                                )
+
+                try:
+                    await asyncio.gather(*(one(row) for row in rows))
+                    job["status"] = "succeeded"
+                    job["running"] = False
+                    job["finished_at"] = datetime.now(timezone.utc)
+                    job["message"] = (
+                        f"手动代理测活完成：通过 {job['healthy']} · 冷却跳过 {job['skipped']} · 失败 {job['failed']}"
+                    )
+                except asyncio.CancelledError:
+                    self._finalize_job_cancelled(job, "手动代理测活已取消")
+                    raise
+                except Exception as exc:
+                    job["status"] = "failed"
+                    job["running"] = False
+                    job["finished_at"] = datetime.now(timezone.utc)
+                    job["message"] = f"手动代理测活异常终止：{_safe_error(exc)}"
+                    log.exception("manual proxy probe-all failed")
+                finally:
+                    self._cleanup_task(scope, job, current_task, "手动代理测活已取消")
+
+            self._tasks[scope] = spawn_background(runner())
+            return {**job, "filters": dict(job["filters"])}
+
+
+probe_job_manager = ProxyProbeJobManager()

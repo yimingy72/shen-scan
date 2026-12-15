@@ -531,7 +531,81 @@ class ProxyPoolManualResponse(BaseModel):
 class ProxyPoolProbeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ids: list[UUID] = Field(default_factory=list, max_length=500)
+    node_ids: list[UUID] = Field(default_factory=list, max_length=2000)
     include_dead: bool = False
+    probe_all: bool = False
+    async_mode: bool = False
+    status: str | None = None
+    source: str | None = None
+    protocol: str | None = None
+    region: str | None = None
+    capability: str | None = None
+    keyword: str | None = Field(default=None, max_length=200)
+    q: str | None = Field(default=None, max_length=200)
+
+
+class ProxyPoolProbeAllRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[UUID] = Field(default_factory=list, max_length=2000)
+    node_ids: list[UUID] = Field(default_factory=list, max_length=2000)
+    status: str | None = None
+    source: str | None = None
+    protocol: str | None = None
+    region: str | None = None
+    capability: str | None = None
+    keyword: str | None = Field(default=None, max_length=200)
+    q: str | None = Field(default=None, max_length=200)
+    include_dead: bool = False
+
+
+class ManualProxyProbeAllRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[UUID] = Field(default_factory=list, max_length=2000)
+    status: str | None = None
+    protocol: str | None = None
+    keyword: str | None = Field(default=None, max_length=200)
+    q: str | None = Field(default=None, max_length=200)
+
+
+class ProxyProbeStatusResponse(BaseModel):
+    job_id: str | None = None
+    scope: Literal["pool", "manual"] = "pool"
+    status: Literal["idle", "running", "succeeded", "failed", "cancelled"] = "idle"
+    running: bool = False
+    already_running: bool = False
+    total: int = 0
+    done: int = 0
+    healthy: int = 0
+    ok: int = 0
+    failed: int = 0
+    skipped: int = 0
+    limited: bool = False
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    message: str = ""
+    filters: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProxyPoolSummaryResponse(BaseModel):
+    total: int = 0
+    routable: int = 0
+    ready: int = 0
+    cooling: int = 0
+    probing: int = 0
+    dead: int = 0
+    disabled: int = 0
+    icp_ok: int = 0
+    cn_ok: int = 0
+    tyc_ok: int = 0
+    global_ok: int = 0
+    manual_total: int = 0
+    manual_ready: int = 0
+    manual_icp_ok: int = 0
+    manual_tyc_ok: int = 0
+    pool_total: int = 0
+    pool_active: int = 0
+    pool_icp_ok: int = 0
+    pool_tyc_ok: int = 0
 
 
 class ProxyPoolProbeItem(BaseModel):
@@ -744,6 +818,16 @@ class OverviewProxies(BaseModel):
     disabled: int
     cn_ready: int
     global_ready: int
+    icp_ready: int = 0
+    tyc_ready: int = 0
+    manual_total: int = 0
+    manual_ready: int = 0
+    manual_icp_ok: int = 0
+    manual_tyc_ok: int = 0
+    pool_total: int = 0
+    pool_active: int = 0
+    pool_icp_ok: int = 0
+    pool_tyc_ok: int = 0
     global_cooldown_until: datetime | None = None
     last_probe_at: datetime | None = None
 

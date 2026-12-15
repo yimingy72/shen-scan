@@ -106,7 +106,11 @@ class ScanTelemetryRepository:
                  SELECT id, enabled, status, last_tested_at AS last_probe_at,
                         status IN ('ok','ready') OR last_ok_at IS NOT NULL AS verified,
                         true AS routable,
-                        region_hint='cn' AND scheme<>'socks4' AS cn_ok, true AS global_ok
+                        region_hint='cn' AND scheme<>'socks4' AS cn_ok,
+                        status IN ('ok','ready') AND scheme<>'socks4' AS icp_ok,
+                        tyc_ok AND scheme<>'socks4' AS tyc_ok,
+                        true AS global_ok,
+                        'manual' AS origin
                    FROM manual_proxy_nodes
                  UNION ALL
                  SELECT id, disabled_at IS NULL AND status<>'disabled',
@@ -116,7 +120,10 @@ class ScanTelemetryRepository:
                            (scheme<>'socks4' AND (capabilities->>'icp_ok'='true' OR capabilities->>'tyc_ok'='true'))),
                         COALESCE(NULLIF(to_jsonb(n)->>'region','unknown'),to_jsonb(n)->>'region_hint','unknown')='cn'
                           AND scheme<>'socks4' AND capabilities->>'icp_ok'='true',
-                        capabilities->>'global_ok'='true'
+                        scheme<>'socks4' AND capabilities->>'icp_ok'='true',
+                        scheme<>'socks4' AND capabilities->>'tyc_ok'='true',
+                        capabilities->>'global_ok'='true',
+                        'pool' AS origin
                    FROM proxy_pool_nodes n
                ), health AS (
                  SELECT n.*, b.cooldown_until>clock_timestamp() AS cooling
@@ -131,7 +138,19 @@ class ScanTelemetryRepository:
                  count(*) FILTER(WHERE enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false)
                    AND cn_ok) cn_ready,
                  count(*) FILTER(WHERE enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false)
+                   AND icp_ok) icp_ready,
+                 count(*) FILTER(WHERE enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false)
+                   AND tyc_ok) tyc_ready,
+                 count(*) FILTER(WHERE enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false)
                    AND global_ok) global_ready,
+                 count(*) FILTER(WHERE origin='manual') manual_total,
+                 count(*) FILTER(WHERE origin='manual' AND enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false)) manual_ready,
+                 count(*) FILTER(WHERE origin='manual' AND enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false) AND icp_ok) manual_icp_ok,
+                 count(*) FILTER(WHERE origin='manual' AND enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false) AND tyc_ok) manual_tyc_ok,
+                 count(*) FILTER(WHERE origin='pool') pool_total,
+                 count(*) FILTER(WHERE origin='pool' AND enabled AND status='ok') pool_active,
+                 count(*) FILTER(WHERE origin='pool' AND enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false) AND icp_ok) pool_icp_ok,
+                 count(*) FILTER(WHERE origin='pool' AND enabled AND routable AND verified AND status<>'dead' AND NOT COALESCE(cooling,false) AND tyc_ok) pool_tyc_ok,
                  max(last_probe_at) last_probe_at,
                  (SELECT CASE WHEN isfinite(cooldown_until) AND cooldown_until>clock_timestamp()
                      THEN cooldown_until END FROM icp_egress_budgets WHERE budget_key='global') global_cooldown_until,

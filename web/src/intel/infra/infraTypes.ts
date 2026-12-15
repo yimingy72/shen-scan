@@ -159,6 +159,65 @@ export interface ProxyPoolNodeTestResponse {
   target: string
 }
 
+export interface ProxyPoolSummary {
+  total: number
+  routable: number
+  ready: number
+  cooling: number
+  probing: number
+  dead: number
+  disabled: number
+  icp_ok: number
+  cn_ok: number
+  tyc_ok: number
+  global_ok: number
+  manual_total: number
+  manual_ready: number
+  manual_icp_ok: number
+  manual_tyc_ok: number
+  pool_total: number
+  pool_active: number
+  pool_icp_ok: number
+  pool_tyc_ok: number
+}
+
+export interface ProxyProbeAllParams {
+  ids?: string[]
+  status?: string
+  source?: string
+  protocol?: string
+  region?: string
+  capability?: string
+  keyword?: string
+  include_dead?: boolean
+}
+
+export interface ManualProxyProbeAllParams {
+  ids?: string[]
+  status?: string
+  protocol?: string
+  keyword?: string
+}
+
+export interface ProxyProbeStatus {
+  job_id?: string | null
+  scope: 'pool' | 'manual'
+  status: 'idle' | 'running' | 'succeeded' | 'failed'
+  running: boolean
+  already_running?: boolean
+  total: number
+  done: number
+  healthy: number
+  ok: number
+  failed: number
+  skipped: number
+  limited: boolean
+  started_at?: string | null
+  finished_at?: string | null
+  message: string
+  filters?: Record<string, unknown>
+}
+
 export interface HunterQuery {
   id: string
   syntax: string
