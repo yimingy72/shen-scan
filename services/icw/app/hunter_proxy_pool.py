@@ -750,6 +750,28 @@ class ProxyProbeJobManager:
             return _empty_probe_status(scope)
         return {**job, "already_running": False, "filters": dict(job.get("filters") or {})}
 
+    def _finalize_job_cancelled(self, job: dict[str, Any], message: str) -> None:
+        job["status"] = "cancelled"
+        job["running"] = False
+        job["finished_at"] = job.get("finished_at") or datetime.now(timezone.utc)
+        job["message"] = message
+
+    def _cleanup_task(
+        self,
+        scope: str,
+        job: dict[str, Any],
+        current_task: asyncio.Task[Any] | None,
+        cancel_message: str,
+    ) -> None:
+        if current_task is not None and self._tasks.get(scope) is current_task:
+            self._tasks.pop(scope, None)
+        if job.get("running"):
+            job["running"] = False
+            job["finished_at"] = job.get("finished_at") or datetime.now(timezone.utc)
+            if job.get("status") == "running":
+                job["status"] = "cancelled"
+                job["message"] = cancel_message
+
     def reset(self, scope: str | None = None) -> None:
         scopes = [scope] if scope else list(set(self._jobs) | set(self._tasks))
         for item in scopes:
@@ -757,6 +779,23 @@ class ProxyProbeJobManager:
             if task is not None and not task.done():
                 task.cancel()
             self._jobs.pop(item, None)
+
+    async def shutdown(self) -> None:
+        tasks: list[tuple[str, asyncio.Task[Any]]] = []
+        for scope, task in list(self._tasks.items()):
+            if task is not None and not task.done():
+                task.cancel()
+                tasks.append((scope, task))
+            else:
+                self._tasks.pop(scope, None)
+        if tasks:
+            await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
+        for scope, task in tasks:
+            if self._tasks.get(scope) is task:
+                self._tasks.pop(scope, None)
+            job = self._jobs.get(scope)
+            if job and job.get("running"):
+                self._finalize_job_cancelled(job, "服务关闭，后台测活已取消")
 
     async def wait(self, scope: str) -> dict[str, Any]:
         task = self._tasks.get(scope)
@@ -822,6 +861,7 @@ class ProxyProbeJobManager:
 
             async def runner() -> None:
                 service = HunterProxyPoolService(repo)
+                current_task = asyncio.current_task()
                 try:
                     for offset in range(0, len(rows), chunk_size):
                         batch = rows[offset : offset + chunk_size]
@@ -866,6 +906,7 @@ class ProxyProbeJobManager:
                         else f"全量测活结束（触发共享冷却）：健康 {job['healthy']} · 失败 {job['failed']} · 跳过 {job['skipped']}"
                     )
                 except asyncio.CancelledError:
+                    self._finalize_job_cancelled(job, "全量测活已取消")
                     raise
                 except Exception as exc:
                     job["status"] = "failed"
@@ -873,6 +914,8 @@ class ProxyProbeJobManager:
                     job["finished_at"] = datetime.now(timezone.utc)
                     job["message"] = f"全量测活异常终止：{_safe_error(exc)}"
                     log.exception("full proxy pool probe failed")
+                finally:
+                    self._cleanup_task(scope, job, current_task, "全量测活已取消")
 
             self._tasks[scope] = spawn_background(runner())
             return {**job, "filters": dict(job["filters"])}
@@ -947,30 +990,40 @@ class ProxyProbeJobManager:
             async def runner() -> None:
                 from fastapi import HTTPException
 
+                current_task = asyncio.current_task()
                 semaphore = asyncio.Semaphore(width)
 
                 async def one(row: dict[str, Any]) -> None:
+                    completed = False
                     async with semaphore:
                         try:
                             await probe_fn(row["id"])
                             job["healthy"] += 1
                             job["ok"] = job["healthy"]
+                            completed = True
                         except HTTPException as exc:
+                            completed = True
                             if exc.status_code in {409, 429}:
                                 job["skipped"] += 1
-                                if exc.status_code == 429 and "工信部" in str(exc.detail or ""):
+                                detail_text = str(exc.detail or "")
+                                if exc.status_code == 429 and (
+                                    "icp" in detail_text.lower()
+                                    or any(token in detail_text for token in ("工信部", "限流", "429"))
+                                ):
                                     job["limited"] = True
                             else:
                                 job["failed"] += 1
                         except asyncio.CancelledError:
                             raise
                         except Exception:
+                            completed = True
                             job["failed"] += 1
                         finally:
-                            job["done"] += 1
-                            job["message"] = (
-                                f"测活中 {job['done']} / {job['total']} · 健康 {job['healthy']}"
-                            )
+                            if completed:
+                                job["done"] += 1
+                                job["message"] = (
+                                    f"测活中 {job['done']} / {job['total']} · 健康 {job['healthy']}"
+                                )
 
                 try:
                     await asyncio.gather(*(one(row) for row in rows))
@@ -981,6 +1034,7 @@ class ProxyProbeJobManager:
                         f"手动代理测活完成：通过 {job['healthy']} · 冷却跳过 {job['skipped']} · 失败 {job['failed']}"
                     )
                 except asyncio.CancelledError:
+                    self._finalize_job_cancelled(job, "手动代理测活已取消")
                     raise
                 except Exception as exc:
                     job["status"] = "failed"
@@ -988,6 +1042,8 @@ class ProxyProbeJobManager:
                     job["finished_at"] = datetime.now(timezone.utc)
                     job["message"] = f"手动代理测活异常终止：{_safe_error(exc)}"
                     log.exception("manual proxy probe-all failed")
+                finally:
+                    self._cleanup_task(scope, job, current_task, "手动代理测活已取消")
 
             self._tasks[scope] = spawn_background(runner())
             return {**job, "filters": dict(job["filters"])}

@@ -353,3 +353,170 @@ async def test_proxy_pool_summary_counts_unknown_region_icp_ok_and_separates_cn(
         assert data["manual_tyc_ok"] == 1
         assert data["pool_tyc_ok"] == 1
         assert data["global_ok"] == 4  # 2 manual + 2 pool global_ok
+
+
+@pytest.mark.asyncio
+async def test_probe_jobs_finalize_on_cancel_and_shutdown_and_allow_restart(monkeypatch):
+    pool_rows = [_pool_row(1, status="probing"), _pool_row(2, status="probing")]
+    manual_rows = [_manual_row(1), _manual_row(2)]
+    block_event = asyncio.Event()
+
+    class Repo:
+        pool = object()
+
+        async def list_proxy_pool_nodes(self, **kwargs):
+            return pool_rows, len(pool_rows), {"active": 0, "probing": 2, "dead": 0}
+
+        async def list_manual_proxies(self):
+            return manual_rows
+
+        async def get_proxy_pool_settings(self):
+            return {"probe_concurrency": 2}
+
+    async def slow_probe_nodes(self, nodes, *, concurrency=None, failure_threshold=None, on_item=None):
+        if not block_event.is_set():
+            await asyncio.sleep(30)
+        batch = list(nodes)
+        if on_item is not None:
+            for _ in batch:
+                on_item(True, False)
+        return {"items": [], "ok": len(batch), "failed": 0, "skipped": 0, "limited": False, "message": "ok"}
+
+    async def slow_manual_probe(proxy_id):
+        if not block_event.is_set():
+            await asyncio.sleep(30)
+        return main.ManualProxyTestResponse(proxy_id=proxy_id, latency_ms=10, target="https://beian.miit.gov.cn/")
+
+    monkeypatch.setattr(main, "repo", Repo())
+    monkeypatch.setattr(hpp.HunterProxyPoolService, "probe_nodes", slow_probe_nodes)
+    monkeypatch.setattr(main, "test_manual_proxy", slow_manual_probe)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(main.app), base_url="http://test") as client:
+        # 1. Start pool job and directly cancel its task -> status transitions to cancelled, _tasks cleared
+        r_pool = await client.post("/api/v1/proxy-pool/probe-all", json={})
+        assert r_pool.status_code == 202 and r_pool.json()["running"] is True
+        await asyncio.sleep(0)
+        pool_task = probe_job_manager._tasks["pool"]
+        pool_task.cancel()
+        await asyncio.gather(pool_task, return_exceptions=True)
+
+        cancelled_pool = probe_job_manager.status("pool")
+        assert cancelled_pool["status"] == "cancelled"
+        assert cancelled_pool["running"] is False
+        assert cancelled_pool["finished_at"] is not None
+        assert "pool" not in probe_job_manager._tasks
+
+        status_api = await client.get("/api/v1/proxy-pool/probe-status")
+        assert status_api.status_code == 200
+        assert status_api.json()["status"] == "cancelled"
+        assert status_api.json()["running"] is False
+
+        # 2. Start both pool and manual jobs, then call shutdown() -> both finalize & _tasks cleared
+        assert (await client.post("/api/v1/proxy-pool/probe-all", json={})).status_code == 202
+        assert (await client.post("/api/v1/settings/manual-proxies/probe-all", json={})).status_code == 202
+        await asyncio.sleep(0)
+        assert set(probe_job_manager._tasks) == {"pool", "manual"}
+
+        await probe_job_manager.shutdown()
+        assert probe_job_manager._tasks == {}
+        for scope in ("pool", "manual"):
+            st = probe_job_manager.status(scope)
+            assert st["status"] == "cancelled"
+            assert st["running"] is False
+            assert st["finished_at"] is not None
+
+        # 3. A fresh round can be started and completes cleanly after cancellation/shutdown
+        block_event.set()
+        assert (await client.post("/api/v1/proxy-pool/probe-all", json={})).status_code == 202
+        assert (await client.post("/api/v1/settings/manual-proxies/probe-all", json={})).status_code == 202
+        done_pool = await probe_job_manager.wait("pool")
+        done_manual = await probe_job_manager.wait("manual")
+        assert done_pool["status"] == "succeeded" and done_pool["healthy"] == 2
+        assert done_manual["status"] == "succeeded" and done_manual["healthy"] == 2
+        assert probe_job_manager._tasks == {}
+
+
+@pytest.mark.asyncio
+async def test_lifespan_shuts_down_probe_jobs_before_closing_pool(monkeypatch):
+    events = []
+
+    class FakePool:
+        async def close(self):
+            events.append("pool_close")
+
+    class FakeRepo:
+        def __init__(self, pool, migrations):
+            self.pool = pool
+
+        async def migrate(self):
+            events.append("migrate")
+
+    class FakeHub:
+        def __init__(self, pool):
+            pass
+
+        async def start(self):
+            events.append("hub_start")
+
+        async def close(self):
+            events.append("hub_close")
+
+    async def fake_create_pool(*args, **kwargs):
+        return FakePool()
+
+    async def fake_shutdown():
+        events.append("probe_shutdown")
+
+    monkeypatch.setattr(main, "create_pool", fake_create_pool)
+    monkeypatch.setattr(main, "Repository", FakeRepo)
+    monkeypatch.setattr(main, "PostgresEventHub", FakeHub)
+    monkeypatch.setattr(main, "configure_investment_budget", lambda p: None)
+    monkeypatch.setattr(main.probe_job_manager, "shutdown", fake_shutdown)
+
+    async with main.lifespan(main.app):
+        pass
+
+    assert events.index("probe_shutdown") < events.index("pool_close")
+
+
+@pytest.mark.asyncio
+async def test_manual_probe_429_icp_and_sync_probe_filter_validation(monkeypatch):
+    manual_rows = [_manual_row(1), _manual_row(2)]
+
+    class Repo:
+        async def list_manual_proxies(self):
+            return manual_rows
+
+        async def get_proxy_pool_settings(self):
+            return {"probe_concurrency": 2}
+
+        async def list_proxy_pool_nodes(self, **kwargs):
+            return [], 0, {"active": 0, "probing": 0, "dead": 0}
+
+    async def fake_test_manual_proxy(proxy_id):
+        if proxy_id == manual_rows[0]["id"]:
+            raise HTTPException(429, "HTTP 429：上游 ICP 共享冷却中；retry_after=8")
+        raise HTTPException(429, "ICP 本地共享冷却等待中（非上游 429）；retry_after=5")
+
+    monkeypatch.setattr(main, "repo", Repo())
+    monkeypatch.setattr(main, "test_manual_proxy", fake_test_manual_proxy)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(main.app), base_url="http://test") as client:
+        resp = await client.post("/api/v1/settings/manual-proxies/probe-all", json={})
+        assert resp.status_code == 202
+        final = await probe_job_manager.wait("manual")
+        assert final["skipped"] == 2
+        assert final["failed"] == 0
+        assert final["limited"] is True
+
+        # Sync /api/v1/proxy-pool/probe validates filters identically to async path
+        bad_protocol = await client.post("/api/v1/proxy-pool/probe", json={"protocol": "ftp"})
+        assert bad_protocol.status_code == 400
+        assert bad_protocol.json()["error"]["code"] == "INVALID_FILTER"
+
+        bad_cap = await client.post("/api/v1/proxy-pool/probe", json={"capability": "secret"})
+        assert bad_cap.status_code == 400
+        assert bad_cap.json()["error"]["code"] == "INVALID_FILTER"
+
+        bad_status = await client.post("/api/v1/proxy-pool/probe", json={"status": "unknown_status"})
+        assert bad_status.status_code == 400

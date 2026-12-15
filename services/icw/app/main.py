@@ -491,6 +491,7 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        await probe_job_manager.shutdown()
         hub = event_hub
         event_hub = None
         if hub is not None:
@@ -1716,6 +1717,14 @@ async def probe_proxy_pool(request: ProxyPoolProbeRequest) -> ProxyPoolProbeResp
         if isinstance(started, JSONResponse):
             return started
         return JSONResponse(status_code=202, content=started.model_dump(mode="json"))
+    invalid = _validate_proxy_pool_filters(
+        status=request.status,
+        protocol=request.protocol,
+        region=request.region,
+        capability=request.capability,
+    )
+    if invalid is not None:
+        return invalid
     store = current_repo()
     effective_ids = list(dict.fromkeys(request.ids or request.node_ids))
     effective_keyword = (request.keyword if request.keyword is not None else request.q) or ""

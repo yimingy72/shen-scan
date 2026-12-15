@@ -570,7 +570,7 @@ class ManualProxyProbeAllRequest(BaseModel):
 class ProxyProbeStatusResponse(BaseModel):
     job_id: str | None = None
     scope: Literal["pool", "manual"] = "pool"
-    status: Literal["idle", "running", "succeeded", "failed"] = "idle"
+    status: Literal["idle", "running", "succeeded", "failed", "cancelled"] = "idle"
     running: bool = False
     already_running: bool = False
     total: int = 0
