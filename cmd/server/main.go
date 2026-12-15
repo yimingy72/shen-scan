@@ -106,10 +106,27 @@ func main() {
 	}
 }
 
+func isStaticAssetRequest(requestPath string) bool {
+	cleanPath := path.Clean("/" + requestPath)
+	if cleanPath == "/assets" || strings.HasPrefix(cleanPath, "/assets/") {
+		return true
+	}
+	switch strings.ToLower(path.Ext(cleanPath)) {
+	case ".js", ".css", ".map", ".png", ".webp", ".svg", ".woff2":
+		return true
+	default:
+		return false
+	}
+}
+
 func spaHandler(directory string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, ok := safeRelative(r.URL.Path, "/")
 		if ok && name != "" && serveFile(w, r, directory, name, false) {
+			return
+		}
+		if isStaticAssetRequest(r.URL.Path) {
+			http.NotFound(w, r)
 			return
 		}
 		if !serveFile(w, r, directory, "index.html", false) {

@@ -61,6 +61,63 @@ func TestSPACompressedAssetsAndRevalidation(t *testing.T) {
 	}
 }
 
+func TestSPAMissingAssetsReturn404InsteadOfHTMLFallback(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Mkdir(filepath.Join(directory, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	indexBody := []byte("<!doctype html><html><body>app</body></html>")
+	if err := os.WriteFile(filepath.Join(directory, "index.html"), indexBody, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "assets", "existing-abc.js"), []byte("export const ok = 1;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := spaHandler(directory)
+
+	for _, missing := range []string{
+		"/assets/nonexistent-chunk.js",
+		"/assets/nonexistent-style.css",
+		"/assets/",
+		"/missing-script.js",
+		"/styles.css",
+		"/bundle.js.map",
+		"/logo.png",
+		"/hero.webp",
+		"/icon.svg",
+		"/font.woff2",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, missing, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: got status %d, want %d (body=%q)", missing, rec.Code, http.StatusNotFound, rec.Body.String())
+		}
+	}
+
+	// Existing asset is served as 200.
+	assetRec := httptest.NewRecorder()
+	handler.ServeHTTP(assetRec, httptest.NewRequest(http.MethodGet, "/assets/existing-abc.js", nil))
+	if assetRec.Code != http.StatusOK {
+		t.Fatalf("GET /assets/existing-abc.js: got %d, want 200", assetRec.Code)
+	}
+
+	// Root and SPA history routes still fall back to index.html with Cache-Control: no-cache.
+	for _, spaRoute := range []string{"/", "/intel/tasks/b477777d-d60b-42fc-acaf-1864c511ec8a", "/runs/example.com"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, spaRoute, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s: got %d, want 200", spaRoute, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("GET %s: Cache-Control=%q, want no-cache", spaRoute, got)
+		}
+		if !bytes.Equal(rec.Body.Bytes(), indexBody) {
+			t.Errorf("GET %s: expected index.html fallback body, got %q", spaRoute, rec.Body.String())
+		}
+	}
+}
+
 func TestDownloadHandlerServesOnlyVisibleRegularFiles(t *testing.T) {
 	directory := t.TempDir()
 	if err := os.WriteFile(filepath.Join(directory, "agent.tar.gz"), []byte("package"), 0o600); err != nil {

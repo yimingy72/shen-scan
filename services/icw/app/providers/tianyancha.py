@@ -151,15 +151,20 @@ INVEST_QUOTA_STRIKE_MAX_SECONDS = 600.0
 # loop then tries another verified exit. The fixed window is intentionally
 # shorter than the per-page backoff so a full round can start on time.
 INVEST_DENIAL_COOLDOWN_SECONDS = 60.0
+# Repeated consecutive login_required (mustlogin) answers from one route are
+# quarantined longer and deprioritized so chronic dead proxies do not steal slots.
+INVEST_LOGIN_QUARANTINE_THRESHOLD = 3
+INVEST_LOGIN_QUARANTINE_SECONDS = 300.0
+INVEST_LOGIN_QUARANTINE_MAX_SECONDS = 600.0
 # A page that every asked verified exit refused is retried after this backoff,
 # doubling up to the cap.
 INVEST_PAGE_RETRY_BASE_SECONDS = 60.0
-INVEST_PAGE_RETRY_MAX_SECONDS = 600.0
+INVEST_PAGE_RETRY_MAX_SECONDS = 180.0
 # Hard per-page termination budget. A page may not keep a run alive forever:
 # first of these two limits wins, even when some exits were never asked because
 # of budget starvation, a 419 quarantine, or a growing verified exit set.
 INVEST_PAGE_RETRY_MAX_ROUNDS = 8
-INVEST_PAGE_RETRY_MAX_WALL_SECONDS = 1800.0
+INVEST_PAGE_RETRY_MAX_WALL_SECONDS = 900.0
 # A denial only proves the page impossible when every current tyc_ok exit has
 # at least two denials whose timestamps are inside this absolute window. The
 # window is checked by time, not by "same round", so it is a real observation
@@ -168,8 +173,10 @@ INVEST_PAGE_DENIAL_RECENT_SECONDS = 600.0
 INVEST_PAGE_DENIAL_MIN_ROUNDS = 2
 # A banned (419) or WAF-marked (418) exit is skipped for this long.
 EGRESS_BLOCK_COOLDOWN_SECONDS = 60.0
-# A broken proxy protocol exit (e.g. SOCKS5 Malformed reply) is cooled longer.
-PROXY_PROTOCOL_COOLDOWN_SECONDS = 300.0
+# Broken proxy protocol exits (e.g. SOCKS5 Malformed reply) use progressive
+# cooldowns (30s -> 60s -> 180s) instead of locking a tiny pool for 300s on a blip.
+PROXY_PROTOCOL_COOLDOWN_SCHEDULE = (30.0, 60.0, 180.0)
+PROXY_PROTOCOL_COOLDOWN_SECONDS = PROXY_PROTOCOL_COOLDOWN_SCHEDULE[0]
 
 
 def _message_digest(message: str) -> str:
@@ -502,10 +509,30 @@ def _response_detail(response: httpx.Response, limit: int = 200) -> str:
 
 # A banned exit is shared by every provider instance in this process.
 _EGRESS_COOLDOWNS: dict[str, float] = {}
+_EGRESS_PROTOCOL_STRIKES: dict[str, int] = {}
 
 
 def reset_egress_cooldowns() -> None:
     _EGRESS_COOLDOWNS.clear()
+    _EGRESS_PROTOCOL_STRIKES.clear()
+
+
+def proxy_protocol_strikes(route: str) -> int:
+    return _EGRESS_PROTOCOL_STRIKES.get(route or "", 0)
+
+
+def record_proxy_protocol_cooldown(route: str) -> float:
+    key = route or ""
+    strikes = _EGRESS_PROTOCOL_STRIKES.get(key, 0) + 1
+    _EGRESS_PROTOCOL_STRIKES[key] = strikes
+    index = min(strikes - 1, len(PROXY_PROTOCOL_COOLDOWN_SCHEDULE) - 1)
+    seconds = PROXY_PROTOCOL_COOLDOWN_SCHEDULE[index]
+    cooldown_egress(key, seconds)
+    return seconds
+
+
+def clear_proxy_protocol_strikes(route: str) -> None:
+    _EGRESS_PROTOCOL_STRIKES.pop(route or "", None)
 
 
 def cooldown_egress(route: str, seconds: float = EGRESS_BLOCK_COOLDOWN_SECONDS) -> None:
@@ -526,6 +553,7 @@ def egress_cooldown_remaining(route: str) -> float:
 _invest_sent: dict[str, list[float]] = {}
 _invest_cooldown_until: dict[str, float] = {}
 _invest_quota_strikes: dict[str, int] = {}
+_invest_login_strikes: dict[str, int] = {}
 _invest_clock: Callable[[], float] = time.monotonic
 _invest_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
@@ -541,6 +569,7 @@ def reset_investment_budget() -> None:
     _invest_sent.clear()
     _invest_cooldown_until.clear()
     _invest_quota_strikes.clear()
+    _invest_login_strikes.clear()
 
 
 def investment_budget() -> int:
@@ -621,7 +650,9 @@ def cool_down_investment_quota(
     )
 
 
-def cool_down_investment_denial(route: str) -> None:
+def cool_down_investment_denial(
+    route: str, seconds: float = INVEST_DENIAL_COOLDOWN_SECONDS,
+) -> None:
     """Keep a denied exit away from every page for one short recovery window.
 
     The page-local barrier in ``_InvestmentPageState.paused`` is what prevents
@@ -629,7 +660,36 @@ def cool_down_investment_denial(route: str) -> None:
     exit also stops unrelated pages from immediately re-hitting it, while the
     fixed window keeps the denial retry rounds bounded.
     """
-    cool_down_investment_quota(route, INVEST_DENIAL_COOLDOWN_SECONDS)
+    cool_down_investment_quota(route, seconds)
+
+
+def investment_login_strikes(route: str) -> int:
+    """Consecutive login_required (mustlogin) answers from one exit; cleared on clean data."""
+    return _invest_login_strikes.get(_invest_key(route), 0)
+
+
+def record_investment_login_strike(route: str) -> float:
+    """Cool a route after login_required; quarantine longer once >=3 consecutive strikes."""
+    key = _invest_key(route)
+    strikes = _invest_login_strikes.get(key, 0) + 1
+    _invest_login_strikes[key] = strikes
+    if strikes >= INVEST_LOGIN_QUARANTINE_THRESHOLD:
+        seconds = min(
+            INVEST_LOGIN_QUARANTINE_SECONDS * (2 ** min(strikes - INVEST_LOGIN_QUARANTINE_THRESHOLD, 1)),
+            INVEST_LOGIN_QUARANTINE_MAX_SECONDS,
+        )
+        logger.warning(
+            "tyc_login_route_quarantined scope=%s strikes=%s cooldown_seconds=%s",
+            investment_scope(route), strikes, seconds,
+        )
+    else:
+        seconds = INVEST_DENIAL_COOLDOWN_SECONDS
+    cool_down_investment_denial(route, seconds)
+    return seconds
+
+
+def clear_investment_login_strikes(route: str) -> None:
+    _invest_login_strikes.pop(_invest_key(route), None)
 
 
 def investment_quota_strikes(route: str) -> int:
@@ -1065,10 +1125,17 @@ class AnonymousTianyancha:
             cooling: list[float] = []
             async with self._investment_allocation(page):
                 routes = self._proxy_routes or [""]
-                for offset in range(len(routes)):
+                ordered_indices = sorted(
+                    ((self._proxy_index + offset) % len(routes) for offset in range(len(routes))),
+                    key=lambda idx: (
+                        investment_login_strikes(routes[idx]) >= INVEST_LOGIN_QUARANTINE_THRESHOLD,
+                        investment_login_strikes(routes[idx]) > 0,
+                        (idx - self._proxy_index) % len(routes),
+                    ),
+                )
+                for index in ordered_indices:
                     if page is not None and page.remaining_seconds() <= 0:
                         raise _InvestmentPageDeadlineExceeded
-                    index = (self._proxy_index + offset) % len(routes)
                     candidate = routes[index]
                     if page is not None and candidate in page.paused:
                         continue
@@ -1325,7 +1392,17 @@ class AnonymousTianyancha:
             denied_this_cycle = any(
                 record.round == state.cycles for record in state.denials.values()
             )
-            if denied_this_cycle:
+            has_short_un_denied_wait = (
+                bool(waits)
+                and min(waits) < INVEST_PAGE_RETRY_BASE_SECONDS
+                and any(
+                    route not in state.denials
+                    and route not in state.paused
+                    and state.egress_status.get(route) != 419
+                    for route in routes
+                )
+            )
+            if denied_this_cycle and not has_short_un_denied_wait:
                 delay = min(
                     INVEST_PAGE_RETRY_BASE_SECONDS
                     * (2 ** min(max(0, state.rounds - 1), 8)),
@@ -1334,10 +1411,9 @@ class AnonymousTianyancha:
                 if waits:
                     delay = max(delay, min(waits))
             else:
-                # Budget/cooldown wait, not a denial backoff: wake at the
-                # earliest legal slot so a healthy exit is not delayed. With a
-                # live config loader, poll at most once per second so a newly
-                # verified exit can wake this page without resetting budgets.
+                # Budget/cooldown wait, or another un-denied exit has a shorter
+                # wait than the page denial backoff: wake at the earliest legal
+                # slot so a healthy exit is not delayed behind one bad proxy.
                 delay = min(waits) if waits else INVEST_PAGE_RETRY_BASE_SECONDS
                 if self._config_loader:
                     delay = min(delay, 1.0)
@@ -1364,31 +1440,40 @@ class AnonymousTianyancha:
             await _invest_sleep(delay)
 
     def _mark_investment_denial_sync(
-        self, route: str, page: _InvestmentPageState | None
+        self, route: str, page: _InvestmentPageState | None,
+        *, cooldown_seconds: float | None = None,
     ) -> None:
         """Write the barrier before the lock, exactly once per denial."""
         if page is not None:
             page.paused.add(route)
-        cool_down_investment_denial(route)
+        cool_down_investment_denial(
+            route,
+            INVEST_DENIAL_COOLDOWN_SECONDS if cooldown_seconds is None else cooldown_seconds,
+        )
 
     async def _record_investment_denial(
-        self, route: str, page: _InvestmentPageState | None
+        self, route: str, page: _InvestmentPageState | None, *, kind: str = "",
     ) -> None:
-        self._mark_investment_denial_sync(route, page)
+        cooldown_seconds = (
+            record_investment_login_strike(route)
+            if kind == "login"
+            else INVEST_DENIAL_COOLDOWN_SECONDS
+        )
+        self._mark_investment_denial_sync(route, page, cooldown_seconds=cooldown_seconds)
         if page is not None:
             try:
                 async with self._investment_allocation(page):
                     # A reservation queued on this lock has not paid yet; it
                     # must see the pause/cooldown after acquiring it. A claim
                     # already inside the lock is admitted and still finishes.
-                    self._mark_investment_denial_sync(route, page)
+                    self._mark_investment_denial_sync(route, page, cooldown_seconds=cooldown_seconds)
             except _InvestmentPageDeadlineExceeded:
                 # The synchronous pause/cooldown is already visible. Do not
                 # turn the deadline into denial evidence or wait unbounded.
                 return
             return
         async with self._allocation_lock:
-            self._mark_investment_denial_sync(route, page)
+            self._mark_investment_denial_sync(route, page, cooldown_seconds=cooldown_seconds)
 
     def _page_retry_budget_exhausted(self, state: _InvestmentPageState) -> bool:
         return (
@@ -1611,8 +1696,12 @@ class AnonymousTianyancha:
                 if not isinstance(data, dict):
                     raise ProviderError("Tianyancha returned an invalid response")
                 _validate_envelope(data, investment=path == INVEST_URL)
+                clear_proxy_protocol_strikes(route)
                 if path == INVEST_URL:
                     clear_investment_quota_strikes(route)
+                    payload_data = data.get("data")
+                    if isinstance(payload_data, dict) and isinstance(payload_data.get("result"), list):
+                        clear_investment_login_strikes(route)
                 return data
             except TianyanchaInvestmentPageDenied as denial:
                 if path == INVEST_URL:
@@ -1625,7 +1714,7 @@ class AnonymousTianyancha:
                         # The packet was already in flight when the page expired.
                         # Keep it visible for diagnosis but out of denial proof.
                         denial.in_flight_before_deadline = True
-                    await self._record_investment_denial(route, _page)
+                    await self._record_investment_denial(route, _page, kind=denial.kind)
                 raise
             except (EgressBanned, WafBlocked) as exc:
                 # Do not retry and do not pause: repeat the same request
@@ -1640,12 +1729,15 @@ class AnonymousTianyancha:
                     # _request_investment chooses the next exit.
                     record_investment_quota_strike(route)
                 raise
-            except (TianyanchaLoginRequired, TianyanchaAccessDenied):
+            except (TianyanchaLoginRequired, TianyanchaAccessDenied) as exc:
                 if path == INVEST_URL:
                     # Fallback for any caller still raising the legacy denial
                     # types: record the refusal before waiting for the
                     # allocation lock, exactly like the page-denied path.
-                    await self._record_investment_denial(route, _page)
+                    await self._record_investment_denial(
+                        route, _page,
+                        kind="login" if isinstance(exc, TianyanchaLoginRequired) else "",
+                    )
                 raise
             except (TianyanchaInvestQuotaExhausted, TianyanchaRequestError,
                     TianyanchaAccessUnconfirmed, TianyanchaInvestmentRoutesPaused,
@@ -1664,11 +1756,12 @@ class AnonymousTianyancha:
                 else:
                     last_error = ProviderError(redact_proxy_error(exc))
                 if is_proxy_protocol and failed_route and len(self._proxy_routes) > 1:
-                    cooldown_egress(failed_route, PROXY_PROTOCOL_COOLDOWN_SECONDS)
+                    delay = record_proxy_protocol_cooldown(failed_route)
                     logger.warning(
-                        "tyc_proxy_protocol_cooldown route=%s error=%s",
+                        "tyc_proxy_protocol_cooldown route=%s error=%s cooldown_seconds=%s",
                         redact_proxy_url(failed_route),
                         type(exc).__name__,
+                        delay,
                     )
                 if (
                     path == INVEST_URL

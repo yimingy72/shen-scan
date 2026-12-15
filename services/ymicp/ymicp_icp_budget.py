@@ -67,6 +67,16 @@ async def configured_proxy(request, proxy):
     return row["id"]
 
 
+async def _apply_rate_limit_cooldown(limiter, scope: str | None, delay: float) -> None:
+    """Cool only the offending proxy scope in proxy-pool mode; cool global only for direct egress."""
+    if scope and scope.startswith("proxy:"):
+        await limiter.cooldown(scope, delay)
+        return
+    await limiter.cooldown(None, delay)
+    if scope:
+        await limiter.cooldown(scope, delay)
+
+
 async def execute_with_budget(request, proxy, session_key, operation):
     proxy_id = await configured_proxy(request, proxy)
     scope = f"proxy:{proxy_id}"
@@ -91,8 +101,7 @@ async def execute_with_budget(request, proxy, session_key, operation):
             "upstream_code": (result or {}).get("code"),
             "upstream_message": " ".join(detail.split())[:300],
         }, ensure_ascii=False))
-        await limiter.cooldown(None, delay)
-        await limiter.cooldown(scope, delay)
+        await _apply_rate_limit_cooldown(limiter, scope, delay)
         parsed = urlsplit(proxy)
         # A business 429 is an upstream throttle, not a broken proxy: record
         # the cooldown note only. ``enabled``, ``status`` and ``failure_count``

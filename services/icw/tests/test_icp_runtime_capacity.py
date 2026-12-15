@@ -204,7 +204,7 @@ async def test_activation_retry_is_bounded_and_respects_retry_after(monkeypatch)
         probe_calls[route] += 1
         if route == "http://b.test:8080":
             probe_times.append(asyncio.get_running_loop().time())
-            raise IcpProxyCooling(0.05)
+            raise ProxyPoolError("代理访问工信部超时")
 
     async def fetch(client, name, page, **kwargs):
         route = kwargs.get("route_proxy")

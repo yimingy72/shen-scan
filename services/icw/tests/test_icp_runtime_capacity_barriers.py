@@ -245,7 +245,7 @@ async def test_transient_attempt_budget_survives_same_identity_remove_readd(monk
             calls += 1
             if calls == 1:
                 first_probe.set()
-            raise IcpProxyCooling(0.05)
+            raise ProxyPoolError("代理连接超时")
 
     async def fetch(client, name, page, **kwargs):
         if not first_started.is_set():
