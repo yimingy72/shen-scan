@@ -6,7 +6,13 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from aiohttp import ClientConnectionError, ClientHttpProxyError, web
+from aiohttp import (
+    ClientHttpProxyError,
+    ClientOSError,
+    ConnectionTimeoutError,
+    ServerDisconnectedError,
+    web,
+)
 
 try:
     import aiohttp_socks as _aiohttp_socks
@@ -53,10 +59,13 @@ def _valid_proxy_url(value: str) -> bool:
 
 
 def _build_proxy_transport_errors():
-    # Exclude bare TimeoutError so outer asyncio.timeout() still maps to 504.
+    # Exclude bare TimeoutError / SocketTimeoutError so slow upstream reads
+    # map to timeout/page errors rather than dead-proxy 502 eviction.
     candidates = [
-        ClientConnectionError,
+        ClientOSError,
         ClientHttpProxyError,
+        ServerDisconnectedError,
+        ConnectionTimeoutError,
         ConnectionError,
     ]
     for mod, names in (
@@ -265,7 +274,9 @@ async def geturl(request):
             except IcpProxyCooling as exc:
                 return {"code": 503, "proxy_cooling": True, "retry_after": exc.delay, "message": str(exc)}
             except Exception as exc:
-                if _is_proxy_transport_error(exc) or isinstance(exc, OSError):
+                if _is_proxy_transport_error(exc) or (
+                    isinstance(exc, OSError) and not isinstance(exc, TimeoutError)
+                ):
                     logger.warning("ICP 代理连接传输失败: %s", type(exc).__name__)
                     return {"code": 502, "proxy_connect_error": True, "message": _proxy_error_detail(exc)}
                 logger.exception("ICP 代理配置或共享限流失败")

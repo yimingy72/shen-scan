@@ -24,6 +24,8 @@ from app.proxy_pool import (
     PROXY_PROTOCOL_ERRORS,
     RETRYABLE_TRANSPORT_ERRORS,
     ProxyPoolError,
+    redact_proxy_error,
+    redact_proxy_url,
     require_proxy_urls,
 )
 
@@ -1657,15 +1659,15 @@ class AnonymousTianyancha:
                 if isinstance(exc, ProviderError):
                     last_error = exc
                 elif is_proxy_protocol:
-                    detail = str(exc) or type(exc).__name__
+                    detail = redact_proxy_error(exc)
                     last_error = ProviderError(f"代理协议异常（{type(exc).__name__}）：{detail}")
                 else:
-                    last_error = ProviderError(str(exc) or type(exc).__name__)
+                    last_error = ProviderError(redact_proxy_error(exc))
                 if is_proxy_protocol and failed_route and len(self._proxy_routes) > 1:
                     cooldown_egress(failed_route, PROXY_PROTOCOL_COOLDOWN_SECONDS)
                     logger.warning(
                         "tyc_proxy_protocol_cooldown route=%s error=%s",
-                        failed_route,
+                        redact_proxy_url(failed_route),
                         type(exc).__name__,
                     )
                 if (

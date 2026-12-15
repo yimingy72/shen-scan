@@ -223,12 +223,15 @@ class ProxyConnectError(RuntimeError):
 
 
 def _build_proxy_connect_errors():
+    # Exclude bare TimeoutError / SocketTimeoutError so slow upstream read
+    # timeouts are not misclassified as dead proxy connections (HTTP 502).
     candidates = [
         ProxyConnectError,
-        aiohttp.ClientConnectionError,
+        aiohttp.ClientOSError,
         aiohttp.ClientHttpProxyError,
-        OSError,
-        TimeoutError,
+        aiohttp.ServerDisconnectedError,
+        aiohttp.ConnectionTimeoutError,
+        ConnectionError,
     ]
     for mod, names in (
         (_aiohttp_socks, ("ProxyError", "ProxyConnectionError", "ProxyTimeoutError", "SocksError", "SocksConnectionError")),

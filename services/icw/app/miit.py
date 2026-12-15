@@ -1540,6 +1540,7 @@ class _IcpProxyPoolScheduler:
             delay = 0.0
             recovery: list[int] = []
             sweep = False
+            mixed_probe_lanes: list[int] = []
             async with self.condition:
                 now = asyncio.get_running_loop().time()
                 active_egresses = [
@@ -1638,23 +1639,65 @@ class _IcpProxyPoolScheduler:
                 if delay <= 0:
                     recovery = [i for i in range(len(self.routes)) if self._probe_due(i, now)]
                     if self.live_egress_count() == 0:
-                        # No exit is routable: every one is dead from connection-
-                        # level failures. A pool-wide "dead" is still far more
-                        # often a transient (an adapter blip, a network outage)
-                        # than 70 broken proxies, so re-probe the whole pool
-                        # synchronously once before failing the run. The probe is
-                        # cheap: TCP + one homepage per exit, 20 concurrent, so 70
-                        # exits take about 20s. Further sweeps follow the normal
-                        # exponential recovery cadence, so 2547 queued companies do
-                        # not each re-probe the pool.
-                        if self.recovery_swept and not recovery:
-                            raise self._unavailable_error()
-                        if self._begin_recovery_sweep():
-                            sweep = True
+                        dead_lanes = self._one_lane_per_egress()
+                        if dead_lanes:
+                            # No exit is routable: every one is dead from connection-
+                            # level failures. A pool-wide "dead" is still far more
+                            # often a transient (an adapter blip, a network outage)
+                            # than 70 broken proxies, so re-probe the whole pool
+                            # synchronously once before failing the run.
+                            if self.recovery_swept and not recovery:
+                                raise self._unavailable_error()
+                            if self._begin_recovery_sweep():
+                                sweep = True
+                            else:
+                                await self.condition.wait()
+                                continue
                         else:
-                            await self.condition.wait()
-                            continue
-                    if not recovery and not sweep:
+                            # All active exits are in page_failure_isolated | rate_limit_isolated.
+                            # Never busy-loop on an empty dead_lanes list: probe due
+                            # page-isolated exits, release expired exits, or sleep until
+                            # the earliest cooldown expires.
+                            ready_page_isolated = [
+                                b for b in active_egresses
+                                if b in self.page_failure_isolated
+                                and max(self.cooldown_until[b], self.next_request_at[b]) <= now
+                            ]
+                            if ready_page_isolated:
+                                if self.probe_available:
+                                    if self._begin_recovery_sweep():
+                                        target_budgets = set(ready_page_isolated)
+                                        seen_budgets: set[int] = set()
+                                        for idx, b in enumerate(self.budget_indices):
+                                            if b in target_budgets and b not in seen_budgets:
+                                                seen_budgets.add(b)
+                                                mixed_probe_lanes.append(idx)
+                                    else:
+                                        await self.condition.wait()
+                                        continue
+                                else:
+                                    budget = ready_page_isolated[0]
+                                    self.page_failure_isolated.discard(budget)
+                                    self.health[budget].consecutive_page_failures = 0
+                                    self.health[budget].state = "suspect"
+                                    continue
+                            else:
+                                ready_rate_isolated = [
+                                    b for b in active_egresses
+                                    if b in self.rate_limit_isolated
+                                    and max(self.cooldown_until[b], self.next_request_at[b]) <= now
+                                ]
+                                if ready_rate_isolated:
+                                    budget = ready_rate_isolated[0]
+                                    self.rate_limit_isolated.discard(budget)
+                                    self.rate_limit_strikes[budget] = 0
+                                    continue
+                                delay = min(
+                                    max(self.cooldown_until[b], self.next_request_at[b]) - now
+                                    for b in active_egresses
+                                )
+                                self.changed.clear()
+                    if not recovery and not sweep and not mixed_probe_lanes and delay <= 0:
                         wait_for = min(
                             (
                                 ready_at - now
@@ -1675,6 +1718,27 @@ class _IcpProxyPoolScheduler:
                             continue
                         delay = wait_for
                         self.changed.clear()
+            if mixed_probe_lanes:
+                probed_budgets = {self.budget_indices[idx] for idx in mixed_probe_lanes}
+                try:
+                    await self._probe_indices(mixed_probe_lanes)
+                finally:
+                    async with self.condition:
+                        after_now = asyncio.get_running_loop().time()
+                        for budget in probed_budgets:
+                            if (
+                                budget in self.page_failure_isolated
+                                and self.health[budget].state != "dead"
+                            ):
+                                self.health[budget].probe_failures += 1
+                                self.cooldown_until[budget] = max(
+                                    self.cooldown_until[budget],
+                                    after_now + self._recovery_delay(self.health[budget]),
+                                )
+                        self.recovery_sweep_running = False
+                        self.condition.notify_all()
+                        self.changed.set()
+                continue
             if sweep:
                 # Probing performs network I/O; never hold the condition lock.
                 probed = 0
@@ -1791,6 +1855,14 @@ class _IcpProxyPoolScheduler:
                             and self.live_egress_count() > 1
                         ):
                             self.page_failure_isolated.add(budget)
+                            if self.pause_seconds > 0:
+                                isolate_cool = min(
+                                    ICP_PAGE_FAILURE_COOLDOWN_MAX_SECONDS,
+                                    self.pause_seconds * 2,
+                                )
+                                self.cooldown_until[budget] = max(
+                                    self.cooldown_until[budget], now + isolate_cool
+                                )
                             log.warning("icp_egress_page_isolated=%s", json.dumps({
                                 "route": redact_proxy_url(self.egresses[budget]),
                                 "consecutive_page_failures": page_failures,
@@ -2935,44 +3007,61 @@ async def _collect_icp_from_queue(
                                         request_route_index, exc.delay
                                     )
                                 mark_company_failed_route(request_route_index)
-                                has_other_healthy = (
-                                    scheduler_is_pool
-                                    and proxy_pool_scheduler.live_egress_count() > 1
-                                    and proxy_pool_scheduler.next_cooling_wait() <= 0
+                                active_non_dead = (
+                                    [
+                                        b for b in proxy_pool_scheduler._budgets()
+                                        if b not in proxy_pool_scheduler.retired
+                                        and proxy_pool_scheduler.health[b].state != "dead"
+                                    ]
+                                    if scheduler_is_pool
+                                    else []
                                 )
-                                if has_other_healthy:
-                                    company_route_index = None
-                                    if (
-                                        page_proxy_retries < ICP_PROXY_ERROR_RETRIES
-                                        and any(
-                                            proxy_pool_scheduler._ready(i, _loop_time())
-                                            for i in range(len(proxy_pool_scheduler.routes))
+                                cooling_wait = (
+                                    proxy_pool_scheduler.next_cooling_wait()
+                                    if scheduler_is_pool
+                                    else 0.0
+                                )
+                                if scheduler_is_pool and len(active_non_dead) > 1:
+                                    if cooling_wait <= 0 and proxy_pool_scheduler.live_egress_count() > 0:
+                                        company_route_index = None
+                                        if (
+                                            page_proxy_retries < ICP_PROXY_ERROR_RETRIES
+                                            and any(
+                                                proxy_pool_scheduler._ready(i, _loop_time())
+                                                for i in range(len(proxy_pool_scheduler.routes))
+                                            )
+                                        ):
+                                            page_proxy_retries += 1
+                                            continue
+                                        return _failure(
+                                            name,
+                                            started,
+                                            attempted_pages,
+                                            str(exc),
+                                            retryable=True,
+                                            error_origin=exc.error_origin,
+                                            upstream_429=True,
                                         )
-                                    ):
-                                        page_proxy_retries += 1
-                                        continue
-                                    return _failure(
-                                        name,
-                                        started,
-                                        attempted_pages,
-                                        str(exc),
-                                        retryable=True,
-                                        error_origin=exc.error_origin,
-                                        upstream_429=True,
+                                    pause_delay = (
+                                        min(exc.delay, cooling_wait)
+                                        if cooling_wait > 0
+                                        else exc.delay
                                     )
+                                else:
+                                    pause_delay = exc.delay
                                 loop = asyncio.get_running_loop()
                                 if loop.time() >= pause_until:
                                     pause_count += 1
-                                pause_until = max(pause_until, loop.time() + exc.delay)
+                                pause_until = max(pause_until, loop.time() + pause_delay)
                                 pause_exhausted = pause_count > ICP_RATE_LIMIT_MAX_PAUSES
                                 _icp_cooldowns[loop] = max(
-                                    _icp_cooldowns.get(loop, 0.0), loop.time() + exc.delay
+                                    _icp_cooldowns.get(loop, 0.0), loop.time() + pause_delay
                                 )
                                 log.warning("icp_task_pause=%s", json.dumps({
                                     "run_id": str(run_id),
                                     "company": name,
                                     "pause_count": pause_count,
-                                    "retry_after": exc.delay,
+                                    "retry_after": pause_delay,
                                     "resume": not pause_exhausted,
                                     "error_origin": exc.error_origin,
                                     "upstream": True,
@@ -3258,6 +3347,7 @@ async def _collect_icp_from_queue(
                 tested: set[str] = set()
                 activation_running: set[str] = set()
                 probe_passed_routes: set[str] = set()
+                healthy_activated_routes: set[str] = set()
                 probe_failed_routes: dict[str, BaseException | None] = {}
                 deferred_fallback_routes: dict[str, tuple[str, int]] = {}
                 # Keyed by (route, budget scope): a normal refresh/remove/readd
@@ -3505,8 +3595,9 @@ async def _collect_icp_from_queue(
                                     note_activation_failure(route, token, failure)
                                     return
                                 probe_failed_routes[route] = failure
-                                deferred_fallback_routes[route] = token
-                                if len(route_proxies) > 1:
+                                if _activation_failure_is_retryable(failure):
+                                    deferred_fallback_routes[route] = token
+                                if len(route_proxies) > 1 or not _activation_failure_is_retryable(failure):
                                     note_activation_failure(route, token, failure)
                                     return
                                 # Single-route fallback: keep the verified exit
@@ -3542,6 +3633,7 @@ async def _collect_icp_from_queue(
                                         if await proxy_pool_scheduler.activate_route(
                                             route, token
                                         ):
+                                            healthy_activated_routes.add(route)
                                             slot_event.set()
 
                                 skip_route = lambda value: not proxy_pool_scheduler.is_live_route(value)
@@ -3565,7 +3657,9 @@ async def _collect_icp_from_queue(
                                     and (warmup_summary.get("warmed", 0) + warmup_summary.get("reused", 0)) == 0
                                     and warmup_summary.get("failed", 0) > 0
                                 ):
-                                    probe_failed_routes.setdefault(route, ProxyPoolError("ICP 入口预热失败"))
+                                    probe_passed_routes.discard(route)
+                                    healthy_activated_routes.discard(route)
+                                    probe_failed_routes[route] = ProxyPoolError("ICP 入口预热失败")
                                     deferred_fallback_routes[route] = token
                                     if len(route_proxies) > 1:
                                         note_activation_failure(
@@ -3579,6 +3673,7 @@ async def _collect_icp_from_queue(
                             return
                         if not await proxy_pool_scheduler.activate_route(route, token):
                             return
+                        healthy_activated_routes.add(route)
                         deferred_fallback_routes.pop(route, None)
                         slot_event.set()
                         tested.add(route)
@@ -3643,6 +3738,7 @@ async def _collect_icp_from_queue(
                                 demand
                                 and not proxy_pool_scheduler.active_lanes
                                 and proxy_pool_scheduler.active == 0
+                                and not healthy_activated_routes
                                 and not probe_passed_routes
                                 and deferred_fallback_routes
                                 and all(
