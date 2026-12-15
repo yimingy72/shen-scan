@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Alert, App as AntApp, Button, Popconfirm, Space, Tag } from 'antd'
+import { App as AntApp, Button, Popconfirm, Space, Tag, Tooltip } from 'antd'
 import {
   ArrowLeftOutlined,
   DownloadOutlined,
+  ExclamationCircleOutlined,
   SendOutlined,
   StopOutlined,
 } from '@ant-design/icons'
@@ -12,6 +13,7 @@ import { exportPlan, exportQuery, exportSubdomains } from './icwExport'
 import {
   formatIcwDate,
   formatIcwDuration,
+  formatIntelNotice,
   formatPercent,
   isTerminalIcwStatus,
   providerLabel,
@@ -48,6 +50,7 @@ export function IntelTaskDetailPage({
 }) {
   const { message } = AntApp.useApp()
   const [busy, setBusy] = useState(false)
+  const [noticesExpanded, setNoticesExpanded] = useState(false)
   const [sendToScanSource, setSendToScanSource] = useState<SendToScanSource | null>(null)
   const stream = useIntelTaskStream(icw, kind, id, active)
   const { run, query, results, pipeline, connection, error, reload } = stream
@@ -60,7 +63,16 @@ export function IntelTaskDetailPage({
 
   const notes = useMemo(() => {
     const raw = [activeRun?.error?.trim(), ...(query?.source_errors ?? []).map((item) => item.trim())]
-    return [...new Set(raw.filter((item): item is string => Boolean(item)))]
+    const seen = new Set<string>()
+    const formatted: Array<{ summary: string; raw: string }> = []
+    for (const item of raw) {
+      if (!item) continue
+      const parsed = formatIntelNotice(item)
+      if (!parsed.summary || seen.has(parsed.summary)) continue
+      seen.add(parsed.summary)
+      formatted.push({ summary: parsed.summary, raw: parsed.raw })
+    }
+    return formatted
   }, [activeRun?.error, query?.source_errors])
 
   const backLabel = kind === 'collection' ? '返回 ICP 查询' : '返回子域名收集'
@@ -239,13 +251,33 @@ export function IntelTaskDetailPage({
       <LoadError error={error} retry={reload} />
 
       {notes.length > 0 && (
-        <Alert
-          className="inline-alert"
-          type="warning"
-          showIcon
-          title="任务说明"
-          description={notes.join('；')}
-        />
+        <div className={`intel-notice-bar${noticesExpanded ? ' expanded' : ''}`} role="status">
+          <div className="intel-notice-main">
+            <ExclamationCircleOutlined className="intel-notice-icon" />
+            <Tooltip title={notes[0].raw !== notes[0].summary ? `${notes[0].summary}（原始：${notes[0].raw}）` : notes[0].summary}>
+              <span className="intel-notice-text">{notes[0].summary}</span>
+            </Tooltip>
+            {notes.length > 1 && (
+              <button
+                type="button"
+                className="intel-notice-toggle"
+                onClick={() => setNoticesExpanded((prev) => !prev)}
+              >
+                {noticesExpanded ? '收起' : `展开全部 (${notes.length})`}
+              </button>
+            )}
+          </div>
+          {noticesExpanded && notes.length > 1 && (
+            <ul className="intel-notice-list">
+              {notes.map((item, idx) => (
+                <li key={`${idx}-${item.summary}`} title={item.raw}>
+                  <span>{item.summary}</span>
+                  {item.raw !== item.summary && <span className="intel-notice-raw">{item.raw}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {!activeRun && !error && <PageSkeleton />}
