@@ -59,6 +59,125 @@ export function formatDurationMs(milliseconds?: number | null): string {
   return remainder ? `${minutes} 分 ${remainder} 秒` : `${minutes} 分钟`
 }
 
+export function formatCompactDurationMs(milliseconds?: number | null): string {
+  if (milliseconds == null || !Number.isFinite(milliseconds) || milliseconds <= 0) return '0s'
+  if (milliseconds < 1000) return '<1s'
+  const seconds = Math.round(milliseconds / 1000)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  const remainder = seconds % 60
+  return remainder ? `${minutes}m${remainder}s` : `${minutes}m`
+}
+
+export interface FormattedIntelNotice {
+  summary: string
+  raw: string
+  source?: string
+}
+
+const INTEL_NOTICE_RULES: Array<{
+  pattern: RegExp
+  code: (match: RegExpMatchArray) => string | null
+  message: (prefix: string, code: string | null) => string
+}> = [
+  {
+    pattern: /(Malformed reply|RemoteProtocolError|InvalidHTTP|BadStatusLine|protocol error)/i,
+    code: (m) => m[1],
+    message: (prefix, code) =>
+      `${prefix}代理返回异常响应${code ? `（${code}）` : ''}，部分分页未完成`,
+  },
+  {
+    pattern: /(ConnectTimeout(?:Error)?|timed out connecting)/i,
+    code: (m) => (/ConnectTimeout/i.test(m[1]) ? 'ConnectTimeout' : null),
+    message: (prefix, code) =>
+      `${prefix}连接目标或代理超时${code ? `（${code}）` : ''}，可稍后补查`,
+  },
+  {
+    pattern: /(ReadTimeout(?:Error)?|timed out reading)/i,
+    code: (m) => (/ReadTimeout/i.test(m[1]) ? 'ReadTimeout' : null),
+    message: (prefix, code) =>
+      `${prefix}等待上游响应超时${code ? `（${code}）` : ''}，部分数据未拉取完整`,
+  },
+  {
+    pattern: /(ProxyError|Tunnel connection failed|SOCKS|407 Proxy|proxy_unavailable)/i,
+    code: (m) => (/ProxyError/i.test(m[1]) ? 'ProxyError' : null),
+    message: (prefix, code) =>
+      `${prefix}代理通道连接异常${code ? `（${code}）` : ''}，建议检查代理节点`,
+  },
+  {
+    pattern: /(ECONNREFUSED|ConnectionRefused|ConnectionReset|RemoteDisconnected|BrokenPipe)/i,
+    code: (m) => m[1],
+    message: (prefix, code) =>
+      `${prefix}网络连接被对端中断（${code}），部分查询未完成`,
+  },
+  {
+    pattern: /(429|Too Many Requests|rate\s*limit|cooldown|冷却)/i,
+    code: (m) => (/429/.test(m[1]) ? '429' : null),
+    message: (prefix, code) =>
+      `${prefix}触发上游频率限制或冷却${code ? `（${code}）` : ''}，部分请求已跳过`,
+  },
+  {
+    pattern: /(创宇盾|challenge|captcha|滑块|403 Forbidden|blocked)/i,
+    code: () => null,
+    message: (prefix) => `${prefix}触发风控拦截，部分页面未能完整获取`,
+  },
+  {
+    pattern: /(SSL|TLS|CERTIFICATE_VERIFY_FAILED)/i,
+    code: () => null,
+    message: (prefix) => `${prefix}TLS/证书握手失败，部分请求未完成`,
+  },
+  {
+    pattern: /\b(50[0-9]|5\d{2})\b/,
+    code: (m) => m[1],
+    message: (prefix, code) =>
+      `${prefix}上游服务返回异常状态（HTTP ${code}），可稍后重试`,
+  },
+  {
+    pattern: /(timeout|deadline|time budget)/i,
+    code: () => null,
+    message: (prefix) => `${prefix}查询超时或达到时间预算，已保留已获取结果`,
+  },
+]
+
+const ERROR_PREFIX_RE =
+  /^(?:[A-Z][A-Za-z0-9]*(?:Error|Exception|Timeout|Disconnected|Refused|Reset)|ReadTimeout|ConnectTimeout|HTTP)$/
+
+export function formatIntelNotice(rawNotice: string): FormattedIntelNotice {
+  const raw = rawNotice.trim()
+  if (!raw) return { summary: '', raw: '' }
+
+  let source: string | undefined
+  let body = raw
+  const prefixMatch = raw.match(/^([^\s:：]{1,24})\s*[:：]\s*(.+)$/)
+  if (
+    prefixMatch &&
+    !/^https?$/i.test(prefixMatch[1]) &&
+    !ERROR_PREFIX_RE.test(prefixMatch[1])
+  ) {
+    const candidate = prefixMatch[1].trim()
+    source = providerLabel(candidate)
+    body = prefixMatch[2].trim()
+  }
+  const prefix = source ? `${source}` : ''
+
+  for (const rule of INTEL_NOTICE_RULES) {
+    const match = body.match(rule.pattern) || raw.match(rule.pattern)
+    if (match) {
+      return {
+        summary: rule.message(prefix, rule.code(match)),
+        raw,
+        ...(source ? { source } : {}),
+      }
+    }
+  }
+
+  return {
+    summary: source ? `${source}：${body}` : raw,
+    raw,
+    ...(source ? { source } : {}),
+  }
+}
+
 export function formatPercent(value?: number | string | null, maximumFractionDigits = 2): string {
   if (value == null || value === '') return '—'
   const numeric = Number(value)
@@ -276,3 +395,16 @@ export function investmentTree(rows: InvestmentRow[]): InvestmentTreeRow[] {
   })
   return roots
 }
+
+export {
+  buildEquityTree,
+  collectSubtreeCompanyNames,
+  computeExpandedKeysForLevel,
+  filterEquityTree,
+  flattenEquityTree,
+  type EquityTreeBuildResult,
+  type EquityTreeFilterOptions,
+  type EquityTreeFilterResult,
+  type EquityTreeNode,
+  type FlatEquityTreeRow,
+} from './equityTree.js'

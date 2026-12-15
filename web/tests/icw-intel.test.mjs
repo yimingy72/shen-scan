@@ -9,8 +9,15 @@ import {
   safeExportFilename,
 } from '../../.cache/platform-auth-api/intel/icwExport.js'
 import {
+  buildEquityTree,
+  collectSubtreeCompanyNames,
+  computeExpandedKeysForLevel,
   filterAndSortInvestments,
+  filterEquityTree,
+  flattenEquityTree,
+  formatCompactDurationMs,
   formatHoldingPercent,
+  formatIntelNotice,
   investmentTree,
   isHoldingUnknown,
   parseDomains,
@@ -493,5 +500,143 @@ test('startIntelTaskStream sets connection to ended on initial 404/410 snapshot 
     assert.equal(errors.length, 1)
     assert.match(errors[0], /任务不存在或已被删除/)
   }
+})
+
+test('formatIntelNotice translates raw proxy/network errors into concise Chinese summaries and formats compact durations', () => {
+  const malformed = formatIntelNotice('天眼查: Malformed reply')
+  assert.match(malformed.summary, /天眼查代理返回异常响应（Malformed reply），部分分页未完成/)
+  assert.equal(malformed.raw, '天眼查: Malformed reply')
+
+  const remoteProto = formatIntelNotice('tianyancha: RemoteProtocolError: peer closed connection')
+  assert.match(remoteProto.summary, /天眼查代理返回异常响应（RemoteProtocolError），部分分页未完成/)
+
+  const connTimeout = formatIntelNotice('天眼查: ConnectTimeoutError on proxy')
+  assert.match(connTimeout.summary, /连接目标或代理超时（ConnectTimeout）/)
+
+  const readTimeout = formatIntelNotice('ReadTimeout: upstream took too long')
+  assert.match(readTimeout.summary, /等待上游响应超时（ReadTimeout）/)
+
+  const proxyErr = formatIntelNotice('ProxyError: tunnel connection failed')
+  assert.match(proxyErr.summary, /代理通道连接异常（ProxyError）/)
+
+  const rateLimit = formatIntelNotice('tianyancha: 429 Too Many Requests')
+  assert.match(rateLimit.summary, /触发上游频率限制或冷却（429）/)
+
+  const shield = formatIntelNotice('天眼查: 创宇盾拦截')
+  assert.match(shield.summary, /触发风控拦截/)
+
+  const passthrough = formatIntelNotice('部分企业已跳过补查')
+  assert.equal(passthrough.summary, '部分企业已跳过补查')
+
+  assert.equal(formatCompactDurationMs(0), '0s')
+  assert.equal(formatCompactDurationMs(450), '<1s')
+  assert.equal(formatCompactDurationMs(3200), '3s')
+  assert.equal(formatCompactDurationMs(95000), '1m35s')
+})
+
+test('buildEquityTree builds multi-level hierarchy from root company, prevents cycles, and aggregates ICP counts', () => {
+  const investments = [
+    { parent_name: '中国烟草总公司', child_name: '云南中烟工业有限责任公司', holding_percent: 100, depth: 1, source: 'tianyancha' },
+    { parent_name: '中国烟草总公司', child_name: '上海烟草集团有限责任公司', holding_percent: 100, depth: 1, source: 'tianyancha' },
+    { parent_name: '云南中烟工业有限责任公司', child_name: '红塔烟草（集团）有限责任公司', holding_percent: 100, depth: 2, source: 'tianyancha' },
+    { parent_name: '红塔烟草（集团）有限责任公司', child_name: '云南烟草物流有限公司', holding_percent: 60, depth: 3, source: 'tianyancha' },
+    // Cycle back to parent and root
+    { parent_name: '红塔烟草（集团）有限责任公司', child_name: '中国烟草总公司', holding_percent: 5, depth: 3, source: 'tianyancha' },
+    { parent_name: '云南烟草物流有限公司', child_name: '红塔烟草（集团）有限责任公司', holding_percent: 10, depth: 4, source: 'tianyancha' },
+    // Shared/cross-holding node
+    { parent_name: '上海烟草集团有限责任公司', child_name: '云南烟草物流有限公司', holding_percent: 40, depth: 2, source: 'tianyancha' },
+  ]
+  const icpRecords = [
+    { unit_name: '中国烟草总公司', main_licence: '京1', service_licence: '京1-1', domain: 'tobacco.gov.cn', nature_name: '企业', update_time: '2026-01-01', source: 'miit' },
+    { unit_name: '云南中烟工业有限责任公司', main_licence: '滇1', service_licence: '滇1-1', domain: 'ynzy.com', nature_name: '企业', update_time: '2026-01-01', source: 'miit' },
+    { unit_name: '云南中烟工业有限责任公司', main_licence: '滇1', service_licence: '滇1-2', domain: 'ynzy.cn', nature_name: '企业', update_time: '2026-01-01', source: 'miit' },
+    { unit_name: '云南中烟工业有限责任公司', main_licence: '滇1', service_licence: '滇1-3', domain: 'ynzy.cn', nature_name: '企业', update_time: '2026-01-01', source: 'miit' },
+  ]
+
+  const built = buildEquityTree(investments, { rootName: '中国烟草总公司', icpRecords })
+  assert.equal(built.roots.length, 1)
+  const root = built.roots[0]
+  assert.equal(root.isRoot, true)
+  assert.equal(root.name, '中国烟草总公司')
+  assert.equal(root.icpDomainCount, 1)
+  assert.equal(root.directChildCount, 2)
+  assert.equal(built.cycleCount >= 1, true)
+
+  const ynzy = root.children.find((c) => c.name === '云南中烟工业有限责任公司')
+  assert.ok(ynzy)
+  assert.equal(ynzy.depth, 1)
+  assert.equal(ynzy.icpDomainCount, 2) // deduplicated ynzy.com + ynzy.cn
+  const hongta = ynzy.children.find((c) => c.name === '红塔烟草（集团）有限责任公司')
+  assert.ok(hongta)
+  assert.equal(hongta.depth, 2)
+  const cycleToRoot = hongta.children.find((c) => c.name === '中国烟草总公司')
+  assert.ok(cycleToRoot)
+  assert.equal(cycleToRoot.isCycle, true)
+  assert.equal(cycleToRoot.children.length, 0)
+
+  // Subtree names collection
+  const subtreeNames = collectSubtreeCompanyNames(ynzy)
+  assert.ok(subtreeNames.includes('云南中烟工业有限责任公司'))
+  assert.ok(subtreeNames.includes('红塔烟草（集团）有限责任公司'))
+})
+
+test('filterEquityTree auto-expands matched paths and flattenEquityTree scales cleanly to 1,250+ nodes', () => {
+  const largeInvestments = []
+  // 25 level-1 subsidiaries * 50 level-2 subsidiaries = 1,275 investment edges!
+  for (let i = 1; i <= 25; i++) {
+    const l1 = `省级烟草公司-${i}`
+    largeInvestments.push({
+      parent_name: '中国烟草总公司',
+      child_name: l1,
+      holding_percent: i <= 15 ? 100 : 40,
+      depth: 1,
+      source: 'tianyancha',
+    })
+    for (let j = 1; j <= 50; j++) {
+      largeInvestments.push({
+        parent_name: l1,
+        child_name: j === 25 && i === 18 ? '目标烟草数字科技公司' : `${l1}-下属企业-${j}`,
+        holding_percent: j % 2 === 0 ? 100 : 51,
+        depth: 2,
+        source: 'tianyancha',
+      })
+    }
+  }
+
+  const start = performance.now()
+  const built = buildEquityTree(largeInvestments, { rootName: '中国烟草总公司' })
+  assert.equal(built.totalNodes, 1276)
+  assert.equal(built.maxDepth, 2)
+
+  // Level-1 default expansion only exposes root + 25 level-1 nodes = 26 rows
+  const level1Keys = computeExpandedKeysForLevel(built.roots, 1)
+  const level1Rows = flattenEquityTree(built.roots, level1Keys)
+  assert.equal(level1Rows.length, 26)
+  assert.deepEqual(level1Rows[1].guides, [])
+  assert.equal(level1Rows[1].isLast, false)
+  assert.equal(level1Rows[25].isLast, true)
+
+  // Keyword search auto-expands path to deep match & highlights match
+  const searched = filterEquityTree(built.roots, { term: '数字科技' })
+  assert.equal(searched.matchedCount, 1)
+  const searchRows = flattenEquityTree(searched.roots, searched.autoExpandKeys, searched.matchedKeys)
+  assert.equal(searchRows.length, 3) // root -> 省级烟草公司-18 -> 目标烟草数字科技公司
+  assert.equal(searchRows[0].node.name, '中国烟草总公司')
+  assert.equal(searchRows[1].node.name, '省级烟草公司-18')
+  assert.equal(searchRows[2].node.name, '目标烟草数字科技公司')
+  assert.equal(searchRows[2].matched, true)
+  assert.deepEqual(searchRows[2].guides, [false]) // parent 18 is last in filtered list
+
+  // Full expand of 1,276 nodes flattens fast (<100ms)
+  const allKeys = computeExpandedKeysForLevel(built.roots, Infinity)
+  const allRows = flattenEquityTree(built.roots, allKeys)
+  assert.equal(allRows.length, 1276)
+  const elapsed = performance.now() - start
+  assert.ok(elapsed < 500, `expected <500ms for 1,276-node build+filter+flatten, got ${elapsed}ms`)
+
+  // Holding >=51% filter
+  const controlOnly = filterEquityTree(built.roots, { holdingFilter: '51' })
+  assert.ok(controlOnly.roots.length === 1)
+  assert.equal(controlOnly.roots[0].children.length, 25) // all 25 branches have >=51% level-2 nodes
 })
 

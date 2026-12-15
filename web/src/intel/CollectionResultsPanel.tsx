@@ -18,11 +18,11 @@ import { CopyValue, LoadError, NoData, Status, number } from '../ui'
 import { useDebouncedValue } from '../useLoad'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
+import { EquityTreeView } from './EquityTreeView'
 import {
   filterAndSortInvestments,
   formatHoldingPercent,
   icpRowKey,
-  investmentTree,
   isHoldingUnknown,
   isTerminalIcwStatus,
   sourceTags,
@@ -429,28 +429,35 @@ export function CollectionResultsPanel({
     [query.unknown_holding_percent_count, query.investments],
   )
 
-  const treeData = useMemo(
-    () => (tree ? investmentTree(filteredInvestments) : []),
-    [tree, filteredInvestments],
-  )
+  const handleTreeSendToScan = (rows: IcpRow[], selectionLabel: string) => {
+    const source: SendToScanSource = {
+      kind: 'collection',
+      runId: query.run.id,
+      title: query.run.keyword || '企业采集任务',
+      icpRecords: rows,
+      selectionLabel,
+    }
+    if (onSendToScan) onSendToScan(source)
+    else setLocalSendSource(source)
+  }
 
   const investmentColumns: TableProps<InvestmentRow>['columns'] = [
     {
-      title: tree ? '被投企业 / 股权层级' : '投资方',
-      dataIndex: tree ? 'child_name' : 'parent_name',
-      key: tree ? 'child_name' : 'parent_name',
+      title: '投资方',
+      dataIndex: 'parent_name',
+      key: 'parent_name',
       width: 260,
-      sorter: !tree,
-      sortOrder: investSort?.key === (tree ? 'child_name' : 'parent_name') ? investSort.order : null,
+      sorter: true,
+      sortOrder: investSort?.key === 'parent_name' ? investSort.order : null,
       render: (value: string) => <CopyValue value={value} />,
     },
     {
-      title: tree ? '投资方' : '被投企业',
-      dataIndex: tree ? 'parent_name' : 'child_name',
-      key: tree ? 'parent_name' : 'child_name',
+      title: '被投企业',
+      dataIndex: 'child_name',
+      key: 'child_name',
       width: 260,
-      sorter: !tree,
-      sortOrder: investSort?.key === (tree ? 'parent_name' : 'child_name') ? investSort.order : null,
+      sorter: true,
+      sortOrder: investSort?.key === 'child_name' ? investSort.order : null,
       render: (value: string) => <CopyValue value={value} />,
     },
     {
@@ -459,7 +466,7 @@ export function CollectionResultsPanel({
       key: 'holding_percent',
       width: 115,
       align: 'right',
-      sorter: !tree,
+      sorter: true,
       sortOrder: investSort?.key === 'holding_percent' ? investSort.order : null,
       render: (value: number | string | null | undefined, row) => {
         const unknown = isHoldingUnknown(row)
@@ -476,7 +483,7 @@ export function CollectionResultsPanel({
       key: 'depth',
       width: 80,
       align: 'right',
-      sorter: !tree,
+      sorter: true,
       sortOrder: investSort?.key === 'depth' ? investSort.order : null,
       render: (value: number) => <span className="mono">{value} 层</span>,
     },
@@ -555,15 +562,11 @@ export function CollectionResultsPanel({
   const total =
     tab === 'icp'
       ? filteredIcp.length
-      : tree
-        ? treeData.length
-        : filteredInvestments.length
+      : filteredInvestments.length
   const paged =
     tab === 'icp'
       ? filteredIcp.slice((page - 1) * size, page * size)
-      : tree
-        ? treeData.slice((page - 1) * size, page * size)
-        : filteredInvestments.slice((page - 1) * size, page * size)
+      : filteredInvestments.slice((page - 1) * size, page * size)
   const overDomainLimit = selectedDomains.length > 200
 
   const tabs: Array<{ key: 'investment' | 'icp' | 'subjects'; label: string }> = [
@@ -601,7 +604,7 @@ export function CollectionResultsPanel({
                   allowClear
                   prefix={<SearchOutlined />}
                   aria-label="搜索对外投资"
-                  placeholder="搜索投资方、被投企业或来源"
+                  placeholder={tree ? '搜索企业名或备案域名' : '搜索投资方、被投企业或来源'}
                   value={investKeyword}
                   onChange={(e) => {
                     setInvestKeyword(e.target.value)
@@ -728,34 +731,49 @@ export function CollectionResultsPanel({
           )}
 
           {tab === 'investment' ? (
-            <Table<InvestmentRow>
-              size="small"
-              key={tree ? 'investment-tree' : 'investment-flat'}
-              rowKey={(row) =>
-                'key' in row
-                  ? String((row as { key: unknown }).key)
-                  : [
-                      row.parent_name,
-                      row.child_name,
-                      row.depth,
-                      row.holding_percent ?? 'unknown',
-                    ].join('\0')
-              }
-              columns={investmentColumns}
-              dataSource={paged as InvestmentRow[]}
-              pagination={false}
-              scroll={{ x: 860 }}
-              onChange={(_, __, sorter) => {
-                const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter
-                setInvestSort(
-                  activeSorter?.order
-                    ? { key: String(activeSorter.columnKey), order: activeSorter.order }
-                    : null,
-                )
-                setPage(1)
-              }}
-              locale={{ emptyText: <NoData text="暂无符合条件的对外投资记录" /> }}
-            />
+            tree ? (
+              <EquityTreeView
+                investments={query.investments}
+                icpRecords={query.icp_records}
+                rootCompanyName={query.run.keyword}
+                term={investTerm}
+                holdingFilter={holdingFilter}
+                depthFilter={depthFilter}
+                onToggleControlOnly={(onlyControl) => {
+                  setHoldingFilter(onlyControl ? '51' : 'all')
+                  setPage(1)
+                }}
+                onSendToScan={handleTreeSendToScan}
+                onLaunchSubdomain={(domains) => onNewTask({ kind: 'subdomain', domains })}
+              />
+            ) : (
+              <Table<InvestmentRow>
+                size="small"
+                key="investment-flat"
+                rowKey={(row) =>
+                  [
+                    row.parent_name,
+                    row.child_name,
+                    row.depth,
+                    row.holding_percent ?? 'unknown',
+                  ].join('\0')
+                }
+                columns={investmentColumns}
+                dataSource={paged as InvestmentRow[]}
+                pagination={false}
+                scroll={{ x: 860 }}
+                onChange={(_, __, sorter) => {
+                  const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter
+                  setInvestSort(
+                    activeSorter?.order
+                      ? { key: String(activeSorter.columnKey), order: activeSorter.order }
+                      : null,
+                  )
+                  setPage(1)
+                }}
+                locale={{ emptyText: <NoData text="暂无符合条件的对外投资记录" /> }}
+              />
+            )
           ) : (
             <Table<IcpRow>
               size="small"
@@ -782,21 +800,23 @@ export function CollectionResultsPanel({
             />
           )}
 
-          <div className="table-pagination">
-            <span role="status">{number(total)} 条记录</span>
-            <Pagination
-              current={page}
-              pageSize={size}
-              total={total}
-              showSizeChanger
-              pageSizeOptions={[10, 20, 50, 100]}
-              onChange={(nextPage, nextSize) => {
-                setPage(size === nextSize ? nextPage : 1)
-                setSize(nextSize)
-              }}
-              size="small"
-            />
-          </div>
+          {!(tab === 'investment' && tree) && (
+            <div className="table-pagination">
+              <span role="status">{number(total)} 条记录</span>
+              <Pagination
+                current={page}
+                pageSize={size}
+                total={total}
+                showSizeChanger
+                pageSizeOptions={[10, 20, 50, 100]}
+                onChange={(nextPage, nextSize) => {
+                  setPage(size === nextSize ? nextPage : 1)
+                  setSize(nextSize)
+                }}
+                size="small"
+              />
+            </div>
+          )}
         </section>
       )}
       {!onSendToScan && (
