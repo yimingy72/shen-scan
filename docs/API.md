@@ -97,7 +97,7 @@ HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason
 | 路由族与路径 | 方法 | 说明 |
 |---|---|---|
 | `/api/icw/health` | `GET` | ICW 服务及 `SUBDOMAIN_CREDENTIALS_KEY` 可用性探活；未启用返回 `200 {"enabled":false,"status":"disabled"}` |
-| `/api/icw/overview` | `GET` | 信息收集总览统计、活跃任务快照、近期任务与代理池概要 |
+| `/api/icw/overview` | `GET` | 信息收集总览统计、活跃任务快照、近期任务与代理池概要（`proxies` 含 `icp_ready`/`tyc_ready`/`cn_ready`/`global_ready` 及 `manual_*`/`pool_*` 分组汇总） |
 | `/api/icw/history`、`/api/icw/history/batch-delete`、`/api/icw/icp-domain-runs` | `GET` / `POST` | 统一情报任务台账分页检索（`keyword`/`status`/`kind`）、批量删除与可用于子域名任务的 ICP 域名历史 |
 | `/api/icw/collection-runs`、`/api/icw/collection-runs/{id}`、`.../cancel`、`.../batch-delete` | `GET` / `POST` / `DELETE` | 创建、查询、取消与删除企业发现/股权穿透/ICP 备案异步任务 |
 | `/api/icw/collection-runs/{id}/results`、`.../progress`、`.../events` | `GET` | 分页股权/ICP 结果、阶段进度与 SSE 实时事件流（`delta` / `progress` / `done` / `error`） |
@@ -105,11 +105,33 @@ HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason
 | `/api/icw/queries`、`/api/icw/queries/{id}` | `POST` / `GET` | 同步执行企业查询及获取完整企业投资/ICP 结果快照（含事件游标） |
 | `/api/icw/subdomain-runs`、`/api/icw/subdomain-runs/{id}`、`.../cancel` | `GET` / `POST` / `DELETE` | 创建（手动域名或 `source_run_ids`，上限 200 主域名）、查询、取消与删除子域名任务 |
 | `/api/icw/subdomain-runs/{id}/results`、`.../sources`、`.../progress`、`.../events` | `GET` | 子域名分页结果（支持 `view=all\|web\|wildcard`、`http_alive=all\|alive\|dead`、`source`、`after_id`）、分源执行明细、阶段进度与 SSE 流（`result` / `progress` / `done` / `error`） |
-| `/api/icw/proxy-pool`、`/api/icw/proxy-pool/manual`、`/api/icw/proxy-pool/{id}`、`.../batch-delete`、`.../cleanup`、`.../probe` | `GET` / `POST` / `PATCH` / `DELETE` | 通用自动代理池列表筛选（`status`/`source`/`protocol`/`region`/`capability`/`keyword`）、手动入池、人工准入审批（`PATCH` `approved`）、探活与清理 |
-| `/api/icw/proxy-pool/queries`、`.../queries/{id}/run`、`/api/icw/proxy-pool/hunter/balance`、`/api/icw/proxy-pool/settings` | `GET` / `POST` / `PUT` / `DELETE` | Hunter 代理采集语法管理与运行、积分余额查询及代理池自动抓取/探活策略设置 |
-| `/api/icw/proxy-sources`、`.../refresh-all`、`.../{id}/refresh`、`/api/icw/proxy-source-runs` | `GET` / `PATCH` / `POST` | 代理开源聚合源启停/刷新周期配置、全量或单源刷新入队及采集运行历史 |
-| `/api/icw/settings`、`/api/icw/settings/manual-proxies/*`、`/api/icw/settings/subdomain-api` | `GET` / `POST` / `PUT` / `DELETE` | 代理与子域名 API 设置概览、ICP/天眼查手动代理增删改/批量导入/启停/测活（`tyc_ok`） |
+| `/api/icw/proxy-pool`、`/api/icw/proxy-pool/summary`、`/api/icw/proxy-pool/manual`、`/api/icw/proxy-pool/{id}`、`.../batch-delete`、`.../cleanup` | `GET` / `POST` / `PATCH` / `DELETE` | 通用自动代理池列表筛选（`status`/`source`/`protocol`/`region`/`capability`/`keyword`）、全池健康汇总（`icp_ok`/`tyc_ok`/`cn_ok`/`global_ok` 等）、手动入池、人工准入审批（`PATCH` `approved`）与清理 |
+| `/api/icw/proxy-pool/probe`、`/api/icw/proxy-pool/probe-all`、`/api/icw/proxy-pool/probe-status` | `POST` / `GET` | 通用代理池同步测活，以及全池后台异步测活（`probe-all` 或 `/probe` 传 `async_mode=true`/`probe_all=true` 返回 `202` + 单例防重入）与进度轮询 |
+| `/api/icw/proxy-pool/queries`、`.../queries/{id}/run`、`/api/icw/proxy-pool/hunter/balance`、`/api/icw/proxy-pool/settings` | `GET` / `POST` / `PUT` / `DELETE` | Hunter 代理采集语法管理与运行、积分余额查询及代理池运行时设置（含 `allow_direct_bootstrap`、`hunter_egress_mode`、`hunter_source_daily_max_points`） |
+| `/api/icw/proxy-sources`、`.../refresh-all`、`.../{id}/refresh`、`/api/icw/proxy-source-runs` | `GET` / `PATCH` / `POST` | 代理开源聚合源启停/刷新周期配置、全量或单源人工刷新（绕过退避冷却）及采集运行历史（终态含 `blocked` 与 `skipped_reasons`） |
+| `/api/icw/settings`、`/api/icw/settings/manual-proxies/*`（含 `probe-all`、`probe-status`）、`/api/icw/settings/subdomain-api` | `GET` / `POST` / `PUT` / `DELETE` | 代理与子域名 API 设置概览、ICP/天眼查手动代理增删改/批量导入/启停/单节点测活及后台异步全量测活与进度轮询 |
 | `/api/icw/settings/subdomain-sources`、`.../{id}`、`.../{id}/credentials`、`.../{id}/test`、`.../test-batch` | `GET` / `PATCH` / `DELETE` / `POST` | 37 源子域名配置中心：列表、按 `If-Match` 乐观锁更新 `enabled`/`proxy_mode`/`credentials`、清空凭据及单源/批量连通性与凭据测试 |
+
+### v2.3.0 代理池汇总、全量异步测活与采集终态契约
+
+1. **全池健康汇总（`GET /api/icw/proxy-pool/summary`）**：
+   - 返回 `ProxyPoolSummaryResponse`，聚合自动池与手动入口实时可用容量：
+     - 汇总计数：`total`、`routable`、`ready`、`cooling`、`probing`、`dead`、`disabled`、`icp_ok`、`cn_ok`、`tyc_ok`、`global_ok`；
+     - 分组明细：`manual_total`、`manual_ready`、`manual_icp_ok`、`manual_tyc_ok` 与 `pool_total`、`pool_active`、`pool_icp_ok`、`pool_tyc_ok`（同步在 `GET /api/icw/overview` 的 `proxies` 对象提供 `icp_ready`、`tyc_ready`、`cn_ready`、`global_ready` 及上述分组计数）。
+2. **后台异步全量测活与进度轮询**：
+   - **自动代理池**：`POST /api/icw/proxy-pool/probe-all`（可选筛选体 `ids`/`node_ids`、`status`、`source`、`protocol`、`region`、`capability`、`keyword`/`q`、`include_dead`）或 `POST /api/icw/proxy-pool/probe` 传入 `async_mode: true` / `probe_all: true`，均返回 HTTP **`202`** 与 `ProxyProbeStatusResponse`；状态查询调用 `GET /api/icw/proxy-pool/probe-status`。未传 `async_mode` 且 `probe_all=false` 时，`POST /api/icw/proxy-pool/probe` 保持同步返回 `ProxyPoolProbeResponse`（触发全局冷却时返回 `429`）。
+   - **手动代理**：`POST /api/icw/settings/manual-proxies/probe-all`（可选筛选体 `ids`、`status`、`protocol`、`keyword`/`q`）返回 HTTP **`202`**；状态查询调用 `GET /api/icw/settings/manual-proxies/probe-status`。
+   - **单例防重入与状态结构（`ProxyProbeStatusResponse`）**：同一 `scope`（`"pool"` 或 `"manual"`）同时只运行一个后台作业；若已有作业在运行，新触发请求直接返回当前作业快照并置 `already_running: true`。响应包含 `job_id`、`scope`、`status`（`idle | running | succeeded | failed | cancelled`）、`running`、`already_running`、`total`、`done`、`healthy`、`ok`、`failed`、`skipped`、`limited`、`started_at`、`finished_at`、`message`、`filters`。服务优雅关闭时将取消在途作业并收敛为 `cancelled`。
+3. **代理池运行时设置扩展（`GET/PUT /api/icw/proxy-pool/settings`）**：
+   - 新增 3 个持久化字段（对应迁移 `058_proxy_pool_runtime_options.sql`）：
+     - `allow_direct_bootstrap`（`boolean`，默认 `true`）：当自动/手动全球代理池为空时，是否允许对内置白名单 HTTPS 镜像（`follow_redirects=False`）直连冷启动拉取；
+     - `hunter_egress_mode`（`"proxy" | "direct"`，默认 `"proxy"`）：Hunter 采集请求走已验证国内代理或服务器直连；
+     - `hunter_source_daily_max_points`（`integer`，`0..500`，默认 `0`）：Hunter 渠道每日采集积分预算上限（`0` 表示禁用渠道消耗积分）。
+   - 当数据库中 `hunter_egress_mode` 或 `hunter_source_daily_max_points` 为 `NULL` 时，自动回退至进程环境变量默认值。
+4. **代理来源采集终态 `blocked` 与可读 `skipped_reasons`**：
+   - `GET /api/icw/proxy-source-runs`、`GET /api/icw/proxy-source-runs/{id}` 与 `GET /api/icw/proxy-sources` 新增 `blocked` 状态及结构化跳过原因：
+     - 常见 `skipped_reasons` 码：`automatic_budget_disabled`、`no_enabled_queries`、`source_cooldown`、`source_disabled`、`daily_budget_exhausted`、`no_hunter_key`、`query_not_due`、`blocked_or_rate_limited`、`bootstrap_direct_disabled`；
+     - 运行与来源视图同步提供可读中文 `reason_message` / `status_note` 及实际出口 `egress_used`（`proxy_pool` / `direct_bootstrap`）；人工通过 `POST /api/icw/proxy-sources/refresh-all` 或 `.../{id}/refresh` 触发（`trigger="manual"`）时绕过源退避冷却。
 
 ## Worker 维护
 
