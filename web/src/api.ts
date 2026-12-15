@@ -1,3 +1,5 @@
+import { SwrCache, type SwrFetchOptions } from './swrCache.js'
+
 export type WebScanOptions = { passive: boolean; active: boolean; js_dom: boolean; screenshot: boolean; fingerprint_mode?: string }
 export type ScanSpeed = { scan_speed_profile: 'safe' | 'fast-nomiss' | 'custom'; port_rate_pps: number; port_wait_seconds: number; http_rate_profile: 'safe' | 'fast-nomiss' }
 
@@ -316,8 +318,26 @@ export async function logoutSession(base = '/api'): Promise<void> {
   }).catch(() => undefined)
 }
 
+const cacheInvalidators = new Set<(prefixes: string[] | undefined) => void>()
+
+export function registerApiCacheInvalidator(fn: (prefixes: string[] | undefined) => void): () => void {
+  cacheInvalidators.add(fn)
+  return () => cacheInvalidators.delete(fn)
+}
+
+function domainPrefixesForPath(path: string): string[] | undefined {
+  if (path.startsWith('/auth')) return undefined
+  if (path.startsWith('/runs')) return ['/runs']
+  if (path.startsWith('/workers') || path.startsWith('/worker-pool') || path.startsWith('/cloud')) {
+    return ['/workers', '/worker-pool', '/cloud']
+  }
+  if (path.startsWith('/library')) return ['/library']
+  return [path.split('?')[0]]
+}
+
 export class ApiClient {
   private readonly lifetime = new AbortController()
+  private readonly cache = new SwrCache(120)
 
   constructor(
     private readonly base: string,
@@ -326,7 +346,23 @@ export class ApiClient {
 
   get signal() { return this.lifetime.signal }
 
-  dispose() { this.lifetime.abort() }
+  dispose() {
+    this.lifetime.abort()
+    this.cache.clear()
+  }
+
+  invalidateCache(prefixes?: string[]) {
+    if (!prefixes) {
+      this.cache.clear()
+    } else {
+      for (const prefix of prefixes) {
+        this.cache.invalidate(prefix)
+      }
+    }
+    for (const fn of cacheInvalidators) {
+      fn(prefixes)
+    }
+  }
 
   private async fetch(path: string, options: RequestInit, timeout: number) {
     const signal = AbortSignal.any([this.signal, options.signal ?? AbortSignal.timeout(timeout)])
@@ -399,15 +435,47 @@ export class ApiClient {
     return text
   }
 
-  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  private async execRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
     const text = await this.requestText(path, options)
     this.signal.throwIfAborted()
     options.signal?.throwIfAborted()
     try { return (text ? JSON.parse(text) : undefined) as T } catch { return undefined as T }
   }
 
+  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const method = (options.method || 'GET').toUpperCase()
+    if (method === 'GET' && options.cache !== 'no-store') {
+      return this.cache.dedupe(
+        `req:${path}`,
+        (sig) => this.execRequest<T>(path, { ...options, signal: sig }),
+        { signal: options.signal ?? undefined, cacheResult: false },
+      )
+    }
+    const result = await this.execRequest<T>(path, options)
+    if (method !== 'GET') {
+      this.invalidateCache(domainPrefixesForPath(path))
+    }
+    return result
+  }
+
+  peekCached<T>(path: string, ttlMs = 10_000, staleMs = 60_000) {
+    return this.cache.peek<T>(path, ttlMs, staleMs)
+  }
+
+  async requestCached<T>(path: string, options: SwrFetchOptions<T> = {}): Promise<T> {
+    return this.cache.fetch<T>(
+      path,
+      (sig) => this.execRequest<T>(path, { signal: sig }),
+      options,
+    )
+  }
+
   async snapshot<T>(path: string, signal: AbortSignal, previous?: Snapshot<T>): Promise<Snapshot<T>> {
-    const text = await this.requestText(path, { signal })
+    const text = await this.cache.dedupe(
+      `snap:${path}`,
+      (sig) => this.requestText(path, { signal: sig }),
+      { signal, cacheResult: false },
+    )
     this.signal.throwIfAborted()
     signal.throwIfAborted()
     return previous?.text === text ? previous : { text, data: JSON.parse(text) as T }

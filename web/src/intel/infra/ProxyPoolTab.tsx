@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type Key } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type Key } from 'react'
 import {
   Alert,
   App as AntApp,
@@ -37,6 +37,7 @@ import {
 } from '@ant-design/icons'
 import { CopyValue, LoadError, NoData, Status, number } from '../../ui'
 import { useDebouncedValue } from '../../useLoad'
+import { prefetchProxySettingsModal } from '../../prefetch'
 import type { OverviewResponse } from '../icwTypes'
 import { formatIcwShortTime } from '../icwFormatters'
 import {
@@ -56,9 +57,10 @@ import {
   startProxyProbePolling,
   summarizeProxyImport,
 } from './infraApi'
-import { ProxySettingsModal, type ProxySettingsSection } from './ProxySettingsModal'
+import type { ProxySettingsSection } from './ProxySettingsModal'
 import type {
   HunterQuery,
+  HunterQueryList,
   InfraSettingsResponse,
   ManualProxy,
   ManualProxyImportResponse,
@@ -70,6 +72,10 @@ import type {
   ProxyRegion,
   ProxySource,
 } from './infraTypes'
+
+const ProxySettingsModal = lazy(() =>
+  import('./ProxySettingsModal').then((m) => ({ default: m.ProxySettingsModal })),
+)
 
 type PoolOrigin = 'pool' | 'manual'
 
@@ -587,6 +593,7 @@ export function ProxyPoolTab({
   // Filters & pagination
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword.trim(), 200)
+  const deferredKeyword = useDeferredValue(debouncedKeyword)
   const [protocolFilter, setProtocolFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [sourceFilter, setSourceFilter] = useState('')
@@ -601,42 +608,137 @@ export function ProxyPoolTab({
   const [importTarget, setImportTarget] = useState<PoolOrigin | null>(null)
 
   const [localNonce, setLocalNonce] = useState(0)
+  const forceReloadRef = useRef(false)
   const reload = useCallback(() => {
+    forceReloadRef.current = true
     setLocalNonce((n) => n + 1)
     onRequestRefresh()
   }, [onRequestRefresh])
+
+  const poolQueryPath = useMemo(
+    () =>
+      infra.proxyPoolPath(
+        origin === 'pool'
+          ? {
+              status: statusFilter || undefined,
+              source: sourceFilter || undefined,
+              protocol: protocolFilter || undefined,
+              region: regionFilter || undefined,
+              capability: capabilityFilter || undefined,
+              keyword: debouncedKeyword || undefined,
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
+            }
+          : { limit: 1, offset: 0 },
+      ),
+    [
+      infra,
+      origin,
+      statusFilter,
+      sourceFilter,
+      protocolFilter,
+      regionFilter,
+      capabilityFilter,
+      debouncedKeyword,
+      pageSize,
+      page,
+    ],
+  )
 
   useEffect(() => {
     if (!active) return
     const controller = new AbortController()
     let mounted = true
-    setLoading(true)
+    const force = forceReloadRef.current
+    forceReloadRef.current = false
+
+    const cachedSettings = !force ? infra.peekSwr<InfraSettingsResponse>('/settings', 8_000, 60_000) : undefined
+    const cachedPool = !force ? infra.peekSwr<ProxyPoolNodeList>(poolQueryPath, 8_000, 60_000) : undefined
+    const cachedOv = !force ? infra.peekSwr<OverviewResponse>('/overview', 8_000, 60_000) : undefined
+    const cachedSum = !force ? infra.peekSwr<ProxyPoolSummary>('/proxy-pool/summary', 8_000, 60_000) : undefined
+    const cachedPs = !force ? infra.peekSwr<ProxyPoolSettings>('/proxy-pool/settings', 10_000, 60_000) : undefined
+    const cachedHq = !force ? infra.peekSwr<HunterQueryList>('/proxy-pool/queries', 10_000, 60_000) : undefined
+    const cachedSrc = !force ? infra.peekSwr<{ items: ProxySource[]; total: number }>('/proxy-sources', 10_000, 60_000) : undefined
+
+    if (cachedSettings && cachedPool) {
+      if (cachedOv) setOverview(cachedOv.data)
+      if (cachedSum) setPoolSummary(cachedSum.data)
+      setSettings(cachedSettings.data)
+      setPoolData(cachedPool.data)
+      if (cachedPs) setPoolSettings(cachedPs.data)
+      if (Array.isArray(cachedHq?.data.items)) setHunterQueries(cachedHq.data.items)
+      if (Array.isArray(cachedSrc?.data.items)) setProxySources(cachedSrc.data.items)
+      setLoading(false)
+      setError('')
+    } else {
+      setLoading(true)
+    }
 
     const loadAll = async () => {
       try {
         const [ovRes, sumRes, setRes, poolRes, psRes, hqRes, srcRes, poolJobRes, manualJobRes] =
           await Promise.all([
-            infra.getOverview(controller.signal).catch(() => undefined),
-            infra.getProxyPoolSummary(controller.signal).catch(() => undefined),
-            infra.getSettings(controller.signal),
-            infra.listProxyPool(
-              origin === 'pool'
-                ? {
-                    status: statusFilter || undefined,
-                    source: sourceFilter || undefined,
-                    protocol: protocolFilter || undefined,
-                    region: regionFilter || undefined,
-                    capability: capabilityFilter || undefined,
-                    keyword: debouncedKeyword || undefined,
-                    limit: pageSize,
-                    offset: (page - 1) * pageSize,
-                  }
-                : { limit: 1, offset: 0 },
-              controller.signal,
-            ),
-            infra.getProxyPoolSettings(controller.signal).catch(() => undefined),
-            infra.listHunterQueries(controller.signal).catch(() => undefined),
-            infra.listProxySources(controller.signal).catch(() => undefined),
+            infra
+              .fetchSwr<OverviewResponse>('/overview', {
+                ttlMs: 8_000,
+                staleMs: 60_000,
+                force,
+                signal: controller.signal,
+                onRevalidate: (fresh) => mounted && !controller.signal.aborted && setOverview(fresh),
+              })
+              .catch(() => undefined),
+            infra
+              .fetchSwr<ProxyPoolSummary>('/proxy-pool/summary', {
+                ttlMs: 8_000,
+                staleMs: 60_000,
+                force,
+                signal: controller.signal,
+                onRevalidate: (fresh) => mounted && !controller.signal.aborted && setPoolSummary(fresh),
+              })
+              .catch(() => undefined),
+            infra.fetchSwr<InfraSettingsResponse>('/settings', {
+              ttlMs: 8_000,
+              staleMs: 60_000,
+              force,
+              signal: controller.signal,
+              onRevalidate: (fresh) => mounted && !controller.signal.aborted && setSettings(fresh),
+            }),
+            infra.fetchSwr<ProxyPoolNodeList>(poolQueryPath, {
+              ttlMs: 8_000,
+              staleMs: 60_000,
+              force,
+              signal: controller.signal,
+              onRevalidate: (fresh) => mounted && !controller.signal.aborted && setPoolData(fresh),
+            }),
+            infra
+              .fetchSwr<ProxyPoolSettings>('/proxy-pool/settings', {
+                ttlMs: 10_000,
+                staleMs: 60_000,
+                force,
+                signal: controller.signal,
+                onRevalidate: (fresh) => mounted && !controller.signal.aborted && setPoolSettings(fresh),
+              })
+              .catch(() => undefined),
+            infra
+              .fetchSwr<HunterQueryList>('/proxy-pool/queries', {
+                ttlMs: 10_000,
+                staleMs: 60_000,
+                force,
+                signal: controller.signal,
+                onRevalidate: (fresh) =>
+                  mounted && !controller.signal.aborted && Array.isArray(fresh?.items) && setHunterQueries(fresh.items),
+              })
+              .catch(() => undefined),
+            infra
+              .fetchSwr<{ items: ProxySource[]; total: number }>('/proxy-sources', {
+                ttlMs: 10_000,
+                staleMs: 60_000,
+                force,
+                signal: controller.signal,
+                onRevalidate: (fresh) =>
+                  mounted && !controller.signal.aborted && Array.isArray(fresh?.items) && setProxySources(fresh.items),
+              })
+              .catch(() => undefined),
             infra.getProxyPoolProbeStatus(controller.signal).catch(() => undefined),
             infra.getManualProxyProbeStatus(controller.signal).catch(() => undefined),
           ])
@@ -669,25 +771,11 @@ export function ProxyPoolTab({
       mounted = false
       controller.abort()
     }
-  }, [
-    infra,
-    active,
-    origin,
-    statusFilter,
-    sourceFilter,
-    protocolFilter,
-    regionFilter,
-    capabilityFilter,
-    debouncedKeyword,
-    page,
-    pageSize,
-    refreshNonce,
-    localNonce,
-  ])
+  }, [infra, active, origin, poolQueryPath, refreshNonce, localNonce])
 
   const manualProxies = settings?.manual_proxies ?? []
   const filteredManualProxies = useMemo(() => {
-    const term = debouncedKeyword.toLowerCase()
+    const term = deferredKeyword.toLowerCase()
     return manualProxies
       .filter((node) => {
         if (protocolFilter && node.scheme !== protocolFilter) return false
@@ -708,7 +796,7 @@ export function ProxyPoolTab({
             Number(!['ok', 'ready'].includes(b.status)) ||
           (a.latency_ms ?? Infinity) - (b.latency_ms ?? Infinity),
       )
-  }, [manualProxies, debouncedKeyword, protocolFilter, statusFilter])
+  }, [manualProxies, deferredKeyword, protocolFilter, statusFilter])
 
   const pagedManualProxies = useMemo(
     () => filteredManualProxies.slice((page - 1) * pageSize, page * pageSize),
@@ -1061,7 +1149,10 @@ export function ProxyPoolTab({
     }
   }
 
-  const manualColumns: TableProps<ManualProxy>['columns'] = [
+  const columnActionsRef = useRef({ operate, probeSingleManual, probeSinglePoolNode })
+  columnActionsRef.current = { operate, probeSingleManual, probeSinglePoolNode }
+
+  const manualColumns: TableProps<ManualProxy>['columns'] = useMemo(() => [
     {
       title: '代理地址（凭证已脱敏）',
       key: 'address',
@@ -1152,7 +1243,7 @@ export function ProxyPoolTab({
               disabled={!!busy}
               aria-label={`${node.enabled ? '停用' : '启用'}手动代理 ${node.host}`}
               onChange={() =>
-                void operate(node.id, () => infra.toggleManualProxy(node.id), '启停状态已更新')
+                void columnActionsRef.current.operate(node.id, () => infra.toggleManualProxy(node.id), '启停状态已更新')
               }
             />
           </Tooltip>
@@ -1161,7 +1252,7 @@ export function ProxyPoolTab({
             type="link"
             loading={busy === `probe:${node.id}`}
             disabled={!!busy}
-            onClick={() => void probeSingleManual(node)}
+            onClick={() => void columnActionsRef.current.probeSingleManual(node)}
           >
             工信部测活
           </Button>
@@ -1175,7 +1266,7 @@ export function ProxyPoolTab({
           <Popconfirm
             title="删除这条手动代理？"
             onConfirm={() =>
-              void operate(node.id, () => infra.deleteManualProxy(node.id), '手动代理已删除')
+              void columnActionsRef.current.operate(node.id, () => infra.deleteManualProxy(node.id), '手动代理已删除')
             }
           >
             <Button
@@ -1190,9 +1281,9 @@ export function ProxyPoolTab({
         </Space>
       ),
     },
-  ]
+  ], [busy, infra])
 
-  const poolColumns: TableProps<ProxyPoolNode>['columns'] = [
+  const poolColumns: TableProps<ProxyPoolNode>['columns'] = useMemo(() => [
     {
       title: '节点地址（凭证已脱敏）',
       key: 'url',
@@ -1287,14 +1378,14 @@ export function ProxyPoolTab({
             type="link"
             loading={busy === `probe:${node.id}`}
             disabled={!!busy}
-            onClick={() => void probeSinglePoolNode(node)}
+            onClick={() => void columnActionsRef.current.probeSinglePoolNode(node)}
           >
             测活
           </Button>
           <Popconfirm
             title="删除该代理池节点？"
             onConfirm={() =>
-              void operate(node.id, () => infra.deleteProxyPoolNode(node.id), '节点已删除')
+              void columnActionsRef.current.operate(node.id, () => infra.deleteProxyPoolNode(node.id), '节点已删除')
             }
           >
             <Button
@@ -1309,7 +1400,7 @@ export function ProxyPoolTab({
         </Space>
       ),
     },
-  ]
+  ], [busy, infra])
 
   const switchOrigin = (next: PoolOrigin) => {
     setOrigin(next)
@@ -1388,6 +1479,8 @@ export function ProxyPoolTab({
               type="button"
               className="text-link"
               style={{ fontSize: 11 }}
+              onMouseEnter={prefetchProxySettingsModal}
+              onFocus={prefetchProxySettingsModal}
               onClick={() => setSettingsSection('hunter')}
             >
               管理积分与语法 →
@@ -1428,6 +1521,8 @@ export function ProxyPoolTab({
             <Button
               size="small"
               icon={<ApiOutlined />}
+              onMouseEnter={prefetchProxySettingsModal}
+              onFocus={prefetchProxySettingsModal}
               onClick={() => setSettingsSection('channels')}
             >
               来源渠道
@@ -1435,6 +1530,8 @@ export function ProxyPoolTab({
             <Button
               size="small"
               icon={<KeyOutlined />}
+              onMouseEnter={prefetchProxySettingsModal}
+              onFocus={prefetchProxySettingsModal}
               onClick={() => setSettingsSection('hunter')}
             >
               Hunter 采集
@@ -1442,6 +1539,8 @@ export function ProxyPoolTab({
             <Button
               size="small"
               icon={<SettingOutlined />}
+              onMouseEnter={prefetchProxySettingsModal}
+              onFocus={prefetchProxySettingsModal}
               onClick={() => setSettingsSection('policy')}
             >
               代理池设置
@@ -1449,6 +1548,8 @@ export function ProxyPoolTab({
             <Button
               size="small"
               icon={<SafetyCertificateOutlined />}
+              onMouseEnter={prefetchProxySettingsModal}
+              onFocus={prefetchProxySettingsModal}
               onClick={() => setSettingsSection('inventory')}
             >
               授权清单
@@ -1834,13 +1935,17 @@ export function ProxyPoolTab({
         />
       )}
 
-      <ProxySettingsModal
-        infra={infra}
-        section={settingsSection}
-        onChangeSection={setSettingsSection}
-        onClose={() => setSettingsSection(null)}
-        onChanged={reload}
-      />
+      {settingsSection !== null && (
+        <Suspense fallback={null}>
+          <ProxySettingsModal
+            infra={infra}
+            section={settingsSection}
+            onChangeSection={setSettingsSection}
+            onClose={() => setSettingsSection(null)}
+            onChanged={reload}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

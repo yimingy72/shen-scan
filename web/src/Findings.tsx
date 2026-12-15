@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { App, Button, Dropdown, Input, Pagination, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd'
 import { DownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { ApiClient, type Asset, type PageData, type RunOverview } from './api'
-import { LoadError, NoData, number, useResultLoad } from './ui'
+import { LoadError, NoData, number, saveBlob, useResultLoad } from './ui'
 import { useDebouncedValue } from './useLoad'
 import { RulePurpose, Severity, severityNames } from './RuleBadges'
-import { saveBlob } from './UpstreamCatalog'
 
 export function findingEvidence(value = '') {
   const marker = value.indexOf('; JSONL: ')

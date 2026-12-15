@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Key } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type Key } from 'react'
 import {
   Button,
   Descriptions,
@@ -13,11 +13,14 @@ import {
 } from 'antd'
 import type { TableProps } from 'antd'
 import { ExportOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons'
-import { CopyValue, LoadError, NoData, Refresh, SmallTags, Status, number } from '../ui'
+import { CopyValue, LoadError, NoData, Refresh, SmallTags, Status, number, usePageVisible, useVisibilityTrigger } from '../ui'
 import { useDebouncedValue } from '../useLoad'
+import { prefetchSendToScanModal } from '../prefetch'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { isTerminalIcwStatus, safeHttpUrl } from './icwFormatters'
-import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
+import type { SendToScanSource } from './SendToScanModal'
+
+const SendToScanModal = lazy(() => import('./SendToScanModal').then(m => ({ default: m.SendToScanModal })))
 import type {
   SourceCatalog,
   SourceExecution,
@@ -111,6 +114,11 @@ function SourcesExecutionPanel({
   const pollBusyRef = useRef(false)
 
   const ended = isTerminalIcwStatus(run.status)
+  const pageVisible = usePageVisible()
+
+  useVisibilityTrigger(active && !ended, () => {
+    setRefreshNonce((n) => n + 1)
+  })
 
   useEffect(() => {
     if (!active || catalog) return
@@ -176,11 +184,11 @@ function SourcesExecutionPanel({
   ])
 
   useEffect(() => {
-    if (!active || ended) return
+    if (!active || ended || !pageVisible) return
     let mounted = true
     let pollController: AbortController | undefined
     const timer = window.setInterval(() => {
-      if (document.hidden || pollBusyRef.current) return
+      if (pollBusyRef.current) return
       pollBusyRef.current = true
       pollController?.abort()
       const controller = new AbortController()
@@ -216,27 +224,36 @@ function SourcesExecutionPanel({
       pollController?.abort()
       pollBusyRef.current = false
     }
-  }, [icw, run.id, active, ended, page, pageSize, statusFilter, sourceFilter, q])
+  }, [icw, run.id, active, ended, pageVisible, page, pageSize, statusFilter, sourceFilter, q])
 
-  const sourceName = (id: string) =>
-    catalog?.items.find((item) => item.id === id)?.name ?? id
+  const sourceName = useCallback(
+    (id: string) => catalog?.items.find((item) => item.id === id)?.name ?? id,
+    [catalog],
+  )
 
-  const sourceOptions = [
-    ...new Set([
-      ...(run.selected_sources ?? []),
-      ...(run.skipped_sources ?? []).map((item) => item.source_id),
-      ...(catalog?.items ?? []).map((item) => item.id),
-      ...executions.map((item) => item.source_id),
-    ]),
-  ]
+  const sourceOptions = useMemo(
+    () => [
+      ...new Set([
+        ...(run.selected_sources ?? []),
+        ...(run.skipped_sources ?? []).map((item) => item.source_id),
+        ...(catalog?.items ?? []).map((item) => item.id),
+        ...executions.map((item) => item.source_id),
+      ]),
+    ],
+    [run.selected_sources, run.skipped_sources, catalog, executions],
+  )
 
-  const skipped = (run.skipped_sources ?? []).map((item) => ({
-    sourceId: item.source_id,
-    name: sourceName(item.source_id),
-    reason: SKIP_REASONS[item.reason] ?? (item.reason || '未说明原因'),
-  }))
+  const skipped = useMemo(
+    () =>
+      (run.skipped_sources ?? []).map((item) => ({
+        sourceId: item.source_id,
+        name: sourceName(item.source_id),
+        reason: SKIP_REASONS[item.reason] ?? (item.reason || '未说明原因'),
+      })),
+    [run.skipped_sources, sourceName],
+  )
 
-  const columns: TableProps<SourceExecution>['columns'] = [
+  const columns: TableProps<SourceExecution>['columns'] = useMemo(() => [
     {
       title: '根域名 / 数据源',
       width: 240,
@@ -293,7 +310,7 @@ function SourcesExecutionPanel({
         )
       },
     },
-  ]
+  ], [sourceName])
 
   return (
     <section className="table-panel">
@@ -421,7 +438,7 @@ export function SubdomainResultsPanel({
   const [source, setSource] = useState('')
   const [httpAlive, setHttpAlive] = useState('all')
   const [view, setView] = useState<SubdomainResultView>('all')
-  const term = useDebouncedValue(keyword, 200)
+  const term = useDeferredValue(useDebouncedValue(keyword, 200))
   const ended = isTerminalIcwStatus(run.status)
 
   const [pagedData, setPagedData] = useState<SubdomainResultsResponse>()
@@ -475,18 +492,22 @@ export function SubdomainResultsPanel({
     }
   }, [icw, run.id, ended, active, tab, page, size, term, view, source, httpAlive, nonce])
 
-  const liveFiltered = (streamed?.items ?? []).filter(
-    (row) =>
-      (!term ||
-        `${row.hostname} ${row.title} ${row.ips.join(' ')}`
-          .toLowerCase()
-          .includes(term.toLowerCase())) &&
-      (!source || row.sources.includes(source)) &&
-      (httpAlive === 'all' ||
-        (httpAlive === 'alive'
-          ? row.http_status != null && row.http_status > 0
-          : !row.http_status)) &&
-      (view === 'all' || (view === 'web' ? !!row.http_status : row.wildcard)),
+  const liveFiltered = useMemo(
+    () =>
+      (streamed?.items ?? []).filter(
+        (row) =>
+          (!term ||
+            `${row.hostname} ${row.title} ${row.ips.join(' ')}`
+              .toLowerCase()
+              .includes(term.toLowerCase())) &&
+          (!source || row.sources.includes(source)) &&
+          (httpAlive === 'all' ||
+            (httpAlive === 'alive'
+              ? row.http_status != null && row.http_status > 0
+              : !row.http_status)) &&
+          (view === 'all' || (view === 'web' ? !!row.http_status : row.wildcard)),
+      ),
+    [streamed?.items, term, source, httpAlive, view],
   )
 
   const rows = ended
@@ -501,12 +522,15 @@ export function SubdomainResultsPanel({
       : pagedData?.total ?? 0
     : liveFiltered.length
 
-  const sources = [
-    ...new Set([
-      ...(run.selected_sources ?? []),
-      ...(streamed?.items ?? []).flatMap((row) => row.sources),
-    ]),
-  ]
+  const sources = useMemo(
+    () => [
+      ...new Set([
+        ...(run.selected_sources ?? []),
+        ...(streamed?.items ?? []).flatMap((row) => row.sources),
+      ]),
+    ],
+    [run.selected_sources, streamed?.items],
+  )
 
   const runTitle = run.title || run.domains.slice(0, 3).join('、') || '子域名收集任务'
   const hasAnyResults =
@@ -533,7 +557,7 @@ export function SubdomainResultsPanel({
     else setLocalSendSource(nextSource)
   }
 
-  const columns: TableProps<SubdomainResultItem>['columns'] = [
+  const columns: TableProps<SubdomainResultItem>['columns'] = useMemo(() => [
     {
       title: '子域名',
       dataIndex: 'hostname',
@@ -616,7 +640,7 @@ export function SubdomainResultsPanel({
       width: 175,
       render: (_, row) => <SmallTags items={row.sources} max={2} />,
     },
-  ]
+  ], [run.options.http_probe])
 
   return (
     <div>
@@ -638,9 +662,11 @@ export function SubdomainResultsPanel({
       </nav>
 
       {tab === 'sources' ? (
-        <SourcesExecutionPanel key={run.id} icw={icw} run={run} active={active} />
+        <div key="sources" className="wb-tab-fade">
+          <SourcesExecutionPanel key={run.id} icw={icw} run={run} active={active} />
+        </div>
       ) : (
-        <section className="table-panel">
+        <section key="results" className="table-panel wb-tab-fade">
           <div className="facet-toolbar">
             <Segmented
               value={view}
@@ -813,13 +839,15 @@ export function SubdomainResultsPanel({
           </div>
         </section>
       )}
-      {!onSendToScan && (
-        <SendToScanModal
-          open={!!localSendSource}
-          icw={icw}
-          source={localSendSource}
-          onClose={() => setLocalSendSource(null)}
-        />
+      {!onSendToScan && localSendSource && (
+        <Suspense fallback={null}>
+          <SendToScanModal
+            open={!!localSendSource}
+            icw={icw}
+            source={localSendSource}
+            onClose={() => setLocalSendSource(null)}
+          />
+        </Suspense>
       )}
     </div>
   )

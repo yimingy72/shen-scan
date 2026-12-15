@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { App as AntApp, Button, Checkbox, Tag, Tooltip } from 'antd'
 import {
   ArrowRightOutlined,
-  CaretDownOutlined,
   CaretRightOutlined,
   CheckOutlined,
   CopyOutlined,
@@ -76,6 +75,169 @@ function CopyIconButton({ value }: { value: string }) {
   )
 }
 
+const EquityTreeRow = memo(function EquityTreeRow({
+  node,
+  guides,
+  isLast,
+  expanded,
+  matched,
+  checked,
+  highlightTerm,
+  onToggleExpand,
+  onToggleSelect,
+}: {
+  node: EquityTreeNode
+  guides: boolean[]
+  isLast: boolean
+  expanded: boolean
+  matched: boolean
+  checked: boolean
+  highlightTerm: string
+  onToggleExpand: (key: string, expanded: boolean) => void
+  onToggleSelect: (node: EquityTreeNode, forceSubtree: boolean) => void
+}) {
+  const hasChildren = node.children.length > 0
+  const holdingNum = node.holdingUnknown ? null : Number(node.holdingPercent)
+  const isControlling =
+    holdingNum !== null && Number.isFinite(holdingNum) && holdingNum >= 51
+
+  return (
+    <div
+      role="treeitem"
+      aria-level={node.depth + 1}
+      aria-expanded={hasChildren ? expanded : undefined}
+      aria-selected={checked}
+      className={`eq-tree-row${node.isRoot ? ' is-root' : ''}${matched ? ' is-match' : ''}${checked ? ' is-checked' : ''}`}
+    >
+      <div className="eq-tree-left">
+        <Checkbox
+          checked={checked}
+          aria-label={`选择 ${node.name}`}
+          onChange={() => onToggleSelect(node, false)}
+        />
+
+        <div className="eq-tree-indent" aria-hidden="true">
+          {guides.map((hasLine, guideIdx) => (
+            <span
+              key={guideIdx}
+              className={`eq-tree-guide${hasLine ? ' line' : ''}`}
+            />
+          ))}
+          {node.depth > 0 && (
+            <span className={`eq-tree-connector${isLast ? ' last' : ''}`} />
+          )}
+        </div>
+
+        {hasChildren ? (
+          <button
+            type="button"
+            className="eq-tree-toggle"
+            aria-label={expanded ? `折叠 ${node.name}` : `展开 ${node.name}`}
+            onClick={() => onToggleExpand(node.key, expanded)}
+          >
+            <CaretRightOutlined className={`eq-tree-caret${expanded ? ' expanded' : ''}`} />
+          </button>
+        ) : (
+          <span className="eq-tree-leaf-slot" aria-hidden="true">
+            <span className="eq-tree-leaf-dot" />
+          </span>
+        )}
+
+        {node.isRoot && <span className="eq-root-pill">目标企业</span>}
+
+        <span
+          className={`eq-tree-name${node.isRoot ? ' strong' : ''}`}
+          title={node.name}
+          onClick={
+            hasChildren
+              ? () => onToggleExpand(node.key, expanded)
+              : undefined
+          }
+          style={hasChildren ? { cursor: 'pointer' } : undefined}
+        >
+          <HighlightText text={node.name} query={highlightTerm} />
+        </span>
+
+        <CopyIconButton value={node.name} />
+
+        {node.isCycle && (
+          <Tooltip title="该企业已在当前穿透链路的上级中出现，已停止继续向下展开">
+            <Tag color="error" className="eq-tree-flag">
+              循环关联
+            </Tag>
+          </Tooltip>
+        )}
+
+        {node.isSharedRef && (
+          <Tooltip title="交叉持股：该企业的下级股权已在浅层主分支展开">
+            <Tag className="eq-tree-flag">交叉持股</Tag>
+          </Tooltip>
+        )}
+      </div>
+
+      <div className="eq-tree-meta">
+        {hasChildren && (
+          <button
+            type="button"
+            className="eq-tree-subtree-btn"
+            onClick={() => onToggleSelect(node, true)}
+            title={`连选当前节点及全部 ${number(node.descendantCount)} 家下级`}
+          >
+            选子树
+          </button>
+        )}
+
+        <span className={`eq-badge eq-depth${node.isRoot ? ' root' : ''}`}>
+          {node.isRoot ? '根主体' : `${node.depth}层`}
+        </span>
+
+        {node.isRoot ? (
+          <span className="eq-badge eq-holding muted">—</span>
+        ) : (
+          <span
+            className={`eq-badge eq-holding mono${
+              node.holdingUnknown
+                ? ' muted'
+                : isControlling
+                  ? ' control'
+                  : ''
+            }`}
+          >
+            {formatHoldingPercent(node.holdingPercent, 2, node.holdingUnknown)}
+          </span>
+        )}
+
+        {node.directChildCount > 0 ? (
+          <Tooltip
+            title={`直接下级 ${number(node.directChildCount)} 家 · 穿透全部下级 ${number(node.descendantCount)} 家`}
+          >
+            <span className="eq-badge eq-children">
+              {number(node.directChildCount)} 家下级
+            </span>
+          </Tooltip>
+        ) : (
+          <span className="eq-badge eq-children empty" aria-hidden="true" />
+        )}
+
+        {node.icpDomainCount > 0 ? (
+          <Tooltip
+            title={
+              node.icpDomains.slice(0, 8).join('、') +
+              (node.icpDomainCount > 8 ? ` 等 ${node.icpDomainCount} 个域名` : '')
+            }
+          >
+            <span className="eq-badge eq-icp mono">
+              {number(node.icpDomainCount)} 域名
+            </span>
+          </Tooltip>
+        ) : (
+          <span className="eq-badge eq-icp empty" aria-hidden="true" />
+        )}
+      </div>
+    </div>
+  )
+})
+
 export function EquityTreeView({
   investments,
   icpRecords,
@@ -125,18 +287,22 @@ export function EquityTreeView({
     setManualExpandedKeys(computeExpandedKeysForLevel(treeBuilt.roots, level))
   }, [rootCompanyName, treeBuilt])
 
+  const deferredTerm = useDeferredValue(term)
+  const deferredHoldingFilter = useDeferredValue(holdingFilter)
+  const deferredDepthFilter = useDeferredValue(depthFilter)
+
   const filtered = useMemo(
     () =>
       filterEquityTree(treeBuilt.roots, {
-        term,
-        holdingFilter,
-        depthFilter,
+        term: deferredTerm,
+        holdingFilter: deferredHoldingFilter,
+        depthFilter: deferredDepthFilter,
       }),
-    [treeBuilt.roots, term, holdingFilter, depthFilter],
+    [treeBuilt.roots, deferredTerm, deferredHoldingFilter, deferredDepthFilter],
   )
 
   const hasFilter =
-    Boolean(term.trim()) || holdingFilter !== 'all' || depthFilter !== 'all'
+    Boolean(deferredTerm.trim()) || deferredHoldingFilter !== 'all' || deferredDepthFilter !== 'all'
 
   // When a filter/search is active, automatically expand matching paths;
   // allow users to still manually collapse/expand during filtered view too.
@@ -145,7 +311,7 @@ export function EquityTreeView({
     setFilterOverrides(new Map())
     setScrollTop(0)
     if (viewportRef.current) viewportRef.current.scrollTop = 0
-  }, [term, holdingFilter, depthFilter])
+  }, [deferredTerm, deferredHoldingFilter, deferredDepthFilter])
 
   const effectiveExpandedKeys = useMemo(() => {
     if (!hasFilter) return manualExpandedKeys
@@ -186,7 +352,7 @@ export function EquityTreeView({
     setScrollTop(0)
   }
 
-  const toggleNodeExpand = (key: string, currentlyExpanded: boolean) => {
+  const toggleNodeExpand = useCallback((key: string, currentlyExpanded: boolean) => {
     if (hasFilter) {
       setFilterOverrides((prev) => {
         const next = new Map(prev)
@@ -202,9 +368,9 @@ export function EquityTreeView({
         return next
       })
     }
-  }
+  }, [hasFilter])
 
-  const toggleNodeSelection = (node: EquityTreeNode, forceSubtree = false) => {
+  const toggleNodeSelection = useCallback((node: EquityTreeNode, forceSubtree = false) => {
     const names =
       forceSubtree || cascadeSelect ? collectSubtreeCompanyNames(node) : [node.name]
     setSelectedCompanies((prev) => {
@@ -224,7 +390,7 @@ export function EquityTreeView({
       }
       return next
     })
-  }
+  }, [cascadeSelect])
 
   const selectedIcpRows = useMemo(() => {
     if (selectedCompanies.size === 0) return []
@@ -377,150 +543,20 @@ export function EquityTreeView({
           aria-label="企业股权穿透树"
         >
           {topSpacer > 0 && <div style={{ height: topSpacer }} aria-hidden="true" />}
-          {renderedRows.map(({ node, guides, isLast, expanded, matched }) => {
-            const hasChildren = node.children.length > 0
-            const checked = selectedCompanies.has(node.name)
-            const holdingNum = node.holdingUnknown ? null : Number(node.holdingPercent)
-            const isControlling =
-              holdingNum !== null && Number.isFinite(holdingNum) && holdingNum >= 51
-
-            return (
-              <div
-                key={node.key}
-                role="treeitem"
-                aria-level={node.depth + 1}
-                aria-expanded={hasChildren ? expanded : undefined}
-                aria-selected={checked}
-                className={`eq-tree-row${node.isRoot ? ' is-root' : ''}${matched ? ' is-match' : ''}${checked ? ' is-checked' : ''}`}
-              >
-                <div className="eq-tree-left">
-                  <Checkbox
-                    checked={checked}
-                    aria-label={`选择 ${node.name}`}
-                    onChange={() => toggleNodeSelection(node, false)}
-                  />
-
-                  <div className="eq-tree-indent" aria-hidden="true">
-                    {guides.map((hasLine, guideIdx) => (
-                      <span
-                        key={guideIdx}
-                        className={`eq-tree-guide${hasLine ? ' line' : ''}`}
-                      />
-                    ))}
-                    {node.depth > 0 && (
-                      <span className={`eq-tree-connector${isLast ? ' last' : ''}`} />
-                    )}
-                  </div>
-
-                  {hasChildren ? (
-                    <button
-                      type="button"
-                      className="eq-tree-toggle"
-                      aria-label={expanded ? `折叠 ${node.name}` : `展开 ${node.name}`}
-                      onClick={() => toggleNodeExpand(node.key, expanded)}
-                    >
-                      {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
-                    </button>
-                  ) : (
-                    <span className="eq-tree-leaf-slot" aria-hidden="true">
-                      <span className="eq-tree-leaf-dot" />
-                    </span>
-                  )}
-
-                  {node.isRoot && <span className="eq-root-pill">目标企业</span>}
-
-                  <span
-                    className={`eq-tree-name${node.isRoot ? ' strong' : ''}`}
-                    title={node.name}
-                    onClick={
-                      hasChildren
-                        ? () => toggleNodeExpand(node.key, expanded)
-                        : undefined
-                    }
-                    style={hasChildren ? { cursor: 'pointer' } : undefined}
-                  >
-                    <HighlightText text={node.name} query={term} />
-                  </span>
-
-                  <CopyIconButton value={node.name} />
-
-                  {node.isCycle && (
-                    <Tooltip title="该企业已在当前穿透链路的上级中出现，已停止继续向下展开">
-                      <Tag color="error" className="eq-tree-flag">
-                        循环关联
-                      </Tag>
-                    </Tooltip>
-                  )}
-
-                  {node.isSharedRef && (
-                    <Tooltip title="交叉持股：该企业的下级股权已在浅层主分支展开">
-                      <Tag className="eq-tree-flag">交叉持股</Tag>
-                    </Tooltip>
-                  )}
-                </div>
-
-                <div className="eq-tree-meta">
-                  {hasChildren && (
-                    <button
-                      type="button"
-                      className="eq-tree-subtree-btn"
-                      onClick={() => toggleNodeSelection(node, true)}
-                      title={`连选当前节点及全部 ${number(node.descendantCount)} 家下级`}
-                    >
-                      选子树
-                    </button>
-                  )}
-
-                  <span className={`eq-badge eq-depth${node.isRoot ? ' root' : ''}`}>
-                    {node.isRoot ? '根主体' : `${node.depth}层`}
-                  </span>
-
-                  {node.isRoot ? (
-                    <span className="eq-badge eq-holding muted">—</span>
-                  ) : (
-                    <span
-                      className={`eq-badge eq-holding mono${
-                        node.holdingUnknown
-                          ? ' muted'
-                          : isControlling
-                            ? ' control'
-                            : ''
-                      }`}
-                    >
-                      {formatHoldingPercent(node.holdingPercent, 2, node.holdingUnknown)}
-                    </span>
-                  )}
-
-                  {node.directChildCount > 0 ? (
-                    <Tooltip
-                      title={`直接下级 ${number(node.directChildCount)} 家 · 穿透全部下级 ${number(node.descendantCount)} 家`}
-                    >
-                      <span className="eq-badge eq-children">
-                        {number(node.directChildCount)} 家下级
-                      </span>
-                    </Tooltip>
-                  ) : (
-                    <span className="eq-badge eq-children empty" aria-hidden="true" />
-                  )}
-
-                  {node.icpDomainCount > 0 ? (
-                    <Tooltip
-                      title={
-                        node.icpDomains.slice(0, 8).join('、') +
-                        (node.icpDomainCount > 8 ? ` 等 ${node.icpDomainCount} 个域名` : '')
-                      }
-                    >
-                      <span className="eq-badge eq-icp mono">
-                        {number(node.icpDomainCount)} 域名
-                      </span>
-                    </Tooltip>
-                  ) : (
-                    <span className="eq-badge eq-icp empty" aria-hidden="true" />
-                  )}
-                </div>
-              </div>
-            )
-          })}
+          {renderedRows.map(({ node, guides, isLast, expanded, matched }) => (
+            <EquityTreeRow
+              key={node.key}
+              node={node}
+              guides={guides}
+              isLast={isLast}
+              expanded={expanded}
+              matched={matched}
+              checked={selectedCompanies.has(node.name)}
+              highlightTerm={deferredTerm}
+              onToggleExpand={toggleNodeExpand}
+              onToggleSelect={toggleNodeSelection}
+            />
+          ))}
           {bottomSpacer > 0 && <div style={{ height: bottomSpacer }} aria-hidden="true" />}
         </div>
       )}

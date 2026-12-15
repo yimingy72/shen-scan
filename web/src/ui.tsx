@@ -1,6 +1,16 @@
-import { Alert, Button, Empty, Skeleton, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Empty, Tag, Tooltip, Typography } from 'antd'
 import { ReloadOutlined, ScanOutlined } from '@ant-design/icons'
-export { useResultLoad, useLoad, clearLoadCache, PageActivity, usePageActive } from './useLoad'
+export { useResultLoad, useLoad, clearLoadCache, invalidateLoadCache, PageActivity, usePageActive } from './useLoad'
+export { usePageVisible, useVisibilityTrigger } from './usePageVisible'
+
+export function saveBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 const statuses: Record<string, [string, string]> = {
   complete: ['完整', 'green'], not_applicable: ['不适用', 'muted'], not_selected: ['未开启', 'muted'], error: ['异常', 'red'],
@@ -9,7 +19,38 @@ const statuses: Record<string, [string, string]> = {
   ready: ['空闲', 'green'], busy: ['扫描中', 'blue'], starting: ['启动中', 'blue'], draining: ['排空中', 'amber'],
   interruption: ['即将回收', 'amber'], offline: ['离线', 'red'], released: ['已释放', 'muted'], unknown: ['待确认', 'amber'], stopped: ['已停止', 'muted'],
 }
-export function PageSkeleton() { return <div className="page-skeleton" aria-label="正在加载" role="status"><Skeleton active paragraph={{ rows: 6 }} /></div> }
+export function PageSkeleton() {
+  return (
+    <div className="page-skeleton wb-skeleton" aria-label="正在加载" role="status">
+      <div className="wb-skel-bar">
+        <span className="wb-skel-line title" />
+        <span className="wb-skel-line pill" />
+        <span className="bar-spacer" />
+        <span className="wb-skel-line btn" />
+      </div>
+      <div className="wb-skel-card">
+        <span className="wb-skel-line wide" />
+        <span className="wb-skel-line mid" />
+      </div>
+      <div className="wb-skel-table">
+        <div className="wb-skel-row head">
+          <span className="wb-skel-line short" />
+          <span className="wb-skel-line short" />
+          <span className="wb-skel-line short" />
+          <span className="wb-skel-line short" />
+        </div>
+        {[0, 1, 2, 3, 4].map(i => (
+          <div className="wb-skel-row" key={i}>
+            <span className="wb-skel-line mid" />
+            <span className="wb-skel-line short" />
+            <span className="wb-skel-line wide" />
+            <span className="wb-skel-line btn" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 export function CopyValue({ value, label }: { value: string; label?: string }) { return <Typography.Text className="mono" copyable={{ text: value, tooltips: ['复制', '已复制'] }}>{label || value}</Typography.Text> }
 export function Status({ value, label }: { value: string; label?: string }) {
   const [text, tone] = statuses[value] || [value, 'muted']

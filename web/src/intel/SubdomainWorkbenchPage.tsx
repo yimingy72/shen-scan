@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Key } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type Key } from 'react'
 import {
   Alert,
   App as AntApp,
@@ -14,7 +14,6 @@ import {
   Space,
   Switch,
   Table,
-  Tag,
   Tooltip,
 } from 'antd'
 import {
@@ -26,8 +25,11 @@ import {
   SendOutlined,
   SettingOutlined,
 } from '@ant-design/icons'
-import { LoadError, NoData, Refresh, Status, number } from '../ui'
+import { LoadError, NoData, PageSkeleton, Refresh, Status, number, usePageVisible, useVisibilityTrigger } from '../ui'
 import { useDebouncedValue } from '../useLoad'
+import { ProgressFallback } from '../TopProgressBar'
+import { prefetchIntelDetail, prefetchSendToScanModal } from '../prefetch'
+import { transitionClassName, type RouteTransitionKind } from './routeTransition'
 import { IcwApiClient, IcwApiError, icwErrorText } from './icwApi'
 import { exportPlan, exportSubdomains } from './icwExport'
 import {
@@ -36,16 +38,20 @@ import {
   formatIcwShortTime,
   parseDomains,
 } from './icwFormatters'
-import { IntelTaskDetailPage } from './IntelTaskDetailPage'
-import { SendToScanModal, type SendToScanSource } from './SendToScanModal'
+import type { SendToScanSource } from './SendToScanModal'
 import type {
   HistoryItem,
   HistoryListResponse,
   IcpDomainRun,
   IntelTaskSeed,
+  OverviewResponse,
+  SettingsOverviewResponse,
   SourceCatalog,
   SubdomainOptions,
 } from './icwTypes'
+
+const IntelTaskDetailPage = lazy(() => import('./IntelTaskDetailPage').then(m => ({ default: m.IntelTaskDetailPage })))
+const SendToScanModal = lazy(() => import('./SendToScanModal').then(m => ({ default: m.SendToScanModal })))
 
 const STATUS_OPTIONS = [
   { label: '全部状态', value: '' },
@@ -70,6 +76,7 @@ export function SubdomainWorkbenchPage({
   detailId,
   queryString,
   active,
+  motionKind = 'none',
   seed,
   onConsumeSeed,
   onNavigateQuery,
@@ -82,6 +89,7 @@ export function SubdomainWorkbenchPage({
   detailId: string
   queryString: string
   active: boolean
+  motionKind?: RouteTransitionKind
   seed?: IntelTaskSeed
   onConsumeSeed: () => void
   onNavigateQuery: (nextQuery: string) => void
@@ -91,6 +99,7 @@ export function SubdomainWorkbenchPage({
   onDeletedTask?: (id: string) => void
 }) {
   const { message } = AntApp.useApp()
+  const pageVisible = usePageVisible()
 
   // Inline collection state
   const [inputMode, setInputMode] = useState<'manual' | 'history'>('manual')
@@ -130,12 +139,19 @@ export function SubdomainWorkbenchPage({
   const page = Math.max(1, Number(search.get('page')) || 1)
   const pageSize = Math.min(100, Math.max(10, Number(search.get('size')) || 20))
 
-  const [data, setData] = useState<HistoryListResponse>()
-  const [loading, setLoading] = useState(true)
+  const historyPath = useMemo(
+    () => icw.historyPath(page, pageSize, urlKeyword, status, 'subdomain'),
+    [icw, page, pageSize, urlKeyword, status],
+  )
+  const [data, setData] = useState<HistoryListResponse | undefined>(() =>
+    icw.peekSwr<HistoryListResponse>(historyPath, 6_000, 45_000)?.data,
+  )
+  const [loading, setLoading] = useState(() => !icw.peekSwr<HistoryListResponse>(historyPath, 6_000, 45_000))
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<Key[]>([])
   const [busy, setBusy] = useState(false)
   const [refreshNonce, setRefreshNonce] = useState(0)
+  const forceReloadRef = useRef(false)
   const [sendToScanSource, setSendToScanSource] = useState<SendToScanSource | null>(null)
   const refreshingRef = useRef(false)
 
@@ -160,13 +176,47 @@ export function SubdomainWorkbenchPage({
   useEffect(() => {
     if (!active || detailId) return
     const controller = new AbortController()
-    setReadiness((prev) => ({ ...prev, loading: true }))
+    let mounted = true
+    const force = forceReloadRef.current
+    const cachedOv = !force ? icw.peekSwr<OverviewResponse>('/overview', 8_000, 45_000) : undefined
+    const cachedSt = !force ? icw.peekSwr<SettingsOverviewResponse>('/settings', 10_000, 60_000) : undefined
+    if (cachedOv) {
+      setReadiness({
+        loading: false,
+        ready: cachedOv.data.proxies.ready,
+        total: cachedOv.data.proxies.total,
+        notice: cachedSt?.data.proxy_pool_notice ?? '',
+      })
+    } else {
+      setReadiness((prev) => ({ ...prev, loading: true }))
+    }
+
     void Promise.all([
-      icw.getOverview(controller.signal),
-      icw.getSettingsOverview(controller.signal).catch(() => undefined),
+      icw.fetchSwr<OverviewResponse>('/overview', {
+        ttlMs: 8_000,
+        staleMs: 45_000,
+        force,
+        signal: controller.signal,
+        onRevalidate: (ov) => {
+          if (mounted && !controller.signal.aborted) {
+            setReadiness((prev) => ({
+              ...prev,
+              loading: false,
+              ready: ov.proxies.ready,
+              total: ov.proxies.total,
+            }))
+          }
+        },
+      }),
+      icw.fetchSwr<SettingsOverviewResponse>('/settings', {
+        ttlMs: 10_000,
+        staleMs: 60_000,
+        force,
+        signal: controller.signal,
+      }).catch(() => undefined),
     ])
       .then(([ov, st]) => {
-        if (controller.signal.aborted) return
+        if (!mounted || controller.signal.aborted) return
         setReadiness({
           loading: false,
           ready: ov.proxies.ready,
@@ -175,18 +225,25 @@ export function SubdomainWorkbenchPage({
         })
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
+        if (mounted && !controller.signal.aborted) {
           setReadiness((prev) => ({ ...prev, loading: false }))
         }
       })
-    return () => controller.abort()
+    return () => {
+      mounted = false
+      controller.abort()
+    }
   }, [icw, active, detailId, readinessNonce])
 
   useEffect(() => {
     if (!advancedOpen && inputMode !== 'history') return
     const controller = new AbortController()
     void icw
-      .getSourceCatalog(controller.signal)
+      .fetchSwr<SourceCatalog>('/settings/subdomain-sources', {
+        ttlMs: 15_000,
+        staleMs: 90_000,
+        signal: controller.signal,
+      })
       .then((res) => {
         if (!controller.signal.aborted) setCatalog({ data: res, error: '' })
       })
@@ -195,7 +252,11 @@ export function SubdomainWorkbenchPage({
       })
     setIcpRuns((prev) => ({ ...prev, loading: true }))
     void icw
-      .listIcpDomainRuns(200, controller.signal)
+      .fetchSwr<{ items: IcpDomainRun[] }>('/icp-domain-runs?limit=200', {
+        ttlMs: 10_000,
+        staleMs: 60_000,
+        signal: controller.signal,
+      })
       .then((res) => {
         if (!controller.signal.aborted) setIcpRuns({ loading: false, items: res.items, error: '' })
       })
@@ -232,18 +293,47 @@ export function SubdomainWorkbenchPage({
   }, [page, pageSize, status, debounced])
 
   const reload = useCallback(() => {
+    forceReloadRef.current = true
     setRefreshNonce((n) => n + 1)
     setReadinessNonce((n) => n + 1)
   }, [])
+
+  useVisibilityTrigger(active && !detailId, () => {
+    const hasRunning = (data?.items ?? []).some((item) => ['running', 'queued'].includes(item.status))
+    if (hasRunning) {
+      forceReloadRef.current = true
+      setRefreshNonce((n) => n + 1)
+    }
+  })
 
   useEffect(() => {
     if (!active || detailId) return
     const controller = new AbortController()
     let mounted = true
-    setLoading(true)
+    const force = forceReloadRef.current
+    forceReloadRef.current = false
+    const cached = !force ? icw.peekSwr<HistoryListResponse>(historyPath, 6_000, 45_000) : undefined
+    if (cached) {
+      setData(cached.data)
+      setLoading(false)
+      setError('')
+    } else {
+      setLoading(true)
+    }
 
     void icw
-      .listHistory(page, pageSize, urlKeyword, status, 'subdomain', controller.signal)
+      .fetchSwr<HistoryListResponse>(historyPath, {
+        ttlMs: 6_000,
+        staleMs: 45_000,
+        force,
+        signal: controller.signal,
+        onRevalidate: (fresh) => {
+          if (mounted && !controller.signal.aborted) {
+            setData(fresh)
+            setError('')
+          }
+        },
+      })
       .then((res) => {
         if (!mounted || controller.signal.aborted) return
         setData(res)
@@ -262,16 +352,16 @@ export function SubdomainWorkbenchPage({
       mounted = false
       controller.abort()
     }
-  }, [icw, active, detailId, page, pageSize, urlKeyword, status, refreshNonce])
+  }, [icw, active, detailId, historyPath, refreshNonce])
 
   useEffect(() => {
-    if (!active || detailId) return
+    if (!active || detailId || !pageVisible) return
     const hasRunning = (data?.items ?? []).some((item) =>
       ['running', 'queued'].includes(item.status),
     )
     if (!hasRunning) return
     const timer = window.setInterval(() => {
-      if (document.hidden || refreshingRef.current) return
+      if (refreshingRef.current) return
       refreshingRef.current = true
       void icw
         .listHistory(page, pageSize, urlKeyword, status, 'subdomain')
@@ -285,80 +375,9 @@ export function SubdomainWorkbenchPage({
         })
     }, 8000)
     return () => clearInterval(timer)
-  }, [icw, active, detailId, data, page, pageSize, urlKeyword, status])
-
-  if (detailId) {
-    return (
-      <IntelTaskDetailPage
-        key={`subdomain:${detailId}`}
-        icw={icw}
-        kind="subdomain"
-        id={detailId}
-        active={active}
-        onBack={onBack}
-        onOpenDetail={(_k, nextId) => onOpenDetail(nextId)}
-        onNewTask={(nextSeed) => {
-          if (nextSeed.domains?.length) {
-            setInputMode('manual')
-            setDomainsText(nextSeed.domains.join('\n'))
-          }
-          onBack()
-        }}
-      />
-    )
-  }
-
-  const proxyReady = readiness.ready > 0
-  const discoveryEnabled = passive || dictionary !== 'off'
-  const validTargets =
-    inputMode === 'manual'
-      ? parsed.domains.length > 0 && parsed.invalid.length === 0
-      : sourceRuns.length > 0
-  const canSubmit =
-    proxyReady &&
-    validTargets &&
-    discoveryEnabled &&
-    (selection !== 'custom' || sourceIds.length > 0)
-
-  const handleLaunch = async () => {
-    if (!canSubmit) return
-    setSubmitError('')
-    setSubmitting(true)
-    try {
-      const options: SubdomainOptions = {
-        passive,
-        brute_force: dictionary !== 'off',
-        deep_scan: dictionary !== 'off' && deep,
-        http_probe: httpProbe,
-        source_selection: {
-          mode: selection,
-          ...(selection === 'custom' ? { source_ids: sourceIds } : {}),
-        },
-        ...(dictionary !== 'off' ? { dictionary } : {}),
-        checks: checks ? 'web_metadata' : 'dns_only',
-      }
-      const run = await icw.createSubdomainRun({
-        domains: inputMode === 'manual' ? parsed.domains : [],
-        source_run_ids: inputMode === 'history' ? sourceRuns : [],
-        options,
-      })
-      setDomainsText('')
-      setSourceRuns([])
-      setInputMode('manual')
-      message.success('子域名收集任务已启动')
-      onOpenDetail(run.id)
-    } catch (err) {
-      setSubmitError(icwErrorText(err))
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  }, [icw, active, detailId, pageVisible, data, page, pageSize, urlKeyword, status])
 
   const items = data?.items ?? []
-  const selectedItems = items.filter((item) => selected.includes(item.id))
-  const selectedDeletable = selectedItems.filter(
-    (item) => !['running', 'queued'].includes(item.status),
-  )
 
   const exportItems = async (targets: HistoryItem[]) => {
     if (!targets.length) return
@@ -405,7 +424,10 @@ export function SubdomainWorkbenchPage({
     }
   }
 
-  const columns = [
+  const actionsRef = useRef({ exportItems, removeItems })
+  actionsRef.current = { exportItems, removeItems }
+
+  const columns = useMemo(() => [
     {
       title: '根域名 / 任务名称',
       key: 'title',
@@ -415,6 +437,8 @@ export function SubdomainWorkbenchPage({
           <button
             type="button"
             className="text-link strong"
+            onMouseEnter={prefetchIntelDetail}
+            onFocus={prefetchIntelDetail}
             onClick={() => onOpenDetail(row.id)}
           >
             {row.title}
@@ -472,7 +496,13 @@ export function SubdomainWorkbenchPage({
         const plan = exportPlan(row.status)
         return (
           <Space size={0}>
-            <Button type="link" size="small" onClick={() => onOpenDetail(row.id)}>
+            <Button
+              type="link"
+              size="small"
+              onMouseEnter={prefetchIntelDetail}
+              onFocus={prefetchIntelDetail}
+              onClick={() => onOpenDetail(row.id)}
+            >
               查看
             </Button>
             {canSendToScan && (
@@ -481,6 +511,8 @@ export function SubdomainWorkbenchPage({
                 size="small"
                 icon={<SendOutlined />}
                 disabled={busy}
+                onMouseEnter={prefetchSendToScanModal}
+                onFocus={prefetchSendToScanModal}
                 onClick={() =>
                   setSendToScanSource({
                     kind: 'subdomain',
@@ -499,13 +531,13 @@ export function SubdomainWorkbenchPage({
                 icon={<DownloadOutlined />}
                 aria-label={`${plan.label} ${row.title}`}
                 disabled={busy}
-                onClick={() => void exportItems([row])}
+                onClick={() => void actionsRef.current.exportItems([row])}
               />
             </Tooltip>
             <Popconfirm
               title="删除这个子域名任务？"
               description="任务及结果将被永久删除。"
-              onConfirm={() => void removeItems([row])}
+              onConfirm={() => void actionsRef.current.removeItems([row])}
               disabled={running}
             >
               <Button
@@ -521,12 +553,98 @@ export function SubdomainWorkbenchPage({
         )
       },
     },
-  ]
+  ], [busy, onOpenDetail])
+
+  if (detailId) {
+    const detailAnim = motionKind === 'forward' ? transitionClassName('forward') : ''
+    return (
+      <div
+        key={`sub-detail:${detailId}`}
+        className={detailAnim || undefined}
+        data-motion={motionKind === 'forward' ? 'forward' : undefined}
+      >
+        <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
+          <IntelTaskDetailPage
+            key={`subdomain:${detailId}`}
+            icw={icw}
+            kind="subdomain"
+            id={detailId}
+            active={active}
+            onBack={onBack}
+            onOpenDetail={(_k, nextId) => onOpenDetail(nextId)}
+            onNewTask={(nextSeed) => {
+              if (nextSeed.domains?.length) {
+                setInputMode('manual')
+                setDomainsText(nextSeed.domains.join('\n'))
+              }
+              onBack()
+            }}
+          />
+        </Suspense>
+      </div>
+    )
+  }
+
+  const proxyReady = readiness.ready > 0
+  const discoveryEnabled = passive || dictionary !== 'off'
+  const validTargets =
+    inputMode === 'manual'
+      ? parsed.domains.length > 0 && parsed.invalid.length === 0
+      : sourceRuns.length > 0
+  const canSubmit =
+    proxyReady &&
+    validTargets &&
+    discoveryEnabled &&
+    (selection !== 'custom' || sourceIds.length > 0)
+
+  const handleLaunch = async () => {
+    if (!canSubmit) return
+    setSubmitError('')
+    setSubmitting(true)
+    try {
+      const options: SubdomainOptions = {
+        passive,
+        brute_force: dictionary !== 'off',
+        deep_scan: dictionary !== 'off' && deep,
+        http_probe: httpProbe,
+        source_selection: {
+          mode: selection,
+          ...(selection === 'custom' ? { source_ids: sourceIds } : {}),
+        },
+        ...(dictionary !== 'off' ? { dictionary } : {}),
+        checks: checks ? 'web_metadata' : 'dns_only',
+      }
+      const run = await icw.createSubdomainRun({
+        domains: inputMode === 'manual' ? parsed.domains : [],
+        source_run_ids: inputMode === 'history' ? sourceRuns : [],
+        options,
+      })
+      setDomainsText('')
+      setSourceRuns([])
+      setInputMode('manual')
+      message.success('子域名收集任务已启动')
+      onOpenDetail(run.id)
+    } catch (err) {
+      setSubmitError(icwErrorText(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const selectedItems = items.filter((item) => selected.includes(item.id))
+  const selectedDeletable = selectedItems.filter(
+    (item) => !['running', 'queued'].includes(item.status),
+  )
 
   const hasCustomAdvanced = selection !== 'all_enabled' || checks || !deep || inputMode === 'history'
+  const listAnim = motionKind === 'back' ? transitionClassName('back') : ''
 
   return (
-    <>
+    <div
+      key="sub-list"
+      className={listAnim || undefined}
+      data-motion={motionKind === 'back' ? 'back' : undefined}
+    >
       <div className="page-bar">
         <h1>子域名收集</h1>
         <span className="count-badge wb-num">{number(data?.total ?? 0)}</span>
@@ -865,12 +983,16 @@ export function SubdomainWorkbenchPage({
         </div>
       </Modal>
 
-      <SendToScanModal
-        open={!!sendToScanSource}
-        icw={icw}
-        source={sendToScanSource}
-        onClose={() => setSendToScanSource(null)}
-      />
-    </>
+      {sendToScanSource && (
+        <Suspense fallback={null}>
+          <SendToScanModal
+            open={!!sendToScanSource}
+            icw={icw}
+            source={sendToScanSource}
+            onClose={() => setSendToScanSource(null)}
+          />
+        </Suspense>
+      )}
+    </div>
   )
 }

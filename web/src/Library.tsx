@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import {
   App,
   Button,
@@ -35,12 +35,19 @@ import {
   type ServiceProbeSpec,
   type SyncJob,
 } from './api'
-import { LoadError, NoData, Refresh, number, useLoad } from './ui'
+import { LoadError, NoData, PageSkeleton, Refresh, number, saveBlob, useLoad, usePageVisible } from './ui'
 import { useDebouncedValue } from './useLoad'
+import { ProgressFallback } from './TopProgressBar'
+import { prefetchSourceSyncPanel, prefetchUpstreamCatalog } from './prefetch'
 import { RulePurpose, Severity, severityNames } from './RuleBadges'
-import { UpstreamCatalog, NucleiUpstreamCatalogPanel, saveBlob } from './UpstreamCatalog'
-import { MergeFunnelStrip, SourceSyncPanel, SyncJobBanner } from './SourceSyncPanel'
+import { MergeFunnelStrip, SyncJobBanner } from './SourceSyncBanner'
 import { evaluateSyncJobPollError, executionModeInfo, shouldPollSync, syncJobPollDelayMs } from './librarySyncHelpers'
+
+const SourceSyncPanel = lazy(() => import('./SourceSyncPanel').then(m => ({ default: m.SourceSyncPanel })))
+const UpstreamCatalog = lazy(() => import('./UpstreamCatalog').then(m => ({ default: m.UpstreamCatalog })))
+const NucleiUpstreamCatalogPanel = lazy(() =>
+  import('./UpstreamCatalog').then(m => ({ default: m.NucleiUpstreamCatalogPanel })),
+)
 
 export type LibraryPageData = {
   items: LibraryRule[]
@@ -704,18 +711,19 @@ type LibraryTab = 'http' | 'poc' | 'port' | 'sources'
 
 export function LibraryPage({ api, active = true }: { api: ApiClient; active?: boolean }) {
   const { message, modal } = App.useApp()
+  const pageVisible = usePageVisible()
   const [tab, setTab] = useState<LibraryTab>('http')
   const kind: RuleKind = tab === 'poc' ? 'poc' : tab === 'port' ? 'port' : 'http'
   const [portView, setPortView] = useState<'probes' | 'matchers'>('probes')
   const [pocView, setPocView] = useState<'all' | 'enabled' | 'disabled' | 'upstream'>('all')
   const [draft, setDraft] = useState('')
-  const query = useDebouncedValue(draft.trim())
+  const query = useDeferredValue(useDebouncedValue(draft.trim()))
   const [previousQuery, setPreviousQuery] = useState(query)
   const [sourceID, setSourceID] = useState('')
   const [purpose, setPurpose] = useState('')
   const [severity, setSeverity] = useState('')
   const [productDraft, setProductDraft] = useState('')
-  const productFilter = useDebouncedValue(productDraft.trim())
+  const productFilter = useDeferredValue(useDebouncedValue(productDraft.trim()))
   const [enabled, setEnabled] = useState('')
   const [engine, setEngine] = useState('')
   const [capability, setCapability] = useState('')
@@ -803,7 +811,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
 
   useEffect(() => {
     const polling = shouldPollSync(overview.data, trackedJob)
-    setPollInterval(active && polling ? 1500 : 0)
+    setPollInterval(active && pageVisible && polling ? 1500 : 0)
 
     if (overview.data?.active_sync_job) {
       setTrackedJob(overview.data.active_sync_job)
@@ -823,11 +831,11 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       }
       lastOverviewSig.current = sig
     }
-  }, [overview.data, trackedJob, active, skipLibraryFetch, data.reload])
+  }, [overview.data, trackedJob, active, pageVisible, skipLibraryFetch, data.reload])
 
   // Poll specific job while running with bounded exponential backoff and immediate stop on 404.
   useEffect(() => {
-    if (!active || !trackedJob || trackedJob.status !== 'running') return
+    if (!active || !pageVisible || !trackedJob || trackedJob.status !== 'running') return
     let cancelled = false
     let timer = 0
     let consecutiveErrors = 0
@@ -879,7 +887,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [active, trackedJob?.id, trackedJob?.status, api, overview.reload, data.reload, kind, portView])
+  }, [active, pageVisible, trackedJob?.id, trackedJob?.status, api, overview.reload, data.reload, kind, portView])
 
   const syncAll = async (scope: 'http' | 'all' = 'http') => {
     setBannerDismissed(false)
@@ -1088,14 +1096,45 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
     sources: '数据来源',
   }
 
-  const columns = [
+  const probeColumns = useMemo(() => [
+    {
+      title: '协议 / 服务',
+      dataIndex: 'service',
+      width: 170,
+      render: (v: string) => <span className="mono strong">{v}</span>,
+    },
+    {
+      title: '探测模式',
+      dataIndex: 'mode',
+      width: 165,
+      render: (mode: ServiceProbeSpec['mode']) => {
+        const meta = probeModeMeta[mode] || { label: mode, color: 'default' }
+        return <Tag color={meta.color}>{meta.label}</Tag>
+      },
+    },
+    {
+      title: '默认调度端口',
+      dataIndex: 'default_port',
+      width: 190,
+      render: (v?: string) => <span className="mono">{v || '全端口响应识别'}</span>,
+    },
+    {
+      title: '协议解析与校验说明',
+      dataIndex: 'description',
+    },
+  ], [])
+
+  const columnsRef = useRef({ load, toggle, remove })
+  columnsRef.current = { load, toggle, remove }
+
+  const columns = useMemo(() => [
     {
       title: '规则名称',
       key: 'name',
       width: kind === 'poc' ? 250 : 275,
       render: (_: unknown, r: LibraryRule) => (
         <div className="name-cell">
-          <button className="text-link strong" onClick={() => void load(r.id)}>
+          <button className="text-link strong" onClick={() => void columnsRef.current.load(r.id)}>
             {r.name}
           </button>
           <Space size={4} wrap>
@@ -1228,7 +1267,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
             aria-label={`启用 ${r.name}`}
             checked={r.enabled}
             loading={busyID === r.id}
-            onChange={v => void toggle(r, v)}
+            onChange={v => void columnsRef.current.toggle(r, v)}
           />
         ),
     },
@@ -1238,12 +1277,12 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       width: 140,
       render: (_: unknown, r: LibraryRule) =>
         r.source_managed ? (
-          <Button type="link" size="small" loading={busyID === r.id} onClick={() => void load(r.id)}>
+          <Button type="link" size="small" loading={busyID === r.id} onClick={() => void columnsRef.current.load(r.id)}>
             查看详情
           </Button>
         ) : (
           <Space size={2}>
-            <Button type="link" size="small" onClick={() => void load(r.id)}>
+            <Button type="link" size="small" onClick={() => void columnsRef.current.load(r.id)}>
               编辑
             </Button>
             <Tooltip title="复制为自定义规则">
@@ -1253,16 +1292,16 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 size="small"
                 aria-label={`复制 ${r.name}`}
                 icon={<CopyOutlined />}
-                onClick={() => void load(r.id, true)}
+                onClick={() => void columnsRef.current.load(r.id, true)}
               />
             </Tooltip>
-            <Button type="link" danger size="small" onClick={() => void remove([r])}>
+            <Button type="link" danger size="small" onClick={() => void columnsRef.current.remove([r])}>
               删除
             </Button>
           </Space>
         ),
     },
-  ]
+  ], [kind, busyID])
 
   const hasActiveFilters = !!(
     draft ||
@@ -1321,7 +1360,11 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         <SyncJobBanner job={trackedJob} dismiss={() => setBannerDismissed(true)} />
       )}
 
-      <MergeFunnelStrip overview={overview.data} onSelectSourcesTab={() => setTab('sources')} />
+      <MergeFunnelStrip
+        overview={overview.data}
+        onSelectSourcesTab={() => setTab('sources')}
+        onPrefetchSources={prefetchSourceSyncPanel}
+      />
 
       <div className="workspace-tabs" role="tablist" aria-label="指纹库视图">
         {(['http', 'poc', 'port', 'sources'] as const).map(k => (
@@ -1330,6 +1373,8 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
             role="tab"
             aria-selected={tab === k}
             aria-current={tab === k ? 'page' : undefined}
+            onMouseEnter={k === 'sources' ? prefetchSourceSyncPanel : k === 'poc' ? prefetchUpstreamCatalog : undefined}
+            onFocus={k === 'sources' ? prefetchSourceSyncPanel : k === 'poc' ? prefetchUpstreamCatalog : undefined}
             onClick={() => {
               setTab(k)
               setPage(1)
@@ -1352,22 +1397,24 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       </div>
 
       {tab === 'sources' ? (
-        <section className="fp-sources-section">
-          <SourceSyncPanel
-            api={api}
-            overview={overview.data}
-            activeJob={trackedJob}
-            busyIDs={sourceBusy}
-            onSyncSource={id => void syncSingleSource(id)}
-            onOpenImport={preset => {
-              setImportPreset(preset || 'json')
-              setImportOpen(true)
-            }}
-            onOpenCatalog={() => setCatalogOpen(true)}
-          />
+        <section key="sources" className="fp-sources-section wb-tab-fade">
+          <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
+            <SourceSyncPanel
+              api={api}
+              overview={overview.data}
+              activeJob={trackedJob}
+              busyIDs={sourceBusy}
+              onSyncSource={id => void syncSingleSource(id)}
+              onOpenImport={preset => {
+                setImportPreset(preset || 'json')
+                setImportOpen(true)
+              }}
+              onOpenCatalog={() => setCatalogOpen(true)}
+            />
+          </Suspense>
         </section>
       ) : (
-      <section className="table-panel">
+      <section key={tab} className="table-panel wb-tab-fade">
         {tab === 'port' && (
           <div className="filter-bar" style={{ justifyContent: 'space-between' }}>
             <Segmented
@@ -1418,7 +1465,9 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         )}
 
         {tab === 'poc' && pocView === 'upstream' ? (
-          <NucleiUpstreamCatalogPanel api={api} active={active} mode="poc" onPromoted={reloadAll} />
+          <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
+            <NucleiUpstreamCatalogPanel api={api} active={active} mode="poc" onPromoted={reloadAll} />
+          </Suspense>
         ) : (
         <>
         <div className="filter-bar" style={{ flexWrap: 'wrap' }}>
@@ -1686,43 +1735,17 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         )}
 
         {kind === 'port' && portView === 'probes' ? (
-          <Table<ServiceProbeSpec>
-            rowKey="id"
-            size="small"
-            tableLayout="fixed"
-            dataSource={filteredProbes}
-            loading={overview.loading && !overview.data}
-            pagination={false}
-            scroll={{ x: 860 }}
-            locale={{ emptyText: <NoData text="没有匹配的原生协议探针" /> }}
-            columns={[
-              {
-                title: '协议 / 服务',
-                dataIndex: 'service',
-                width: 170,
-                render: (v: string) => <span className="mono strong">{v}</span>,
-              },
-              {
-                title: '探测模式',
-                dataIndex: 'mode',
-                width: 165,
-                render: (mode: ServiceProbeSpec['mode']) => {
-                  const meta = probeModeMeta[mode] || { label: mode, color: 'default' }
-                  return <Tag color={meta.color}>{meta.label}</Tag>
-                },
-              },
-              {
-                title: '默认调度端口',
-                dataIndex: 'default_port',
-                width: 190,
-                render: (v?: string) => <span className="mono">{v || '全端口响应识别'}</span>,
-              },
-              {
-                title: '协议解析与校验说明',
-                dataIndex: 'description',
-              },
-            ]}
-          />
+            <Table<ServiceProbeSpec>
+              rowKey="id"
+              size="small"
+              tableLayout="fixed"
+              dataSource={filteredProbes}
+              loading={overview.loading && !overview.data}
+              pagination={false}
+              scroll={{ x: 860 }}
+              locale={{ emptyText: <NoData text="没有匹配的原生协议探针" /> }}
+              columns={probeColumns}
+            />
         ) : (
           <>
             <Table
@@ -1764,7 +1787,11 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       )}
 
       <OriginalFingerprint rule={original} close={() => setOriginal(null)} />
-      <UpstreamCatalog api={api} open={catalogOpen} close={() => setCatalogOpen(false)} imported={reloadAll} />
+      {catalogOpen && (
+        <Suspense fallback={null}>
+          <UpstreamCatalog api={api} open={catalogOpen} close={() => setCatalogOpen(false)} imported={reloadAll} />
+        </Suspense>
+      )}
       <RuleEditor
         api={api}
         rule={editing}

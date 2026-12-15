@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiClient, type Snapshot } from './api'
+import { ApiClient, registerApiCacheInvalidator, type Snapshot } from './api'
 
 type LoadCacheEntry = { data: unknown; at: number }
 const loadCache = new Map<string, LoadCacheEntry>()
@@ -52,6 +52,25 @@ export function clearLoadCache() {
   loadCache.clear()
   try { sessionStorage.removeItem(PERSISTED_LOAD_KEY) } catch { /* session storage may be unavailable */ }
 }
+
+export function invalidateLoadCache(prefixes?: string[]) {
+  if (!prefixes) {
+    clearLoadCache()
+    return
+  }
+  for (const key of [...loadCache.keys()]) {
+    const colon = key.indexOf(':')
+    const path = colon >= 0 ? key.slice(colon + 1) : key
+    if (prefixes.some(prefix => path.startsWith(prefix))) {
+      loadCache.delete(key)
+      if (path === PERSISTED_LOAD_PATH) {
+        try { sessionStorage.removeItem(PERSISTED_LOAD_KEY) } catch { /* ignore */ }
+      }
+    }
+  }
+}
+
+registerApiCacheInvalidator(invalidateLoadCache)
 
 const PageActiveContext = createContext(true)
 export function usePageActive() { return useContext(PageActiveContext) }

@@ -11,14 +11,17 @@ import {
   SearchOutlined,
 } from '@ant-design/icons'
 import { ApiClient, type AuthUser, type Run } from './api'
-import { Brand, LoadError, PageActivity, Status, clearLoadCache, useLoad, PageSkeleton } from './ui'
-import { RunsPage } from './RunsPage'
+import { Brand, LoadError, PageActivity, Status, clearLoadCache, useLoad, usePageVisible, PageSkeleton } from './ui'
 import { IcwApiClient } from './intel/icwApi'
 import { buildAppHash, isIntelPage, parseAppHash, type AppPage, type AppRoute, type IntelInfraTab } from './intel/route'
+import { classifyRouteTransition, transitionClassName, type RouteTransitionKind } from './intel/routeTransition'
 import { IcwUnavailable, useIcwHealth } from './intel/IcwUnavailable'
+import { ProgressFallback, TopProgressBar } from './TopProgressBar'
+import { prefetchPage } from './prefetch'
 import type { IntelTaskSeed } from './intel/icwTypes'
 
 const CreateRun = lazy(() => import('./CreateRun').then(m => ({ default: m.CreateRun })))
+const RunsPage = memo(lazy(() => import('./RunsPage').then(m => ({ default: m.RunsPage }))))
 const IcpWorkbenchPage = memo(lazy(() => import('./intel/IcpWorkbenchPage').then(m => ({ default: m.IcpWorkbenchPage }))))
 const SubdomainWorkbenchPage = memo(lazy(() => import('./intel/SubdomainWorkbenchPage').then(m => ({ default: m.SubdomainWorkbenchPage }))))
 const IntelInfraPage = memo(lazy(() => import('./intel/IntelInfraPage').then(m => ({ default: m.IntelInfraPage }))))
@@ -45,22 +48,6 @@ const ResultsPage = memo(lazy(() => import('./Results').then(module => ({ defaul
     previous.deletedRun === next.deletedRun
   )
 })
-
-function prefetchPage(page: AppPage) {
-  if (page === 'scans') {
-    void import('./Results')
-  } else if (page === 'workers') {
-    void import('./Workers')
-  } else if (page === 'library') {
-    void import('./Library')
-  } else if (page === 'icp') {
-    void import('./intel/IcpWorkbenchPage')
-  } else if (page === 'subdomain') {
-    void import('./intel/SubdomainWorkbenchPage')
-  } else if (page === 'intel-config') {
-    void import('./intel/IntelInfraPage')
-  }
-}
 
 const WorkersPage = memo(lazy(() => import('./Workers').then(module => ({ default: module.WorkersPage }))))
 const LibraryPage = memo(lazy(() => import('./Library').then(module => ({ default: module.LibraryPage }))))
@@ -91,8 +78,25 @@ function go(
   goHash(buildAppHash(page, options))
 }
 
-function PageSlot({ active, children }: { active: boolean; children: ReactNode }) {
-  return <div className="page-slot" hidden={!active}>{children}</div>
+function PageSlot({
+  active,
+  motionKind,
+  children,
+}: {
+  active: boolean
+  motionKind?: RouteTransitionKind
+  children: ReactNode
+}) {
+  const animClass = active && motionKind === 'module' ? ' motion-enter-module' : ''
+  return (
+    <div
+      className={`page-slot${animClass}`}
+      data-motion={active && motionKind === 'module' ? 'module' : undefined}
+      hidden={!active}
+    >
+      {children}
+    </div>
+  )
 }
 
 export function Workspace({
@@ -113,9 +117,12 @@ export function Workspace({
   const [passwordForm] = Form.useForm()
 
   const [route, setRoute] = useState<AppRoute>(readRoute)
+  const [motionKind, setMotionKind] = useState<RouteTransitionKind>('none')
+  const prevRouteRef = useRef<AppRoute>(route)
   const [mounted, setMounted] = useState<Set<AppPage>>(() => new Set([route.page]))
   const currentPage = useRef(route.page)
   const lastRunId = useRef(route.runId || sessionStorage.getItem(LAST_RUN_KEY) || '')
+  const pageVisible = usePageVisible()
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createSource, setCreateSource] = useState<Run>()
@@ -145,8 +152,8 @@ export function Workspace({
 
   useEffect(() => {
     const hasActive = !!runsData.data?.items.some(r => ['pending', 'running', 'paused'].includes(r.status))
-    setRunPoll(route.page === 'scans' && !route.runId && hasActive ? 6000 : 0)
-  }, [runsData.data, route.page, route.runId])
+    setRunPoll(pageVisible && route.page === 'scans' && !route.runId && hasActive ? 6000 : 0)
+  }, [pageVisible, runsData.data, route.page, route.runId])
 
   useEffect(() => {
     setMounted(previous => previous.has(route.page) ? previous : new Set(previous).add(route.page))
@@ -168,6 +175,26 @@ export function Workspace({
     }
   }, [route.legacyRedirectHash])
 
+  const applyNextRoute = useCallback((next: AppRoute) => {
+    const prev = prevRouteRef.current
+    if (
+      prev.page === next.page &&
+      prev.runId === next.runId &&
+      prev.intelId === next.intelId &&
+      prev.infraTab === next.infraTab &&
+      prev.query === next.query &&
+      prev.legacyResolveId === next.legacyResolveId
+    ) {
+      return
+    }
+    const kind = classifyRouteTransition(prev, next)
+    prevRouteRef.current = next
+    startTransition(() => {
+      setMotionKind(kind)
+      setRoute(next)
+    })
+  }, [])
+
   // Resolve #intel-detail/<runId> without explicit kind
   useEffect(() => {
     const id = route.legacyResolveId
@@ -178,7 +205,7 @@ export function Workspace({
         if (controller.signal.aborted) return
         const nextHash = buildAppHash('icp', { intelId: id })
         history.replaceState(null, '', nextHash)
-        setRoute(parseAppHash(nextHash))
+        applyNextRoute(parseAppHash(nextHash))
       })
       .catch(() => {
         if (controller.signal.aborted) return
@@ -187,18 +214,18 @@ export function Workspace({
             if (controller.signal.aborted) return
             const nextHash = buildAppHash('subdomain', { intelId: id })
             history.replaceState(null, '', nextHash)
-            setRoute(parseAppHash(nextHash))
+            applyNextRoute(parseAppHash(nextHash))
           })
           .catch(() => undefined)
       })
     return () => controller.abort()
-  }, [icw, route.legacyResolveId])
+  }, [icw, route.legacyResolveId, applyNextRoute])
 
   useEffect(() => {
     const listener = () => {
       const next = readRoute()
       if (next.page !== currentPage.current) pageScroll.set(currentPage.current, window.scrollY)
-      startTransition(() => setRoute(next))
+      applyNextRoute(next)
     }
     window.addEventListener('hashchange', listener)
     window.addEventListener('popstate', listener)
@@ -206,7 +233,7 @@ export function Workspace({
       window.removeEventListener('hashchange', listener)
       window.removeEventListener('popstate', listener)
     }
-  }, [])
+  }, [applyNextRoute])
 
   useLayoutEffect(() => { window.scrollTo(0, pageScroll.get(route.page) ?? 0) }, [route.page])
 
@@ -310,8 +337,8 @@ export function Workspace({
                   type="button"
                   className={`nav-item ${route.page === item.key ? 'active' : ''}`}
                   onClick={() => navigateNavItem(item.key)}
-                  onMouseEnter={() => prefetchPage(item.key)}
-                  onFocus={() => prefetchPage(item.key)}
+                  onMouseEnter={() => prefetchPage(item.key, { hasLastRun: !!lastRunId.current })}
+                  onFocus={() => prefetchPage(item.key, { hasLastRun: !!lastRunId.current })}
                   aria-current={route.page === item.key ? 'page' : undefined}
                   aria-label={item.label}
                 >
@@ -362,6 +389,7 @@ export function Workspace({
       </aside>
 
       <main className="workspace">
+        <TopProgressBar />
         {!intelActive && <LoadError error={runsData.error} retry={reloadRuns} />}
 
         {intelActive && intelChecking && <PageSkeleton />}
@@ -374,14 +402,15 @@ export function Workspace({
         )}
 
         {mounted.has('icp') && intelReady && (
-          <PageSlot active={pageActive('icp')}>
+          <PageSlot active={pageActive('icp')} motionKind={pageActive('icp') ? motionKind : 'none'}>
             <PageActivity active={pageActive('icp')}>
-              <Suspense fallback={<PageSkeleton />}>
+              <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
                 <IcpWorkbenchPage
                   icw={icw}
                   detailId={route.page === 'icp' ? route.intelId : ''}
                   queryString={pageActive('icp') && !route.intelId ? route.query : ''}
                   active={pageActive('icp')}
+                  motionKind={pageActive('icp') ? motionKind : 'none'}
                   seed={icpSeed}
                   onConsumeSeed={() => setIcpSeed(undefined)}
                   onNavigateQuery={(nextQuery) => go('icp', { query: nextQuery })}
@@ -399,14 +428,15 @@ export function Workspace({
         )}
 
         {mounted.has('subdomain') && intelReady && (
-          <PageSlot active={pageActive('subdomain')}>
+          <PageSlot active={pageActive('subdomain')} motionKind={pageActive('subdomain') ? motionKind : 'none'}>
             <PageActivity active={pageActive('subdomain')}>
-              <Suspense fallback={<PageSkeleton />}>
+              <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
                 <SubdomainWorkbenchPage
                   icw={icw}
                   detailId={route.page === 'subdomain' ? route.intelId : ''}
                   queryString={pageActive('subdomain') && !route.intelId ? route.query : ''}
                   active={pageActive('subdomain')}
+                  motionKind={pageActive('subdomain') ? motionKind : 'none'}
                   seed={subdomainSeed}
                   onConsumeSeed={() => setSubdomainSeed(undefined)}
                   onNavigateQuery={(nextQuery) => go('subdomain', { query: nextQuery })}
@@ -420,9 +450,9 @@ export function Workspace({
         )}
 
         {mounted.has('intel-config') && intelReady && (
-          <PageSlot active={pageActive('intel-config')}>
+          <PageSlot active={pageActive('intel-config')} motionKind={pageActive('intel-config') ? motionKind : 'none'}>
             <PageActivity active={pageActive('intel-config')}>
-              <Suspense fallback={<PageSkeleton />}>
+              <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
                 <IntelInfraPage
                   icw={icw}
                   tab={route.infraTab}
@@ -435,42 +465,56 @@ export function Workspace({
         )}
 
         {mounted.has('scans') && (
-          <PageSlot active={pageActive('scans')}>
+          <PageSlot active={pageActive('scans')} motionKind={pageActive('scans') ? motionKind : 'none'}>
             <PageActivity active={pageActive('scans')}>
               {route.runId ? (
-                <Suspense fallback={<PageSkeleton />}>
-                  <ResultsPage
-                    api={api}
-                    runs={runs}
-                    runId={route.runId}
-                    selectRun={selectRun}
-                    onBack={backToScans}
-                    reloadRuns={reloadRuns}
-                    copyRun={copyRun}
-                    deletedRun={deletedRun}
-                    active={pageActive('scans')}
-                  />
-                </Suspense>
+                <div
+                  key={`scan-detail:${route.runId}`}
+                  className={pageActive('scans') && motionKind === 'forward' ? transitionClassName('forward') : undefined}
+                  data-motion={pageActive('scans') && motionKind === 'forward' ? 'forward' : undefined}
+                >
+                  <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
+                    <ResultsPage
+                      api={api}
+                      runs={runs}
+                      runId={route.runId}
+                      selectRun={selectRun}
+                      onBack={backToScans}
+                      reloadRuns={reloadRuns}
+                      copyRun={copyRun}
+                      deletedRun={deletedRun}
+                      active={pageActive('scans')}
+                    />
+                  </Suspense>
+                </div>
               ) : (
-                <RunsPage
-                  api={api}
-                  runs={runs}
-                  loading={runsData.loading}
-                  reload={reloadRuns}
-                  openCreate={openCreate}
-                  copyRun={copyRun}
-                  deletedRun={deletedRun}
-                  openRun={selectRun}
-                />
+                <div
+                  key="scan-list"
+                  className={pageActive('scans') && motionKind === 'back' ? transitionClassName('back') : undefined}
+                  data-motion={pageActive('scans') && motionKind === 'back' ? 'back' : undefined}
+                >
+                  <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
+                    <RunsPage
+                      api={api}
+                      runs={runs}
+                      loading={runsData.loading}
+                      reload={reloadRuns}
+                      openCreate={openCreate}
+                      copyRun={copyRun}
+                      deletedRun={deletedRun}
+                      openRun={selectRun}
+                    />
+                  </Suspense>
+                </div>
               )}
             </PageActivity>
           </PageSlot>
         )}
 
         {mounted.has('workers') && (
-          <PageSlot active={pageActive('workers')}>
+          <PageSlot active={pageActive('workers')} motionKind={pageActive('workers') ? motionKind : 'none'}>
             <PageActivity active={pageActive('workers')}>
-              <Suspense fallback={<PageSkeleton />}>
+              <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
                 <WorkersPage api={api} openRun={selectRun} active={pageActive('workers')} />
               </Suspense>
             </PageActivity>
@@ -478,9 +522,9 @@ export function Workspace({
         )}
 
         {mounted.has('library') && (
-          <PageSlot active={pageActive('library')}>
+          <PageSlot active={pageActive('library')} motionKind={pageActive('library') ? motionKind : 'none'}>
             <PageActivity active={pageActive('library')}>
-              <Suspense fallback={<PageSkeleton />}>
+              <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
                 <LibraryPage api={api} active={pageActive('library')} />
               </Suspense>
             </PageActivity>

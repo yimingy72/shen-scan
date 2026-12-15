@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   App as AntApp,
@@ -473,24 +473,39 @@ export function SubdomainSourcesTab({
   onRequestRefresh: () => void
 }) {
   const { message } = AntApp.useApp()
-  const [catalog, setCatalog] = useState<SubdomainSourceCatalog>()
-  const [loading, setLoading] = useState(true)
+  const [catalog, setCatalog] = useState<SubdomainSourceCatalog | undefined>(() =>
+    infra.peekSwr<SubdomainSourceCatalog>('/settings/subdomain-sources', 15_000, 90_000)?.data,
+  )
+  const [loading, setLoading] = useState(
+    () => !infra.peekSwr<SubdomainSourceCatalog>('/settings/subdomain-sources', 15_000, 90_000),
+  )
   const [error, setError] = useState('')
   const [category, setCategory] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<SubdomainStatusFilter>('all')
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword, 150)
+  const deferredKeyword = useDeferredValue(debouncedKeyword)
 
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set())
   const [batchBusy, setBatchBusy] = useState(false)
   const [testResults, setTestResults] = useState<Record<string, SourceTestResult>>({})
   const [editing, setEditing] = useState<SubdomainSourceItem | null>(null)
   const [localNonce, setLocalNonce] = useState(0)
+  const forceReloadRef = useRef(false)
 
   const fetchCatalog = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, force = true) => {
       try {
-        const res = await infra.listSubdomainSources(signal)
+        const res = await infra.fetchSwr<SubdomainSourceCatalog>('/settings/subdomain-sources', {
+          ttlMs: 15_000,
+          staleMs: 90_000,
+          force,
+          signal,
+          onRevalidate: (fresh) => {
+            setCatalog(fresh)
+            setError('')
+          },
+        })
         setCatalog(res)
         setError('')
         return res
@@ -507,17 +522,29 @@ export function SubdomainSourcesTab({
     if (!active) return
     const controller = new AbortController()
     let mounted = true
-    setLoading(true)
-    void fetchCatalog(controller.signal).finally(() => {
+    const force = forceReloadRef.current
+    forceReloadRef.current = false
+    const cached = !force
+      ? infra.peekSwr<SubdomainSourceCatalog>('/settings/subdomain-sources', 15_000, 90_000)
+      : undefined
+    if (cached) {
+      setCatalog(cached.data)
+      setLoading(false)
+      setError('')
+    } else {
+      setLoading(true)
+    }
+    void fetchCatalog(controller.signal, force).finally(() => {
       if (mounted && !controller.signal.aborted) setLoading(false)
     })
     return () => {
       mounted = false
       controller.abort()
     }
-  }, [active, refreshNonce, localNonce, fetchCatalog])
+  }, [active, refreshNonce, localNonce, fetchCatalog, infra])
 
   const reload = useCallback(() => {
+    forceReloadRef.current = true
     setLocalNonce((n) => n + 1)
     onRequestRefresh()
   }, [onRequestRefresh])
@@ -530,9 +557,9 @@ export function SubdomainSourcesTab({
       filterSubdomainSources(items, {
         category,
         status: statusFilter,
-        keyword: debouncedKeyword,
+        keyword: deferredKeyword,
       }),
-    [items, category, statusFilter, debouncedKeyword],
+    [items, category, statusFilter, deferredKeyword],
   )
 
   const summary = useMemo(() => {
@@ -617,7 +644,10 @@ export function SubdomainSourcesTab({
     }
   }
 
-  const sourceColumns: TableProps<SubdomainSourceItem>['columns'] = [
+  const sourceActionsRef = useRef({ replaceItem, withItemBusy, setTestResults })
+  sourceActionsRef.current = { replaceItem, withItemBusy, setTestResults }
+
+  const sourceColumns: TableProps<SubdomainSourceItem>['columns'] = useMemo(() => [
     {
       title: '来源名称',
       key: 'name',
@@ -655,13 +685,13 @@ export function SubdomainSourcesTab({
               disabled={retired || batchBusy || itemBusy}
               aria-label={`${source.enabled ? '停用' : '启用'}数据源 ${source.name}`}
               onChange={(enabled) =>
-                void withItemBusy(source.id, async () => {
+                void sourceActionsRef.current.withItemBusy(source.id, async () => {
                   const updated = await infra.patchSubdomainSource(
                     source.id,
                     source.revision,
                     { enabled },
                   )
-                  replaceItem(updated)
+                  sourceActionsRef.current.replaceItem(updated)
                   message.success(`${source.name} 已${enabled ? '启用' : '停用'}`)
                 })
               }
@@ -714,13 +744,13 @@ export function SubdomainSourcesTab({
             disabled={retired || itemBusy || batchBusy || source.id === 'hunter'}
             options={allowedProxyModeOptions(source, proxyPools)}
             onChange={(proxyMode) =>
-              void withItemBusy(source.id, async () => {
+              void sourceActionsRef.current.withItemBusy(source.id, async () => {
                 const updated = await infra.patchSubdomainSource(
                   source.id,
                   source.revision,
                   { proxy_mode: proxyMode },
                 )
-                replaceItem(updated)
+                sourceActionsRef.current.replaceItem(updated)
                 message.success(`${source.name} 代理策略已更新`)
               })
             }
@@ -777,7 +807,7 @@ export function SubdomainSourcesTab({
                 loading={itemBusy}
                 disabled={!!blocker || batchBusy}
                 onClick={() =>
-                  void withItemBusy(source.id, async () => {
+                  void sourceActionsRef.current.withItemBusy(source.id, async () => {
                     const res = await infra.testSubdomainSource(
                       source.id,
                       {
@@ -789,7 +819,7 @@ export function SubdomainSourcesTab({
                       },
                       source.revision,
                     )
-                    setTestResults((prev) => ({ ...prev, [source.id]: res }))
+                    sourceActionsRef.current.setTestResults((prev) => ({ ...prev, [source.id]: res }))
                     if (res.ok) {
                       message.success(`${source.name} 测试通过（${res.latency_ms ?? 0} ms）`)
                     } else {
@@ -805,7 +835,7 @@ export function SubdomainSourcesTab({
         )
       },
     },
-  ]
+  ], [busyIds, batchBusy, proxyPools, testResults, infra, message])
 
   return (
     <>

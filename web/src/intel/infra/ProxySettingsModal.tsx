@@ -183,6 +183,7 @@ function ChannelsSection({
       message.success('来源刷新间隔已更新')
       setEditing(null)
       await load()
+      onChanged?.()
     } catch (err) {
       message.error(infraErrorText(err))
     } finally {
