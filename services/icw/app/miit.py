@@ -201,6 +201,7 @@ ICP_RUNTIME_ROUTE_REFRESH_SECONDS = _env_float(
 ICP_EGRESS_ACTIVATION_MAX_ATTEMPTS = 3
 ICP_EGRESS_ACTIVATION_RETRY_SECONDS = 15.0
 ICP_EGRESS_ACTIVATION_RETRY_MAX_SECONDS = 60.0
+ICP_EGRESS_ACTIVATION_EXHAUSTED_TTL_SECONDS = 180.0
 # Repeated business/page failures (e.g. YMICP code:122) with zero successes
 # deprioritize, locally cool, and isolate bad exits when healthy exits remain.
 ICP_PAGE_FAILURE_COOLDOWN_THRESHOLD = 3
@@ -441,6 +442,24 @@ def _icp_budget_maps(
         cooldowns[scope] = float(row.get("cooldown_seconds") or 0.0)
         latencies[scope] = row.get("latency_ms") or 999999
     return scopes, cooldowns, latencies
+
+
+_LOCAL_RATE_LIMIT_MARKERS = (
+    "ICP 本地共享冷却等待中",
+    "ICP 本地冷却",
+    "代理入口冷却中",
+)
+
+
+def _is_local_rate_limit_failure(error: BaseException | None, detail: str = "") -> bool:
+    """Return True when the error represents local rate-limit/cooldown waiting, not a proxy fault."""
+    if error is not None:
+        if isinstance(error, (IcpSharedRateLimited, IcpProxyCooling)):
+            return True
+        text = str(error)
+        if any(marker in text for marker in _LOCAL_RATE_LIMIT_MARKERS):
+            return True
+    return bool(detail and any(marker in detail for marker in _LOCAL_RATE_LIMIT_MARKERS))
 
 
 def _activation_failure_is_retryable(error: BaseException | None) -> bool:
@@ -872,6 +891,7 @@ class _IcpProxyPoolScheduler:
         self.condition = asyncio.Condition()
         self.changed = asyncio.Event()
         self.activate_reserve: Callable[[], Awaitable[None]] | None = None
+        self.on_idle: Callable[[], None] | None = None
         self.hot_capacity: int | None = None
 
     def _budgets(self) -> list[int]:
@@ -923,6 +943,24 @@ class _IcpProxyPoolScheduler:
             and budget not in self.rate_limit_isolated
             and budget not in self.page_failure_isolated
         )
+
+    def revive_expired_activation(self, route: str) -> None:
+        """Allow an activation-exhausted route whose TTL expired to be re-probed."""
+        try:
+            index = self.routes.index(route)
+        except ValueError:
+            return
+        budget = self.budget_indices[index]
+        if (
+            budget in self.retired
+            or budget in self.rate_limit_isolated
+            or budget in self.page_failure_isolated
+        ):
+            return
+        health = self.health[budget]
+        if health.state == "dead":
+            health.state = "suspect"
+            health.consecutive_failures = 0
 
     def _decay_failures(self, health: _EgressHealth, now: float) -> None:
         """Forget failures older than the decay window; keep dead exits dead.
@@ -1105,6 +1143,22 @@ class _IcpProxyPoolScheduler:
         return sum(
             1 for index, ready in enumerate(self.lane_ready)
             if ready and self.budget_indices[index] not in self.retired
+        )
+
+    def is_live_lane(self, index: int) -> bool:
+        budget = self.budget_indices[index]
+        return (
+            budget not in self.retired
+            and self.health[budget].state != "dead"
+            and budget not in self.rate_limit_isolated
+            and budget not in self.page_failure_isolated
+        )
+
+    @property
+    def live_active_lanes(self) -> int:
+        return sum(
+            1 for index, ready in enumerate(self.lane_ready)
+            if ready and self.is_live_lane(index)
         )
 
     async def _probe_indices(
@@ -1792,8 +1846,11 @@ class _IcpProxyPoolScheduler:
                 self._apply_scope_change_if_idle(
                     budget, asyncio.get_running_loop().time()
                 )
+            became_idle = self.active == 0
             self.condition.notify_all()
             self.changed.set()
+        if became_idle and self.on_idle is not None:
+            self.on_idle()
 
     async def mark_success(self, index: int | None) -> None:
         if index is None:
@@ -1825,6 +1882,8 @@ class _IcpProxyPoolScheduler:
             self.changed.set()
         if self.activate_reserve is not None:
             await self.activate_reserve()
+        if self.on_idle is not None:
+            self.on_idle()
 
     async def rotate(
         self,
@@ -2017,6 +2076,41 @@ async def _warmup_ready_proxies(
             await outcome
 
     activate_on_failure = _WARMUP_ACTIVATE_ON_FAILURE.get()
+    failure_errors: list[BaseException] = []
+
+    def _warmup_failure_error(
+        data: Any, status_code: int, exc: BaseException | None = None,
+    ) -> BaseException:
+        if exc is not None:
+            if _is_local_rate_limit_failure(exc):
+                return exc
+            return ProxyPoolError(redact_proxy_error(exc) or type(exc).__name__)
+        if isinstance(data, dict):
+            msg = str(data.get("message") or data.get("msg") or status_code)
+            origin = str(data.get("rate_limit_origin") or "")
+            raw_delay = data.get("retry_after")
+            try:
+                delay = float(raw_delay) if raw_delay is not None else 0.0
+            except (TypeError, ValueError):
+                delay = 0.0
+            if (
+                data.get("proxy_cooling") is True
+                or "代理入口冷却中" in msg
+                or "ICP 本地冷却" in msg
+            ):
+                return IcpProxyCooling(delay if delay > 0 else ICP_EGRESS_ACTIVATION_RETRY_SECONDS)
+            if (
+                origin == "local_shared_cooldown"
+                or "ICP 本地共享冷却等待中" in msg
+                or (data.get("code") == 429 and data.get("upstream_rate_limited") is False)
+            ):
+                return IcpSharedRateLimited(delay if delay > 0 else 8.0, upstream=False)
+            if data.get("code") == 429 or data.get("upstream_rate_limited") is True:
+                return IcpSharedRateLimited(
+                    delay if delay > 0 else 8.0,
+                    upstream=bool(data.get("upstream_rate_limited", True)),
+                )
+        return ProxyPoolError("ICP 入口预热失败")
 
     async def warm_one(proxy: str, lane: int, lane_index: int) -> None:
         session_key = _proxy_session_key(proxy, 0, lane)
@@ -2037,6 +2131,7 @@ async def _warmup_ready_proxies(
             elapsed = round(asyncio.get_running_loop().time() - started, 3)
             if response.status_code >= 400 or not isinstance(data, dict) or data.get("code") not in (0, 200):
                 summary["failed"] += 1
+                failure_errors.append(_warmup_failure_error(data, response.status_code))
                 log.info("icp_warmup_entry=%s", json.dumps({
                     "run_id": str(run_id) if run_id else None,
                     "ok": False,
@@ -2067,6 +2162,7 @@ async def _warmup_ready_proxies(
             }, ensure_ascii=False))
         except Exception as exc:  # noqa: BLE001 - warmup must not block ICP
             summary["failed"] += 1
+            failure_errors.append(_warmup_failure_error(None, 0, exc))
             log.info("icp_warmup_entry=%s", json.dumps({
                 "run_id": str(run_id) if run_id else None,
                 "ok": False,
@@ -2085,6 +2181,22 @@ async def _warmup_ready_proxies(
                 await warm_one(proxy, lane, lane_index)
 
     await asyncio.gather(*(warm_proxy(proxy) for proxy in live_proxies))
+    if failure_errors:
+        rate_limit_error = next(
+            (err for err in failure_errors if _is_local_rate_limit_failure(err)),
+            None,
+        )
+        chosen = rate_limit_error or failure_errors[0]
+        if isinstance(chosen, IcpProxyCooling):
+            summary["failure_kind"] = "proxy_cooling"
+            summary["retry_after"] = float(chosen.delay)
+        elif isinstance(chosen, IcpSharedRateLimited):
+            summary["failure_kind"] = "rate_limited"
+            summary["retry_after"] = float(chosen.delay)
+            summary["upstream_rate_limited"] = bool(chosen.upstream)
+        else:
+            summary["failure_kind"] = "error"
+        summary["failure_message"] = redact_proxy_error(chosen) or type(chosen).__name__
     log.info("icp_warmup_summary=%s", json.dumps({
         "run_id": str(run_id) if run_id else None, **summary,
     }, ensure_ascii=False))
@@ -3359,7 +3471,7 @@ async def _collect_icp_from_queue(
                 # remove/re-add or a scope snapshot must not turn 401/403/407
                 # into another probe. Transient exhaustion is identity-level.
                 activation_blocked: dict[str, str] = {}
-                activation_exhausted: set[tuple[str, str]] = set()
+                activation_exhausted: dict[tuple[str, str], float] = {}
                 tasks: set[asyncio.Task] = set()
                 warm_slots = asyncio.Semaphore(max(1, ICP_WARMUP_CONCURRENCY))
                 refresh_wake = asyncio.Event()
@@ -3374,11 +3486,38 @@ async def _collect_icp_from_queue(
                     # authority for identity changes.
                     return (route, proxy_pool_scheduler.route_scope(route))
 
+                def expire_activation_exhausted(now: float) -> int:
+                    expired = [
+                        key for key, until in activation_exhausted.items()
+                        if now >= until
+                    ]
+                    for key in expired:
+                        activation_exhausted.pop(key, None)
+                        activation_attempts.pop(key, None)
+                        activation_next_at.pop(key, None)
+                        route = key[0]
+                        if route not in tested and route not in activation_blocked:
+                            proxy_pool_scheduler.revive_expired_activation(route)
+                    return len(expired)
+
+                def is_activation_exhausted(key: tuple[str, str], now: float) -> bool:
+                    until = activation_exhausted.get(key)
+                    if until is None:
+                        return False
+                    if now < until:
+                        return True
+                    activation_exhausted.pop(key, None)
+                    activation_attempts.pop(key, None)
+                    route = key[0]
+                    if route not in tested and route not in activation_blocked:
+                        proxy_pool_scheduler.revive_expired_activation(route)
+                    return False
+
                 def activation_due(route: str, now: float) -> bool:
                     key = activation_key(route)
                     if key is None or route in activation_blocked:
                         return False
-                    if key in activation_exhausted:
+                    if is_activation_exhausted(key, now):
                         return False
                     if not proxy_pool_scheduler.is_live_route(route):
                         return False
@@ -3393,7 +3532,7 @@ async def _collect_icp_from_queue(
                     return (
                         route in tested
                         or route in activation_blocked
-                        or key in activation_exhausted
+                        or is_activation_exhausted(key, _loop_time())
                         or not proxy_pool_scheduler.is_live_route(route)
                     )
 
@@ -3404,6 +3543,17 @@ async def _collect_icp_from_queue(
                 ) -> bool:
                     """Record a failure for the captured identity; return retry?"""
                     key = (route, token[0])
+                    if _is_local_rate_limit_failure(failure):
+                        delay = _activation_retry_delay(failure, 1)
+                        activation_next_at[key] = _loop_time() + delay
+                        log.info("icp_activation_rate_limit_wait=%s", json.dumps({
+                            "run_id": str(run_id),
+                            "route": redact_proxy_url(route),
+                            "scope": token[0],
+                            "retry_in_seconds": delay,
+                            "reason": redact_proxy_error(failure) if failure else None,
+                        }, ensure_ascii=False))
+                        return True
                     if not _activation_failure_is_retryable(failure):
                         reason = redact_proxy_error(failure) if failure else "probe failed"
                         activation_blocked[route] = reason
@@ -3421,13 +3571,14 @@ async def _collect_icp_from_queue(
                         reason = (
                             f"transient attempts exhausted: {redact_proxy_error(failure) if failure else 'probe failed'}"
                         )
-                        activation_exhausted.add(key)
+                        activation_exhausted[key] = _loop_time() + ICP_EGRESS_ACTIVATION_EXHAUSTED_TTL_SECONDS
                         activation_next_at.pop(key, None)
                         log.warning("icp_activation_dropped=%s", json.dumps({
                             "run_id": str(run_id),
                             "route": redact_proxy_url(route),
                             "scope": token[0],
                             "attempts": attempts,
+                            "ttl_seconds": ICP_EGRESS_ACTIVATION_EXHAUSTED_TTL_SECONDS,
                             "reason": reason,
                         }, ensure_ascii=False))
                         return False
@@ -3518,6 +3669,14 @@ async def _collect_icp_from_queue(
                     # (route, scope). They intentionally survive ordinary
                     # refresh, removal and same-scope re-add; a changed scope
                     # gets a new key and may be probed as a new identity.
+                    # Exhausted entries expire after their finite TTL so
+                    # transiently failing routes can re-enter probing.
+                    expired_exhausted = expire_activation_exhausted(now)
+                    if expired_exhausted:
+                        log.info("icp_activation_exhausted_expired=%s", json.dumps({
+                            "run_id": str(run_id),
+                            "count": expired_exhausted,
+                        }, ensure_ascii=False))
                     desired = min(
                         ICP_CONCURRENCY,
                         max(1, len(fresh_proxies) * lane_count),
@@ -3594,6 +3753,9 @@ async def _collect_icp_from_queue(
                                 if not known:
                                     note_activation_failure(route, token, failure)
                                     return
+                                if _is_local_rate_limit_failure(failure):
+                                    note_activation_failure(route, token, failure)
+                                    return
                                 probe_failed_routes[route] = failure
                                 if _activation_failure_is_retryable(failure):
                                     deferred_fallback_routes[route] = token
@@ -3657,14 +3819,38 @@ async def _collect_icp_from_queue(
                                     and (warmup_summary.get("warmed", 0) + warmup_summary.get("reused", 0)) == 0
                                     and warmup_summary.get("failed", 0) > 0
                                 ):
+                                    failure = warmup_summary.get("failure_error")
+                                    if failure is None:
+                                        kind = str(warmup_summary.get("failure_kind") or "")
+                                        msg = str(
+                                            warmup_summary.get("failure_message")
+                                            or warmup_summary.get("message")
+                                            or ""
+                                        )
+                                        try:
+                                            retry_after = float(warmup_summary.get("retry_after") or 0.0)
+                                        except (TypeError, ValueError):
+                                            retry_after = 0.0
+                                        if kind == "proxy_cooling":
+                                            failure = IcpProxyCooling(
+                                                retry_after if retry_after > 0 else ICP_EGRESS_ACTIVATION_RETRY_SECONDS
+                                            )
+                                        elif kind == "rate_limited" or _is_local_rate_limit_failure(None, msg):
+                                            failure = IcpSharedRateLimited(
+                                                retry_after if retry_after > 0 else 8.0,
+                                                upstream=bool(warmup_summary.get("upstream_rate_limited", False)),
+                                            )
+                                        else:
+                                            failure = ProxyPoolError("ICP 入口预热失败")
                                     probe_passed_routes.discard(route)
                                     healthy_activated_routes.discard(route)
-                                    probe_failed_routes[route] = ProxyPoolError("ICP 入口预热失败")
+                                    if _is_local_rate_limit_failure(failure):
+                                        note_activation_failure(route, token, failure)
+                                        return
+                                    probe_failed_routes[route] = failure
                                     deferred_fallback_routes[route] = token
                                     if len(route_proxies) > 1:
-                                        note_activation_failure(
-                                            route, token, ProxyPoolError("ICP 入口预热失败")
-                                        )
+                                        note_activation_failure(route, token, failure)
                                         return
                         if (
                             not proxy_pool_scheduler.token_is_current(route, token)
@@ -3680,7 +3866,7 @@ async def _collect_icp_from_queue(
                         key = (route, token[0])
                         activation_next_at.pop(key, None)
                         activation_attempts.pop(key, None)
-                        activation_exhausted.discard(key)
+                        activation_exhausted.pop(key, None)
                         activation_blocked.pop(route, None)
                     finally:
                         activation_running.discard(route)
@@ -3694,10 +3880,11 @@ async def _collect_icp_from_queue(
                         if activation_due(route, now):
                             activation_running.add(route)
                             tasks.add(asyncio.create_task(activate(route, preactivate=False)))
-                            activation_changed.set()
                             break
+                    activation_changed.set()
 
                 proxy_pool_scheduler.activate_reserve = activate_reserve
+                proxy_pool_scheduler.on_idle = activation_changed.set
                 refresh_task = asyncio.create_task(refresh_loop())
                 try:
                     while True:
@@ -3708,7 +3895,7 @@ async def _collect_icp_from_queue(
                         needed = max(
                             0,
                             demand
-                            - proxy_pool_scheduler.active_lanes
+                            - proxy_pool_scheduler.live_active_lanes
                             - len(tasks),
                         )
                         now = _loop_time()
@@ -3734,12 +3921,20 @@ async def _collect_icp_from_queue(
                             ):
                                 last_refresh_request_at = now
                                 refresh_wake.set()
+                            live_healthy = any(
+                                proxy_pool_scheduler.is_live_route(r)
+                                for r in healthy_activated_routes
+                            )
+                            live_probe_passed = any(
+                                proxy_pool_scheduler.is_live_route(r)
+                                for r in probe_passed_routes
+                            )
                             if (
                                 demand
-                                and not proxy_pool_scheduler.active_lanes
+                                and not proxy_pool_scheduler.live_active_lanes
                                 and proxy_pool_scheduler.active == 0
-                                and not healthy_activated_routes
-                                and not probe_passed_routes
+                                and not live_healthy
+                                and not live_probe_passed
                                 and deferred_fallback_routes
                                 and all(
                                     r in probe_failed_routes or activation_terminal(r)
@@ -3756,6 +3951,7 @@ async def _collect_icp_from_queue(
                                     ):
                                         tested.add(fb_route)
                                         activation_next_at.pop((fb_route, fb_token[0]), None)
+                                        activation_exhausted.pop((fb_route, fb_token[0]), None)
                                         activated_any = True
                                     deferred_fallback_routes.pop(fb_route, None)
                                 if activated_any:
@@ -3809,6 +4005,7 @@ async def _collect_icp_from_queue(
                             await asyncio.gather(wake, return_exceptions=True)
                 finally:
                     proxy_pool_scheduler.activate_reserve = None
+                    proxy_pool_scheduler.on_idle = None
                     slot_event.set()
                     refresh_task.cancel()
                     for task in tasks:

@@ -878,3 +878,481 @@ async def test_two_proxy_pool_caps_pause_to_earliest_pool_cooldown_not_30s(monke
     errors = await asyncio.wait_for(miit.collect_icp(Repo(), uuid4(), ["企业甲"]), 1.5)
     assert errors == []
     assert len(calls) == 3
+
+
+# ---------------------------------------------------------------------------
+# 6. Item 105: ICP activation rate-limit immunity, TTL recovery, fallback,
+#    and Tianyancha progressive protocol / chronic login_required handling
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_icp_probe_shared_rate_limit_never_exhausts_activation(monkeypatch, caplog):
+    probe_counts: dict[str, int] = {}
+    dispatched: list[str] = []
+    a_started = asyncio.Event()
+    release_a = asyncio.Event()
+    b_dispatched = asyncio.Event()
+
+    async def probe(route: str) -> None:
+        probe_counts[route] = probe_counts.get(route, 0) + 1
+        if route == "http://proxy1.test:8080" and probe_counts[route] <= 4:
+            if probe_counts[route] % 2 == 1:
+                raise icp_budget.IcpSharedRateLimited(0.02, upstream=False)
+            raise icp_budget.IcpProxyCooling(0.02)
+
+    async def fake_fetch(client, name, page, **kwargs):
+        route = kwargs["route_proxy"]
+        dispatched.append(route)
+        if route == "http://proxy0.test:8080" and not a_started.is_set():
+            a_started.set()
+            await release_a.wait()
+        if route == "http://proxy1.test:8080":
+            b_dispatched.set()
+        return {"rows": [], "pages": 1, "total": 0}
+
+    class Repo:
+        async def get_runtime_config(self):
+            return proxy_config(2)
+
+        async def upsert_entity(self, *_args):
+            return uuid4()
+
+        async def add_result(self, *_args):
+            pass
+
+        async def upsert_icp_company_cache(self, *_args):
+            pass
+
+        async def update_icp_company(self, *_args, **_kwargs):
+            pass
+
+    monkeypatch.setattr(miit, "_build_egress_probe", lambda _repo, _cfg: probe)
+    monkeypatch.setattr(miit, "_fetch_page", fake_fetch)
+    monkeypatch.setattr(miit, "ICP_WARMUP_ENABLED", False)
+    monkeypatch.setattr(miit, "ICP_CONCURRENCY", 2)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_SECONDS", 0.02)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_MAX_SECONDS", 0.05)
+    monkeypatch.setattr(miit.settings, "icp_proxy_request_gap_seconds", 0.0)
+    monkeypatch.setattr(miit.settings, "icp_batch_pause_seconds", 0.0)
+
+    caplog.set_level(logging.INFO, logger=miit.__name__)
+    task = asyncio.create_task(miit.collect_icp(Repo(), uuid4(), ["企业1", "企业2", "企业3"]))
+    try:
+        await asyncio.wait_for(a_started.wait(), 2.0)
+        await asyncio.wait_for(b_dispatched.wait(), 5.0)
+        release_a.set()
+        errors = await asyncio.wait_for(task, 5.0)
+        assert errors == []
+        assert probe_counts["http://proxy1.test:8080"] == 5
+        assert "http://proxy1.test:8080" in dispatched
+        assert "icp_activation_dropped" not in caplog.text
+    finally:
+        release_a.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_icp_warmup_local_rate_limit_never_exhausts_and_recovers(monkeypatch, caplog):
+    warmup_counts: dict[str, int] = {}
+    dispatched: list[str] = []
+    a_started = asyncio.Event()
+    release_a = asyncio.Event()
+    b_dispatched = asyncio.Event()
+
+    def make_transport_handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content.decode("utf-8"))
+        proxy_url = payload["proxy_url"]
+        warmup_counts[proxy_url] = warmup_counts.get(proxy_url, 0) + 1
+        if proxy_url == "http://proxy1.test:8080":
+            attempt = warmup_counts[proxy_url]
+            if attempt <= 2:
+                return httpx.Response(200, json={
+                    "code": 429,
+                    "message": "ICP 本地共享冷却等待中（非上游 429）；retry_after=0.02",
+                    "retry_after": 0.02,
+                    "upstream_rate_limited": False,
+                    "rate_limit_origin": "local_shared_cooldown",
+                })
+            if attempt <= 4:
+                return httpx.Response(200, json={
+                    "code": 503,
+                    "proxy_cooling": True,
+                    "retry_after": 0.02,
+                    "message": "ICP 本地冷却等待中",
+                })
+        return httpx.Response(200, json={"code": 200})
+
+    real_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        miit.httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: real_async_client(
+            *args, **{**kwargs, "transport": httpx.MockTransport(make_transport_handler)}
+        ),
+    )
+
+    async def fake_probe(_route: str) -> None:
+        return None
+
+    async def fake_fetch(client, name, page, **kwargs):
+        route = kwargs["route_proxy"]
+        dispatched.append(route)
+        if route == "http://proxy0.test:8080" and not a_started.is_set():
+            a_started.set()
+            await release_a.wait()
+        if route == "http://proxy1.test:8080":
+            b_dispatched.set()
+        return {"rows": [], "pages": 1, "total": 0}
+
+    class Repo:
+        async def get_runtime_config(self):
+            return proxy_config(2)
+
+        async def upsert_entity(self, *_args):
+            return uuid4()
+
+        async def add_result(self, *_args):
+            pass
+
+        async def upsert_icp_company_cache(self, *_args):
+            pass
+
+        async def update_icp_company(self, *_args, **_kwargs):
+            pass
+
+    monkeypatch.setattr(miit, "_build_egress_probe", lambda _repo, _cfg: fake_probe)
+    monkeypatch.setattr(miit, "_fetch_page", fake_fetch)
+    monkeypatch.setattr(miit, "ICP_WARMUP_ENABLED", True)
+    monkeypatch.setattr(miit, "ICP_CONCURRENCY", 2)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_SECONDS", 0.02)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_MAX_SECONDS", 0.05)
+    monkeypatch.setattr(miit.settings, "icp_proxy_request_gap_seconds", 0.0)
+    monkeypatch.setattr(miit.settings, "icp_batch_pause_seconds", 0.0)
+
+    caplog.set_level(logging.INFO, logger=miit.__name__)
+    task = asyncio.create_task(miit.collect_icp(Repo(), uuid4(), ["企业1", "企业2", "企业3"]))
+    try:
+        await asyncio.wait_for(a_started.wait(), 2.0)
+        await asyncio.wait_for(b_dispatched.wait(), 5.0)
+        release_a.set()
+        errors = await asyncio.wait_for(task, 5.0)
+        assert errors == []
+        assert warmup_counts["http://proxy1.test:8080"] == 5
+        assert "http://proxy1.test:8080" in dispatched
+        assert "icp_activation_dropped" not in caplog.text
+    finally:
+        release_a.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_icp_activation_exhausted_expires_after_ttl_on_runtime_refresh(monkeypatch, caplog):
+    probe_counts: dict[str, int] = {}
+    dispatched: list[str] = []
+    a_started = asyncio.Event()
+    release_a = asyncio.Event()
+    b_recovered = asyncio.Event()
+    b_healthy = False
+
+    async def probe(route: str) -> None:
+        probe_counts[route] = probe_counts.get(route, 0) + 1
+        if route == "http://proxy1.test:8080" and not b_healthy:
+            raise ProxyConnectionError("代理 TCP 连接失败或超时")
+
+    async def fake_fetch(client, name, page, **kwargs):
+        route = kwargs["route_proxy"]
+        dispatched.append(route)
+        if route == "http://proxy0.test:8080" and not a_started.is_set():
+            a_started.set()
+            await release_a.wait()
+        if route == "http://proxy1.test:8080":
+            b_recovered.set()
+        return {"rows": [], "pages": 1, "total": 0}
+
+    cfg = proxy_config(2)
+    for row in cfg["manual_proxies"]:
+        row["id"] = str(uuid4())
+
+    class Repo:
+        async def get_runtime_config(self):
+            return cfg
+
+        async def get_proxy_runtime_config(self):
+            return cfg
+
+        async def upsert_entity(self, *_args):
+            return uuid4()
+
+        async def add_result(self, *_args):
+            pass
+
+        async def upsert_icp_company_cache(self, *_args):
+            pass
+
+        async def update_icp_company(self, *_args, **_kwargs):
+            pass
+
+    monkeypatch.setattr(miit, "_build_egress_probe", lambda _repo, _cfg: probe)
+    monkeypatch.setattr(miit, "_fetch_page", fake_fetch)
+    monkeypatch.setattr(miit, "ICP_WARMUP_ENABLED", False)
+    monkeypatch.setattr(miit, "ICP_CONCURRENCY", 2)
+    monkeypatch.setattr(miit, "ICP_RUNTIME_ROUTE_REFRESH_SECONDS", 0.04)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_SECONDS", 0.02)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_MAX_SECONDS", 0.04)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_EXHAUSTED_TTL_SECONDS", 0.12)
+    monkeypatch.setattr(miit.settings, "icp_proxy_request_gap_seconds", 0.0)
+    monkeypatch.setattr(miit.settings, "icp_batch_pause_seconds", 0.0)
+
+    caplog.set_level(logging.INFO, logger=miit.__name__)
+    task = asyncio.create_task(miit.collect_icp(Repo(), uuid4(), ["企业1", "企业2", "企业3"]))
+    try:
+        await asyncio.wait_for(a_started.wait(), 2.0)
+        async with asyncio.timeout(2.0):
+            while probe_counts.get("http://proxy1.test:8080", 0) < 3:
+                await asyncio.sleep(0.01)
+        assert "icp_activation_dropped" in caplog.text
+        b_healthy = True
+        await asyncio.wait_for(b_recovered.wait(), 2.0)
+        release_a.set()
+        errors = await asyncio.wait_for(task, 2.0)
+        assert errors == []
+        assert "icp_activation_exhausted_expired" in caplog.text
+        assert "http://proxy1.test:8080" in dispatched
+    finally:
+        release_a.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_icp_deferred_fallback_activates_when_all_healthy_routes_rate_limit_isolated(monkeypatch):
+    dispatched: list[str] = []
+
+    async def passing_probe(_route: str) -> None:
+        return None
+
+    async def warmup(client, routes, *, run_id=None, on_lane_ready=None, skip_route=None):
+        warmed = 0
+        failed = 0
+        for idx, route in enumerate(routes):
+            if route == "http://proxy0.test:8080":
+                warmed += 1
+                if on_lane_ready is not None:
+                    await on_lane_ready(idx)
+            else:
+                failed += 1
+        return {
+            "requested": len(routes),
+            "egresses": len(routes),
+            "warmed": warmed,
+            "reused": 0,
+            "failed": failed,
+            "skipped": 0,
+        }
+
+    async def fake_fetch(client, name, page, **kwargs):
+        route = kwargs["route_proxy"]
+        dispatched.append(route)
+        if route == "http://proxy0.test:8080":
+            # Two upstream 429s put proxy0 into rate_limit_isolated.
+            raise miit.IcpRateLimited(0.05, upstream=True)
+        return {"rows": [], "pages": 1, "total": 0}
+
+    class Repo:
+        async def get_runtime_config(self):
+            return proxy_config(3)
+
+        async def upsert_entity(self, *_args):
+            return uuid4()
+
+        async def add_result(self, *_args):
+            pass
+
+        async def upsert_icp_company_cache(self, *_args):
+            pass
+
+        async def update_icp_company(self, *_args, **_kwargs):
+            pass
+
+    monkeypatch.setattr(miit, "_build_egress_probe", lambda _repo, _cfg: passing_probe)
+    monkeypatch.setattr(miit, "_warmup_ready_proxies", warmup)
+    monkeypatch.setattr(miit, "_fetch_page", fake_fetch)
+    monkeypatch.setattr(miit, "ICP_WARMUP_ENABLED", True)
+    monkeypatch.setattr(miit, "ICP_CONCURRENCY", 1)
+    monkeypatch.setattr(miit, "ICP_PROBE_CONCURRENCY", 3)
+    monkeypatch.setattr(miit, "ICP_WARMUP_CONCURRENCY", 3)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_SECONDS", 0.02)
+    monkeypatch.setattr(miit, "ICP_EGRESS_ACTIVATION_RETRY_MAX_SECONDS", 0.04)
+    monkeypatch.setattr(miit, "ICP_COMPANY_RETRY_BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(miit.settings, "icp_proxy_request_gap_seconds", 0.0)
+    monkeypatch.setattr(miit.settings, "icp_batch_pause_seconds", 0.0)
+
+    errors = await asyncio.wait_for(miit.collect_icp(Repo(), uuid4(), ["企业甲", "企业乙"]), 2.0)
+    assert errors == []
+    assert any(route in {"http://proxy1.test:8080", "http://proxy2.test:8080"} for route in dispatched)
+
+
+@pytest.mark.asyncio
+async def test_tyc_protocol_error_uses_progressive_cooldown_and_resets_on_success(monkeypatch):
+    bad_route = "socks5://bad-proto.invalid:1080"
+    good_route = "http://healthy-proto.invalid:8080"
+    fail_bad = True
+
+    def factory(route: str):
+        async def handler(_request: httpx.Request) -> httpx.Response:
+            if route == bad_route and fail_bad:
+                raise socksio.exceptions.ProtocolError("Malformed reply")
+            return httpx.Response(200, json={
+                "state": "ok",
+                "data": {"companyList": [{"id": "c1", "name": "示例公司"}]},
+            })
+
+        return httpx.MockTransport(handler)
+
+    provider = tyc.AnonymousTianyancha(
+        "https://fixture.invalid",
+        retries=1,
+        proxy=[bad_route, good_route],
+        transport_factory=factory,
+    )
+    orig_sleep = asyncio.sleep
+    monkeypatch.setattr(tyc.asyncio, "sleep", lambda _s: orig_sleep(0))
+
+    try:
+        # 1st protocol error -> 30s (never 300s)
+        await provider.search("示例公司")
+        rem1 = tyc.egress_cooldown_remaining(bad_route)
+        assert 20.0 < rem1 <= 30.0
+        assert tyc.proxy_protocol_strikes(bad_route) == 1
+
+        # 2nd consecutive protocol error -> 60s
+        tyc._EGRESS_COOLDOWNS.clear()
+        provider._proxy_index = 0
+        await provider.search("示例公司")
+        rem2 = tyc.egress_cooldown_remaining(bad_route)
+        assert 50.0 < rem2 <= 60.0
+        assert tyc.proxy_protocol_strikes(bad_route) == 2
+
+        # 3rd consecutive protocol error -> 180s
+        tyc._EGRESS_COOLDOWNS.clear()
+        provider._proxy_index = 0
+        await provider.search("示例公司")
+        rem3 = tyc.egress_cooldown_remaining(bad_route)
+        assert 170.0 < rem3 <= 180.0
+        assert tyc.proxy_protocol_strikes(bad_route) == 3
+
+        # One clean success resets consecutive protocol strikes back to 0 -> next error is 30s.
+        tyc._EGRESS_COOLDOWNS.clear()
+        provider._proxy_index = 0
+        fail_bad = False
+        await provider.search("示例公司")
+        assert tyc.proxy_protocol_strikes(bad_route) == 0
+
+        fail_bad = True
+        provider._proxy_index = 0
+        await provider.search("示例公司")
+        rem_after_reset = tyc.egress_cooldown_remaining(bad_route)
+        assert 20.0 < rem_after_reset <= 30.0
+        assert tyc.proxy_protocol_strikes(bad_route) == 1
+    finally:
+        await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_tyc_chronic_login_required_quarantines_deprioritizes_and_avoids_480s_backoff(
+    monkeypatch, caplog
+):
+    bad_login = "http://mustlogin.invalid:8080"
+    healthy = "http://healthy.invalid:8080"
+    clock = SimpleNamespace(now=1000.0)
+    sleeps: list[float] = []
+    sent_routes: list[str] = []
+    bad_returns_data = False
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock.now += seconds
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(tyc, "_invest_clock", lambda: clock.now)
+    monkeypatch.setattr(tyc, "_invest_sleep", fake_sleep)
+
+    def factory(route: str):
+        async def handler(_request: httpx.Request) -> httpx.Response:
+            sent_routes.append(route)
+            if route == bad_login and not bad_returns_data:
+                return httpx.Response(200, json={"state": "mustlogin", "message": "请登录"})
+            return httpx.Response(200, json={
+                "state": "ok",
+                "data": {"result": [], "itemTotal": 0},
+            })
+
+        return httpx.MockTransport(handler)
+
+    provider = tyc.AnonymousTianyancha(
+        "https://fixture.invalid",
+        retries=0,
+        proxy=[bad_login, healthy],
+        transport_factory=factory,
+    )
+    caplog.set_level(logging.WARNING, logger=tyc.__name__)
+
+    try:
+        # Strikes 1 and 2 cool bad_login for 60s; healthy finishes the page immediately.
+        for expected_strike in (1, 2):
+            tyc._invest_cooldown_until.clear()
+            provider._proxy_index = 0
+            # Force bad_login to be tried once on page by cooling healthy briefly on strike 2?
+            # On strike 1, strikes==0 so cursor 0 picks bad_login first.
+            # On strike 2, put healthy in 5s budget deferral? Even simpler: call _send directly or
+            # cool healthy <60s so bad_login is picked, wait — let's test direct page failover too!
+            if expected_strike == 2:
+                # Cool healthy for 10s (short wait), verify bad_login denial does NOT sleep 60s-480s!
+                tyc.cool_down_investment_quota(healthy, 10.0)
+                sleeps.clear()
+                assert await provider.investments("100") == ([], 0)
+                assert sleeps == [10.0]
+            else:
+                assert await provider.investments("100") == ([], 0)
+            assert tyc.investment_login_strikes(bad_login) == expected_strike
+            assert 45.0 <= tyc.investment_cooldown_remaining(bad_login) <= 60.0
+
+        # When both routes are uncooled and cursor points to bad_login (strikes=2),
+        # healthy (strikes=0) is prioritized ahead of bad_login!
+        tyc._invest_cooldown_until.clear()
+        provider._proxy_index = 0
+        sent_routes.clear()
+        assert await provider.investments("100") == ([], 0)
+        assert sent_routes == [healthy]
+
+        # 3rd consecutive login_required triggers long quarantine (300s) and warning log.
+        tyc._invest_cooldown_until.clear()
+        tyc.cool_down_investment_quota(healthy, 5.0)
+        sleeps.clear()
+        assert await provider.investments("100") == ([], 0)
+        assert tyc.investment_login_strikes(bad_login) == 3
+        assert 290.0 < tyc.investment_cooldown_remaining(bad_login) <= 300.0
+        assert "tyc_login_route_quarantined" in caplog.text
+        assert sleeps == [5.0]
+
+        # 4th consecutive strike extends quarantine to 600s.
+        tyc._invest_cooldown_until.clear()
+        tyc.cool_down_investment_quota(healthy, 5.0)
+        assert await provider.investments("100") == ([], 0)
+        assert tyc.investment_login_strikes(bad_login) == 4
+        assert 590.0 < tyc.investment_cooldown_remaining(bad_login) <= 600.0
+
+        # Once bad_login returns clean data, consecutive login strikes reset to 0.
+        tyc._invest_cooldown_until.clear()
+        tyc.cool_down_investment_quota(healthy, 5.0)
+        bad_returns_data = True
+        assert await provider.investments("100") == ([], 0)
+        assert tyc.investment_login_strikes(bad_login) == 0
+    finally:
+        await provider.close()

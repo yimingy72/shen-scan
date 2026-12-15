@@ -101,17 +101,14 @@ async def test_each_entry_has_its_own_shared_budget_without_any_exit_probe(adapt
 @pytest.mark.asyncio
 @pytest.mark.parametrize("result, key, seconds", [
     ({"code": 500, "message": "当前访问已被创宇盾拦截"}, FIRST_SCOPE, 8),
-    ({"code": 429, "retry_after": 90}, None, 90),
+    ({"code": 429, "retry_after": 90}, FIRST_SCOPE, 90),
 ])
 async def test_upstream_cooldown_is_persisted_before_releasing_lease(adapter, result, key, seconds):
     req, events = request()
     async def operation():
         return result
     await adapter.execute_with_budget(req, "http://first.test:8080", "lane", operation)
-    expected = [("claim", FIRST_SCOPE), ("cooldown", key, seconds)]
-    if key is None:
-        expected.append(("cooldown", FIRST_SCOPE, seconds))
-    assert events == expected + [("release", FIRST_SCOPE)]
+    assert events == [("claim", FIRST_SCOPE), ("cooldown", key, seconds), ("release", FIRST_SCOPE)]
 
 
 @pytest.mark.asyncio
@@ -134,16 +131,27 @@ async def test_missing_database_never_uses_local_limits(adapter):
 
 
 @pytest.mark.asyncio
-async def test_429_blocks_other_routes_without_rotation(adapter):
+async def test_proxy_429_cools_only_that_proxy_without_blocking_other_routes(adapter):
     req, events = request()
     async def limited():
         return {"code": 429, "retry_after": 90}
     await adapter.execute_with_budget(req, "http://first.test:8080", "lane", limited)
-    async def forbidden():
-        pytest.fail("shared cooldown must block another route")
-    with pytest.raises(icp_budget.IcpSharedRateLimited):
-        await adapter.execute_with_budget(req, "http://second.test:8080", "lane", forbidden)
-    assert events[-3:] == [("cooldown", None, 90), ("cooldown", FIRST_SCOPE, 90), ("release", FIRST_SCOPE)]
+    async def healthy():
+        return {"code": 200}
+    result = await adapter.execute_with_budget(req, "http://second.test:8080", "lane", healthy)
+    assert result == {"code": 200}
+    assert ("cooldown", None, 90) not in events
+    assert ("cooldown", FIRST_SCOPE, 90) in events
+    assert req.app["icp_budget_pool"].global_delay == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", [None, "", "ip:203.0.113.10"])
+async def test_direct_or_non_proxy_429_still_triggers_global_cooldown(adapter, scope):
+    req, events = request()
+    await adapter._apply_rate_limit_cooldown(req.app["icp_limiter"], scope, 45.0)
+    assert ("cooldown", None, 45.0) in events
+    assert req.app["icp_budget_pool"].global_delay == 45.0
 
 
 @pytest.mark.asyncio
@@ -184,7 +192,7 @@ async def test_raised_429_is_persisted_before_releasing_the_entry(adapter):
         raise icp_budget.IcpSharedRateLimited(70, upstream=True)
     with pytest.raises(icp_budget.IcpSharedRateLimited):
         await adapter.execute_with_budget(req, 'http://first.test:8080', 'lane', limited)
-    assert events == [('claim',FIRST_SCOPE),('cooldown',None,70),('cooldown',FIRST_SCOPE,70),('release',FIRST_SCOPE)]
+    assert events == [('claim', FIRST_SCOPE), ('cooldown', FIRST_SCOPE, 70), ('release', FIRST_SCOPE)]
 
 
 @pytest.mark.asyncio
@@ -213,15 +221,17 @@ async def test_429_notes_cooldown_without_disabling_or_quarantining_entries(adap
     req, events = request()
     pool = req.app['icp_budget_pool']
     async def limited():
-        return {'code':429,'retry_after':60}
-    await adapter.execute_with_budget(req,'http://first.test:8080','lane',limited)
-    # The entry that received the 429 keeps enabled/status; only a note is written.
+        return {'code': 429, 'retry_after': 60}
+    await adapter.execute_with_budget(req, 'http://first.test:8080', 'lane', limited)
+    # The entry that received the 429 keeps enabled/status; only a note is written,
+    # and independent proxy exits stay unaffected.
     assert pool.dead_hosts == set() and pool.notes == {'first.test'}
-    async def forbidden():
-        pytest.fail('global cooldown must prevent traffic on another route')
-    with pytest.raises(icp_budget.IcpSharedRateLimited):
-        await adapter.execute_with_budget(req,'http://second.test:8080','lane',forbidden)
+    async def healthy():
+        return {'code': 200}
+    res = await adapter.execute_with_budget(req, 'http://second.test:8080', 'lane', healthy)
+    assert res == {'code': 200}
     assert pool.dead_hosts == set()
+    assert ('cooldown', None, 60) not in events
 
 
 @pytest.mark.asyncio
