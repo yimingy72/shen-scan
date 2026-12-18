@@ -46,6 +46,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		Targets          []string                    `json:"targets"`
 		Modes            []string                    `json:"modes"`
 		POCEnabled       bool                        `json:"poc_enabled"`
+		POCDispatchMode  string                      `json:"poc_dispatch_mode"`
 		POCRuleIDs       []string                    `json:"poc_rule_ids"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
@@ -73,6 +74,28 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	if !request.POCEnabled && len(request.POCRuleIDs) != 0 {
 		writeError(w, http.StatusBadRequest, "poc_rule_ids requires poc_enabled")
 		return
+	}
+	dispatchMode := strings.TrimSpace(request.POCDispatchMode)
+	if dispatchMode == "" {
+		dispatchMode = "fingerprint"
+	}
+	if dispatchMode != "fingerprint" && dispatchMode != "direct" {
+		writeError(w, http.StatusBadRequest, "poc_dispatch_mode must be fingerprint or direct")
+		return
+	}
+	if dispatchMode == "direct" {
+		if !request.POCEnabled {
+			writeError(w, http.StatusBadRequest, "direct poc_dispatch_mode requires poc_enabled")
+			return
+		}
+		if !contains(modes, "http") {
+			writeError(w, http.StatusBadRequest, "direct poc_dispatch_mode requires http mode")
+			return
+		}
+		if len(request.POCRuleIDs) == 0 || len(request.POCRuleIDs) > 20 {
+			writeError(w, http.StatusBadRequest, "direct poc_dispatch_mode requires 1 to 20 poc_rule_ids")
+			return
+		}
 	}
 	seeds, err := buildTaskSeeds(request.Targets, modes, s.allowLocal)
 	if err != nil {
@@ -118,7 +141,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, err.Error())
 		return
 	}
-	snapshot, err := loadRuleSnapshot(r.Context(), tx, request.POCEnabled, request.POCRuleIDs)
+	snapshot, err := loadRuleSnapshotWithMode(r.Context(), tx, request.POCEnabled, request.POCRuleIDs, dispatchMode)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -166,9 +189,9 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	_, err = tx.Exec(r.Context(), `INSERT INTO runs (id,name,targets,modes,status,poc_enabled,rules_snapshot,requires_httpx_cff)
-		VALUES ($1,$2,$3,$4,'pending',$5,$6,$7)`,
-		runID, request.Name, targetJSON, modes, request.POCEnabled, snapshotJSON, requiresHTTPXCFF)
+	_, err = tx.Exec(r.Context(), `INSERT INTO runs (id,name,targets,modes,status,poc_enabled,poc_dispatch_mode,rules_snapshot,requires_httpx_cff)
+		VALUES ($1,$2,$3,$4,'pending',$5,$6,$7,$8)`,
+		runID, request.Name, targetJSON, modes, request.POCEnabled, dispatchMode, snapshotJSON, requiresHTTPXCFF)
 	if err == nil {
 		taskRows := make([][]any, 0, len(seeds))
 		targetRows := make([][]any, 0, len(seeds))
@@ -552,7 +575,7 @@ func runSelect(targets, runs string) string {
 	return `SELECT r.id,r.name,` + targets + `,r.modes,r.status,r.created_at,r.updated_at,
 	 COALESCE(ts.task_total,0),COALESCE(ts.task_done,0),COALESCE(ts.task_failed,0),COALESCE(ast.asset_count,0),r.error,
 	 COALESCE(tgs.target_count,0),COALESCE(ast.open_port_count,0),COALESCE(ast.http_count,0),COALESCE(tgs.target_done,0),jsonb_array_length(r.targets),
-	 r.poc_enabled,` + runPOCRulesCountExpr + `,COALESCE(ast.finding_count,0),COALESCE(ast.verification_finding_count,0),COALESCE(ast.check_match_count,0),COALESCE(ast.discovery_match_count,0),COALESCE(ast.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
+	 r.poc_enabled,COALESCE(NULLIF(r.poc_dispatch_mode,''),'fingerprint'),` + runPOCRulesCountExpr + `,COALESCE(ast.finding_count,0),COALESCE(ast.verification_finding_count,0),COALESCE(ast.check_match_count,0),COALESCE(ast.discovery_match_count,0),COALESCE(ast.checked_count,0),r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
 	 FROM ` + runs + ` r
 	 LEFT JOIN LATERAL (SELECT count(*) task_total,count(*) FILTER(WHERE state='completed') task_done,
 	  count(*) FILTER(WHERE state='failed') task_failed FROM tasks WHERE run_id=r.id) ts ON true
@@ -568,7 +591,7 @@ func scanRun(row rowScanner) (Run, error) {
 	var targets, scanOptions, scanSpeed []byte
 	err := row.Scan(&run.ID, &run.Name, &targets, &run.Modes, &run.Status, &run.CreatedAt, &run.UpdatedAt,
 		&run.TaskTotal, &run.TaskDone, &run.TaskFailed, &run.AssetCount, &run.Error, &run.TargetCount, &run.OpenPortCount, &run.HTTPCount, &run.TargetDone, &run.InputCount,
-		&run.POCEnabled, &run.POCRulesCount, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed)
+		&run.POCEnabled, &run.POCDispatchMode, &run.POCRulesCount, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed)
 	if err == nil {
 		if len(scanSpeed) > 0 && string(scanSpeed) != "null" {
 			if err = json.Unmarshal(scanSpeed, &run.ScanSpeed); err != nil {
@@ -593,7 +616,7 @@ func (s *Server) loadRun(ctx context.Context, id string) (Run, error) {
 	run, err := scanRun(s.db.QueryRow(ctx, `SELECT r.id,r.name,r.targets,r.modes,r.status,r.created_at,r.updated_at,
 	 rs.task_total,rs.task_done,rs.task_failed,rs.asset_count,r.error,
 	 rs.target_count,rs.open_port_count,rs.http_count,rs.target_done,jsonb_array_length(r.targets),
-	 r.poc_enabled,`+runPOCRulesCountExpr+`,rs.finding_count,rs.verification_finding_count,rs.check_match_count,rs.discovery_match_count,rs.checked_count,
+	 r.poc_enabled,COALESCE(NULLIF(r.poc_dispatch_mode,''),'fingerprint'),`+runPOCRulesCountExpr+`,rs.finding_count,rs.verification_finding_count,rs.check_match_count,rs.discovery_match_count,rs.checked_count,
 	 r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed'
 	 FROM runs r JOIN run_summaries rs ON rs.run_id=r.id
 	 WHERE r.id=$1 AND r.status IN ('completed','partial','failed','cancelled') AND rs.run_status=r.status AND rs.run_updated_at=r.updated_at`, id))
@@ -617,9 +640,10 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getRunPOCPolicy(w http.ResponseWriter, r *http.Request) {
+	var dispatchMode string
 	var enabled bool
 	var raw []byte
-	err := s.db.QueryRow(r.Context(), `SELECT poc_enabled,COALESCE(rules_snapshot,'{}'::jsonb) FROM runs WHERE id=$1`, r.PathValue("id")).Scan(&enabled, &raw)
+	err := s.db.QueryRow(r.Context(), `SELECT COALESCE(NULLIF(poc_dispatch_mode,''),'fingerprint'),poc_enabled,COALESCE(rules_snapshot,'{}'::jsonb) FROM runs WHERE id=$1`, r.PathValue("id")).Scan(&dispatchMode, &enabled, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "run not found")
 		return
@@ -653,7 +677,7 @@ func (s *Server) getRunPOCPolicy(w http.ResponseWriter, r *http.Request) {
 		}
 		selected = append(selected, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"poc_enabled": enabled, "poc_rules_count": len(selected), "policy": snapshot.POCPolicy,
+	writeJSON(w, http.StatusOK, map[string]any{"poc_enabled": enabled, "poc_dispatch_mode": dispatchMode, "poc_rules_count": len(selected), "policy": snapshot.POCPolicy,
 		"explicit_rule_ids": snapshot.ExplicitPOCRuleIDs, "selected_rules": selected, "decisions": snapshot.POCDecisions})
 }
 
@@ -669,7 +693,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	query := `SELECT r.id,r.name,` + targets + `,r.modes,r.status,r.created_at,r.updated_at,
 	 COALESCE(rs.task_total,0),COALESCE(rs.task_done,0),COALESCE(rs.task_failed,0),COALESCE(rs.asset_count,0),r.error,
 	 COALESCE(rs.target_count,0),COALESCE(rs.open_port_count,0),COALESCE(rs.http_count,0),COALESCE(rs.target_done,0),jsonb_array_length(r.targets),
-	 r.poc_enabled,` + runPOCRulesCountExpr + `,COALESCE(rs.finding_count,0),COALESCE(rs.verification_finding_count,0),COALESCE(rs.check_match_count,0),COALESCE(rs.discovery_match_count,0),COALESCE(rs.checked_count,0),
+	 r.poc_enabled,COALESCE(NULLIF(r.poc_dispatch_mode,''),'fingerprint'),` + runPOCRulesCountExpr + `,COALESCE(rs.finding_count,0),COALESCE(rs.verification_finding_count,0),COALESCE(rs.check_match_count,0),COALESCE(rs.discovery_match_count,0),COALESCE(rs.checked_count,0),
 	 r.rules_snapshot->'web_scan_options',r.rules_snapshot->'scan_speed',
 	 (rs.run_id IS NOT NULL AND r.status IN ('completed','partial','failed','cancelled') AND rs.run_status=r.status AND rs.run_updated_at=r.updated_at) AS cached
 	 FROM runs r
@@ -690,7 +714,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		var cached bool
 		err := rows.Scan(&run.ID, &run.Name, &targetsJSON, &run.Modes, &run.Status, &run.CreatedAt, &run.UpdatedAt,
 			&run.TaskTotal, &run.TaskDone, &run.TaskFailed, &run.AssetCount, &run.Error, &run.TargetCount, &run.OpenPortCount, &run.HTTPCount, &run.TargetDone, &run.InputCount,
-			&run.POCEnabled, &run.POCRulesCount, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed, &cached)
+			&run.POCEnabled, &run.POCDispatchMode, &run.POCRulesCount, &run.FindingCount, &run.VerificationFindingCount, &run.CheckMatchCount, &run.DiscoveryMatchCount, &run.POCCheckedCount, &scanOptions, &scanSpeed, &cached)
 		if err == nil {
 			if len(scanSpeed) > 0 && string(scanSpeed) != "null" {
 				err = json.Unmarshal(scanSpeed, &run.ScanSpeed)

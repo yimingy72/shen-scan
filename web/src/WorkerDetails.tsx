@@ -182,6 +182,27 @@ export function NodeModal({
                       },
                     ]
                   : []),
+                ...((w?.nuclei_ready !== undefined || w?.spec?.nuclei_ready !== undefined)
+                  ? [
+                      {
+                        key: 'nuclei',
+                        label: 'Nuclei 引擎',
+                        span: 2,
+                        children: (() => {
+                          const ready = Boolean(w.nuclei_ready ?? w.spec?.nuclei_ready)
+                          const version = w.nuclei_version || (w.spec?.nuclei_version ? String(w.spec.nuclei_version) : '')
+                          return (
+                            <span>
+                              <Tag color={ready ? 'success' : 'default'}>
+                                {ready ? 'Nuclei 就绪' : 'Nuclei 未就绪'}
+                              </Tag>
+                              {version ? `v${version}` : ''}
+                            </span>
+                          )
+                        })(),
+                      },
+                    ]
+                  : []),
                 { key: 'created', label: '创建时间', children: formatTime(node.cloud?.created_at), span: 1 },
                 { key: 'updated', label: '同步时间', children: formatTime(node.cloud?.updated_at), span: 1 },
               ]}

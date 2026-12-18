@@ -282,6 +282,22 @@ export function WorkersPage({ api, openRun, active = true }: { api: ApiClient; o
       },
     },
     {
+      title: 'Nuclei',
+      key: 'nuclei',
+      width: 110,
+      render: (_: unknown, n: Node) => {
+        const rawReady = n.worker?.nuclei_ready ?? n.worker?.spec?.nuclei_ready
+        if (rawReady === undefined) return <span className="muted">—</span>
+        const ready = Boolean(rawReady)
+        const version = n.worker?.nuclei_version || (n.worker?.spec?.nuclei_version ? String(n.worker.spec.nuclei_version) : '')
+        return (
+          <Tooltip title={ready ? `Nuclei ${version ? `v${version}` : '已就绪'}` : '节点未就绪 nuclei'}>
+            <Tag color={ready ? 'success' : 'default'}>{ready ? (version ? `v${version}` : '就绪') : '未就绪'}</Tag>
+          </Tooltip>
+        )
+      },
+    },
+    {
       title: '最后心跳',
       key: 'time',
       width: 100,

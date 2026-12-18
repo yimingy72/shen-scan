@@ -13,7 +13,7 @@ export function RunMetrics({ run }: { run: Run }) {
       { label: '开放端口', value: run.open_port_count, note: '保留全部端口发现记录' },
       { label: 'HTTP 端点', value: run.http_count, note: '有 HTTP 响应的端点' },
       run.poc_enabled
-        ? { label: '漏洞发现 (PoC)', value: run.finding_count ?? 0, note: `已冻结 ${number(run.poc_rules_count)} 条规则 · 检查 ${number(run.poc_checked_count)}`, tone: (run.finding_count ?? 0) > 0 ? 'amber' : '' }
+        ? { label: run.poc_dispatch_mode === 'direct' ? '定向漏洞检测 (PoC)' : '漏洞发现 (PoC)', value: run.finding_count ?? 0, note: `${run.poc_dispatch_mode === 'direct' ? '指定模板直检' : '按指纹匹配'} · 冻结 ${number(run.poc_rules_count)} 条 · 检查 ${number(run.poc_checked_count)}`, tone: (run.finding_count ?? 0) > 0 ? 'amber' : '' }
         : { label: '资产观测', value: run.asset_count, note: `${number(run.task_failed)} 个步骤失败`, tone: run.task_failed ? 'amber' : '' },
     ].map(m => <div className={`metric-card ${m.tone || ''}`} key={m.label}><span>{m.label}</span><b>{number(m.value)}</b><small>{m.note}</small></div>)}
   </div>

@@ -437,9 +437,9 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
 
     await page.goto(`http://127.0.0.1:${port}/#library`, { waitUntil: 'networkidle' })
 
-    // 1. Go to Nuclei PoC tab
-    await page.getByRole('tab', { name: /Nuclei PoC/ }).click()
-    await page.getByText('已启用 Nuclei PoC / 兼容').waitFor()
+    // 1. Go to 漏洞指纹 tab
+    await page.getByRole('tab', { name: /漏洞指纹/ }).click()
+    await page.getByText('已启用 / 兼容').waitFor()
     await maybeShot(page, '01-library-poc-tab.png')
 
     // 2. Switch to 上游待审核, open YAML & compatibility modal, promote & enable
@@ -487,7 +487,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByRole('button', { name: '扫描任务', exact: true }).click()
     await page.getByRole('button', { name: 'benign-poc-verification', exact: true }).click()
     await page.getByText('漏洞发现 (PoC)').waitFor()
-    await page.getByText(/已冻结 1 条规则/).waitFor()
+    await page.getByText(/冻结 1 条/).waitFor()
     await page.getByRole('button', { name: /漏洞发现 · 1/ }).click()
     await page.getByText('benign-minio-fixture').waitFor()
     await page.getByText('fixture-header').waitFor()
@@ -496,6 +496,22 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByText("curl -X 'GET' 'http://127.0.0.1:9000/health'").waitFor()
     await page.waitForTimeout(350)
     await maybeShot(page, '04-run-findings-modal.png')
+
+    // 6. Quick single-vuln scan from 漏洞指纹 jumps to #scans and submits direct mode
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '指纹库', exact: true }).click()
+    await page.getByRole('tab', { name: /漏洞指纹/ }).click()
+    await page.getByRole('button', { name: '单漏洞检测' }).first().click()
+    await page.getByText('指定漏洞模板（1–20 条）').waitFor()
+    await page.getByPlaceholder('例如：CVE 定向漏洞验证').fill('direct-quick-vuln')
+    await page.getByPlaceholder(/192\.0\.2\.10/).fill('https://direct.example.test')
+    await page.getByRole('button', { name: '创建任务' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(createRunRequests.length, 2)
+    assert.equal(createRunRequests[1].poc_enabled, true)
+    assert.equal(createRunRequests[1].poc_dispatch_mode, 'direct')
+    assert.deepEqual(createRunRequests[1].modes, ['http'])
+    assert.ok(createRunRequests[1].poc_rule_ids.length === 1)
   } finally {
     await browser?.close()
     await server?.close()

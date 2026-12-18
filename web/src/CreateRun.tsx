@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Switch, Tag, Upload } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Segmented, Select, Switch, Tag, Upload } from 'antd'
 import { ImportOutlined } from '@ant-design/icons'
-import { ApiClient, type Run, type ScanSpeed, type WebScanOptions } from './api'
+import { ApiClient, type LibraryRule, type Run, type ScanSpeed, type WebScanOptions } from './api'
 import { LoadError, number, useLoad } from './ui'
 import type { LibraryPageData } from './Library'
+import type { OriginalRule } from './UpstreamCatalog'
 
 export function parseTargets(text: string) {
   const ignored = new Set(['target', 'targets', 'ip', 'domain', 'url', '目标'])
@@ -33,7 +34,24 @@ export const WEB_SCAN_OPTION_ITEMS = [
   ['screenshot', '首页截图', '在结果列表预览页面'],
 ] as const
 
-type CreateRunValues = ScanSpeed & { name: string; targets: string; modes: ('port' | 'http')[]; poc_enabled: boolean; poc_rule_ids: string[]; web_scan_options: WebScanOptions }
+type CreateRunValues = ScanSpeed & {
+  scan_purpose: 'discovery' | 'direct'
+  name: string
+  targets: string
+  modes: ('port' | 'http')[]
+  poc_enabled: boolean
+  poc_dispatch_mode: 'fingerprint' | 'direct'
+  poc_rule_ids: string[]
+  web_scan_options: WebScanOptions
+}
+
+function formatPocOptionLabel(r: Pick<LibraryRule, 'id' | 'name' | 'purpose' | 'applies_to' | 'severity' | 'template_id'> & { engine?: string; nuclei?: { template_id?: string }; upstream_catalog?: boolean }) {
+  const sev = r.severity ? `[${r.severity.toUpperCase()}] ` : ''
+  const originTag = r.upstream_catalog ? '上游 Nuclei 兼容' : '已入库'
+  const productPart = r.applies_to?.length ? r.applies_to.slice(0, 2).join('/') : '不限指纹'
+  const tplID = r.template_id || r.nuclei?.template_id
+  return `${sev}${r.name}${tplID ? ` (${tplID})` : ''} · ${productPart} · ${originTag}`
+}
 
 export function CreateRun({
   open,
@@ -44,6 +62,8 @@ export function CreateRun({
   initialName,
   initialTargets,
   initialModes,
+  initialScanPurpose,
+  initialPocRuleIDs,
 }: {
   open: boolean
   api: ApiClient
@@ -53,6 +73,8 @@ export function CreateRun({
   initialName?: string
   initialTargets?: string[]
   initialModes?: ('port' | 'http')[]
+  initialScanPurpose?: 'discovery' | 'direct'
+  initialPocRuleIDs?: string[]
 }) {
   const [form] = Form.useForm<CreateRunValues>()
   const [saving, setSaving] = useState(false)
@@ -60,32 +82,93 @@ export function CreateRun({
   const text = Form.useWatch('targets', form) || ''
   const targets = useMemo(() => parseTargets(text), [text])
   const domainCount = targets.filter(item => !/^\d{1,3}(\.\d{1,3}){3}(\/\d+)?$/.test(item)).length
+  const scanPurpose = (Form.useWatch('scan_purpose', form) || 'discovery') as 'discovery' | 'direct'
   const modes = Form.useWatch('modes', form) || []
   const speed = Form.useWatch('scan_speed_profile', form)
   const pocEnabled = !!Form.useWatch('poc_enabled', form)
+  const pocDispatchMode = (Form.useWatch('poc_dispatch_mode', form) || 'fingerprint') as 'fingerprint' | 'direct'
+  const selectedRuleIDs = Form.useWatch('poc_rule_ids', form) || []
   const [pocSearch, setPocSearch] = useState('')
   const [pocQuery, setPocQuery] = useState('')
   useEffect(() => { const timer = window.setTimeout(() => setPocQuery(pocSearch.trim()), 250); return () => clearTimeout(timer) }, [pocSearch])
   useEffect(() => {
     if (!open || source) return
-    if (initialName === undefined && initialTargets === undefined && initialModes === undefined) return
+    if (initialName === undefined && initialTargets === undefined && initialModes === undefined && initialScanPurpose === undefined && initialPocRuleIDs === undefined) return
+    const nextPurpose = initialScanPurpose || 'discovery'
     form.setFieldsValue({
+      scan_purpose: nextPurpose,
       ...(initialName !== undefined ? { name: initialName.slice(0, 120) } : {}),
       ...(initialTargets !== undefined ? { targets: initialTargets.join('\n') } : {}),
-      ...(initialModes?.length ? { modes: initialModes } : {}),
+      ...(nextPurpose === 'direct'
+        ? { modes: ['http'], poc_enabled: true, poc_dispatch_mode: 'direct' }
+        : initialModes?.length ? { modes: initialModes } : {}),
+      ...(initialPocRuleIDs !== undefined ? { poc_rule_ids: initialPocRuleIDs } : {}),
     })
-  }, [open, source, initialName, initialTargets, initialModes, form])
+  }, [open, source, initialName, initialTargets, initialModes, initialScanPurpose, initialPocRuleIDs, form])
+  const needPocList = open && (pocEnabled || scanPurpose === 'direct')
   const pocCountData = useLoad<LibraryPageData>(api, open ? '/library?kind=poc&enabled=true&limit=1' : null)
-  const pocRules = useLoad<LibraryPageData>(api, open && pocEnabled ? `/library?kind=poc&enabled=true&limit=200&q=${encodeURIComponent(pocQuery)}` : null)
+  const pocRules = useLoad<LibraryPageData>(api, needPocList ? `/library?kind=poc&limit=100&q=${encodeURIComponent(pocQuery)}` : null)
+  const catalogPocRules = useLoad<{ items: OriginalRule[]; total: number }>(
+    api,
+    needPocList && (scanPurpose === 'direct' || pocDispatchMode === 'direct')
+      ? `/library/sources/nuclei-templates/catalog?compatible=true&exclude_kind=http&limit=100&q=${encodeURIComponent(pocQuery)}`
+      : null,
+  )
   const enabledPocCount = pocCountData.data?.poc_counts?.enabled ?? pocCountData.data?.total ?? 0
+  const mergedPocOptions = useMemo(() => {
+    const map = new Map<string, { value: string; label: string }>()
+    for (const r of pocRules.data?.items || []) {
+      if (scanPurpose === 'direct' && r.http_basic_compatible === false) continue
+      if (scanPurpose === 'discovery' && pocDispatchMode === 'fingerprint' && !r.enabled) continue
+      map.set(r.id, { value: r.id, label: formatPocOptionLabel(r) })
+    }
+    if (scanPurpose === 'direct' || pocDispatchMode === 'direct') {
+      for (const r of catalogPocRules.data?.items || []) {
+        if (!r.http_basic_compatible || map.has(r.id)) continue
+        map.set(r.id, { value: r.id, label: formatPocOptionLabel({ ...r, upstream_catalog: true }) })
+      }
+    }
+    for (const id of selectedRuleIDs) {
+      if (!map.has(id)) {
+        map.set(id, { value: id, label: id })
+      }
+    }
+    return [...map.values()]
+  }, [pocRules.data, catalogPocRules.data, scanPurpose, pocDispatchMode, selectedRuleIDs])
+
   const submit = async (values: CreateRunValues) => {
     setSaving(true); setError('')
     try {
-      const webOpts = values.modes.includes('http') ? {
-        ...values.web_scan_options,
-        ...((values.web_scan_options?.passive || values.web_scan_options?.active) ? { fingerprint_mode: source?.web_scan_options?.fingerprint_mode || 'fast-v1' } : {}),
-      } : undefined
-      const result = await api.request<Run>('/runs', { method: 'POST', body: JSON.stringify({ name: values.name.trim(), targets: parseTargets(values.targets), modes: values.modes, scan_speed_profile: values.scan_speed_profile, ...(values.scan_speed_profile === 'custom' ? { port_rate_pps: values.port_rate_pps, port_wait_seconds: values.port_wait_seconds, http_rate_profile: values.http_rate_profile } : {}), ...(webOpts ? { web_scan_options: webOpts } : {}), poc_enabled: !!values.poc_enabled, poc_rule_ids: values.poc_enabled ? values.poc_rule_ids || [] : [] }) })
+      const isDirect = values.scan_purpose === 'direct'
+      const effectiveModes: ('port' | 'http')[] = isDirect ? ['http'] : values.modes
+      const effectivePocEnabled = isDirect ? true : !!values.poc_enabled
+      const effectiveDispatchMode: 'fingerprint' | 'direct' = isDirect
+        ? 'direct'
+        : effectivePocEnabled && values.poc_dispatch_mode === 'direct'
+          ? 'direct'
+          : 'fingerprint'
+      const webOpts = effectiveModes.includes('http') ? (
+        isDirect
+          ? { passive: true, active: false, js_dom: false, screenshot: false, fingerprint_mode: source?.web_scan_options?.fingerprint_mode || 'fast-v1' }
+          : {
+              ...values.web_scan_options,
+              ...((values.web_scan_options?.passive || values.web_scan_options?.active) ? { fingerprint_mode: source?.web_scan_options?.fingerprint_mode || 'fast-v1' } : {}),
+            }
+      ) : undefined
+      const result = await api.request<Run>('/runs', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: values.name.trim(),
+          targets: parseTargets(values.targets),
+          modes: effectiveModes,
+          scan_speed_profile: values.scan_speed_profile,
+          ...(values.scan_speed_profile === 'custom' ? { port_rate_pps: values.port_rate_pps, port_wait_seconds: values.port_wait_seconds, http_rate_profile: values.http_rate_profile } : {}),
+          ...(webOpts ? { web_scan_options: webOpts } : {}),
+          poc_enabled: effectivePocEnabled,
+          ...(effectivePocEnabled ? { poc_dispatch_mode: effectiveDispatchMode } : {}),
+          poc_rule_ids: effectivePocEnabled ? values.poc_rule_ids || [] : [],
+        }),
+      })
       form.resetFields(); created(result)
     } catch (reason) { setError(reason instanceof Error ? reason.message : '创建任务失败') } finally { setSaving(false) }
   }
@@ -112,26 +195,44 @@ export function CreateRun({
         layout="vertical"
         onFinish={submit}
         initialValues={{
+          scan_purpose: source?.poc_dispatch_mode === 'direct' ? 'direct' : (initialScanPurpose || 'discovery'),
           name: source ? `${source.name} · 复扫`.slice(0, 120) : (initialName ?? '').slice(0, 120),
           targets: source?.targets.join('\n') ?? (initialTargets?.join('\n') || ''),
-          modes: source?.modes ?? (initialModes?.length ? initialModes : ['port', 'http']),
+          modes: (initialScanPurpose === 'direct' || source?.poc_dispatch_mode === 'direct') ? ['http'] : (source?.modes ?? (initialModes?.length ? initialModes : ['port', 'http'])),
           scan_speed_profile: source?.scan_speed?.scan_speed_profile || 'safe',
           port_rate_pps: source?.scan_speed?.port_rate_pps || 20000,
           port_wait_seconds: source?.scan_speed?.port_wait_seconds || 5,
           http_rate_profile: source?.scan_speed?.http_rate_profile || 'fast-nomiss',
-          poc_enabled: false,
-          poc_rule_ids: [],
+          poc_enabled: initialScanPurpose === 'direct' || source?.poc_dispatch_mode === 'direct',
+          poc_dispatch_mode: (initialScanPurpose === 'direct' || source?.poc_dispatch_mode === 'direct') ? 'direct' : 'fingerprint',
+          poc_rule_ids: initialPocRuleIDs || [],
           web_scan_options: source?.web_scan_options || { passive: true, active: true, js_dom: false, screenshot: false },
         }}
         onValuesChange={changed => {
-          if (changed.modes && !changed.modes.includes('http')) form.setFieldsValue({ poc_enabled: false, poc_rule_ids: [] })
+          if (changed.scan_purpose === 'direct') {
+            form.setFieldsValue({ modes: ['http'], poc_enabled: true, poc_dispatch_mode: 'direct' })
+          } else if (changed.scan_purpose === 'discovery') {
+            form.setFieldsValue({ modes: initialModes?.length ? initialModes : ['port', 'http'], poc_enabled: false, poc_dispatch_mode: 'fingerprint', poc_rule_ids: [] })
+          }
+          if (changed.modes && !changed.modes.includes('http')) {
+            form.setFieldsValue({ poc_enabled: false, poc_dispatch_mode: 'fingerprint', poc_rule_ids: [] })
+          }
         }}
         requiredMark={false}
       >
         <div className="wb-modal-body-scroll">
           <LoadError error={error} />
+          <Form.Item name="scan_purpose" label="扫描类型">
+            <Segmented
+              block
+              options={[
+                { label: '资产测绘', value: 'discovery' },
+                { label: '单漏洞 / 指定漏洞检测', value: 'direct' },
+              ]}
+            />
+          </Form.Item>
           <Form.Item name="name" label="任务名称" rules={[{ required: true, whitespace: true, message: '请输入任务名称' }]}>
-            <Input maxLength={120} placeholder="例如：生产环境巡检" />
+            <Input maxLength={120} placeholder={scanPurpose === 'direct' ? '例如：CVE 定向漏洞验证' : '例如：生产环境巡检'} />
           </Form.Item>
           <div className="field-heading">
             <span>扫描目标</span>
@@ -159,72 +260,122 @@ export function CreateRun({
               </Form.Item>
             </div>
           )}
-          <Form.Item name="modes" label="扫描模式" rules={[{ required: true, message: '请选择至少一种扫描模式' }]}>
-            <Checkbox.Group className="mode-options">
-              {SCAN_MODE_OPTIONS.map(opt => (
-                <Checkbox key={opt.value} value={opt.value}>
-                  <strong>{opt.title}</strong>
-                  <span>{opt.hint}</span>
-                </Checkbox>
-              ))}
-            </Checkbox.Group>
-          </Form.Item>
-          {modes.includes('http') && (
-            <div className="web-scan-options">
-              <div className="field-heading">
-                <span>HTTP 扫描方式</span>
-                <span className="muted">基础采集始终执行</span>
+          {scanPurpose === 'direct' ? (
+            <div className="poc-choice">
+              <div className="field-heading" style={{ marginBottom: 4 }}>
+                <span>
+                  <strong>指定漏洞模板（1–20 条）</strong> <Tag color="purple">定向直接检测</Tag>
+                </span>
+                <span className="muted">已选 {selectedRuleIDs.length}/20 条 · 跳过指纹命中门禁</span>
               </div>
-              <div className="web-scan-grid">
-                {WEB_SCAN_OPTION_ITEMS.map(([key, label, hint]) => (
-                  <Form.Item key={key} name={['web_scan_options', key]} valuePropName="checked" noStyle>
-                    <Checkbox><strong>{label}</strong><span>{hint}</span></Checkbox>
-                  </Form.Item>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="poc-choice">
-            <div className="field-heading" style={{ marginBottom: 4 }}>
-              <span>
-                <strong>漏洞验证 (PoC)</strong> <Tag color={pocEnabled ? 'blue' : undefined}>{pocEnabled ? '已开启' : '默认关闭'}</Tag>
-              </span>
-              <Form.Item name="poc_enabled" valuePropName="checked" noStyle>
-                <Switch size="small" aria-label="漏洞验证 (PoC)" disabled={!modes.includes('http')} />
+              <LoadError error={pocRules.error || catalogPocRules.error} retry={() => { void pocRules.reload(); void catalogPocRules.reload() }} />
+              <Form.Item name="poc_rule_ids" style={{ marginBottom: 6 }}>
+                <Select
+                  mode="multiple"
+                  showSearch
+                  aria-label="选择漏洞模板"
+                  placeholder="搜索已入库或上游 Nuclei 兼容 http-basic-v1 漏洞模板（名称 / CVE / 产品）"
+                  filterOption={false}
+                  onSearch={setPocSearch}
+                  loading={pocRules.loading || catalogPocRules.loading}
+                  maxTagCount={3}
+                  optionFilterProp="label"
+                  options={mergedPocOptions}
+                />
               </Form.Item>
+              <div className="muted">
+                对目标存活 HTTP 端点轻量探测后直接运行所选只读模板，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。
+              </div>
+              {selectedRuleIDs.length === 0 && (
+                <div className="form-validation">请至少选择 1 条漏洞模板（最多 20 条）</div>
+              )}
+              {selectedRuleIDs.length > 20 && (
+                <div className="form-validation">单次定向检测最多选择 20 条模板</div>
+              )}
             </div>
-            <div className="muted">
-              {pocCountData.loading && !pocCountData.data
-                ? '正在统计已启用 PoC 模板…'
-                : `当前已启用 ${number(enabledPocCount)} 条兼容 PoC；按产品指纹精准派发`}
-            </div>
-            {!pocCountData.loading && !pocCountData.error && enabledPocCount === 0 && (
-              <Alert className="inline-alert" type="info" showIcon title="暂无已启用的可执行 PoC 模板" />
-            )}
-            {pocEnabled && (
-              <>
-                <LoadError error={pocRules.error} retry={() => void pocRules.reload()} />
-                <Form.Item name="poc_rule_ids" noStyle>
-                  <Select
-                    mode="multiple"
-                    aria-label="选择 PoC 规则"
-                    placeholder={`留空则按指纹自动匹配（${number(enabledPocCount)} 条已启用）`}
-                    filterOption={false}
-                    onSearch={setPocSearch}
-                    loading={pocRules.loading}
-                    maxTagCount={3}
-                    optionFilterProp="label"
-                    options={pocRules.data?.items.map(r => ({
-                      value: r.id,
-                      label: `${r.purpose === 'verification' ? '验证' : r.purpose === 'check' ? '检查' : '发现'} · ${r.name}${r.applies_to?.length ? ` · ${r.applies_to.join(' / ')}` : ' · 手动指定'}${r.engine === 'nuclei' ? ' · Nuclei' : ''}`,
-                    })) || []}
-                  />
-                </Form.Item>
-              </>
-            )}
-          </div>
-          {domainCount > 0 && !modes.includes('http') && (
-            <div className="form-validation">输入包含域名 / URL，请选择 HTTP 指纹</div>
+          ) : (
+            <>
+              <Form.Item name="modes" label="扫描模式" rules={[{ required: true, message: '请选择至少一种扫描模式' }]}>
+                <Checkbox.Group className="mode-options">
+                  {SCAN_MODE_OPTIONS.map(opt => (
+                    <Checkbox key={opt.value} value={opt.value}>
+                      <strong>{opt.title}</strong>
+                      <span>{opt.hint}</span>
+                    </Checkbox>
+                  ))}
+                </Checkbox.Group>
+              </Form.Item>
+              {modes.includes('http') && (
+                <div className="web-scan-options">
+                  <div className="field-heading">
+                    <span>HTTP 扫描方式</span>
+                    <span className="muted">基础采集始终执行</span>
+                  </div>
+                  <div className="web-scan-grid">
+                    {WEB_SCAN_OPTION_ITEMS.map(([key, label, hint]) => (
+                      <Form.Item key={key} name={['web_scan_options', key]} valuePropName="checked" noStyle>
+                        <Checkbox><strong>{label}</strong><span>{hint}</span></Checkbox>
+                      </Form.Item>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="poc-choice">
+                <div className="field-heading" style={{ marginBottom: 4 }}>
+                  <span>
+                    <strong>漏洞验证 (PoC)</strong> <Tag color={pocEnabled ? 'blue' : undefined}>{pocEnabled ? '已开启' : '默认关闭'}</Tag>
+                  </span>
+                  <Form.Item name="poc_enabled" valuePropName="checked" noStyle>
+                    <Switch size="small" aria-label="漏洞验证 (PoC)" disabled={!modes.includes('http')} />
+                  </Form.Item>
+                </div>
+                <div className="muted">
+                  {pocCountData.loading && !pocCountData.data
+                    ? '正在统计已启用 PoC 模板…'
+                    : `当前已启用 ${number(enabledPocCount)} 条兼容 PoC；支持按指纹匹配或指定模板直检`}
+                </div>
+                {!pocCountData.loading && !pocCountData.error && enabledPocCount === 0 && pocDispatchMode !== 'direct' && (
+                  <Alert className="inline-alert" type="info" showIcon title="暂无已启用的可执行 PoC 模板（可切为“指定模板直检”选用兼容模板）" />
+                )}
+                {pocEnabled && (
+                  <>
+                    <Form.Item name="poc_dispatch_mode" style={{ margin: '8px 0 6px' }}>
+                      <Segmented
+                        size="small"
+                        options={[
+                          { label: '按命中指纹匹配', value: 'fingerprint' },
+                          { label: '指定模板直接检测', value: 'direct' },
+                        ]}
+                      />
+                    </Form.Item>
+                    <LoadError error={pocRules.error || catalogPocRules.error} retry={() => { void pocRules.reload(); void catalogPocRules.reload() }} />
+                    <Form.Item name="poc_rule_ids" noStyle>
+                      <Select
+                        mode="multiple"
+                        aria-label="选择 PoC 规则"
+                        placeholder={
+                          pocDispatchMode === 'direct'
+                            ? '请选择 1–20 条指定 PoC 模板（支持已入库与上游兼容）'
+                            : `留空则按指纹自动匹配（${number(enabledPocCount)} 条已启用）`
+                        }
+                        filterOption={false}
+                        onSearch={setPocSearch}
+                        loading={pocRules.loading || catalogPocRules.loading}
+                        maxTagCount={3}
+                        optionFilterProp="label"
+                        options={mergedPocOptions}
+                      />
+                    </Form.Item>
+                    {pocDispatchMode === 'direct' && (selectedRuleIDs.length === 0 || selectedRuleIDs.length > 20) && (
+                      <div className="form-validation">直接检测模式需选择 1–20 条漏洞模板</div>
+                    )}
+                  </>
+                )}
+              </div>
+              {domainCount > 0 && !modes.includes('http') && (
+                <div className="form-validation">输入包含域名 / URL，请选择 HTTP 指纹</div>
+              )}
+            </>
           )}
         </div>
         <div className="modal-actions">
@@ -233,7 +384,12 @@ export function CreateRun({
             type="primary"
             htmlType="submit"
             loading={saving}
-            disabled={(domainCount > 0 && !modes.includes('http')) || (pocEnabled && (!!pocRules.error || pocRules.loading))}
+            disabled={
+              scanPurpose === 'direct'
+                ? selectedRuleIDs.length === 0 || selectedRuleIDs.length > 20
+                : (domainCount > 0 && !modes.includes('http')) ||
+                  (pocEnabled && pocDispatchMode === 'direct' && (selectedRuleIDs.length === 0 || selectedRuleIDs.length > 20))
+            }
           >
             创建任务
           </Button>

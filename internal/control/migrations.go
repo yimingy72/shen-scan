@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS runs (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS poc_enabled boolean NOT NULL DEFAULT false;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS poc_dispatch_mode text NOT NULL DEFAULT 'fingerprint';
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS rules_snapshot jsonb;
 ALTER TABLE runs ALTER COLUMN rules_snapshot DROP NOT NULL;
 ALTER TABLE runs ALTER COLUMN rules_snapshot DROP DEFAULT;

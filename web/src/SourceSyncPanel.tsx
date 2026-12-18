@@ -256,6 +256,7 @@ export function SourceSyncPanel({
   onSyncSource,
   onOpenImport,
   onOpenCatalog,
+  onSelectSource,
 }: {
   api: ApiClient
   overview?: LibraryOverviewData
@@ -264,6 +265,7 @@ export function SourceSyncPanel({
   onSyncSource: (id: string) => void
   onOpenImport: (preset?: 'json' | 'nuclei' | 'fingers') => void
   onOpenCatalog: () => void
+  onSelectSource?: (target: { tab: 'http' | 'poc'; sourceID?: string; engine?: string }) => void
 }) {
   const [diffTarget, setDiffTarget] = useState<{ source: SourceOverviewCard; snapshotID: string } | null>(null)
   const sources = overview?.sources || []
@@ -288,7 +290,19 @@ export function SourceSyncPanel({
             <article key={source.id} className="fp-source-card">
               <div className="fp-source-head">
                 <div className="fp-source-title">
-                  <h3>{SOURCE_DISPLAY_NAMES[source.id] || source.name}</h3>
+                  <h3>
+                    {onSelectSource ? (
+                      <button
+                        type="button"
+                        className="text-link fp-source-title-link"
+                        onClick={() => onSelectSource({ tab: 'http', sourceID: source.id })}
+                      >
+                        {SOURCE_DISPLAY_NAMES[source.id] || source.name}
+                      </button>
+                    ) : (
+                      SOURCE_DISPLAY_NAMES[source.id] || source.name
+                    )}
+                  </h3>
                   <a href={source.repository} target="_blank" rel="noreferrer" className="muted">
                     {source.repository.replace('https://github.com/', '')}
                   </a>
@@ -318,7 +332,7 @@ export function SourceSyncPanel({
                   <b>{number(source.stats?.total || 0)}</b>
                 </div>
                 <div>
-                  <span>{source.kind === 'nuclei_catalog' ? '指纹候选' : '合并贡献'}</span>
+                  <span>{source.kind === 'nuclei_catalog' ? 'HTTP 指纹' : '合并贡献'}</span>
                   <b>{number(source.merged_contribution)}</b>
                 </div>
                 <div>
@@ -326,28 +340,69 @@ export function SourceSyncPanel({
                   <b>{number(source.dedup_shared)}</b>
                 </div>
                 <div>
-                  <span>{source.kind === 'nuclei_catalog' ? 'IR 目录' : '当前生效'}</span>
-                  <b>
-                    {source.kind === 'nuclei_catalog'
-                      ? number(source.ir_breakdown?.catalog_only || source.stats?.accepted || 0)
-                      : number(source.enabled_count)}
-                  </b>
+                  <span>{source.kind === 'nuclei_catalog' ? 'HTTP 生效' : '当前生效'}</span>
+                  <b>{number(source.enabled_count)}</b>
                 </div>
               </div>
 
-              {!!source.sub_sources?.length && (
+              {source.id === 'fingers' && !!source.sub_sources?.length && (
                 <div className="fp-subsource-list">
-                  {source.sub_sources.map(sub => (
-                    <Tooltip
-                      key={sub.key}
-                      title={`原始 ${number(sub.total)} · 装载 ${number(sub.loaded)} · 重复 ${number(sub.exact_duplicates)} · IR 等价 ${number(sub.ir_equivalent)}`}
-                    >
-                      <span className="fp-subsource-chip">
+                  {source.sub_sources.map(sub => {
+                    const clickable = !!onSelectSource && sub.key !== 'aliases'
+                    const content = (
+                      <>
                         {sub.label} <b>{number(sub.loaded)}</b>
                         {sub.exact_duplicates > 0 && <em className="muted"> (-{sub.exact_duplicates})</em>}
-                      </span>
-                    </Tooltip>
-                  ))}
+                      </>
+                    )
+                    return (
+                      <Tooltip
+                        key={sub.key}
+                        title={`原始 ${number(sub.total)} · 装载 ${number(sub.loaded)} · 重复 ${number(sub.exact_duplicates)} · IR 等价 ${number(sub.ir_equivalent)}`}
+                      >
+                        {clickable ? (
+                          <button
+                            type="button"
+                            className="fp-subsource-chip fp-subsource-link"
+                            onClick={() => onSelectSource?.({ tab: 'http', sourceID: 'fingers', engine: sub.key })}
+                          >
+                            {content}
+                          </button>
+                        ) : (
+                          <span className="fp-subsource-chip">{content}</span>
+                        )}
+                      </Tooltip>
+                    )
+                  })}
+                </div>
+              )}
+              {source.id === 'wappalyzer' && (
+                <div className="fp-subsource-list">
+                  <button
+                    type="button"
+                    className="fp-subsource-chip fp-subsource-link"
+                    onClick={() => onSelectSource?.({ tab: 'http', sourceID: 'wappalyzer' })}
+                  >
+                    Wappalyzer <b>{number(source.merged_contribution)}</b>
+                  </button>
+                </div>
+              )}
+              {source.id === 'nuclei-templates' && (
+                <div className="fp-subsource-list">
+                  <button
+                    type="button"
+                    className="fp-subsource-chip fp-subsource-link"
+                    onClick={() => onSelectSource?.({ tab: 'http', sourceID: 'nuclei-templates' })}
+                  >
+                    Nuclei HTTP 指纹 <b>{number(source.merged_contribution)}</b>
+                  </button>
+                  <button
+                    type="button"
+                    className="fp-subsource-chip fp-subsource-link"
+                    onClick={() => onSelectSource?.({ tab: 'poc' })}
+                  >
+                    兼容漏洞规则 <b>{number(overview?.poc_templates?.upstream_compatible_count ?? 0)}</b>
+                  </button>
                 </div>
               )}
 

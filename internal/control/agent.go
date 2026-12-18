@@ -95,12 +95,16 @@ func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		BrowserStatus *webevidence.BrowserCapability `json:"browser_status,omitempty"`
-		WorkerID      string                         `json:"worker_id"`
-		SessionID     string                         `json:"session_id"`
-		CurrentTaskID string                         `json:"current_task_id"`
-		Status        string                         `json:"status"`
-		TerminationAt *time.Time                     `json:"termination_at"`
-		Metrics       json.RawMessage                `json:"metrics"`
+		NucleiStatus  *struct {
+			Ready   bool   `json:"ready"`
+			Version string `json:"version,omitempty"`
+		} `json:"nuclei_status,omitempty"`
+		WorkerID      string          `json:"worker_id"`
+		SessionID     string          `json:"session_id"`
+		CurrentTaskID string          `json:"current_task_id"`
+		Status        string          `json:"status"`
+		TerminationAt *time.Time      `json:"termination_at"`
+		Metrics       json.RawMessage `json:"metrics"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -128,6 +132,19 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		request.BrowserStatus.Summarize()
 		browserStatusJSON, _ = json.Marshal(request.BrowserStatus)
+	}
+	var nucleiSpecJSON []byte
+	if request.NucleiStatus != nil {
+		ver := strings.TrimSpace(request.NucleiStatus.Version)
+		if len(ver) > 128 {
+			writeError(w, 400, "nuclei version exceeds bounds")
+			return
+		}
+		nucleiSpec := map[string]any{"nuclei_ready": request.NucleiStatus.Ready}
+		if ver != "" {
+			nucleiSpec["nuclei_version"] = ver
+		}
+		nucleiSpecJSON, _ = json.Marshal(nucleiSpec)
 	}
 	pool, err := s.loadPool(r.Context())
 	if err != nil {
@@ -192,8 +209,15 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	// A present status replaces the entire capability group, including optional
 	// diagnostics omitted by JSON encoding when a runtime recovers.
-	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,spec=CASE WHEN $6::jsonb IS NULL THEN CASE WHEN $7 THEN spec-'drain_reason'-'termination_at' ELSE spec END ELSE ((CASE WHEN $7 THEN spec-'drain_reason'-'termination_at' ELSE spec END)-'browser_ready'-'browser_version'-'browser_unavailable_reason'-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END
-		WHERE id=$3 AND session_id=$4`, status, request.CurrentTaskID, request.WorkerID, request.SessionID, metricsJSON, browserStatusJSON, clearStaleManualDrain)
+	result, err := s.db.Exec(r.Context(), `UPDATE workers SET status=$1,last_heartbeat=now(),current_task_id=NULLIF($2,''),metrics=$5,
+		spec=CASE WHEN $8::jsonb IS NULL THEN
+			CASE WHEN $6::jsonb IS NULL THEN CASE WHEN $7 THEN spec-'drain_reason'-'termination_at' ELSE spec END
+			ELSE ((CASE WHEN $7 THEN spec-'drain_reason'-'termination_at' ELSE spec END)-'browser_ready'-'browser_version'-'browser_unavailable_reason'-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END
+		ELSE
+			((CASE WHEN $6::jsonb IS NULL THEN CASE WHEN $7 THEN spec-'drain_reason'-'termination_at' ELSE spec END
+			ELSE ((CASE WHEN $7 THEN spec-'drain_reason'-'termination_at' ELSE spec END)-'browser_ready'-'browser_version'-'browser_unavailable_reason'-'js_dom_runtime'-'screenshot_runtime')||$6::jsonb END)-'nuclei_ready'-'nuclei_version')||$8::jsonb
+		END
+		WHERE id=$3 AND session_id=$4`, status, request.CurrentTaskID, request.WorkerID, request.SessionID, metricsJSON, browserStatusJSON, clearStaleManualDrain, nucleiSpecJSON)
 	if err != nil || result.RowsAffected() != 1 {
 		writeError(w, http.StatusInternalServerError, "record heartbeat failed")
 		return

@@ -420,11 +420,11 @@ func (s *Server) syncAllRuleSources(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		switch scope {
-		case "", "http":
-			scope = "http"
-			targets = []string{rulesource.FingersID, rulesource.WappalyzerID}
-		case "all":
+		case "", "all":
+			scope = "all"
 			targets = []string{rulesource.FingersID, rulesource.WappalyzerID, rulesource.NucleiID}
+		case "http":
+			targets = []string{rulesource.FingersID, rulesource.WappalyzerID}
 		default:
 			writeError(w, http.StatusBadRequest, "scope must be http or all")
 			return

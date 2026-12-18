@@ -286,6 +286,7 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 	for _, id := range snapshot.ExplicitPOCRuleIDs {
 		explicit[id] = true
 	}
+	directMode := snapshot.POCDispatchMode == "direct"
 	keys := make([]string, 0, len(candidates))
 	for key := range candidates {
 		keys = append(keys, key)
@@ -300,10 +301,15 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 				candidate.Versions[id] = appendUniqueString(candidate.Versions[id], version)
 			}
 		}
-		rules := productIndex.candidates(append(append([]string{}, candidate.HTTPProducts...), service...))
-		if !optimized && len(snapshot.POC) != len(rules) {
-			// Keep non-optimized fallback matching consistent when AppliesTo uses aliases/CPEs.
+		var rules []rulelib.Rule
+		if directMode {
 			rules = snapshot.POC
+		} else {
+			rules = productIndex.candidates(append(append([]string{}, candidate.HTTPProducts...), service...))
+			if !optimized && len(snapshot.POC) != len(rules) {
+				// Keep non-optimized fallback matching consistent when AppliesTo uses aliases/CPEs.
+				rules = snapshot.POC
+			}
 		}
 		for _, rule := range rules {
 			// Defense in depth for snapshots written before purpose evidence was
@@ -332,16 +338,23 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 			if serviceMatched {
 				reasons = append(reasons, "service_product")
 			}
-			if len(rule.AppliesTo) == 0 {
+			if directMode {
 				if !explicit[rule.ID] {
 					continue
 				}
-				reasons = append(reasons, "explicit_unbound_rule")
-			} else if len(matchedProducts) == 0 {
-				continue
-			}
-			if optimized && productIndex.safeVersion(rule, matchedProducts, candidate.Versions) {
-				continue
+				reasons = appendUniqueString(reasons, "explicit_direct_rule")
+			} else {
+				if len(rule.AppliesTo) == 0 {
+					if !explicit[rule.ID] {
+						continue
+					}
+					reasons = append(reasons, "explicit_unbound_rule")
+				} else if len(matchedProducts) == 0 {
+					continue
+				}
+				if optimized && productIndex.safeVersion(rule, matchedProducts, candidate.Versions) {
+					continue
+				}
 			}
 			sort.Strings(matchedProducts)
 			if err := insertPOCTask(ctx, tx, runID, candidate.ParentID, candidate.Attempt, candidate.Origin,

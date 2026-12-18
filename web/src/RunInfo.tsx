@@ -18,7 +18,7 @@ export function RunInfo({ api, run, close }: { api: ApiClient; run: Run; close: 
             { key: 'options', label: 'HTTP 方式', children: options ? (['passive', 'active', 'js_dom', 'screenshot'] as const).filter(key => options[key]).map(key => ({ passive: '被动指纹', active: '主动指纹', js_dom: 'JS / DOM', screenshot: '首页截图' })[key]).join(' · ') || '仅基础采集' : '历史任务策略' },
             { key: 'speed', label: '扫描速度', children: run.scan_speed ? `${run.scan_speed.port_rate_pps} PPS · HTTP ${run.scan_speed.http_rate_profile === 'fast-nomiss' ? '自适应最高 25 RPS / 2 并发' : '10 RPS / 1 并发'} · 接收等待 ${run.scan_speed.port_wait_seconds} 秒` : '历史任务策略' },
             { key: 'steps', label: '执行步骤', children: `${run.task_done} 完成 / ${run.task_total} 总计 · ${run.task_failed} 失败` },
-            { key: 'poc', label: '漏洞验证 (PoC)', children: run.poc_enabled ? `已开启 · 冻结 ${run.poc_rules_count ?? 0} 条规则 · 命中 ${run.finding_count ?? 0}` : '未开启（默认关闭）' },
+            { key: 'poc', label: '漏洞验证 (PoC)', children: run.poc_enabled ? `${run.poc_dispatch_mode === 'direct' ? '定向直接检测' : '按指纹匹配'} · 冻结 ${run.poc_rules_count ?? 0} 条规则 · 命中 ${run.finding_count ?? 0}` : '未开启（默认关闭）' },
             { key: 'created', label: '创建时间', children: formatTime(run.created_at) },
             { key: 'updated', label: '更新时间', children: formatTime(run.updated_at) },
           ]}

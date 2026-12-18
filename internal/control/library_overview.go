@@ -117,13 +117,15 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 	var pocStats pocTemplatesOverview
 
 	// Query rule_library metrics cleanly in one pass.
-	var httpLibTotal, httpLibEnabled, httpLibActiveCapable, httpWappTotal, httpWappEnabled, httpCatalogOnly, httpLocalMod, httpLocalOverride, httpLocalCustom int64
+	var httpLibTotal, httpLibEnabled, httpLibActiveCapable, httpWappTotal, httpWappEnabled, httpNucleiTotal, httpNucleiEnabled, httpCatalogOnly, httpLocalMod, httpLocalOverride, httpLocalCustom int64
 	err = s.db.QueryRow(ctx, `SELECT
 		COUNT(*) FILTER (WHERE rule->>'kind'='http'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (rule->'collection' IS NOT NULL OR rule->>'engine'='nuclei')),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='wappalyzer'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='wappalyzer' AND (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='nuclei-templates'),
+		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='nuclei-templates' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND COALESCE((rule#>>'{nuclei,catalog_only}')::boolean,false)),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND local_modified),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (local_modified OR enabled_override IS NOT NULL)),
@@ -137,6 +139,7 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule->>'purpose'='verification')
 		FROM rule_library WHERE deleted_at IS NULL`).Scan(
 		&httpLibTotal, &httpLibEnabled, &httpLibActiveCapable, &httpWappTotal, &httpWappEnabled,
+		&httpNucleiTotal, &httpNucleiEnabled,
 		&httpCatalogOnly, &httpLocalMod, &httpLocalOverride, &httpLocalCustom,
 		&portMatchersCount,
 		&pocStats.LibraryTotal, &pocStats.LibraryEnabled, &pocStats.LibraryDisabled,
@@ -144,6 +147,20 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load library overview failed")
+		return
+	}
+
+	var nucleiCatalogHTTPTotal, nucleiCatalogHTTPCatalogOnly int64
+	err = s.db.QueryRow(ctx, `SELECT
+		COUNT(*),
+		COUNT(*) FILTER (WHERE COALESCE((c.rule#>>'{nuclei,catalog_only}')::boolean,false))
+		FROM rule_source_catalog c
+		JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
+		WHERE c.source_id='nuclei-templates' AND c.rule->>'kind'='http'`).Scan(
+		&nucleiCatalogHTTPTotal, &nucleiCatalogHTTPCatalogOnly,
+	)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "load nuclei catalog counts failed")
 		return
 	}
 
@@ -163,32 +180,29 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Per-source local override counts for rule_library-backed sources.
+	// Per-source HTTP local override counts for rule_library-backed sources.
 	localOverridesBySource := map[string]int64{}
-	enabledBySource := map[string]int64{}
 	rows, err := s.db.Query(ctx, `SELECT source_id,
-		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE local_modified OR enabled_override IS NOT NULL)
-		FROM rule_library WHERE deleted_at IS NULL AND source_id<>'' GROUP BY source_id`)
+		FROM rule_library WHERE deleted_at IS NULL AND source_id<>'' AND rule->>'kind'='http' GROUP BY source_id`)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load source overrides failed")
 		return
 	}
 	for rows.Next() {
 		var sid string
-		var en, ov int64
-		if err = rows.Scan(&sid, &en, &ov); err != nil {
+		var ov int64
+		if err = rows.Scan(&sid, &ov); err != nil {
 			rows.Close()
 			writeError(w, http.StatusInternalServerError, "load source overrides failed")
 			return
 		}
-		enabledBySource[sid] = en
 		localOverridesBySource[sid] = ov
 	}
 	rows.Close()
 
-	// Also count tombstoned source rules so preserved local deletes are reflected.
-	tombstoneRows, err := s.db.Query(ctx, `SELECT source_id, COUNT(*) FROM rule_library WHERE deleted_at IS NOT NULL AND source_id<>'' GROUP BY source_id`)
+	// Also count tombstoned HTTP source rules so preserved local deletes are reflected.
+	tombstoneRows, err := s.db.Query(ctx, `SELECT source_id, COUNT(*) FROM rule_library WHERE deleted_at IS NOT NULL AND source_id<>'' AND rule->>'kind'='http' GROUP BY source_id`)
 	if err == nil {
 		for tombstoneRows.Next() {
 			var sid string
@@ -240,7 +254,7 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		case rulesource.WappalyzerID:
 			card.Kind = "http_rules"
 			card.MergedContribution = httpWappTotal
-			card.EnabledCount = enabledBySource[src.ID]
+			card.EnabledCount = httpWappEnabled
 			card.LocalOverrides = localOverridesBySource[src.ID]
 			funnel.RawUpstreamRecords += int64(src.Stats.Total)
 			if src.Incremental != nil && src.Incremental.Result.Stats != nil {
@@ -248,26 +262,14 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 				card.DedupShared = src.Incremental.Result.Stats.DuplicateOccurrences
 			}
 		case rulesource.NucleiID:
-			card.Kind = "nuclei_catalog"
-			if src.Stats.Catalog != nil {
-				pocStats.UpstreamCatalogTotal = int64(src.Stats.Catalog.Total)
-				pocStats.UpstreamVulnerabilityCount = int64(src.Stats.Catalog.Purpose["vulnerability"])
-				card.DedupShared = src.Stats.Catalog.Duplicates.ExactRedundant + src.Stats.Catalog.Duplicates.NearEntries
-				card.MergedContribution = int64(src.Stats.Catalog.Purpose["fingerprint"])
-				funnel.CatalogOnlyHTTP += int64(src.Stats.Catalog.Purpose["fingerprint"])
-			} else {
-				card.MergedContribution = int64(src.Stats.Accepted)
-			}
-			card.EnabledCount = enabledBySource[src.ID]
-			card.LocalOverrides = localOverridesBySource[src.ID]
+			var compatCount int64
 			if src.Revision != "" {
-				var compatCount int64
-				if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM rule_source_catalog c
+				_ = s.db.QueryRow(ctx, `SELECT COUNT(*) FROM rule_source_catalog c
 					JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
-					WHERE c.source_id=$1 AND c.rule->>'kind'='poc' AND c.rule#>>'{nuclei,compatible_profile}'='http-basic-v1'`, src.ID).Scan(&compatCount); err == nil {
-					pocStats.UpstreamCompatibleCount = compatCount
-				}
+					WHERE c.source_id=$1 AND c.rule->>'kind'='poc' AND c.rule#>>'{nuclei,compatible_profile}'='http-basic-v1'`, src.ID).Scan(&compatCount)
 			}
+			applyNucleiSourceOverview(&card, &funnel, &pocStats, src, httpNucleiTotal, httpNucleiEnabled,
+				httpCatalogOnly, nucleiCatalogHTTPTotal, nucleiCatalogHTTPCatalogOnly, compatCount, localOverridesBySource[src.ID])
 		}
 		if src.Incremental != nil {
 			for subID, counts := range src.Incremental.Result.Sources {
@@ -348,6 +350,40 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		"active_jobs":     s.activeSyncJobs(),
 		"latest_sync_job": s.latestSyncJob(),
 	})
+}
+
+func applyNucleiSourceOverview(
+	card *sourceOverviewCard,
+	funnel *libraryFunnelOverview,
+	pocStats *pocTemplatesOverview,
+	src ruleSourceStatus,
+	httpNucleiTotal, httpNucleiEnabled, httpCatalogOnly, nucleiCatalogHTTPTotal, nucleiCatalogHTTPCatalogOnly, compatCount, httpLocalOverrides int64,
+) {
+	card.Kind = "nuclei_catalog"
+	if src.Stats.Catalog != nil {
+		pocStats.UpstreamCatalogTotal = int64(src.Stats.Catalog.Total)
+		pocStats.UpstreamVulnerabilityCount = int64(src.Stats.Catalog.Purpose["vulnerability"])
+		card.DedupShared = src.Stats.Catalog.Duplicates.ExactRedundant + src.Stats.Catalog.Duplicates.NearEntries
+	}
+	switch {
+	case httpNucleiTotal > 0:
+		card.MergedContribution = httpNucleiTotal
+	case src.Stats.Catalog != nil:
+		card.MergedContribution = int64(src.Stats.Catalog.Purpose["fingerprint"])
+	}
+	if nucleiCatalogHTTPTotal > 0 {
+		funnel.RawUpstreamRecords += nucleiCatalogHTTPTotal
+	} else if httpNucleiTotal > 0 {
+		funnel.RawUpstreamRecords += httpNucleiTotal
+	}
+	funnel.CatalogOnlyHTTP += httpCatalogOnly + nucleiCatalogHTTPCatalogOnly
+	// Keep Nuclei HTTP enabled count strictly scoped to kind='http' rules;
+	// never fall back to enabledBySource which could include promoted PoCs.
+	card.EnabledCount = httpNucleiEnabled
+	card.LocalOverrides = httpLocalOverrides
+	if src.Revision != "" {
+		pocStats.UpstreamCompatibleCount = compatCount
+	}
 }
 
 func (s *Server) loadAllRuleSources(ctx context.Context) ([]ruleSourceStatus, error) {

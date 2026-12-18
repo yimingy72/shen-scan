@@ -709,7 +709,15 @@ function OriginalFingerprint({ rule, close }: { rule: LibraryRule | null; close:
 
 type LibraryTab = 'http' | 'poc' | 'port' | 'sources'
 
-export function LibraryPage({ api, active = true }: { api: ApiClient; active?: boolean }) {
+export function LibraryPage({
+  api,
+  active = true,
+  onQuickVulnScan,
+}: {
+  api: ApiClient
+  active?: boolean
+  onQuickVulnScan?: (ruleId: string) => void
+}) {
   const { message, modal } = App.useApp()
   const pageVisible = usePageVisible()
   const [tab, setTab] = useState<LibraryTab>('http')
@@ -728,7 +736,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
   const [engine, setEngine] = useState('')
   const [capability, setCapability] = useState('')
   const [execMode, setExecMode] = useState('')
-  const [dedup, setDedup] = useState('')
+  const [dedup, setDedup] = useState('unique')
   const [localState, setLocalState] = useState('')
   const [page, setPage] = useState(1)
   if (previousQuery !== query) {
@@ -1091,8 +1099,8 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
 
   const tabLabels: Record<LibraryTab, string> = {
     http: 'HTTP 指纹',
-    poc: 'Nuclei PoC',
-    port: '端口探针',
+    poc: '漏洞指纹',
+    port: '端口指纹',
     sources: '数据来源',
   }
 
@@ -1274,7 +1282,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
     {
       title: '',
       key: 'actions',
-      width: 140,
+      width: kind === 'poc' ? 215 : 140,
       render: (_: unknown, r: LibraryRule) =>
         r.source_managed ? (
           <Button type="link" size="small" loading={busyID === r.id} onClick={() => void columnsRef.current.load(r.id)}>
@@ -1282,6 +1290,11 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
           </Button>
         ) : (
           <Space size={2}>
+            {kind === 'poc' && onQuickVulnScan && r.http_basic_compatible !== false && (
+              <Button type="link" size="small" onClick={() => onQuickVulnScan(r.id)}>
+                单漏洞检测
+              </Button>
+            )}
             <Button type="link" size="small" onClick={() => void columnsRef.current.load(r.id)}>
               编辑
             </Button>
@@ -1301,7 +1314,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
           </Space>
         ),
     },
-  ], [kind, busyID])
+  ], [kind, busyID, onQuickVulnScan])
 
   const hasActiveFilters = !!(
     draft ||
@@ -1313,7 +1326,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
     severity ||
     productDraft ||
     execMode ||
-    dedup ||
+    (kind === 'http' && dedup !== 'unique') ||
     localState ||
     (kind === 'poc' && pocView !== 'all')
   )
@@ -1325,16 +1338,16 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
         <span className="bar-spacer" />
         <Refresh onClick={reloadAll} loading={overview.loading || data.loading} />
         <Space.Compact>
-          <Button type="primary" icon={<CloudDownloadOutlined />} loading={anySyncing} onClick={() => void syncAll('http')}>
+          <Button type="primary" icon={<CloudDownloadOutlined />} loading={anySyncing} onClick={() => void syncAll('all')}>
             同步全部来源
           </Button>
           <Dropdown
             menu={{
               items: [
-                { key: 'http', label: '同步全部 HTTP 指纹源（Fingers + Wappalyzer）' },
-                { key: 'all', label: '同步全部来源（含 Nuclei 上游目录）' },
+                { key: 'all', label: '同步全部来源（Fingers + Wappalyzer + Nuclei）' },
+                { key: 'http', label: '仅同步基础 HTTP 指纹源（Fingers + Wappalyzer）' },
               ],
-              onClick: ({ key }) => void syncAll(key === 'all' ? 'all' : 'http'),
+              onClick: ({ key }) => void syncAll(key === 'http' ? 'http' : 'all'),
             }}
           >
             <Button type="primary" icon={<DownOutlined />} aria-label="更多同步范围" disabled={anySyncing} />
@@ -1383,7 +1396,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
               setCapability('')
               setSourceID('')
               setExecMode('')
-              setDedup('')
+              setDedup(k === 'http' ? 'unique' : '')
               setLocalState('')
               setPurpose('')
               setSeverity('')
@@ -1410,6 +1423,21 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 setImportOpen(true)
               }}
               onOpenCatalog={() => setCatalogOpen(true)}
+              onSelectSource={({ tab: nextTab, sourceID: nextSource, engine: nextEngine }) => {
+                setTab(nextTab)
+                setPage(1)
+                setDraft('')
+                setCapability('')
+                setExecMode('')
+                setLocalState('')
+                setPurpose('')
+                setSeverity('')
+                setProductDraft('')
+                setPocView('all')
+                setSourceID(nextSource || '')
+                setEngine(nextEngine || '')
+                setDedup(nextTab === 'http' ? 'unique' : '')
+              }}
             />
           </Suspense>
         </section>
@@ -1466,7 +1494,13 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
 
         {tab === 'poc' && pocView === 'upstream' ? (
           <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
-            <NucleiUpstreamCatalogPanel api={api} active={active} mode="poc" onPromoted={reloadAll} />
+            <NucleiUpstreamCatalogPanel
+              api={api}
+              active={active}
+              mode="poc"
+              onPromoted={reloadAll}
+              onQuickScan={ruleId => onQuickVulnScan?.(ruleId)}
+            />
           </Suspense>
         ) : (
         <>
@@ -1546,10 +1580,10 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                   setDedup(v)
                   setPage(1)
                 }}
-                style={{ width: 120 }}
+                style={{ width: 135 }}
                 options={[
-                  { value: '', label: '去重：全部' },
-                  { value: 'unique', label: '仅唯一规则' },
+                  { value: 'unique', label: '仅唯一指纹' },
+                  { value: '', label: '全部含重复' },
                   { value: 'duplicate', label: '完全重复' },
                   { value: 'similar', label: '语义近似' },
                 ]}
@@ -1693,7 +1727,7 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
                 setCapability('')
                 setPurpose('')
                 setExecMode('')
-                setDedup('')
+                setDedup(kind === 'http' ? 'unique' : '')
                 setLocalState('')
                 setSeverity('')
                 setProductDraft('')
@@ -1789,7 +1823,16 @@ export function LibraryPage({ api, active = true }: { api: ApiClient; active?: b
       <OriginalFingerprint rule={original} close={() => setOriginal(null)} />
       {catalogOpen && (
         <Suspense fallback={null}>
-          <UpstreamCatalog api={api} open={catalogOpen} close={() => setCatalogOpen(false)} imported={reloadAll} />
+          <UpstreamCatalog
+            api={api}
+            open={catalogOpen}
+            close={() => setCatalogOpen(false)}
+            imported={reloadAll}
+            onQuickScan={ruleId => {
+              setCatalogOpen(false)
+              onQuickVulnScan?.(ruleId)
+            }}
+          />
         </Suspense>
       )}
       <RuleEditor

@@ -25,8 +25,14 @@ type RegisterResponse struct {
 	HeartbeatSeconds int    `json:"heartbeat_seconds"`
 }
 
+type NucleiCapability struct {
+	Ready   bool   `json:"ready"`
+	Version string `json:"version,omitempty"`
+}
+
 type HeartbeatRequest struct {
 	BrowserStatus *webevidence.BrowserCapability `json:"browser_status,omitempty"`
+	NucleiStatus  *NucleiCapability              `json:"nuclei_status,omitempty"`
 	WorkerID      string                         `json:"worker_id"`
 	SessionID     string                         `json:"session_id"`
 	CurrentTaskID string                         `json:"current_task_id,omitempty"`

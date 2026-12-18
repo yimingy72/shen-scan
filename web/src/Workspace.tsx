@@ -126,6 +126,7 @@ export function Workspace({
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createSource, setCreateSource] = useState<Run>()
+  const [createPreset, setCreatePreset] = useState<{ scanPurpose?: 'discovery' | 'direct'; pocRuleIDs?: string[]; modes?: ('port' | 'http')[] }>()
   const [createKey, setCreateKey] = useState(0)
   const [icpSeed, setIcpSeed] = useState<IntelTaskSeed>()
   const [subdomainSeed, setSubdomainSeed] = useState<IntelTaskSeed>()
@@ -240,10 +241,18 @@ export function Workspace({
   const reloadRuns = useCallback(() => void runsData.reload(), [runsData.reload])
   const selectRun = useCallback((id: string) => go('scans', { runId: id }), [])
   const backToScans = useCallback(() => go('scans'), [])
-  const openCreate = useCallback(() => { setCreateSource(undefined); setCreateKey(n => n + 1); setCreateOpen(true) }, [])
+  const openCreate = useCallback(() => { setCreateSource(undefined); setCreatePreset(undefined); setCreateKey(n => n + 1); setCreateOpen(true) }, [])
+  const openQuickVulnScan = useCallback((ruleId: string) => {
+    setCreateSource(undefined)
+    setCreatePreset({ scanPurpose: 'direct', pocRuleIDs: [ruleId], modes: ['http'] })
+    setCreateKey(n => n + 1)
+    go('scans')
+    setCreateOpen(true)
+  }, [])
   const copyRun = useCallback(async (id: string) => {
     try {
       const source = await api.request<Run>(`/runs/${encodeURIComponent(id)}`)
+      setCreatePreset(undefined)
       setCreateSource(source); setCreateKey(n => n + 1); setCreateOpen(true)
     } catch (e) { message.error(e instanceof Error ? e.message : '无法读取原任务') }
   }, [api, message])
@@ -525,7 +534,7 @@ export function Workspace({
           <PageSlot active={pageActive('library')} motionKind={pageActive('library') ? motionKind : 'none'}>
             <PageActivity active={pageActive('library')}>
               <Suspense fallback={<ProgressFallback><PageSkeleton /></ProgressFallback>}>
-                <LibraryPage api={api} active={pageActive('library')} />
+                <LibraryPage api={api} active={pageActive('library')} onQuickVulnScan={openQuickVulnScan} />
               </Suspense>
             </PageActivity>
           </PageSlot>
@@ -538,6 +547,9 @@ export function Workspace({
             key={createKey}
             api={api}
             source={createSource}
+            initialModes={createPreset?.modes}
+            initialScanPurpose={createPreset?.scanPurpose}
+            initialPocRuleIDs={createPreset?.pocRuleIDs}
             open={createOpen}
             close={() => setCreateOpen(false)}
             created={run => {

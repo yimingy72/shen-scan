@@ -353,6 +353,7 @@ func (a *Agent) register(ctx context.Context) (RegisterResponse, error) {
 	availability := a.browserAvailability()
 	spec["browser_ready"], spec["browser_version"], spec["browser_unavailable_reason"] = availability.Ready, availability.Version, availability.UnavailableReason
 	spec["js_dom_runtime"], spec["screenshot_runtime"] = availability.JSDOM, availability.Screenshot
+	spec["nuclei_ready"], spec["nuclei_version"] = a.nucleiCapability()
 	spec["port_cost_profile"] = a.portCostProfile()
 	spec["port_executor"] = a.portExecutor
 	spec["http_ownership_version"] = 1
@@ -1001,11 +1002,13 @@ func (a *Agent) sendHeartbeat(ctx context.Context, stop context.CancelFunc) {
 	if len(a.claimOptions()) == 0 {
 		metrics["admission_paused"] = 1
 	}
+	nucleiReady, nucleiVersion := a.nucleiCapability()
 	hbCtx, cancel := context.WithTimeout(ctx, minDuration(a.heartbeatEvery, 8*time.Second))
 	defer cancel()
 	out, err := a.client.Heartbeat(hbCtx, HeartbeatRequest{
 		WorkerID: a.workerID, SessionID: a.cfg.SessionID, CurrentTaskID: current, Status: status,
 		TerminationAt: termination, Metrics: metrics, BrowserStatus: &availability,
+		NucleiStatus: &NucleiCapability{Ready: nucleiReady, Version: nucleiVersion},
 	})
 	if err != nil {
 		if ctx.Err() == nil {

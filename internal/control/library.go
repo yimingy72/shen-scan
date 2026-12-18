@@ -104,6 +104,7 @@ type ruleSnapshot struct {
 	Port                    []rulelib.Rule              `json:"port"`
 	POC                     []rulelib.Rule              `json:"poc"`
 	POCPolicy               string                      `json:"poc_policy,omitempty"`
+	POCDispatchMode         string                      `json:"poc_dispatch_mode,omitempty"`
 	ExplicitPOCRuleIDs      []string                    `json:"explicit_poc_rule_ids,omitempty"`
 	POCDecisions            []pocpolicy.Decision        `json:"poc_decisions,omitempty"`
 }
@@ -138,22 +139,44 @@ func executionRules(rules []rulelib.Rule) []executionRule {
 }
 
 func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected []string) (ruleSnapshot, error) {
+	return loadRuleSnapshotWithMode(ctx, tx, pocEnabled, selected, "fingerprint")
+}
+
+func loadRuleSnapshotWithMode(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected []string, dispatchMode string) (ruleSnapshot, error) {
+	dispatchMode = strings.TrimSpace(dispatchMode)
+	if dispatchMode == "" {
+		dispatchMode = "fingerprint"
+	}
+	if dispatchMode != "fingerprint" && dispatchMode != "direct" {
+		return ruleSnapshot{}, errors.New("poc_dispatch_mode must be fingerprint or direct")
+	}
+	explicit := make([]string, 0, len(selected))
+	seenExplicit := make(map[string]bool, len(selected))
+	for _, id := range selected {
+		id = strings.TrimSpace(id)
+		if id == "" || seenExplicit[id] {
+			return ruleSnapshot{}, errors.New("poc_rule_ids must contain unique non-empty ids")
+		}
+		seenExplicit[id] = true
+		explicit = append(explicit, id)
+	}
+	if dispatchMode == "direct" {
+		if !pocEnabled {
+			return ruleSnapshot{}, errors.New("direct poc_dispatch_mode requires poc_enabled")
+		}
+		if len(explicit) == 0 || len(explicit) > 20 {
+			return ruleSnapshot{}, errors.New("direct poc_dispatch_mode requires 1 to 20 poc_rule_ids")
+		}
+	}
 	rows, err := tx.Query(ctx, `SELECT rule FROM rule_library WHERE deleted_at IS NULL AND (rule->>'enabled')::boolean ORDER BY rule->>'kind',id`)
 	if err != nil {
 		return ruleSnapshot{}, err
 	}
 	defer rows.Close()
-	explicit := make([]string, 0, len(selected))
-	for _, id := range selected {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			return ruleSnapshot{}, errors.New("poc_rule_ids must contain unique non-empty ids")
-		}
-		explicit = append(explicit, id)
-	}
 	snapshot := ruleSnapshot{HTTP: []rulelib.Rule{}, Port: []rulelib.Rule{}, POC: []rulelib.Rule{},
-		POCPolicy: "fingerprint", ExplicitPOCRuleIDs: explicit}
+		POCPolicy: "fingerprint", POCDispatchMode: dispatchMode, ExplicitPOCRuleIDs: explicit}
 	pocCandidates := make([]rulelib.Rule, 0, 64)
+	directFound := make(map[string]bool, len(explicit))
 	for rows.Next() {
 		var raw []byte
 		var rule rulelib.Rule
@@ -164,7 +187,11 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 			// Keep PoC entries available for an explicit, explainable rejection
 			// instead of reporting them as a generic missing/disabled rule.
 			if rule.Kind == "poc" && pocEnabled {
+				if dispatchMode == "direct" && !seenExplicit[rule.ID] {
+					continue
+				}
 				pocCandidates = append(pocCandidates, rule)
+				directFound[rule.ID] = true
 			}
 			continue
 		}
@@ -177,7 +204,11 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 			snapshot.Port = append(snapshot.Port, rule)
 		case "poc":
 			if pocEnabled {
+				if dispatchMode == "direct" && !seenExplicit[rule.ID] {
+					continue
+				}
 				pocCandidates = append(pocCandidates, rule)
+				directFound[rule.ID] = true
 			}
 		}
 	}
@@ -202,17 +233,157 @@ func loadRuleSnapshot(ctx context.Context, tx pgx.Tx, pocEnabled bool, selected 
 	if err = refs.Err(); err != nil {
 		return ruleSnapshot{}, err
 	}
-	if pocEnabled {
-		selection, err := pocpolicy.Select(pocCandidates, explicit)
-		if err != nil {
-			return ruleSnapshot{}, err
+	if !pocEnabled {
+		if len(explicit) != 0 {
+			return ruleSnapshot{}, errors.New("poc_rule_ids requires poc_enabled")
 		}
-		snapshot.POC = selection.Rules
-		snapshot.POCDecisions = selection.Decisions
-	} else if len(explicit) != 0 {
-		return ruleSnapshot{}, errors.New("poc_rule_ids requires poc_enabled")
+		return snapshot, nil
 	}
+	if dispatchMode == "direct" {
+		missing := make([]string, 0)
+		for _, id := range explicit {
+			if !directFound[id] {
+				missing = append(missing, id)
+			}
+		}
+		if len(missing) > 0 {
+			libRows, err := tx.Query(ctx, `SELECT rule FROM rule_library WHERE deleted_at IS NULL AND id=ANY($1)`, missing)
+			if err != nil {
+				return ruleSnapshot{}, err
+			}
+			for libRows.Next() {
+				var raw []byte
+				var rule rulelib.Rule
+				if err = libRows.Scan(&raw); err != nil || json.Unmarshal(raw, &rule) != nil {
+					libRows.Close()
+					return ruleSnapshot{}, errors.New("invalid stored rule")
+				}
+				if rule.Kind != "poc" {
+					libRows.Close()
+					return ruleSnapshot{}, fmt.Errorf("poc_rule_ids selected non-poc rule %s", rule.ID)
+				}
+				if rule.Nuclei == nil || (!rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == "") {
+					// Direct scan enables the selected rule only inside the frozen run snapshot.
+					rule.Enabled = true
+				}
+				pocCandidates = append(pocCandidates, rule)
+				directFound[rule.ID] = true
+			}
+			libRows.Close()
+			if err = libRows.Err(); err != nil {
+				return ruleSnapshot{}, err
+			}
+		}
+		stillMissing := make([]string, 0)
+		for _, id := range explicit {
+			if !directFound[id] {
+				stillMissing = append(stillMissing, id)
+			}
+		}
+		if len(stillMissing) > 0 {
+			type catalogRuleEntry struct {
+				rule     rulelib.Rule
+				revision string
+			}
+			catRows, err := tx.Query(ctx, `SELECT c.rule, s.revision FROM rule_source_catalog c
+				JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
+				WHERE c.source_id=$1 AND c.id=ANY($2)`, rulesource.NucleiID, stillMissing)
+			if err != nil {
+				return ruleSnapshot{}, err
+			}
+			entries := make([]catalogRuleEntry, 0, len(stillMissing))
+			for catRows.Next() {
+				var raw []byte
+				var revision string
+				var rule rulelib.Rule
+				if err = catRows.Scan(&raw, &revision); err != nil || json.Unmarshal(raw, &rule) != nil {
+					catRows.Close()
+					return ruleSnapshot{}, errors.New("invalid catalog rule")
+				}
+				entries = append(entries, catalogRuleEntry{rule: rule, revision: revision})
+			}
+			catRows.Close()
+			if err = catRows.Err(); err != nil {
+				return ruleSnapshot{}, err
+			}
+			for _, entry := range entries {
+				rule := entry.rule
+				// catalogRuleJSON strips rule.Template before inserting into rule_source_catalog;
+				// restore the original YAML bytes from rule_source_files before validation.
+				if rule.Kind == "poc" && rule.Engine == "nuclei" && rule.Template == "" && rule.Upstream != nil && rule.Upstream.Path != "" {
+					sourceID := rule.Upstream.SourceID
+					if sourceID == "" {
+						sourceID = rulesource.NucleiID
+					}
+					rev := rule.Upstream.Revision
+					if rev == "" {
+						rev = entry.revision
+					}
+					var template []byte
+					err = tx.QueryRow(ctx, `SELECT data FROM rule_source_files WHERE source_id=$1 AND revision=$2 AND path=$3`,
+						sourceID, rev, rule.Upstream.Path).Scan(&template)
+					if errors.Is(err, pgx.ErrNoRows) {
+						return ruleSnapshot{}, fmt.Errorf("source catalog template file not found: %s", rule.ID)
+					}
+					if err != nil {
+						return ruleSnapshot{}, err
+					}
+					rule.Template = string(template)
+				}
+				promoted, err := promoteCatalogRuleForDirectScan(rule)
+				if err != nil {
+					return ruleSnapshot{}, err
+				}
+				pocCandidates = append(pocCandidates, promoted)
+				directFound[promoted.ID] = true
+			}
+		}
+	}
+	selection, err := pocpolicy.Select(pocCandidates, explicit)
+	if err != nil {
+		return ruleSnapshot{}, err
+	}
+	snapshot.POC = selection.Rules
+	snapshot.POCDecisions = selection.Decisions
 	return snapshot, nil
+}
+
+func promoteCatalogRuleForDirectScan(rule rulelib.Rule) (rulelib.Rule, error) {
+	if rule.Kind != "poc" {
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected non-poc catalog rule %s", rule.ID)
+	}
+	analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
+	if err != nil {
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: not compatible with http-basic-v1: %w", rule.ID, err)
+	}
+	promoted := rule
+	promoted.Kind = "poc"
+	promoted.Purpose = "check"
+	promoted.Engine = "nuclei"
+	promoted.Enabled = true
+	promoted.Builtin = false
+	promoted.Definition = rulelib.Definition{}
+	if promoted.Revision < 1 {
+		promoted.Revision = 1
+	}
+	if len(analysis.Products) > 0 {
+		promoted.AppliesTo = append([]string(nil), analysis.Products...)
+	} else if len(promoted.AppliesTo) == 0 {
+		fallback := "direct-" + promoted.ID
+		if len(fallback) > 128 {
+			fallback = fallback[:128]
+		}
+		promoted.AppliesTo = []string{fallback}
+	}
+	meta := analysis.Metadata
+	promoted.Nuclei = &meta
+	if err := rulelib.Validate(promoted); err != nil {
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: %w", rule.ID, err)
+	}
+	if assessment := pocpolicy.Annotate(&promoted); assessment.Blocked {
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: %s", rule.ID, assessment.BlockReason)
+	}
+	return promoted, nil
 }
 
 func attachClaimRules(ctx context.Context, tx pgx.Tx, runID, taskType string, payload json.RawMessage, useRuleSets bool) (json.RawMessage, error) {

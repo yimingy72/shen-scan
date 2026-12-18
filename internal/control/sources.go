@@ -403,28 +403,64 @@ func (s *Server) applyRuleSourceCatalogPrepared(ctx context.Context, sourceID st
 	if err = persistCatalogSourceFiles(ctx, tx, sourceID, catalog.Revision, files); err != nil {
 		return err
 	}
+	var syncRules []rulelib.Rule
+	syncIDs := ids
+	syncSeen := seen
+	syncStats := &stats
 	if sourceID == rulesource.NucleiID {
 		if err = persistSourceCatalog(ctx, tx, sourceID, catalog.Revision, rulesource.ConverterVersion,
 			previousRevision, previousConverterVersion, rules, hashes, &stats); err != nil {
 			return err
 		}
-		if err = publishRuleSourceStatus(ctx, tx, sourceID, catalog, stats); err != nil {
+		syncRules = make([]rulelib.Rule, 0)
+		syncIDs = make([]string, 0)
+		syncSeen = make(map[string]bool)
+		for _, candidate := range rules {
+			if !nucleiAutoSyncedHTTPRule(candidate) {
+				continue
+			}
+			// Auto-synced Nuclei HTTP fingerprints are enabled by default in rule_library;
+			// PoC rules remain catalog-only unless explicitly promoted or selected in direct scans.
+			candidate.Enabled = true
+			syncRules = append(syncRules, candidate)
+			syncIDs = append(syncIDs, candidate.ID)
+			syncSeen[candidate.ID] = true
+		}
+		syncStats = &ruleSourceStats{Reasons: map[string]int{}}
+	} else {
+		var catalogStats ruleSourceStats
+		if err = persistSourceCatalog(ctx, tx, sourceID, catalog.Revision, rulesource.ConverterVersion,
+			previousRevision, previousConverterVersion, rules, hashes, &catalogStats); err != nil {
 			return err
 		}
-		if publication != nil {
-			if err = publication.persist(ctx, tx, "published", nil); err != nil {
-				return err
-			}
-		}
-		return tx.Commit(ctx)
+		syncRules = rules
 	}
-	var catalogStats ruleSourceStats
-	if err = persistSourceCatalog(ctx, tx, sourceID, catalog.Revision, rulesource.ConverterVersion,
-		previousRevision, previousConverterVersion, rules, hashes, &catalogStats); err != nil {
+	if err = syncLibrarySourceRules(ctx, tx, sourceID, syncRules, syncIDs, syncSeen, hashes, syncStats); err != nil {
 		return err
 	}
+	if sourceID == rulesource.NucleiID {
+		stats.Preserved += syncStats.Preserved
+	}
+	if err = publishRuleSourceStatus(ctx, tx, sourceID, catalog, stats); err != nil {
+		return err
+	}
+	if publication != nil {
+		if err = publication.persist(ctx, tx, "published", nil); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func nucleiAutoSyncedHTTPRule(rule rulelib.Rule) bool {
+	return rule.Kind == "http" && rule.Nuclei != nil && !rule.Nuclei.CatalogOnly &&
+		rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileFingerprint
+}
+
+func syncLibrarySourceRules(ctx context.Context, tx pgx.Tx, sourceID string, rules []rulelib.Rule, ids []string, seen map[string]bool, hashes map[string]string, stats *ruleSourceStats) error {
 	rows, err := tx.Query(ctx, `SELECT id,rule,source_id,upstream_hash,local_modified,enabled_override,
-		upstream_retired,deleted_at IS NOT NULL FROM rule_library WHERE source_id=$1 OR id=ANY($2) FOR UPDATE`, sourceID, ids)
+		upstream_retired,deleted_at IS NOT NULL FROM rule_library
+		WHERE (source_id=$1 AND ($1 <> 'nuclei-templates' OR rule->>'kind'='http')) OR id=ANY($2) FOR UPDATE`, sourceID, ids)
 	if err != nil {
 		return err
 	}
@@ -472,7 +508,7 @@ func (s *Server) applyRuleSourceCatalogPrepared(ctx context.Context, sourceID st
 		stats.Updated++
 	}
 	for id, record := range existing {
-		if record.sourceID != sourceID || seen[id] {
+		if record.sourceID != sourceID || seen[id] || (sourceID == rulesource.NucleiID && record.rule.Kind != "http") {
 			continue
 		}
 		if record.deleted || record.localModified {
@@ -493,15 +529,7 @@ func (s *Server) applyRuleSourceCatalogPrepared(ctx context.Context, sourceID st
 			return err
 		}
 	}
-	if err = publishRuleSourceStatus(ctx, tx, sourceID, catalog, stats); err != nil {
-		return err
-	}
-	if publication != nil {
-		if err = publication.persist(ctx, tx, "published", nil); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 func publishRuleSourceStatus(ctx context.Context, tx pgx.Tx, sourceID string, catalog rulesource.Catalog, stats ruleSourceStats) error {

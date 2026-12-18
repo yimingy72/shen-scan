@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"fmt"
 	"io"
@@ -18,12 +19,15 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
-const maxNucleiCacheEntries = 128
-const maxNucleiCacheBytes = 16 << 20
+// Holds the ~546 auto-synced fingerprint-http-v1 rules plus headroom (~10-11 MiB
+// compiled heap) without FIFO thrashing under GOMEMLIMIT=256MiB.
+const maxNucleiCacheEntries = 768
+const maxNucleiCacheBytes = 4 << 20
 
 type cachedNucleiUnit struct {
 	unit  activeUnit
 	bytes int
+	elem  *list.Element
 }
 
 // Compiled templates are immutable; execution owns its scan context/cookie jar.
@@ -31,13 +35,19 @@ type cachedNucleiUnit struct {
 var nucleiCache = struct {
 	sync.Mutex
 	entries map[string]cachedNucleiUnit
-	order   []string
+	order   *list.List
 	bytes   int
-}{entries: make(map[string]cachedNucleiUnit)}
+}{
+	entries: make(map[string]cachedNucleiUnit),
+	order:   list.New(),
+}
 
 func nucleiUnits(input webevidence.MatchRequest) ([]activeUnit, error) {
 	nucleiCache.Lock()
 	defer nucleiCache.Unlock()
+	if nucleiCache.order == nil {
+		nucleiCache.order = list.New()
+	}
 	units := make([]activeUnit, 0, len(input.Templates))
 	seen := map[string]bool{}
 	for _, source := range input.Templates {
@@ -47,6 +57,9 @@ func nucleiUnits(input webevidence.MatchRequest) ([]activeUnit, error) {
 		seen[source.ID] = true
 		cacheID := source.ID + ":" + source.SHA256
 		if cached, ok := nucleiCache.entries[cacheID]; ok {
+			if cached.elem != nil {
+				nucleiCache.order.MoveToBack(cached.elem)
+			}
 			u := cached.unit
 			u.source = source.Source
 			units = append(units, u)
@@ -105,14 +118,15 @@ func nucleiUnits(input webevidence.MatchRequest) ([]activeUnit, error) {
 		}
 		units = append(units, u)
 		if len(source.Template) <= maxNucleiCacheBytes {
-			for len(nucleiCache.order) >= maxNucleiCacheEntries || nucleiCache.bytes+len(source.Template) > maxNucleiCacheBytes {
-				old := nucleiCache.order[0]
-				nucleiCache.order = nucleiCache.order[1:]
+			for nucleiCache.order.Len() >= maxNucleiCacheEntries || (nucleiCache.order.Len() > 0 && nucleiCache.bytes+len(source.Template) > maxNucleiCacheBytes) {
+				front := nucleiCache.order.Front()
+				old := front.Value.(string)
+				nucleiCache.order.Remove(front)
 				nucleiCache.bytes -= nucleiCache.entries[old].bytes
 				delete(nucleiCache.entries, old)
 			}
-			nucleiCache.entries[cacheID] = cachedNucleiUnit{unit: u, bytes: len(source.Template)}
-			nucleiCache.order = append(nucleiCache.order, cacheID)
+			elem := nucleiCache.order.PushBack(cacheID)
+			nucleiCache.entries[cacheID] = cachedNucleiUnit{unit: u, bytes: len(source.Template), elem: elem}
 			nucleiCache.bytes += len(source.Template)
 		}
 	}
