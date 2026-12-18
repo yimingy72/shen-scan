@@ -226,6 +226,16 @@ async def test_repository_sql_contracts_for_state_machine_sorting_and_cleanup():
     assert "status=ANY($1::text[])" in captured_queries[-1][0]
     assert captured_queries[-1][1][0] == ["dead", "error"]
 
+    # TYC success clears both standalone '天眼查能力%' and concatenated '；天眼查能力...' suffixes,
+    # and restores degraded->active only when global_ok=true and no error remains.
+    await repo.set_proxy_pool_tyc_success(uuid4())
+    tyc_success_sql = captured_queries[-1][0]
+    assert "WHEN last_error LIKE '天眼查能力%' THEN ''" in tyc_success_sql
+    assert "WHEN position('；天眼查能力' in last_error) > 0 THEN split_part(last_error, '；天眼查能力', 1)" in tyc_success_sql
+    assert "WHEN status='degraded'" in tyc_success_sql
+    assert "COALESCE((capabilities->>'global_ok')::boolean,false)" in tyc_success_sql
+    assert "THEN 'active'" in tyc_success_sql
+
 
 @pytest.mark.asyncio
 async def test_scan_pool_health_excludes_zero_cap_zombies_and_counts_degraded_and_error():
