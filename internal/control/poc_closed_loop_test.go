@@ -270,7 +270,7 @@ http:
 	}
 
 	// Default new run must keep poc_enabled=false and poc_rules_count=0.
-	runDefaultBody := `{"name":"default-no-poc","targets":"127.0.0.1"}`
+	runDefaultBody := `{"name":"default-no-poc","targets":["poc-closed-loop.example.test"],"modes":["http"]}`
 	req = httptest.NewRequest(http.MethodPost, "/api/runs", bytes.NewReader([]byte(runDefaultBody)))
 	req.AddCookie(adminCookie)
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
@@ -289,7 +289,7 @@ http:
 	}
 
 	// Explicit poc_enabled=true freezes the promoted PoC and exposes poc_rules_count >= 1.
-	runEnabledBody := `{"name":"poc-enabled-run","targets":"127.0.0.1","poc_enabled":true}`
+	runEnabledBody := `{"name":"poc-enabled-run","targets":["poc-closed-loop.example.test"],"modes":["http"],"poc_enabled":true}`
 	req = httptest.NewRequest(http.MethodPost, "/api/runs", bytes.NewReader([]byte(runEnabledBody)))
 	req.AddCookie(adminCookie)
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")

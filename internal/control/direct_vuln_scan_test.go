@@ -200,6 +200,13 @@ http:
 	// PoC must remain catalog-only (not inserted into rule_library).
 	callAdminAPI(t, h, http.MethodGet, "/api/library/"+pocRuleID, adminCookie, nil, http.StatusNotFound, nil)
 
+	var beforeOverview struct {
+		POCTemplates struct {
+			LibraryEnabled int64 `json:"library_enabled"`
+		} `json:"poc_templates"`
+	}
+	callAdminAPI(t, h, http.MethodGet, "/api/library/overview", adminCookie, nil, http.StatusOK, &beforeOverview)
+
 	// User explicitly disables the auto-synced HTTP fingerprint and promotes a PoC
 	// as enabled; nuclei_catalog card must keep HTTP enabled_count=0 and never
 	// fall back to enabledBySource (which includes the enabled PoC), and next
@@ -220,8 +227,8 @@ http:
 		Sources []sourceOverviewCard `json:"sources"`
 	}
 	callAdminAPI(t, h, http.MethodGet, "/api/library/overview", adminCookie, nil, http.StatusOK, &overview)
-	if overview.Funnel.MergedHTTPCatalog == 0 || overview.POCTemplates.UpstreamCompatibleCount != 1 || overview.POCTemplates.LibraryEnabled != 1 {
-		t.Fatalf("unexpected overview counts: %+v", overview)
+	if overview.Funnel.MergedHTTPCatalog == 0 || overview.POCTemplates.UpstreamCompatibleCount != 1 || overview.POCTemplates.LibraryEnabled != beforeOverview.POCTemplates.LibraryEnabled+1 {
+		t.Fatalf("unexpected overview counts: %+v (before library_enabled=%d)", overview, beforeOverview.POCTemplates.LibraryEnabled)
 	}
 	for _, src := range overview.Sources {
 		if src.ID == rulesource.NucleiID {
@@ -368,10 +375,17 @@ http:
       - type: status
         status: [200]
 `
-	var importedLib rulelib.Rule
+	var importedResp struct {
+		Items []rulelib.Rule `json:"items"`
+		Count int            `json:"count"`
+	}
 	callAdminAPI(t, h, http.MethodPost, "/api/library/import", adminCookie, map[string]any{
 		"format": "nuclei", "content": libYAML, "execution_profile": rulelib.NucleiExecutionProfileHTTPBasic,
-	}, http.StatusCreated, &importedLib)
+	}, http.StatusCreated, &importedResp)
+	if importedResp.Count != 1 || len(importedResp.Items) != 1 || importedResp.Items[0].ID == "" {
+		t.Fatalf("unexpected library import response: %+v", importedResp)
+	}
+	importedLib := importedResp.Items[0]
 	if importedLib.Enabled {
 		t.Fatal("newly imported PoC should default to disabled")
 	}

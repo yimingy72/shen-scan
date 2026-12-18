@@ -450,3 +450,20 @@ func TestWebFullActiveRespondedBoundaryAcrossSegments(t *testing.T) {
 		t.Fatalf("responded-seeded active fetch tripped permanent circuit on 4th path: %+v", res4)
 	}
 }
+
+func TestFullProbeWebScanOptionsWithoutCFF(t *testing.T) {
+	orig := &webevidence.WebScanOptions{Passive: true, Active: true, FingerprintMode: "balanced"}
+	got := fullProbeWebScanOptions(orig, nil)
+	if got == orig || got == nil || got.Passive || !got.Active || got.FingerprintMode != "balanced" {
+		t.Fatalf("unexpected probe options without CFF: %+v", got)
+	}
+	if !orig.Passive {
+		t.Fatal("caller options mutated")
+	}
+	if same := fullProbeWebScanOptions(orig, []byte(`{"apps":{"x":{}}}`)); same != orig {
+		t.Fatalf("expected original pointer when CFF is present, got %+v", same)
+	}
+	if nilGot := fullProbeWebScanOptions(nil, nil); nilGot == nil || nilGot.Passive {
+		t.Fatalf("expected Passive=false copy when options and CFF are nil, got %+v", nilGot)
+	}
+}

@@ -87,6 +87,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 			return emit(failure(err))
 		}
 	}
+	probeOptions := fullProbeWebScanOptions(payload.WebScanOptions, cff)
 	entryID := ep.WorkKey
 	if entryID == "" {
 		entryID = webevidence.SHA256([]byte(raw))
@@ -103,7 +104,7 @@ func (a *Agent) runWebFull(ctx context.Context, task Task, payload httpPayload, 
 		return err
 	}
 	defer a.warmHTTPFingerprint(ctx, task, payload, id+"/initialize")()
-	input := webevidence.ProbeRequest{WebScanOptions: payload.WebScanOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
+	input := webevidence.ProbeRequest{WebScanOptions: probeOptions, ID: id, Protocol: webevidence.Protocol, Profile: webevidence.FullProfile, ExecutionProfile: webevidence.FullProfile, Identity: identity, URL: raw, ConnectIP: ip, Host: parsed.Host, HTTPHost: parsed.Host, SNI: parsed.Hostname(), TLSSNI: parsed.Hostname(), AlternateScheme: ep.URL == "", TimeoutMillis: int(minDuration(boundedTimeout(payload.TimeoutSeconds, 8*time.Second), 20*time.Second) / time.Millisecond), EntryTimeoutMillis: 90000, MaxRequests: progress.SegmentRequestLimit - progress.SegmentRequestsUsed, CFF: cff, CFFSHA256: webevidence.SHA256(cff)}
 	netTimeout := time.Duration(input.TimeoutMillis) * time.Millisecond
 	if input.AlternateScheme && netTimeout > 5*time.Second {
 		netTimeout = 5 * time.Second
@@ -484,6 +485,21 @@ func mergeFullMatches(old, next []webevidence.Match) []webevidence.Match {
 		}
 	}
 	return out
+}
+
+// fullProbeWebScanOptions disables Wappalyzer passive detection in the web
+// probe helper when no enabled httpx-cff snapshot exists, while keeping the
+// task's passive setting intact for native rules and fingerprint-worker.
+func fullProbeWebScanOptions(options *webevidence.WebScanOptions, cff []byte) *webevidence.WebScanOptions {
+	if len(cff) > 0 || (options != nil && !options.Passive) {
+		return options
+	}
+	var copied webevidence.WebScanOptions
+	if options != nil {
+		copied = *options
+	}
+	copied.Passive = false
+	return &copied
 }
 
 func validateFullWebResult(input webevidence.ProbeRequest, result webevidence.ProbeResult) error {
