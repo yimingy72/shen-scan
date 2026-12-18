@@ -531,10 +531,43 @@ async def test_tyc_429_state_is_visible_and_lease_renewal_extends_window(pg_repo
         "tyc_error": ""}], token)
     kept = await pg_repo.get_proxy_pool_node(node["id"])
     assert "429" in kept["tyc_error"] and tianyancha_retry_after(dict(kept)) > 3000
+    assert kept["last_error"].startswith("handshake:timeout:TimeoutError；天眼查能力")
     assert await pg_repo.set_proxy_pool_tyc_success(node["id"])
     cleared = await pg_repo.get_proxy_pool_node(node["id"])
     assert cleared["capabilities"]["tyc_ok"] and cleared["tyc_checked_at"] is not None
-    assert "天眼查能力" not in cleared["last_error"] and cleared["tyc_error"] == ""
+    assert cleared["last_error"] == "handshake:timeout:TimeoutError" and cleared["tyc_error"] == ""
+
+    # A node degraded only by tyc_error (global_ok=True) recovers to active once cleared;
+    # a domestic-only degraded node (global_ok=False) stays degraded.
+    tyc_degraded = ProbeResult(
+        Candidate("http", "2.2.2.17", 8080),
+        stage1_ok=True, tls_ok=True, global_ok=True,
+        capabilities={"global_ok": True, "icp_ok": True, "tyc_ok": False},
+        tyc_attempted=True,
+        tyc_error="天眼查能力未知：上游限流（HTTP 429），retry_after=3600 秒；本次检查已停止",
+    )
+    domestic_degraded = ProbeResult(
+        Candidate("http", "2.2.2.18", 8080),
+        stage1_ok=False, cn_ok=True, global_ok=False,
+        capabilities={"global_ok": False, "icp_ok": True, "tyc_ok": False},
+        icp_attempted=True, tyc_attempted=True,
+        tyc_error="天眼查能力未知：上游限流（HTTP 429），retry_after=3600 秒；本次检查已停止",
+    )
+    saved_nodes = {
+        row["endpoint_key"]: row
+        for row in await pg_repo.save_verified_proxy_candidates(
+            [tyc_degraded.row(), domestic_degraded.row()], "maximilianfeix"
+        )
+    }
+    tyc_node = saved_nodes[tyc_degraded.candidate.endpoint_key]
+    domestic_node = saved_nodes[domestic_degraded.candidate.endpoint_key]
+    assert tyc_node["status"] == "degraded" and domestic_node["status"] == "degraded"
+    assert await pg_repo.set_proxy_pool_tyc_success(tyc_node["id"])
+    assert await pg_repo.set_proxy_pool_tyc_success(domestic_node["id"])
+    tyc_after = await pg_repo.get_proxy_pool_node(tyc_node["id"])
+    domestic_after = await pg_repo.get_proxy_pool_node(domestic_node["id"])
+    assert tyc_after["status"] == "active" and tyc_after["last_error"] == "" and tyc_after["tyc_error"] == ""
+    assert domestic_after["status"] == "degraded" and domestic_after["last_error"] == "" and domestic_after["tyc_error"] == ""
 
     token = uuid4()
     claimed = await pg_repo.claim_source_probe_nodes([node["id"]], token, force=True)

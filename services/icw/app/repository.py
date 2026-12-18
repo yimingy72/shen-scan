@@ -1645,11 +1645,26 @@ class Repository(ScanTelemetryRepository):
 
     async def set_proxy_pool_tyc_success(self, proxy_id) -> bool:
         # Keep unrelated probe errors; only a prior TYC diagnostic is cleared.
+        # Restore degraded->active only when global_ok=true and no error remains.
         return bool(await self.pool.fetchval(
             """UPDATE proxy_pool_nodes
                SET capabilities=capabilities || '{"tyc_ok":true}'::jsonb,
                    tyc_checked_at=clock_timestamp(), tyc_error='',
-                   last_error=CASE WHEN last_error LIKE '天眼查能力%' THEN '' ELSE last_error END
+                   status=CASE
+                     WHEN status='degraded'
+                      AND COALESCE((capabilities->>'global_ok')::boolean,false)
+                      AND (
+                        CASE
+                          WHEN last_error LIKE '天眼查能力%' THEN ''
+                          WHEN position('；天眼查能力' in last_error) > 0 THEN split_part(last_error, '；天眼查能力', 1)
+                          ELSE last_error
+                        END
+                      )='' THEN 'active'
+                     ELSE status END,
+                   last_error=CASE
+                     WHEN last_error LIKE '天眼查能力%' THEN ''
+                     WHEN position('；天眼查能力' in last_error) > 0 THEN split_part(last_error, '；天眼查能力', 1)
+                     ELSE last_error END
                WHERE id=$1 RETURNING TRUE""", proxy_id))
 
     async def migrate_legacy_subdomain_credentials(self, source_id: str):
