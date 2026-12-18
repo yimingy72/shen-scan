@@ -930,4 +930,26 @@ test('cleanup client calls pass explicit scope and ProxyPoolTab preserves global
   assert.match(tabSrc, /一键清理失效/)
   assert.doesNotMatch(modalSrc, /infra-runtime-bar/)
   assert.match(modalSrc, /调整冷启动与 Hunter 策略/)
+
+  // Detail 2: operate returns Promise<boolean> and CleanupModal / batch-delete only close/clear on true
+  const operateStart = tabSrc.indexOf('const operate = async')
+  const operateEnd = tabSrc.indexOf('const probeSingleManual', operateStart)
+  assert.ok(operateStart !== -1 && operateEnd > operateStart)
+  const operateText = tabSrc.slice(operateStart, operateEnd)
+  assert.match(operateText, /Promise<boolean>/)
+  assert.match(operateText, /return true/)
+  assert.match(operateText, /return false/)
+
+  const cleanupStart = tabSrc.indexOf('<CleanupModal')
+  const cleanupEnd = tabSrc.indexOf('/>', cleanupStart)
+  assert.ok(cleanupStart !== -1 && cleanupEnd > cleanupStart)
+  const cleanupText = tabSrc.slice(cleanupStart, cleanupEnd)
+  assert.match(
+    cleanupText,
+    /onConfirm=\{\(scope\) => \{[\s\S]*void operate\([\s\S]*\)\.then\(\(ok\) => \{[\s\S]*if \(!ok\) return[\s\S]*setSelectedKeys\(\[\]\)[\s\S]*setCleanupOpen\(false\)/,
+  )
+  assert.match(
+    tabSrc,
+    /'选中节点已删除'[\s\S]{0,120}\.then\(\(ok\) => \{[\s\S]{0,60}if \(ok\) setSelectedKeys\(\[\]\)/,
+  )
 })

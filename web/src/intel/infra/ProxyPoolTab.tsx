@@ -1014,14 +1014,20 @@ export function ProxyPoolTab({
   })
   const enabledHunterRules = hunterQueries.filter((q) => q.enabled).length
 
-  const operate = async (key: string, action: () => Promise<unknown>, successText: string) => {
+  const operate = async (
+    key: string,
+    action: () => Promise<unknown>,
+    successText: string,
+  ): Promise<boolean> => {
     setBusy(key)
     try {
       await action()
       message.success(successText)
       reload()
+      return true
     } catch (err) {
       message.error(infraErrorText(err))
+      return false
     } finally {
       setBusy('')
     }
@@ -1928,7 +1934,9 @@ export function ProxyPoolTab({
                         ? infra.deleteProxyPoolNodes(selectedKeys.map(String))
                         : infra.deleteManualProxies(selectedKeys.map(String)),
                     '选中节点已删除',
-                  ).then(() => setSelectedKeys([]))
+                  ).then((ok) => {
+                    if (ok) setSelectedKeys([])
+                  })
                 }
               >
                 <Button size="small" danger icon={<DeleteOutlined />} disabled={anyBusy}>
@@ -2087,7 +2095,8 @@ export function ProxyPoolTab({
                   ? infra.cleanupProxyPool({ days: 0, scope })
                   : infra.cleanupManualProxies(scope),
               '失效节点已清理',
-            ).then(() => {
+            ).then((ok) => {
+              if (!ok) return
               setSelectedKeys([])
               setCleanupOpen(false)
             })

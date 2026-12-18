@@ -356,7 +356,7 @@ async def test_save_verified_persists_tyc_failure_for_a_new_candidate(pg_repo):
 
 
 @pytest.mark.asyncio
-async def test_icp_only_insert_clears_overseas_error_and_uses_icp_latency(pg_repo):
+async def test_icp_only_insert_preserves_overseas_error_and_uses_icp_latency(pg_repo):
     candidate = Candidate("http", "2.2.2.9", 8080)
     item = ProbeResult(candidate, stage1_ok=False, global_ok=False, region="unknown",
                        latency_ms=None, icp_latency_ms=37, icp_attempted=True,
@@ -368,7 +368,77 @@ async def test_icp_only_insert_clears_overseas_error_and_uses_icp_latency(pg_rep
     node = await pg_repo.get_proxy_pool_node(saved[0]["id"])
     assert node["status"] == "degraded" and node["approved"]
     assert node["capabilities"] == {"global_ok": False, "icp_ok": True, "tyc_ok": False}
-    assert node["latency_ms"] == 37 and node["last_error"] == ""
+    assert node["latency_ms"] == 37 and node["last_error"] == "handshake:timeout:TimeoutError"
+
+
+@pytest.mark.asyncio
+async def test_wipe_stale_caps_clears_stage1_only_zombie_without_killing_cn_degraded(pg_repo):
+    zombie_cand = Candidate("http", "2.2.2.11", 8080)
+    zombie_init = ProbeResult(zombie_cand, stage1_ok=True, tls_ok=True, global_ok=True, region="cn",
+                              icp_attempted=True,
+                              capabilities={"global_ok": True, "icp_ok": True, "tyc_ok": False})
+    zombie_id = (await pg_repo.save_verified_proxy_candidates([zombie_init.row()], "maximilianfeix"))[0]["id"]
+
+    # Stage1 succeeds (e.g., captive portal) while Stage2 & domestic fallback both fail.
+    zombie_fail = ProbeResult(zombie_cand, stage1_ok=True, global_ok=False, cn_ok=False,
+                              error="stage2:timeout:TimeoutError",
+                              capabilities={"global_ok": False, "icp_ok": False, "tyc_ok": False})
+    assert await pg_repo.save_verified_proxy_candidates([zombie_fail.row()], "maximilianfeix") == []
+    first = await pg_repo.get_proxy_pool_node(zombie_id)
+    assert first["status"] == "degraded" and first["fail_count"] == 1
+    assert first["capabilities"]["icp_ok"]
+
+    # Second consecutive Stage2+CN failure wipes stale icp_ok and moves zombie out of degraded.
+    assert await pg_repo.save_verified_proxy_candidates([zombie_fail.row()], "maximilianfeix") == []
+    second = await pg_repo.get_proxy_pool_node(zombie_id)
+    assert second["status"] == "error" and second["fail_count"] == 2
+    assert second["capabilities"] == {"global_ok": False, "icp_ok": False, "tyc_ok": False}
+    assert second["disabled_at"] is None
+
+    # Domestic-only proxy with cn_ok=True and icp_ok=True stays degraded and keeps overseas last_error.
+    cn_cand = Candidate("http", "2.2.2.12", 8080)
+    cn_ok = ProbeResult(cn_cand, stage1_ok=False, global_ok=False, cn_ok=True, icp_attempted=True,
+                        icp_latency_ms=42, error="handshake:timeout:TimeoutError",
+                        capabilities={"global_ok": False, "icp_ok": True, "tyc_ok": False})
+    cn_saved = await pg_repo.save_verified_proxy_candidates([cn_ok.row()], "maximilianfeix")
+    assert len(cn_saved) == 1
+    cn_node = await pg_repo.get_proxy_pool_node(cn_saved[0]["id"])
+    assert cn_node["status"] == "degraded" and cn_node["capabilities"]["icp_ok"]
+    assert cn_node["last_error"] == "handshake:timeout:TimeoutError"
+
+    # claim_icp_budget counts degraded icp_ok pool nodes in global capacity (059 migration).
+    await pg_repo.pool.execute(
+        "INSERT INTO icp_egress_budgets(budget_key) VALUES('global') ON CONFLICT DO NOTHING"
+    )
+    claim = await pg_repo.pool.fetchrow(
+        "SELECT * FROM claim_icp_budget($1, $2)", f"proxy:{cn_node['id']}", uuid4()
+    )
+    assert claim["granted"] is True
+
+
+@pytest.mark.asyncio
+async def test_scan_pool_health_counts_dead_with_disabled_at(pg_repo):
+    from app.scan_telemetry import ScanTelemetryRepository
+
+    class TelemetryRepo(ScanTelemetryRepository):
+        def __init__(self, pool):
+            self.pool = pool
+
+    dead_cand = Candidate("http", "2.2.2.13", 8080)
+    good = ProbeResult(dead_cand, stage1_ok=True, tls_ok=True, global_ok=True,
+                       capabilities={"global_ok": True, "icp_ok": False, "tyc_ok": False})
+    node_id = (await pg_repo.save_verified_proxy_candidates([good.row()], "maximilianfeix"))[0]["id"]
+    hard = ProbeResult(dead_cand, stage1_ok=False, connection_failure=True,
+                       error="handshake:protocol_or_connect:ConnectionRefusedError")
+    await pg_repo.save_verified_proxy_candidates([hard.row()], "maximilianfeix")
+    await pg_repo.save_verified_proxy_candidates([hard.row()], "maximilianfeix")
+    dead_node = await pg_repo.get_proxy_pool_node(node_id)
+    assert dead_node["status"] == "dead" and dead_node["disabled_at"] is not None
+
+    health = await TelemetryRepo(pg_repo.pool).scan_pool_health()
+    assert health["pool_total"] == 1
+    assert health["pool_dead"] == 1
+    assert health["dead"] == 1
 
 
 @pytest.mark.asyncio

@@ -2375,13 +2375,13 @@ class Repository(ScanTelemetryRepository):
                          OR COALESCE((pr.prior_capabilities->>'icp_ok')::boolean,false)
                          OR COALESCE((pr.prior_capabilities->>'tyc_ok')::boolean,false)) AS prior_had_any_cap,
                         (pr.existing_id IS NOT NULL
-                         AND NOT COALESCE(p.stage1_ok,false)
+                         AND NOT COALESCE(p.global_ok,false)
                          AND NOT COALESCE(p.cn_ok,false)
                          AND (COALESCE(p.connection_failure,false) OR COALESCE(pr.prior_fail_count,0)+1>=2)) AS wipe_stale_caps,
                         COALESCE(p.global_ok,false) AS eff_global_ok,
                         CASE
                           WHEN pr.existing_id IS NOT NULL
-                           AND NOT COALESCE(p.stage1_ok,false)
+                           AND NOT COALESCE(p.global_ok,false)
                            AND NOT COALESCE(p.cn_ok,false)
                            AND (COALESCE(p.connection_failure,false) OR COALESCE(pr.prior_fail_count,0)+1>=2)
                           THEN false
@@ -2391,7 +2391,7 @@ class Repository(ScanTelemetryRepository):
                         END AS eff_icp_ok,
                         CASE
                           WHEN pr.existing_id IS NOT NULL
-                           AND NOT COALESCE(p.stage1_ok,false)
+                           AND NOT COALESCE(p.global_ok,false)
                            AND NOT COALESCE(p.cn_ok,false)
                            AND (COALESCE(p.connection_failure,false) OR COALESCE(pr.prior_fail_count,0)+1>=2)
                           THEN false
@@ -2447,20 +2447,19 @@ class Repository(ScanTelemetryRepository):
                    last_probe_at=now(),
                    last_ok_at=CASE WHEN e.live_ok THEN now() ELSE n.last_ok_at END,
                    last_error=CASE
-                     WHEN e.live_ok AND e.eff_tyc_error='' THEN ''
-                     WHEN e.live_ok THEN e.eff_tyc_error
+                     WHEN e.next_status='active' THEN ''
                      ELSE COALESCE(NULLIF(concat_ws('；',NULLIF(e.error,''),NULLIF(e.eff_tyc_error,'')),''),'') END,
                    tyc_checked_at=CASE WHEN e.tyc_attempted THEN now() ELSE n.tyc_checked_at END,
                    tyc_error=e.eff_tyc_error,
                    disabled_at=CASE WHEN e.fresh_ok THEN NULL
                      WHEN e.next_status='dead' THEN COALESCE(n.disabled_at,now())
-                     ELSE n.disabled_at END,
-                   next_probe_at=now()+CASE WHEN e.fresh_ok THEN $6 * interval '1 second'
+                     ELSE NULL END,
+                   next_probe_at=now()+CASE WHEN e.live_ok THEN $6 * interval '1 second'
                      ELSE LEAST($6,900) * interval '1 second' END,
                    probe_token=NULL,probe_lease_until=NULL,last_seen=now()
                   FROM resolved e
                  WHERE n.endpoint_key=e.endpoint_key AND e.existing_id IS NOT NULL
-                 RETURNING n.*,false AS added,e.fresh_ok
+                 RETURNING n.*,false AS added,e.live_ok
                ), inserted AS (
                  INSERT INTO proxy_pool_nodes(id,url,scheme,endpoint_key,source,hunter_query,status,approved,approval,
                    capabilities,region,latency_ms,stage1_ok,tls_ok,last_probe_at,last_ok_at,next_probe_at,
@@ -2474,8 +2473,7 @@ class Repository(ScanTelemetryRepository):
                    e.latency_ms,e.stage1_ok,e.tls_ok,
                    now(),now(),now()+$6*interval '1 second',1,0,0,
                    CASE
-                     WHEN e.live_ok AND e.eff_tyc_error='' THEN ''
-                     WHEN e.live_ok THEN e.eff_tyc_error
+                     WHEN e.next_status='active' THEN ''
                      ELSE COALESCE(NULLIF(concat_ws('；',NULLIF(e.error,''),NULLIF(e.eff_tyc_error,'')),''),'') END,
                    CASE WHEN e.tyc_attempted THEN now() END,
                    CASE WHEN e.tyc_attempted THEN COALESCE(e.tyc_error,'') ELSE '' END
@@ -2494,9 +2492,9 @@ class Repository(ScanTelemetryRepository):
                    tyc_error=CASE WHEN EXCLUDED.tyc_checked_at IS NOT NULL THEN EXCLUDED.tyc_error
                      ELSE proxy_pool_nodes.tyc_error END,
                    last_error=EXCLUDED.last_error
-                 RETURNING *, (xmax=0) AS added,TRUE AS fresh_ok
+                 RETURNING *, (xmax=0) AS added,TRUE AS live_ok
                ), saved AS (
-                 SELECT * FROM updated WHERE fresh_ok
+                 SELECT * FROM updated WHERE live_ok
                  UNION ALL SELECT * FROM inserted
                ), failed AS (
                  INSERT INTO proxy_dead_tombstones(endpoint_key,cooldown_until)
@@ -2508,7 +2506,7 @@ class Repository(ScanTelemetryRepository):
                      WHEN 1 THEN interval '1 hour' WHEN 2 THEN interval '6 hours' ELSE interval '6 hours' END
                ), cleared AS (
                  DELETE FROM proxy_dead_tombstones t USING resolved e
-                  WHERE e.fresh_ok AND t.endpoint_key=e.endpoint_key
+                  WHERE e.live_ok AND t.endpoint_key=e.endpoint_key
                ), linked AS (
                  INSERT INTO proxy_node_sources(node_id,source_id,query_id)
                  SELECT id,$2,$3 FROM saved
@@ -2722,12 +2720,12 @@ class Repository(ScanTelemetryRepository):
                         (COALESCE((n.capabilities->>'global_ok')::boolean,false)
                          OR COALESCE((n.capabilities->>'icp_ok')::boolean,false)
                          OR COALESCE((n.capabilities->>'tyc_ok')::boolean,false)) AS prior_had_any_cap,
-                        (NOT COALESCE(p.stage1_ok,false)
+                        (NOT COALESCE(p.global_ok,false)
                          AND NOT COALESCE(p.cn_ok,false)
                          AND (COALESCE(p.connection_failure,false) OR n.fail_count+1>=2)) AS wipe_stale_caps,
                         COALESCE(p.global_ok,false) AS eff_global_ok,
                         CASE
-                          WHEN NOT COALESCE(p.stage1_ok,false)
+                          WHEN NOT COALESCE(p.global_ok,false)
                            AND NOT COALESCE(p.cn_ok,false)
                            AND (COALESCE(p.connection_failure,false) OR n.fail_count+1>=2)
                           THEN false
@@ -2736,7 +2734,7 @@ class Repository(ScanTelemetryRepository):
                           ELSE COALESCE((n.capabilities->>'icp_ok')::boolean,false)
                         END AS eff_icp_ok,
                         CASE
-                          WHEN NOT COALESCE(p.stage1_ok,false)
+                          WHEN NOT COALESCE(p.global_ok,false)
                            AND NOT COALESCE(p.cn_ok,false)
                            AND (COALESCE(p.connection_failure,false) OR n.fail_count+1>=2)
                           THEN false
@@ -2793,19 +2791,18 @@ class Repository(ScanTelemetryRepository):
                    last_probe_at=now(),
                    last_ok_at=CASE WHEN e.live_ok THEN now() ELSE n.last_ok_at END,
                    last_error=CASE
-                     WHEN e.live_ok AND e.eff_tyc_error='' THEN ''
-                     WHEN e.live_ok THEN e.eff_tyc_error
+                     WHEN e.next_status='active' THEN ''
                      ELSE COALESCE(NULLIF(concat_ws('；',NULLIF(e.error,''),NULLIF(e.eff_tyc_error,'')),''),'') END,
                    tyc_checked_at=CASE WHEN e.tyc_attempted THEN now() ELSE n.tyc_checked_at END,
                    tyc_error=e.eff_tyc_error,
                    probe_token=NULL,probe_lease_until=NULL,
-                   next_probe_at=now()+CASE WHEN e.fresh_ok THEN $3*interval '1 second'
+                   next_probe_at=now()+CASE WHEN e.live_ok THEN $3*interval '1 second'
                      ELSE LEAST($3,900)*interval '1 second' END,
                    disabled_at=CASE WHEN e.fresh_ok THEN NULL
                      WHEN e.next_status='dead' THEN COALESCE(n.disabled_at,now())
-                     ELSE n.disabled_at END
+                     ELSE NULL END
                   FROM resolved e WHERE n.endpoint_key=e.endpoint_key
-                 RETURNING n.endpoint_key,n.status,e.fresh_ok
+                 RETURNING n.endpoint_key,n.status,e.live_ok
                ), tombstone AS (
                  INSERT INTO proxy_dead_tombstones(endpoint_key,cooldown_until)
                  SELECT DISTINCT endpoint_key,now()+interval '15 minutes' FROM updated WHERE status='dead'
@@ -2814,7 +2811,7 @@ class Repository(ScanTelemetryRepository):
                      WHEN 1 THEN interval '1 hour' WHEN 2 THEN interval '6 hours' ELSE interval '6 hours' END
                ), cleared AS (
                  DELETE FROM proxy_dead_tombstones t USING updated u
-                  WHERE u.fresh_ok AND t.endpoint_key=u.endpoint_key
+                  WHERE u.live_ok AND t.endpoint_key=u.endpoint_key
                ) SELECT count(*) FROM updated""",
             json.dumps(values), token, interval, threshold_arg)
 

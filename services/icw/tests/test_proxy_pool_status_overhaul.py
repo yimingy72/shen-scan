@@ -21,21 +21,28 @@ from app.scan_telemetry import ScanTelemetryRepository
 
 
 def test_migration_059_expands_status_check_and_repairs_zombies():
-    sql = (
-        Path(__file__).resolve().parents[1]
-        / "migrations"
-        / "059_proxy_pool_health_statuses.sql"
-    ).read_text(encoding="utf-8")
+    migrations_dir = Path(__file__).resolve().parents[1] / "migrations"
+    sql = (migrations_dir / "059_proxy_pool_health_statuses.sql").read_text(encoding="utf-8")
+    sql_052 = (migrations_dir / "052_dynamic_icp_global_capacity.sql").read_text(encoding="utf-8")
 
     # Idempotent constraint replacement
     assert "pg_constraint" in sql
     assert "DROP CONSTRAINT IF EXISTS" in sql
     assert "CHECK (status IN ('active', 'degraded', 'error', 'probing', 'dead'))" in sql
-    # Zombie repair clears stale latency_ms and creates tombstones for threshold breaches
+    # Zombie repair clears stale latency_ms, clears disabled_at on error, and creates tombstones
     assert "last_probe_at IS NOT NULL" in sql
     assert "latency_ms = NULL" in sql
+    assert "ELSE NULL" in sql
     assert "INSERT INTO proxy_dead_tombstones" in sql
     assert "ON CONFLICT (endpoint_key) DO NOTHING" in sql
+
+    # P1-1: claim_icp_budget rebuilt in 059 with identical signature/logic to 052, admitting degraded
+    fn_start_052 = sql_052.index("CREATE OR REPLACE FUNCTION claim_icp_budget(")
+    fn_start_059 = sql.index("CREATE OR REPLACE FUNCTION claim_icp_budget(")
+    fn_052 = sql_052[fn_start_052:].strip()
+    fn_059 = sql[fn_start_059:].strip()
+    assert "status IN ('active', 'degraded') AND approved" in fn_059
+    assert fn_059 == fn_052.replace("status='active'", "status IN ('active', 'degraded')")
 
 
 def test_filter_sql_supports_none_capability_and_new_statuses():
@@ -175,12 +182,38 @@ async def test_repository_sql_contracts_for_state_machine_sorting_and_cleanup():
     assert "wipe_stale_caps" in generic_sql
     assert "ELSE 'error'" in generic_sql
     assert "ELSE NULL END" in generic_sql  # latency_ms cleared on total failure
+    # P1-3: live_ok drives next_probe_at and tombstone clearing; fresh_ok keeps degraded routable
+    assert "next_probe_at=now()+CASE WHEN e.live_ok THEN $3*interval '1 second'" in generic_sql
+    assert "RETURNING n.endpoint_key,n.status,e.live_ok" in generic_sql
+    assert "WHERE u.live_ok AND t.endpoint_key=u.endpoint_key" in generic_sql
+    assert "disabled_at=CASE WHEN e.fresh_ok THEN NULL" in generic_sql
+    assert "ELSE n.disabled_at END" not in generic_sql
+    # P1-4: wipe_stale_caps checks global_ok (not stage1_ok) + cn_ok
+    assert "NOT COALESCE(p.stage1_ok,false)" not in generic_sql
+    assert "NOT COALESCE(p.global_ok,false)" in generic_sql
+    assert "AND NOT COALESCE(p.cn_ok,false)" in generic_sql
+    # Detail 1: last_error only cleared when next_status='active'
+    assert "WHEN e.next_status='active' THEN ''" in generic_sql
 
     await repo.save_verified_proxy_candidates([probe_row], "maximilianfeix", failure_threshold=5)
     verified_sql, verified_args = captured_queries[-1]
     assert verified_args[-1] == 5
     assert "cn_ok bool" in verified_sql
     assert "ELSE 'error'" in verified_sql
+    # P1-3: live_ok drives next_probe_at, saved output, and tombstone clearing
+    assert "next_probe_at=now()+CASE WHEN e.live_ok THEN $6 * interval '1 second'" in verified_sql
+    assert "RETURNING n.*,false AS added,e.live_ok" in verified_sql
+    assert "RETURNING *, (xmax=0) AS added,TRUE AS live_ok" in verified_sql
+    assert "SELECT * FROM updated WHERE live_ok" in verified_sql
+    assert "WHERE e.live_ok AND t.endpoint_key=e.endpoint_key" in verified_sql
+    assert "disabled_at=CASE WHEN e.fresh_ok THEN NULL" in verified_sql
+    assert "ELSE n.disabled_at END" not in verified_sql
+    # P1-4: wipe_stale_caps checks global_ok (not stage1_ok) + cn_ok
+    assert "NOT COALESCE(p.stage1_ok,false)" not in verified_sql
+    assert "NOT COALESCE(p.global_ok,false)" in verified_sql
+    assert "AND NOT COALESCE(p.cn_ok,false)" in verified_sql
+    # Detail 1: last_error only cleared when next_status='active'
+    assert verified_sql.count("WHEN e.next_status='active' THEN ''") == 2
 
     deleted_unhealthy = await repo.delete_unhealthy_proxy_pool_nodes(0)
     assert deleted_unhealthy == 3
@@ -235,7 +268,14 @@ async def test_scan_pool_health_excludes_zero_cap_zombies_and_counts_degraded_an
     sql = queries[0]
     assert "status IN ('active','degraded')" in sql
     assert "pool_degraded" in sql and "pool_error" in sql
-    assert data["pool_active"] == 5
+    # P1-2: dead/error/probing pool nodes and total dead must not filter by enabled (disabled_at IS NULL)
+    assert "count(*) FILTER(WHERE (origin='pool' OR enabled) AND status='dead') dead" in sql
+    assert "count(*) FILTER(WHERE (origin='pool' OR enabled) AND status IN ('probing','testing')) probing" in sql
+    assert "count(*) FILTER(WHERE origin='pool') pool_total" in sql
+    assert "count(*) FILTER(WHERE origin='pool' AND status='error') pool_error" in sql
+    assert "count(*) FILTER(WHERE origin='pool' AND status='dead') pool_dead" in sql
+    assert "count(*) FILTER(WHERE origin='pool' AND status='probing') pool_probing" in sql
+    assert data["pool_active"] == 5 and data["pool_dead"] == 1
 
 
 @pytest.mark.asyncio
