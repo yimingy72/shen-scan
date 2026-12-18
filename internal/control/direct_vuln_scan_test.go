@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	scanagent "scanplatform/internal/agent"
 	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
@@ -197,21 +200,35 @@ http:
 	// PoC must remain catalog-only (not inserted into rule_library).
 	callAdminAPI(t, h, http.MethodGet, "/api/library/"+pocRuleID, adminCookie, nil, http.StatusNotFound, nil)
 
-	// User explicitly disables the auto-synced HTTP fingerprint and promotes a PoC;
-	// next upstream sync must preserve both.
+	// User explicitly disables the auto-synced HTTP fingerprint and promotes a PoC
+	// as enabled; nuclei_catalog card must keep HTTP enabled_count=0 and never
+	// fall back to enabledBySource (which includes the enabled PoC), and next
+	// upstream sync must preserve the disabled override.
 	callAdminAPI(t, h, http.MethodPatch, "/api/library/"+fpRuleID, adminCookie, map[string]any{"enabled": false, "expected_revision": storedFP.Revision}, http.StatusOK, nil)
+	callAdminAPI(t, h, http.MethodPost, "/api/library/sources/"+rulesource.NucleiID+"/catalog/promote", adminCookie, map[string]any{
+		"items": []map[string]any{{"rule_id": pocRuleID, "applies_to": []string{"acme"}, "enabled": true}},
+	}, http.StatusCreated, nil)
 	var overview struct {
 		Funnel struct {
 			MergedHTTPCatalog int64 `json:"merged_http_catalog"`
 			ActiveHTTPEnabled int64 `json:"active_http_enabled"`
 		} `json:"funnel"`
 		POCTemplates struct {
+			LibraryEnabled          int64 `json:"library_enabled"`
 			UpstreamCompatibleCount int64 `json:"upstream_compatible_count"`
 		} `json:"poc_templates"`
+		Sources []sourceOverviewCard `json:"sources"`
 	}
 	callAdminAPI(t, h, http.MethodGet, "/api/library/overview", adminCookie, nil, http.StatusOK, &overview)
-	if overview.Funnel.MergedHTTPCatalog == 0 || overview.POCTemplates.UpstreamCompatibleCount != 1 {
+	if overview.Funnel.MergedHTTPCatalog == 0 || overview.POCTemplates.UpstreamCompatibleCount != 1 || overview.POCTemplates.LibraryEnabled != 1 {
 		t.Fatalf("unexpected overview counts: %+v", overview)
+	}
+	for _, src := range overview.Sources {
+		if src.ID == rulesource.NucleiID {
+			if src.EnabledCount != 0 || src.LocalOverrides != 1 {
+				t.Fatalf("nuclei_catalog card leaked PoC count into HTTP metrics: %+v", src)
+			}
+		}
 	}
 
 	rev2 := strings.Repeat("2", 40)
@@ -318,6 +335,22 @@ dns:
 	if catalogCompatID == "" || catalogIncompatID == "" || fpRuleID == "" {
 		t.Fatalf("missing catalog rules: compat=%q incompat=%q fp=%q", catalogCompatID, catalogIncompatID, fpRuleID)
 	}
+	var storedCatalogTpl string
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(rule->>'template','') FROM rule_source_catalog WHERE source_id=$1 AND revision=$2 AND id=$3`,
+		rulesource.NucleiID, catalog.Revision, catalogCompatID).Scan(&storedCatalogTpl); err != nil {
+		t.Fatal(err)
+	}
+	if storedCatalogTpl != "" {
+		t.Fatalf("expected catalogRuleJSON to strip template from rule_source_catalog, got %d bytes", len(storedCatalogTpl))
+	}
+	var storedFileBytes []byte
+	if err := s.db.QueryRow(ctx, `SELECT data FROM rule_source_files WHERE source_id=$1 AND revision=$2 AND path=$3`,
+		rulesource.NucleiID, catalog.Revision, "http/cves/2026/direct.yaml").Scan(&storedFileBytes); err != nil {
+		t.Fatal(err)
+	}
+	if string(storedFileBytes) != compatCatalogYAML {
+		t.Fatalf("rule_source_files mismatch: got %q", string(storedFileBytes))
+	}
 
 	// 2. Also import one PoC rule into rule_library and keep it globally DISABLED.
 	libYAML := `id: nv-direct-disabled
@@ -395,6 +428,26 @@ http:
 	callAdminAPI(t, h, http.MethodGet, "/api/runs/"+run.ID+"/poc-policy", adminCookie, nil, http.StatusOK, &policyResp)
 	if policyResp.POCDispatchMode != "direct" || len(policyResp.SelectedRules) != 2 {
 		t.Fatalf("unexpected poc-policy: %+v", policyResp)
+	}
+	var snapRaw []byte
+	if err := s.db.QueryRow(ctx, `SELECT rules_snapshot FROM runs WHERE id=$1`, run.ID).Scan(&snapRaw); err != nil {
+		t.Fatal(err)
+	}
+	var snap ruleSnapshot
+	if err := json.Unmarshal(snapRaw, &snap); err != nil {
+		t.Fatal(err)
+	}
+	var foundRestored bool
+	for _, r := range snap.POC {
+		if r.ID == catalogCompatID {
+			if r.Template != compatCatalogYAML {
+				t.Fatalf("frozen snapshot did not restore catalog YAML from rule_source_files: %q", r.Template)
+			}
+			foundRestored = true
+		}
+	}
+	if !foundRestored {
+		t.Fatalf("compat catalog rule %s missing from frozen run snapshot", catalogCompatID)
 	}
 
 	// 5. Redirect only the pre-created HTTP task to the loopback httptest server and execute real agent + mock nuclei via scope_proxy.
@@ -533,5 +586,258 @@ printf '%%s\n' '%s'
 	callAdminAPI(t, h, http.MethodGet, "/api/runs/"+run.ID+"/findings?status=all", adminCookie, nil, http.StatusOK, &findings)
 	if len(findings.Items) == 0 {
 		t.Fatal("expected findings from direct scan")
+	}
+}
+
+type fakeDirectCatalogTx struct {
+	pgx.Tx
+	catalog  map[string][]byte
+	files    map[string][]byte
+	revision string
+	openRows bool
+}
+
+type fakeDirectRows struct {
+	pgx.Rows
+	tx   *fakeDirectCatalogTx
+	rows [][]any
+	idx  int
+}
+
+func (r *fakeDirectRows) Next() bool {
+	if r.idx < len(r.rows) {
+		r.idx++
+		return true
+	}
+	r.Close()
+	return false
+}
+
+func (r *fakeDirectRows) Scan(dest ...any) error {
+	row := r.rows[r.idx-1]
+	for i, d := range dest {
+		switch ptr := d.(type) {
+		case *[]byte:
+			*ptr = append([]byte(nil), row[i].([]byte)...)
+		case *string:
+			*ptr = row[i].(string)
+		default:
+			return fmt.Errorf("unexpected scan dest %T", d)
+		}
+	}
+	return nil
+}
+
+func (r *fakeDirectRows) Close() {
+	if r.tx != nil {
+		r.tx.openRows = false
+	}
+}
+
+func (r *fakeDirectRows) Err() error { return nil }
+
+type fakeDirectRow struct {
+	pgx.Row
+	data []byte
+	err  error
+}
+
+func (r fakeDirectRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	if len(dest) != 1 {
+		return errors.New("expected 1 scan destination")
+	}
+	ptr, ok := dest[0].(*[]byte)
+	if !ok {
+		return fmt.Errorf("unexpected scan dest %T", dest[0])
+	}
+	*ptr = append([]byte(nil), r.data...)
+	return nil
+}
+
+func (tx *fakeDirectCatalogTx) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if tx.openRows {
+		return nil, errors.New("conn busy")
+	}
+	switch {
+	case strings.Contains(sql, "FROM rule_library"), strings.Contains(sql, "FROM rule_sources"):
+		return &fakeDirectRows{tx: tx}, nil
+	case strings.Contains(sql, "FROM rule_source_catalog"):
+		ids, _ := args[1].([]string)
+		rows := make([][]any, 0, len(ids))
+		for _, id := range ids {
+			if raw, ok := tx.catalog[id]; ok {
+				rows = append(rows, []any{raw, tx.revision})
+			}
+		}
+		tx.openRows = true
+		return &fakeDirectRows{tx: tx, rows: rows}, nil
+	default:
+		return nil, fmt.Errorf("unexpected Query SQL: %s", sql)
+	}
+}
+
+func (tx *fakeDirectCatalogTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	if tx.openRows {
+		return fakeDirectRow{err: errors.New("conn busy")}
+	}
+	if !strings.Contains(sql, "FROM rule_source_files") {
+		return fakeDirectRow{err: fmt.Errorf("unexpected QueryRow SQL: %s", sql)}
+	}
+	sourceID, _ := args[0].(string)
+	revision, _ := args[1].(string)
+	filePath, _ := args[2].(string)
+	key := sourceID + "\x00" + revision + "\x00" + filePath
+	data, ok := tx.files[key]
+	if !ok {
+		return fakeDirectRow{err: pgx.ErrNoRows}
+	}
+	return fakeDirectRow{data: data}
+}
+
+var _ pgconn.CommandTag
+
+func TestDirectCatalogLoadRestoresStrippedTemplate(t *testing.T) {
+	compatYAML := `id: nt-direct-restore
+info:
+  name: Restored Direct PoC
+  author: shen-test
+  severity: high
+  tags: cve
+http:
+  - method: GET
+    path: ["{{BaseURL}}/restored-check"]
+    matchers:
+      - type: word
+        part: body
+        words: ["restored-hit"]
+`
+	incompatYAML := `id: nt-direct-dns
+info:
+  name: DNS Check
+  author: shen-test
+  severity: info
+dns:
+  - name: "{{FQDN}}"
+    type: A
+`
+	catalog, err := rulesource.ConvertNuclei(map[string][]byte{
+		"LICENSE.md":                     []byte("MIT License"),
+		"http/technologies/acme.yaml":    []byte(fingerprintNucleiFixture),
+		"http/cves/2026/restored.yaml":   []byte(compatYAML),
+		"dns/incompat.yaml":              []byte(incompatYAML),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := strings.Repeat("c", 40)
+	catalog.Revision = rev
+	for i := range catalog.Rules {
+		catalog.Rules[i].Upstream.Revision = rev
+	}
+	storedFiles, err := catalogSourceFiles(rulesource.NucleiID, catalog)
+	if err != nil {
+		t.Fatalf("catalogSourceFiles: %v", err)
+	}
+	filesMap := make(map[string][]byte, len(storedFiles))
+	for _, f := range storedFiles {
+		filesMap[rulesource.NucleiID+"\x00"+rev+"\x00"+f.Path] = f.Data
+	}
+	catalogMap := make(map[string][]byte, len(catalog.Rules))
+	var compatID, incompatID, fpID string
+	for _, r := range catalog.Rules {
+		raw, _, marshalErr := catalogRuleJSON(r)
+		if marshalErr != nil {
+			t.Fatalf("catalogRuleJSON(%s): %v", r.ID, marshalErr)
+		}
+		var stripped rulelib.Rule
+		if err := json.Unmarshal(raw, &stripped); err != nil {
+			t.Fatal(err)
+		}
+		if stripped.Template != "" {
+			t.Fatalf("catalogRuleJSON did not clear Template for %s", r.ID)
+		}
+		catalogMap[r.ID] = raw
+		switch {
+		case r.Kind == "http":
+			fpID = r.ID
+		case r.Nuclei != nil && r.Nuclei.TemplateID == "nt-direct-restore":
+			compatID = r.ID
+		case r.Nuclei != nil && r.Nuclei.TemplateID == "nt-direct-dns":
+			incompatID = r.ID
+		}
+	}
+
+	tx := &fakeDirectCatalogTx{catalog: catalogMap, files: filesMap, revision: rev}
+	snap, err := loadRuleSnapshotWithMode(context.Background(), tx, true, []string{compatID}, "direct")
+	if err != nil {
+		t.Fatalf("loadRuleSnapshotWithMode failed to restore catalog template from rule_source_files: %v", err)
+	}
+	if len(snap.POC) != 1 || snap.POC[0].ID != compatID {
+		t.Fatalf("unexpected direct snapshot PoCs: %+v", snap.POC)
+	}
+	if snap.POC[0].Template != compatYAML {
+		t.Fatalf("restored template mismatch: got %q, want %q", snap.POC[0].Template, compatYAML)
+	}
+	if !snap.POC[0].Enabled || snap.POC[0].Nuclei == nil || snap.POC[0].Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileHTTPBasic {
+		t.Fatalf("unexpected promoted metadata: %+v", snap.POC[0])
+	}
+	if assess := pocpolicy.Assess(snap.POC[0]); assess.Blocked {
+		t.Fatalf("restored rule blocked by pocpolicy.Assess: %+v", assess)
+	}
+
+	// Verify incompatible, fingerprint, and missing-file catalog entries are strictly rejected.
+	if _, err := loadRuleSnapshotWithMode(context.Background(), tx, true, []string{incompatID}, "direct"); err == nil || !strings.Contains(err.Error(), "http-basic-v1") {
+		t.Fatalf("expected http-basic-v1 rejection for incompatible catalog rule, got: %v", err)
+	}
+	if _, err := loadRuleSnapshotWithMode(context.Background(), tx, true, []string{fpID}, "direct"); err == nil || !strings.Contains(err.Error(), "non-poc") {
+		t.Fatalf("expected non-poc rejection for http fingerprint catalog rule, got: %v", err)
+	}
+	delete(tx.files, rulesource.NucleiID+"\x00"+rev+"\x00http/cves/2026/restored.yaml")
+	if _, err := loadRuleSnapshotWithMode(context.Background(), tx, true, []string{compatID}, "direct"); err == nil || !strings.Contains(err.Error(), "template file not found") {
+		t.Fatalf("expected missing template file error, got: %v", err)
+	}
+}
+
+func TestLibraryOverviewNucleiCountsSeparateHTTPAndPoC(t *testing.T) {
+	var card sourceOverviewCard
+	var funnel libraryFunnelOverview
+	var pocStats pocTemplatesOverview
+	src := ruleSourceStatus{
+		ID:       rulesource.NucleiID,
+		Revision: strings.Repeat("a", 40),
+		Stats: ruleSourceStats{
+			Accepted: 9000,
+			Catalog: &pocpolicy.CatalogAudit{
+				Total: 10000,
+				Purpose: map[string]int{
+					"fingerprint":   546,
+					"vulnerability": 7200,
+				},
+			},
+		},
+	}
+	applyNucleiSourceOverview(&card, &funnel, &pocStats, src, 546, 0, 0, 546, 0, 420, 546)
+	if card.EnabledCount != 0 {
+		t.Fatalf("expected HTTP enabled_count=0 when all Nuclei HTTP fingerprints are disabled, got %d", card.EnabledCount)
+	}
+	if card.MergedContribution != 546 || card.LocalOverrides != 546 {
+		t.Fatalf("unexpected HTTP card counts: %+v", card)
+	}
+	if pocStats.UpstreamCatalogTotal != 10000 || pocStats.UpstreamVulnerabilityCount != 7200 || pocStats.UpstreamCompatibleCount != 420 {
+		t.Fatalf("unexpected PoC stats: %+v", pocStats)
+	}
+
+	// Without Catalog summary and with 0 HTTP rules in rule_library, Accepted (PoCs)
+	// must never leak into MergedContribution.
+	var emptyCard sourceOverviewCard
+	var emptyFunnel libraryFunnelOverview
+	var emptyPoC pocTemplatesOverview
+	noCatalogSrc := ruleSourceStatus{ID: rulesource.NucleiID, Revision: strings.Repeat("b", 40), Stats: ruleSourceStats{Accepted: 500}}
+	applyNucleiSourceOverview(&emptyCard, &emptyFunnel, &emptyPoC, noCatalogSrc, 0, 0, 0, 0, 0, 0, 0)
+	if emptyCard.MergedContribution != 0 || emptyCard.EnabledCount != 0 {
+		t.Fatalf("expected 0 HTTP contribution/enabled without HTTP rules, got %+v", emptyCard)
 	}
 }

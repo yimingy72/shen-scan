@@ -281,30 +281,61 @@ func loadRuleSnapshotWithMode(ctx context.Context, tx pgx.Tx, pocEnabled bool, s
 			}
 		}
 		if len(stillMissing) > 0 {
-			catRows, err := tx.Query(ctx, `SELECT c.rule FROM rule_source_catalog c
+			type catalogRuleEntry struct {
+				rule     rulelib.Rule
+				revision string
+			}
+			catRows, err := tx.Query(ctx, `SELECT c.rule, s.revision FROM rule_source_catalog c
 				JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
 				WHERE c.source_id=$1 AND c.id=ANY($2)`, rulesource.NucleiID, stillMissing)
 			if err != nil {
 				return ruleSnapshot{}, err
 			}
+			entries := make([]catalogRuleEntry, 0, len(stillMissing))
 			for catRows.Next() {
 				var raw []byte
+				var revision string
 				var rule rulelib.Rule
-				if err = catRows.Scan(&raw); err != nil || json.Unmarshal(raw, &rule) != nil {
+				if err = catRows.Scan(&raw, &revision); err != nil || json.Unmarshal(raw, &rule) != nil {
 					catRows.Close()
 					return ruleSnapshot{}, errors.New("invalid catalog rule")
 				}
-				promoted, err := promoteCatalogRuleForDirectScan(rule)
-				if err != nil {
-					catRows.Close()
-					return ruleSnapshot{}, err
-				}
-				pocCandidates = append(pocCandidates, promoted)
-				directFound[rule.ID] = true
+				entries = append(entries, catalogRuleEntry{rule: rule, revision: revision})
 			}
 			catRows.Close()
 			if err = catRows.Err(); err != nil {
 				return ruleSnapshot{}, err
+			}
+			for _, entry := range entries {
+				rule := entry.rule
+				// catalogRuleJSON strips rule.Template before inserting into rule_source_catalog;
+				// restore the original YAML bytes from rule_source_files before validation.
+				if rule.Kind == "poc" && rule.Engine == "nuclei" && rule.Template == "" && rule.Upstream != nil && rule.Upstream.Path != "" {
+					sourceID := rule.Upstream.SourceID
+					if sourceID == "" {
+						sourceID = rulesource.NucleiID
+					}
+					rev := rule.Upstream.Revision
+					if rev == "" {
+						rev = entry.revision
+					}
+					var template []byte
+					err = tx.QueryRow(ctx, `SELECT data FROM rule_source_files WHERE source_id=$1 AND revision=$2 AND path=$3`,
+						sourceID, rev, rule.Upstream.Path).Scan(&template)
+					if errors.Is(err, pgx.ErrNoRows) {
+						return ruleSnapshot{}, fmt.Errorf("source catalog template file not found: %s", rule.ID)
+					}
+					if err != nil {
+						return ruleSnapshot{}, err
+					}
+					rule.Template = string(template)
+				}
+				promoted, err := promoteCatalogRuleForDirectScan(rule)
+				if err != nil {
+					return ruleSnapshot{}, err
+				}
+				pocCandidates = append(pocCandidates, promoted)
+				directFound[promoted.ID] = true
 			}
 		}
 	}
@@ -348,6 +379,9 @@ func promoteCatalogRuleForDirectScan(rule rulelib.Rule) (rulelib.Rule, error) {
 	promoted.Nuclei = &meta
 	if err := rulelib.Validate(promoted); err != nil {
 		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: %w", rule.ID, err)
+	}
+	if assessment := pocpolicy.Annotate(&promoted); assessment.Blocked {
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: %s", rule.ID, assessment.BlockReason)
 	}
 	return promoted, nil
 }
