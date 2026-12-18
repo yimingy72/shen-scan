@@ -341,7 +341,7 @@ class HunterProxyPoolService:
         added = sum(bool(row.get("added", True)) for row in unique_nodes)
         cooldown_skipped = len(new_endpoints) - len(unique_nodes) - probe_stats["rejected"] + sum(bool(row.get("cooldown_skipped")) for row in unique_nodes)
         pending = [row for row in unique_nodes if not row.get("cooldown_skipped")
-                   and row.get("status") != "active"]
+                   and row.get("status") not in {"active", "degraded"}]
         result: dict[str, Any] = {
             "query": _as_dict(released) or current,
             "total": total,
@@ -664,9 +664,11 @@ class HunterProxyPoolService:
         await self.repo.mark_proxy_pool_probe(str(error or ""))
         return {"skipped": False, **result}
 
-    async def cleanup(self, days: int | None = None) -> int:
+    async def cleanup(self, days: int | None = None, *, scope: str = "dead") -> int:
         settings = await self.settings()
         value = int(settings.get("cleanup_days") or 7) if days is None else int(days)
+        if scope == "unhealthy" and hasattr(self.repo, "delete_unhealthy_proxy_pool_nodes"):
+            return await self.repo.delete_unhealthy_proxy_pool_nodes(value)
         return await self.repo.delete_dead_proxy_pool_nodes(value)
 
 

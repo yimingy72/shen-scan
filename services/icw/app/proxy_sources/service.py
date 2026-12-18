@@ -463,6 +463,7 @@ class ProxySourceService:
         pool_settings = await self._pool_settings()
         stage1_width, stage2_width = _probe_widths(pool_settings)
         interval = _probe_interval(pool_settings)
+        threshold = max(1, int(pool_settings.get("failure_threshold") or 3))
         eligible = await self.repo.eligible_proxy_candidates(values)
         candidates = [c for row in eligible if (c := candidate_for_node(row, source_id))]
         saved = [dict(row) for row in await self.repo.verified_proxy_candidates(values)]
@@ -472,6 +473,14 @@ class ProxySourceService:
         tyc_block = asyncio.Event()
         tyc_semaphore = asyncio.Semaphore(max(1, settings.proxy_probe_tyc_concurrency))
         admit_semaphore = asyncio.Semaphore(max(2, stage2_width))
+        save_fn = getattr(self.repo, "save_verified_proxy_candidates", None)
+        save_kwargs: dict[str, Any] = {
+            "run_id": run_id,
+            "token": token,
+            "probe_interval_seconds": interval,
+        }
+        if save_fn is not None and "failure_threshold" in inspect.signature(save_fn).parameters:
+            save_kwargs["failure_threshold"] = threshold
 
         async def observed(result):
             async with admit_semaphore:
@@ -479,8 +488,7 @@ class ProxySourceService:
                     result, tyc_block=tyc_block, tyc_semaphore=tyc_semaphore,
                     tyc_cooldown=cooldowns.get(result.candidate.endpoint_key, 0.0))
             rows = await self.repo.save_verified_proxy_candidates(
-                [result.row()], source_id, query_id, run_id=run_id, token=token,
-                probe_interval_seconds=interval)
+                [result.row()], source_id, query_id, **save_kwargs)
             saved.extend(dict(row) for row in rows)
             if on_result:
                 await on_result(result)
@@ -584,6 +592,7 @@ class ProxySourceService:
         pool_settings = await self._pool_settings()
         stage1_width, stage2_width = _probe_widths(pool_settings)
         interval = _probe_interval(pool_settings)
+        threshold = max(1, int(pool_settings.get("failure_threshold") or 3))
         claimed = await self.repo.claim_source_probe_nodes([n["id"] for n in nodes], token, force=force)
         by_endpoint = {n["endpoint_key"]: n for n in claimed}
         candidates = [c for n in claimed if (c := candidate_for_node(n, n["source"])) is not None]
@@ -593,10 +602,13 @@ class ProxySourceService:
         admit_semaphore = asyncio.Semaphore(max(2, stage2_width))
         pending: list[dict] = []
         last_flush = asyncio.get_running_loop().time()
+        save_fn = getattr(self.repo, "save_generic_probe_results", None)
+        save_kwargs: dict[str, Any] = {"probe_interval_seconds": interval}
+        if save_fn is not None and "failure_threshold" in inspect.signature(save_fn).parameters:
+            save_kwargs["failure_threshold"] = threshold
 
         async def flush(batch: list[dict]) -> None:
-            await self.repo.save_generic_probe_results(
-                batch, token, probe_interval_seconds=interval)
+            await self.repo.save_generic_probe_results(batch, token, **save_kwargs)
 
         async def save(result: ProbeResult) -> None:
             nonlocal last_flush

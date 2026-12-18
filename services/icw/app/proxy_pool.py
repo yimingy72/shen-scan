@@ -298,10 +298,13 @@ def proxy_region(row: dict[str, Any]) -> str:
 
 
 def managed_proxy_urls(config: dict[str, Any], capability: str = "icp_ok") -> list[str]:
-    """Active nodes from the persisted Hunter/manual proxy pool."""
+    """Active or degraded routable nodes from the persisted proxy pool."""
     return list(dict.fromkeys(
-        url for row in sorted(config.get("proxy_pool_nodes") or [], key=lambda r: r.get("latency_ms") or 999999)
-        if row.get("status", "active") == "active"
+        url for row in sorted(
+            config.get("proxy_pool_nodes") or [],
+            key=lambda r: (0 if r.get("status", "active") == "active" else 1, r.get("latency_ms") or 999999),
+        )
+        if row.get("status", "active") in {"active", "degraded"}
         if not row.get("disabled_at")
         if row.get("approved", True)
         if capability != "global_ok" or not _cooldown_seconds(row)

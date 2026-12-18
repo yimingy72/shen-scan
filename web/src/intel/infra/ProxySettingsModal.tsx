@@ -79,9 +79,11 @@ const PHASE_LABELS: Record<string, string> = {
 function ChannelsSection({
   infra,
   onChanged,
+  onSwitchSection,
 }: {
   infra: IcwInfraClient
   onChanged: () => void
+  onSwitchSection: (section: ProxySettingsSection) => void
 }) {
   const { message } = AntApp.useApp()
   const [sources, setSources] = useState<ProxySource[]>([])
@@ -91,31 +93,29 @@ function ChannelsSection({
   const [busyId, setBusyId] = useState('')
   const [editing, setEditing] = useState<ProxySource | null>(null)
   const [intervalForm] = Form.useForm()
-  const [allowBootstrap, setAllowBootstrap] = useState(true)
-  const [hunterDailyLimit, setHunterDailyLimit] = useState(0)
-  const [hunterEgress, setHunterEgress] = useState<HunterEgressMode>('proxy')
-  const [savingOpts, setSavingOpts] = useState(false)
+  const [pollingActive, setPollingActive] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
     try {
-      const [srcRes, runsRes, settingsRes] = await Promise.all([
+      const [srcRes, runsRes] = await Promise.all([
         infra.listProxySources(),
         infra.listProxySourceRuns(10),
-        infra.getProxyPoolSettings().catch(() => undefined),
       ])
       setSources(srcRes.items)
       setRuns(runsRes.items)
-      if (settingsRes) {
-        setAllowBootstrap(settingsRes.allow_direct_bootstrap ?? true)
-        setHunterDailyLimit(settingsRes.hunter_source_daily_max_points ?? 0)
-        setHunterEgress(settingsRes.hunter_egress_mode ?? 'proxy')
-      }
+      const stillRunning =
+        srcRes.items.some((s) => s.running) ||
+        runsRes.items.some((r) => r.status === 'queued' || r.status === 'running')
+      setPollingActive(stillRunning)
       setError('')
+      return stillRunning
     } catch (err) {
-      setError(infraErrorText(err))
+      if (!silent) setError(infraErrorText(err))
+      setPollingActive(false)
+      return false
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [infra])
 
@@ -123,26 +123,21 @@ function ChannelsSection({
     void load()
   }, [load])
 
-  const saveRuntimeOptions = async () => {
-    setSavingOpts(true)
-    try {
-      const updated = await infra.saveProxyPoolSettings({
-        allow_direct_bootstrap: allowBootstrap,
-        hunter_source_daily_max_points: Math.max(0, Math.min(500, Number(hunterDailyLimit) || 0)),
-        hunter_egress_mode: hunterEgress,
+  useEffect(() => {
+    if (!pollingActive) return
+    let cancelled = false
+    const timer = setInterval(() => {
+      void load(true).then((stillRunning) => {
+        if (!cancelled && !stillRunning) {
+          onChanged()
+        }
       })
-      setAllowBootstrap(updated.allow_direct_bootstrap ?? allowBootstrap)
-      setHunterDailyLimit(updated.hunter_source_daily_max_points ?? hunterDailyLimit)
-      setHunterEgress(updated.hunter_egress_mode ?? hunterEgress)
-      message.success('采集入口与预算配置已保存')
-      await load()
-      onChanged()
-    } catch (err) {
-      message.error(infraErrorText(err))
-    } finally {
-      setSavingOpts(false)
+    }, 1500)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
     }
-  }
+  }, [pollingActive, load, onChanged])
 
   const handleToggle = async (source: ProxySource, enabled: boolean) => {
     setBusyId(source.id)
@@ -163,7 +158,8 @@ function ChannelsSection({
     try {
       const res = await infra.refreshProxySources(sourceId)
       message.success(res.message || '已启动后台采集任务')
-      await load()
+      setPollingActive(true)
+      await load(true)
       onChanged()
     } catch (err) {
       message.error(infraErrorText(err))
@@ -357,7 +353,17 @@ function ChannelsSection({
   return (
     <div className="infra-drawer-section">
       <div className="infra-section-head">
-        <h3>代理来源渠道</h3>
+        <Space size={10} wrap>
+          <h3>代理来源渠道</h3>
+          <button
+            type="button"
+            className="text-link"
+            style={{ fontSize: 12 }}
+            onClick={() => onSwitchSection('policy')}
+          >
+            调整冷启动与 Hunter 策略 →
+          </button>
+        </Space>
         <Space>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
             刷新状态
@@ -365,69 +371,13 @@ function ChannelsSection({
           <Button
             type="primary"
             icon={<CloudDownloadOutlined />}
-            loading={busyId === '__all__'}
+            loading={busyId === '__all__' || pollingActive}
             disabled={!!busyId}
             onClick={() => void handleRefresh()}
           >
-            全部立即采集
+            {pollingActive ? '采集运行中...' : '全部立即采集'}
           </Button>
         </Space>
-      </div>
-      <div className="infra-card-box infra-runtime-bar">
-        <div className="infra-runtime-grid">
-          <div className="infra-runtime-field">
-            <span className="infra-runtime-label">空池冷启动直连</span>
-            <Space size={8}>
-              <Switch
-                size="small"
-                checked={allowBootstrap}
-                aria-label="空池冷启动直连"
-                onChange={setAllowBootstrap}
-              />
-              <span className="cell-secondary">池空时直连拉取公开代理列表</span>
-            </Space>
-          </div>
-          <div className="infra-runtime-field">
-            <span className="infra-runtime-label">Hunter 出口方式</span>
-            <Segmented
-              size="small"
-              value={hunterEgress}
-              options={HUNTER_EGRESS_OPTIONS}
-              onChange={(val) => setHunterEgress(val as HunterEgressMode)}
-            />
-          </div>
-          <div className="infra-runtime-field infra-runtime-budget">
-            <span className="infra-runtime-label">Hunter 每日采集积分上限</span>
-            <Space size={6} wrap>
-              <InputNumber
-                size="small"
-                min={0}
-                max={500}
-                precision={0}
-                value={hunterDailyLimit}
-                aria-label="Hunter 每日采集积分上限"
-                onChange={(val) => setHunterDailyLimit(Number(val ?? 0))}
-                style={{ width: 92 }}
-              />
-              {HUNTER_DAILY_PRESETS.map((preset) => (
-                <Button
-                  key={preset.value}
-                  size="small"
-                  type={hunterDailyLimit === preset.value ? 'primary' : 'default'}
-                  ghost={hunterDailyLimit === preset.value}
-                  onClick={() => setHunterDailyLimit(preset.value)}
-                >
-                  {preset.label}
-                </Button>
-              ))}
-            </Space>
-          </div>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <Button size="small" type="primary" loading={savingOpts} onClick={() => void saveRuntimeOptions()}>
-            保存采集配置
-          </Button>
-        </div>
       </div>
       <LoadError error={error} retry={() => void load()} />
       <Table<ProxySource>
@@ -1214,7 +1164,13 @@ export function ProxySettingsModal({
               ]}
             />
           </div>
-          {section === 'channels' && <ChannelsSection infra={infra} onChanged={onChanged} />}
+          {section === 'channels' && (
+            <ChannelsSection
+              infra={infra}
+              onChanged={onChanged}
+              onSwitchSection={onChangeSection}
+            />
+          )}
           {section === 'hunter' && <HunterSection infra={infra} onChanged={onChanged} />}
           {section === 'policy' && <PolicySection infra={infra} onChanged={onChanged} />}
           {section === 'inventory' && <InventorySection infra={infra} onChanged={onChanged} />}

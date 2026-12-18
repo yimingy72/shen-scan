@@ -3,6 +3,7 @@ import {
   Alert,
   App as AntApp,
   Button,
+  Checkbox,
   Dropdown,
   Form,
   Input,
@@ -49,12 +50,19 @@ import {
   formatManualProxyDisplayUrl,
   hostForUrl,
   infraErrorText,
+  manualStatusInfo,
   maskProxyUrlCredentials,
   parseProxyBatchInput,
   planManualProxyEdit,
+  poolCapabilitiesState,
+  poolStatusInfo,
   proxySourceLabel,
   regionLabel,
+  resolveAutoPoolCleanableStats,
+  resolveAutoPoolTabCount,
+  resolveImportOnlyHealthy,
   startProxyProbePolling,
+  summarizeProxyError,
   summarizeProxyImport,
 } from './infraApi'
 import type { ProxySettingsSection } from './ProxySettingsModal'
@@ -64,6 +72,7 @@ import type {
   InfraSettingsResponse,
   ManualProxy,
   ManualProxyImportResponse,
+  ProxyPoolCleanupScope,
   ProxyPoolNode,
   ProxyPoolNodeList,
   ProxyPoolSettings,
@@ -96,21 +105,6 @@ const MANUAL_STATUS_OPTIONS = [
   { value: 'dead', label: '失效' },
   { value: 'cooling', label: '冷却中' },
 ]
-
-function manualStatusInfo(status: string): { value: string; label: string } {
-  if (status === 'ok' || status === 'ready') return { value: 'ready', label: '健康' }
-  if (status === 'testing') return { value: 'running', label: '检测中' }
-  if (status === 'configured') return { value: 'unknown', label: '待检测' }
-  if (status === 'error') return { value: 'failed', label: '异常' }
-  if (status === 'dead') return { value: 'offline', label: '失效' }
-  return { value: status, label: status }
-}
-
-function poolStatusInfo(status: ProxyPoolNode['status']): { value: string; label: string } {
-  if (status === 'active') return { value: 'ready', label: '健康' }
-  if (status === 'probing') return { value: 'running', label: '探测中' }
-  return { value: 'offline', label: '失效' }
-}
 
 function ManualProxyEditorModal({
   infra,
@@ -272,8 +266,8 @@ function ManualProxyEditorModal({
                 },
               ]}
             >
-              <Input.Password
-                autoComplete="new-password"
+              <Input
+                autoComplete="off"
                 placeholder="http://198.51.100.2:8080"
               />
             </Form.Item>
@@ -407,7 +401,8 @@ function BatchImportModal({
         })
         setManualResult(res)
       } else {
-        const res = await infra.addManualProxyPoolNodes(content, probeOnAdd, onlyHealthy)
+        const effectiveOnlyHealthy = resolveImportOnlyHealthy(probeOnAdd, onlyHealthy)
+        const res = await infra.addManualProxyPoolNodes(content, probeOnAdd, effectiveOnlyHealthy)
         setPoolResult(res)
       }
       setContent('')
@@ -514,14 +509,28 @@ function BatchImportModal({
               <strong>加入后立即后台测活</strong>
               <small>执行两级探测（协议连通 + HTTPS/ICP/天眼查能力标记）</small>
             </div>
-            <Switch checked={probeOnAdd} onChange={setProbeOnAdd} />
+            <Switch
+              checked={probeOnAdd}
+              onChange={(checked) => {
+                setProbeOnAdd(checked)
+                if (!checked) setOnlyHealthy(false)
+              }}
+            />
           </div>
           <div className="infra-import-switch-row">
             <div>
               <strong>仅准入已测通健康节点</strong>
-              <small>过滤未通过基础连通探测的候选节点</small>
+              <small>
+                {probeOnAdd
+                  ? '过滤未通过基础连通探测的候选节点'
+                  : '需开启「加入后立即后台测活」后才可启用'}
+              </small>
             </div>
-            <Switch checked={onlyHealthy} onChange={setOnlyHealthy} />
+            <Switch
+              checked={resolveImportOnlyHealthy(probeOnAdd, onlyHealthy)}
+              disabled={!probeOnAdd}
+              onChange={setOnlyHealthy}
+            />
           </div>
         </>
       )}
@@ -555,6 +564,83 @@ function BatchImportModal({
               .join('；') || undefined
           }
         />
+      )}
+    </Modal>
+  )
+}
+
+function CleanupModal({
+  origin,
+  deadCount,
+  unusableCount,
+  manualErrorCount,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  origin: PoolOrigin
+  deadCount: number
+  unusableCount: number
+  manualErrorCount: number
+  busy: boolean
+  onCancel: () => void
+  onConfirm: (scope: ProxyPoolCleanupScope) => void
+}) {
+  const poolCleanable = deadCount + unusableCount
+  const [poolScope, setPoolScope] = useState<ProxyPoolCleanupScope>('unhealthy')
+  const [includeManualError, setIncludeManualError] = useState(deadCount === 0 && manualErrorCount > 0)
+
+  const manualTargetCount = deadCount + (includeManualError ? manualErrorCount : 0)
+  const poolTargetCount = poolScope === 'unhealthy' ? poolCleanable : deadCount
+  const canConfirm = origin === 'pool' ? poolTargetCount > 0 : manualTargetCount > 0
+
+  return (
+    <Modal
+      title={origin === 'pool' ? '一键清理失效与异常节点' : '一键清理失效手动代理'}
+      open
+      centered
+      width={460}
+      onCancel={onCancel}
+      onOk={() => onConfirm(origin === 'pool' ? poolScope : includeManualError ? 'unhealthy' : 'dead')}
+      okText={`确认清理 (${number(origin === 'pool' ? poolTargetCount : manualTargetCount)})`}
+      okButtonProps={{ danger: true, disabled: !canConfirm }}
+      cancelText="取消"
+      confirmLoading={busy}
+      destroyOnHidden
+    >
+      {origin === 'pool' ? (
+        <div className="infra-cleanup-options">
+          <div className="muted">
+            当前自动池共有已失效节点 <b>{number(deadCount)}</b> 个，异常 / 无可用能力节点{' '}
+            <b>{number(unusableCount)}</b> 个。清理后将从池中移除并保留冷却记录。
+          </div>
+          <Radio.Group
+            value={poolScope}
+            onChange={(e) => setPoolScope(e.target.value as ProxyPoolCleanupScope)}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
+            <Radio value="unhealthy">
+              清理全部失效与异常节点（{number(poolCleanable)} 条，含 dead / error / 无可用能力）
+            </Radio>
+            <Radio value="dead" disabled={deadCount === 0}>
+              仅清理已失效节点（{number(deadCount)} 条，status = dead）
+            </Radio>
+          </Radio.Group>
+        </div>
+      ) : (
+        <div className="infra-cleanup-options">
+          <div className="muted">
+            当前手动代理共有已失效（dead）<b>{number(deadCount)}</b> 条，异常（error）{' '}
+            <b>{number(manualErrorCount)}</b> 条。单次超时导致的异常节点仍可恢复，默认仅清理已失效节点。
+          </div>
+          <Checkbox
+            checked={includeManualError}
+            disabled={manualErrorCount === 0}
+            onChange={(e) => setIncludeManualError(e.target.checked)}
+          >
+            同时清理异常（error）节点（{number(manualErrorCount)} 条）
+          </Checkbox>
+        </div>
       )}
     </Modal>
   )
@@ -606,6 +692,7 @@ export function ProxyPoolTab({
   // Modals
   const [manualEditor, setManualEditor] = useState<ManualProxy | 'new' | null>(null)
   const [importTarget, setImportTarget] = useState<PoolOrigin | null>(null)
+  const [cleanupOpen, setCleanupOpen] = useState(false)
 
   const [localNonce, setLocalNonce] = useState(0)
   const forceReloadRef = useRef(false)
@@ -803,10 +890,15 @@ export function ProxyPoolTab({
     [filteredManualProxies, page, pageSize],
   )
 
-  const failedManualIds = useMemo(
-    () => manualProxies.filter((n) => ['dead', 'error'].includes(n.status)).map((n) => n.id),
+  const deadManualIds = useMemo(
+    () => manualProxies.filter((n) => n.status === 'dead').map((n) => n.id),
     [manualProxies],
   )
+  const errorManualIds = useMemo(
+    () => manualProxies.filter((n) => n.status === 'error').map((n) => n.id),
+    [manualProxies],
+  )
+  const manualCleanableTotal = deadManualIds.length + errorManualIds.length
 
   const poolNodes = poolData?.items ?? []
   const poolTotalCount = poolData?.total ?? 0
@@ -922,14 +1014,20 @@ export function ProxyPoolTab({
   })
   const enabledHunterRules = hunterQueries.filter((q) => q.enabled).length
 
-  const operate = async (key: string, action: () => Promise<unknown>, successText: string) => {
+  const operate = async (
+    key: string,
+    action: () => Promise<unknown>,
+    successText: string,
+  ): Promise<boolean> => {
     setBusy(key)
     try {
       await action()
       message.success(successText)
       reload()
+      return true
     } catch (err) {
       message.error(infraErrorText(err))
+      return false
     } finally {
       setBusy('')
     }
@@ -1199,14 +1297,22 @@ export function ProxyPoolTab({
     {
       title: '状态',
       key: 'status',
-      width: 130,
+      width: 195,
       render: (_, node) => {
-        const info = manualStatusInfo(node.status)
+        const info = manualStatusInfo(node.status, node.cooldown_seconds)
+        const errInfo = summarizeProxyError(node.last_error)
         return (
           <div className="name-cell">
-            <Status value={info.value} label={info.label} />
-            {node.cooldown_seconds > 0 && (
-              <Tag color="warning">冷却 {Math.ceil(node.cooldown_seconds)}s</Tag>
+            <Space size={6} wrap>
+              <Status value={info.value} label={info.label} />
+              {node.cooldown_seconds > 0 && (
+                <Tag color="warning">冷却 {Math.ceil(node.cooldown_seconds)}s</Tag>
+              )}
+            </Space>
+            {errInfo.summary && (
+              <Tooltip title={errInfo.full}>
+                <span className="cell-secondary infra-inline-error">{errInfo.summary}</span>
+              </Tooltip>
             )}
           </div>
         )
@@ -1266,7 +1372,9 @@ export function ProxyPoolTab({
           <Popconfirm
             title="删除这条手动代理？"
             onConfirm={() =>
-              void columnActionsRef.current.operate(node.id, () => infra.deleteManualProxy(node.id), '手动代理已删除')
+              void columnActionsRef.current
+                .operate(node.id, () => infra.deleteManualProxy(node.id), '手动代理已删除')
+                .then(() => setSelectedKeys((prev) => prev.filter((k) => String(k) !== node.id)))
             }
           >
             <Button
@@ -1323,31 +1431,50 @@ export function ProxyPoolTab({
     },
     {
       title: '能力标签',
-      key: 'capabilities',
+      key: 'caps',
       width: 185,
-      render: (_, node) => (
-        <div className="infra-cap-tags">
-          {node.capabilities?.global_ok && <Tag color="blue">global_ok</Tag>}
-          {node.capabilities?.icp_ok && <Tag color="success">icp_ok</Tag>}
-          {node.capabilities?.tyc_ok && <Tag color="cyan">tyc_ok</Tag>}
-          {!node.capabilities?.global_ok &&
-            !node.capabilities?.icp_ok &&
-            !node.capabilities?.tyc_ok && <span className="muted">待探测</span>}
-        </div>
-      ),
+      render: (_, node) => {
+        const capView = poolCapabilitiesState(node)
+        const errInfo = summarizeProxyError(node.last_error)
+        if (capView.isUnusable) {
+          return (
+            <Tooltip title={errInfo.full || '最近一次探测未通过任何能力检测'}>
+              <Tag color="error">无可用能力</Tag>
+            </Tooltip>
+          )
+        }
+        if (capView.emptyLabel) {
+          return <span className="muted">{capView.emptyLabel}</span>
+        }
+        return (
+          <div className="infra-cap-tags">
+            {capView.tags.map((tag) => (
+              <Tag key={tag.key} color={tag.color}>
+                {tag.label}
+              </Tag>
+            ))}
+          </div>
+        )
+      },
     },
     {
       title: '健康度 / 状态',
       key: 'health',
-      width: 130,
+      width: 210,
       render: (_, node) => {
         const st = poolStatusInfo(node.status)
+        const errInfo = summarizeProxyError(node.last_error)
         return (
           <div className="name-cell">
             <Status value={st.value} label={st.label} />
             <span className="cell-secondary">
               成功 {number(node.success_count)} · 失败 {number(node.fail_count)}
             </span>
+            {errInfo.summary && (
+              <Tooltip title={errInfo.full}>
+                <span className="cell-secondary infra-inline-error">{errInfo.summary}</span>
+              </Tooltip>
+            )}
           </div>
         )
       },
@@ -1385,7 +1512,9 @@ export function ProxyPoolTab({
           <Popconfirm
             title="删除该代理池节点？"
             onConfirm={() =>
-              void columnActionsRef.current.operate(node.id, () => infra.deleteProxyPoolNode(node.id), '节点已删除')
+              void columnActionsRef.current
+                .operate(node.id, () => infra.deleteProxyPoolNode(node.id), '节点已删除')
+                .then(() => setSelectedKeys((prev) => prev.filter((k) => String(k) !== node.id)))
             }
           >
             <Button
@@ -1417,8 +1546,14 @@ export function ProxyPoolTab({
   const activeRowsIds =
     origin === 'pool' ? poolNodes.map((n) => n.id) : pagedManualProxies.map((n) => n.id)
 
+  const autoPoolTabTotal = resolveAutoPoolTabCount(poolData, poolSummary)
+  const poolCleanable = resolveAutoPoolCleanableStats(poolData, poolSummary)
+
   const filteredNonDeadCount = poolData?.filtered_counts
-    ? (poolData.filtered_counts.active ?? 0) + (poolData.filtered_counts.probing ?? 0)
+    ? (poolData.filtered_counts.active ?? 0) +
+      (poolData.filtered_counts.degraded ?? 0) +
+      (poolData.filtered_counts.probing ?? 0) +
+      (poolData.filtered_counts.error ?? 0)
     : poolTotalCount
   const filteredDeadCount = poolData?.filtered_counts?.dead ?? 0
   const poolProbeIncludeDead =
@@ -1454,7 +1589,10 @@ export function ProxyPoolTab({
           <span>就绪代理总数</span>
           <div>
             <b>{number(readyTotal)}</b>
-            <small>可路由 {number(routableTotal)} · 自动 {number(poolActiveCount)} / 手动 {number(manualReadyCount)}</small>
+            <small>
+              可路由 {number(routableTotal)} · 自动可用 {number(poolActiveCount)} / 总{' '}
+              {number(autoPoolTabTotal)} · 手动可用 {number(manualReadyCount)}
+            </small>
           </div>
         </div>
         <div className="wb-summary-item">
@@ -1508,7 +1646,7 @@ export function ProxyPoolTab({
             onChange={(v) => switchOrigin(v as PoolOrigin)}
             options={[
               {
-                label: `自动代理池 (${number(poolTotalCount)})`,
+                label: `自动代理池 (${number(autoPoolTabTotal)})`,
                 value: 'pool',
               },
               {
@@ -1587,6 +1725,7 @@ export function ProxyPoolTab({
               onChange={(v) => {
                 setSourceFilter(v)
                 setPage(1)
+                setSelectedKeys([])
               }}
             />
           )}
@@ -1603,6 +1742,7 @@ export function ProxyPoolTab({
             onChange={(v) => {
               setProtocolFilter(v)
               setPage(1)
+              setSelectedKeys([])
             }}
           />
           {origin === 'pool' && (
@@ -1620,6 +1760,7 @@ export function ProxyPoolTab({
                 onChange={(v) => {
                   setRegionFilter(v)
                   setPage(1)
+                  setSelectedKeys([])
                 }}
               />
               <Select
@@ -1631,10 +1772,12 @@ export function ProxyPoolTab({
                   { value: 'global_ok', label: 'global_ok (HTTPS)' },
                   { value: 'icp_ok', label: 'icp_ok (工信部)' },
                   { value: 'tyc_ok', label: 'tyc_ok (天眼查)' },
+                  { value: 'none', label: '无可用能力' },
                 ]}
                 onChange={(v) => {
                   setCapabilityFilter(v)
                   setPage(1)
+                  setSelectedKeys([])
                 }}
               />
             </>
@@ -1649,6 +1792,8 @@ export function ProxyPoolTab({
                 : [
                     { value: '', label: '全部状态' },
                     { value: 'active', label: '健康' },
+                    { value: 'degraded', label: '降级' },
+                    { value: 'error', label: '异常' },
                     { value: 'probing', label: '探测中' },
                     { value: 'dead', label: '失效' },
                   ]
@@ -1656,6 +1801,7 @@ export function ProxyPoolTab({
             onChange={(v) => {
               setStatusFilter(v)
               setPage(1)
+              setSelectedKeys([])
             }}
           />
           <span className="bar-spacer" />
@@ -1667,21 +1813,6 @@ export function ProxyPoolTab({
               <Button icon={<ExperimentOutlined />} loading disabled>
                 测活中 {number(activeProbeJob.done)} / {number(activeProbeJob.total)} · 健康{' '}
                 {number(activeProbeJob.healthy)}
-              </Button>
-            ) : selectedKeys.length ? (
-              <Button
-                icon={<ExperimentOutlined />}
-                disabled={anyBusy}
-                loading={busy === 'probe-batch'}
-                onClick={() => {
-                  const ids = selectedKeys.map(String)
-                  if (origin === 'pool') void probeBatchPoolNodes(ids)
-                  else void probeBatchManual(ids)
-                }}
-              >
-                {origin === 'manual'
-                  ? `工信部测活已选 (${selectedKeys.length})`
-                  : `测活已选 (${selectedKeys.length})`}
               </Button>
             ) : (
               <Space.Compact>
@@ -1715,40 +1846,23 @@ export function ProxyPoolTab({
                 </Dropdown>
               </Space.Compact>
             )}
-            {!!selectedKeys.length && (
-              <Popconfirm
-                title={`删除选中的 ${selectedKeys.length} 个代理节点？`}
-                onConfirm={() =>
-                  void operate(
-                    'batch-delete',
-                    () =>
-                      origin === 'pool'
-                        ? infra.deleteProxyPoolNodes(selectedKeys.map(String))
-                        : infra.deleteManualProxies(selectedKeys.map(String)),
-                    '选中节点已删除',
-                  ).then(() => setSelectedKeys([]))
-                }
-              >
-                <Button danger icon={<DeleteOutlined />} disabled={!!busy}>
-                  批量删除
-                </Button>
-              </Popconfirm>
-            )}
             {origin === 'pool' ? (
               <>
-                <Popconfirm
-                  title={`清理 ${number(poolData?.counts?.dead ?? 0)} 个失效代理节点？`}
-                  onConfirm={() =>
-                    void operate('cleanup', () => infra.cleanupProxyPool({ days: 0 }), '已清理失效节点')
+                <Tooltip
+                  title={
+                    poolCleanable.cleanable === 0
+                      ? '当前无失效或异常节点'
+                      : `清理失效 (${poolCleanable.dead}) 与异常/无能力 (${poolCleanable.unusable}) 节点`
                   }
                 >
                   <Button
                     icon={<ClearOutlined />}
-                    disabled={!!busy || !(poolData?.counts?.dead ?? 0)}
+                    disabled={anyBusy || poolCleanable.cleanable === 0}
+                    onClick={() => setCleanupOpen(true)}
                   >
-                    清理失效
+                    一键清理失效 ({number(poolCleanable.cleanable)})
                   </Button>
-                </Popconfirm>
+                </Tooltip>
                 <Button
                   type="primary"
                   icon={<PlusOutlined />}
@@ -1759,20 +1873,21 @@ export function ProxyPoolTab({
               </>
             ) : (
               <>
-                <Popconfirm
-                  title={`清理 ${failedManualIds.length} 个失效/异常手动节点？`}
-                  onConfirm={() =>
-                    void operate(
-                      'cleanup',
-                      () => infra.deleteManualProxies(failedManualIds),
-                      '已清理失效手动代理',
-                    )
+                <Tooltip
+                  title={
+                    manualCleanableTotal === 0
+                      ? '当前无失效或异常手动代理'
+                      : `失效 ${deadManualIds.length} 条 · 异常 ${errorManualIds.length} 条`
                   }
                 >
-                  <Button icon={<ClearOutlined />} disabled={!!busy || !failedManualIds.length}>
-                    清理失效
+                  <Button
+                    icon={<ClearOutlined />}
+                    disabled={anyBusy || manualCleanableTotal === 0}
+                    onClick={() => setCleanupOpen(true)}
+                  >
+                    一键清理失效 ({number(manualCleanableTotal)})
                   </Button>
-                </Popconfirm>
+                </Tooltip>
                 <Button icon={<ImportOutlined />} onClick={() => setImportTarget('manual')}>
                   批量导入
                 </Button>
@@ -1787,6 +1902,53 @@ export function ProxyPoolTab({
             )}
           </Space>
         </div>
+
+        {!!selectedKeys.length && (
+          <div className="infra-bulk-bar" role="region" aria-label="批量操作栏">
+            <span>
+              已选 <b>{number(selectedKeys.length)}</b> 项
+            </span>
+            <Space size={8} wrap>
+              <Button
+                size="small"
+                icon={<ExperimentOutlined />}
+                disabled={anyBusy}
+                loading={busy === 'probe-batch'}
+                onClick={() => {
+                  const ids = selectedKeys.map(String)
+                  if (origin === 'pool') void probeBatchPoolNodes(ids)
+                  else void probeBatchManual(ids)
+                }}
+              >
+                {origin === 'manual'
+                  ? `批量工信部测活 (${selectedKeys.length})`
+                  : `批量测活已选 (${selectedKeys.length})`}
+              </Button>
+              <Popconfirm
+                title={`删除选中的 ${selectedKeys.length} 个代理节点？`}
+                onConfirm={() =>
+                  void operate(
+                    'batch-delete',
+                    () =>
+                      origin === 'pool'
+                        ? infra.deleteProxyPoolNodes(selectedKeys.map(String))
+                        : infra.deleteManualProxies(selectedKeys.map(String)),
+                    '选中节点已删除',
+                  ).then((ok) => {
+                    if (ok) setSelectedKeys([])
+                  })
+                }
+              >
+                <Button size="small" danger icon={<DeleteOutlined />} disabled={anyBusy}>
+                  批量删除已选
+                </Button>
+              </Popconfirm>
+              <Button size="small" type="link" onClick={() => setSelectedKeys([])}>
+                取消选择
+              </Button>
+            </Space>
+          </div>
+        )}
 
         {activeProbeJob?.running && (
           <div className="infra-probe-progress" role="status" aria-live="polite">
@@ -1916,6 +2078,31 @@ export function ProxyPoolTab({
           />
         )}
       </section>
+
+      {cleanupOpen && (
+        <CleanupModal
+          origin={origin}
+          deadCount={origin === 'pool' ? poolCleanable.dead : deadManualIds.length}
+          unusableCount={poolCleanable.unusable}
+          manualErrorCount={errorManualIds.length}
+          busy={busy === 'cleanup'}
+          onCancel={() => setCleanupOpen(false)}
+          onConfirm={(scope) => {
+            void operate(
+              'cleanup',
+              () =>
+                origin === 'pool'
+                  ? infra.cleanupProxyPool({ days: 0, scope })
+                  : infra.cleanupManualProxies(scope),
+              '失效节点已清理',
+            ).then((ok) => {
+              if (!ok) return
+              setSelectedKeys([])
+              setCleanupOpen(false)
+            })
+          }}
+        />
+      )}
 
       {manualEditor && (
         <ManualProxyEditorModal

@@ -38,7 +38,7 @@ def _pool_row(
         "last_error": "",
         "created_at": datetime.now(timezone.utc),
         "disabled_at": None,
-        "approved": status == "active",
+        "approved": status in {"active", "degraded"},
         "region": region,
         "capabilities": {
             "global_ok": global_ok,
@@ -332,9 +332,11 @@ async def test_proxy_pool_summary_counts_unknown_region_icp_ok_and_separates_cn(
                 "proxy_pool_nodes": [
                     _pool_row(1, status="active", region="unknown", icp_ok=True, tyc_ok=True, global_ok=False),
                     _pool_row(2, status="active", region="unknown", icp_ok=True, tyc_ok=False, global_ok=True),
-                    _pool_row(3, status="active", region="cn", icp_ok=True, tyc_ok=False, global_ok=False),
+                    _pool_row(3, status="degraded", region="cn", icp_ok=True, tyc_ok=False, global_ok=False),
                     _pool_row(4, status="active", region="overseas", icp_ok=False, tyc_ok=False, global_ok=True),
                     _pool_row(5, status="dead", region="unknown", icp_ok=True, tyc_ok=True, global_ok=True),
+                    _pool_row(6, status="error", region="unknown", icp_ok=False, tyc_ok=False, global_ok=False),
+                    _pool_row(7, status="active", region="unknown", icp_ok=False, tyc_ok=False, global_ok=False),
                 ],
             }
 
@@ -343,12 +345,16 @@ async def test_proxy_pool_summary_counts_unknown_region_icp_ok_and_separates_cn(
         resp = await client.get("/api/v1/proxy-pool/summary")
         assert resp.status_code == 200
         data = resp.json()
-        # 2 ok manual + 3 active pool icp_ok (2 with unknown region + 1 with cn) = 5 icp_ok total!
+        # 2 ok manual + 3 active/degraded pool icp_ok (2 with unknown region + 1 degraded cn) = 5 icp_ok total!
         assert data["icp_ok"] == 5
         # Only 1 manual (cn) + 1 pool (cn) = 2 cn_ok!
         assert data["cn_ok"] == 2
         assert data["manual_icp_ok"] == 2
         assert data["pool_icp_ok"] == 3
+        assert data["pool_active"] == 4  # excludes dead, error, and 0-capability zombie row 7
+        assert data["pool_degraded"] == 1
+        assert data["pool_error"] == 1
+        assert data["pool_dead"] == 1
         assert data["tyc_ok"] == 2
         assert data["manual_tyc_ok"] == 1
         assert data["pool_tyc_ok"] == 1
@@ -491,7 +497,10 @@ async def test_manual_probe_429_icp_and_sync_probe_filter_validation(monkeypatch
             return {"probe_concurrency": 2}
 
         async def list_proxy_pool_nodes(self, **kwargs):
-            return [], 0, {"active": 0, "probing": 0, "dead": 0}
+            return [], 0, {"active": 0, "degraded": 0, "probing": 0, "error": 0, "dead": 0}
+
+        async def filtered_proxy_pool_counts(self, **kwargs):
+            return {"active": 0, "degraded": 0, "probing": 0, "error": 0, "dead": 0}
 
     async def fake_test_manual_proxy(proxy_id):
         if proxy_id == manual_rows[0]["id"]:
@@ -520,3 +529,9 @@ async def test_manual_probe_429_icp_and_sync_probe_filter_validation(monkeypatch
 
         bad_status = await client.post("/api/v1/proxy-pool/probe", json={"status": "unknown_status"})
         assert bad_status.status_code == 400
+
+        # New degraded/error statuses and capability=none filter pass validation
+        ok_degraded = await client.get("/api/v1/proxy-pool?status=degraded&capability=none")
+        assert ok_degraded.status_code == 200
+        ok_error = await client.get("/api/v1/proxy-pool?status=error")
+        assert ok_error.status_code == 200

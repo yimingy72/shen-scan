@@ -78,26 +78,28 @@ async def test_tombstone_survives_cleanup_and_protocol_aliases_share_endpoint(pg
 async def test_two_stage_results_are_fenced_and_progressive_tombstones(pg_repo):
     repo = pg_repo
     row = (await repo.upsert_source_proxy_nodes([value()], "monosans_socks5"))[0]
-    await repo.pool.execute("UPDATE proxy_pool_nodes SET status='active',approved=TRUE WHERE id=$1", row["id"])
+    await repo.pool.execute(
+        """UPDATE proxy_pool_nodes SET status='active',approved=TRUE,
+           capabilities='{"global_ok":true,"icp_ok":false,"tyc_ok":false}' WHERE id=$1""",
+        row["id"],
+    )
     failed = {**value(), "endpoint_key": row["endpoint_key"], "stage1_ok": False, "tls_ok": False,
               "global_ok": False, "region": "unknown", "latency_ms": None, "error": "protocol failed",
               "connection_failure": True}
-    # A hard connect failure is progressive: two failures keep the node active
-    # and writable, without a tombstone or a 15-minute exclusion.
-    for failures in (1, 2):
-        token = uuid4()
-        assert len(await repo.claim_source_probe_nodes([row["id"]], token, force=True)) == 1
-        assert await repo.claim_source_probe_nodes([row["id"]], uuid4(), force=True) == []
-        await repo.save_generic_probe_results([failed], uuid4())
-        assert (await repo.get_proxy_pool_node(row["id"]))["probe_token"] == token
-        await repo.save_generic_probe_results([failed], token)
-        saved = await repo.get_proxy_pool_node(row["id"])
-        assert saved["status"] == "active" and saved["fail_count"] == failures
-        assert saved["hard_fail_count"] == failures and saved["disabled_at"] is None
-        assert await repo.pool.fetchval("SELECT count(*) FROM proxy_dead_tombstones") == 0
-        wait = await repo.pool.fetchval("SELECT EXTRACT(EPOCH FROM next_probe_at-now()) FROM proxy_pool_nodes WHERE id=$1", row["id"])
-        assert 880 < wait <= 900
-    # Only the third consecutive hard failure marks the node dead. Tombstones
+    # First hard connect failure moves the node to error (not dead yet).
+    token = uuid4()
+    assert len(await repo.claim_source_probe_nodes([row["id"]], token, force=True)) == 1
+    assert await repo.claim_source_probe_nodes([row["id"]], uuid4(), force=True) == []
+    await repo.save_generic_probe_results([failed], uuid4())
+    assert (await repo.get_proxy_pool_node(row["id"]))["probe_token"] == token
+    await repo.save_generic_probe_results([failed], token)
+    saved = await repo.get_proxy_pool_node(row["id"])
+    assert saved["status"] == "error" and saved["fail_count"] == 1
+    assert saved["hard_fail_count"] == 1 and saved["disabled_at"] is None
+    assert await repo.pool.fetchval("SELECT count(*) FROM proxy_dead_tombstones") == 0
+    wait = await repo.pool.fetchval("SELECT EXTRACT(EPOCH FROM next_probe_at-now()) FROM proxy_pool_nodes WHERE id=$1", row["id"])
+    assert 880 < wait <= 900
+    # Second consecutive hard failure marks the node dead. Tombstones
     # start at 15 minutes and are capped at six hours (never 24 hours).
     for attempt, expected in enumerate((900, 3600, 21600, 21600), 1):
         await repo.pool.execute("UPDATE proxy_dead_tombstones SET cooldown_until=now()-interval '1 second'")
@@ -120,15 +122,16 @@ async def test_two_stage_results_are_fenced_and_progressive_tombstones(pg_repo):
     assert saved["approved"] and saved["fail_count"] == saved["hard_fail_count"] == 0
     assert await repo.pool.fetchval("SELECT count(*) FROM proxy_dead_tombstones") == 0
     assert await repo.due_proxy_pool_nodes(1) == []  # never enter legacy ICP probes
-    # A timeout is not a hard failure: keep the node routable, only count the
-    # transient failure and retest in 15 minutes.
+    # A first timeout on a previously healthy node transitions it to error
+    # (never active!) without an immediate dead tombstone.
     token = uuid4()
     await repo.claim_source_probe_nodes([row["id"]], token, force=True)
     await repo.save_generic_probe_results(
         [{**failed, "connection_failure": False}], token)
     transient = await repo.get_proxy_pool_node(row["id"])
-    assert transient["status"] == "active" and transient["fail_count"] == 1
+    assert transient["status"] == "error" and transient["fail_count"] == 1
     assert transient["hard_fail_count"] == 0 and transient["disabled_at"] is None
+    assert transient["latency_ms"] is None
     assert await repo.pool.fetchval("SELECT count(*) FROM proxy_dead_tombstones") == 0
 
 
@@ -147,7 +150,9 @@ async def test_pagination_and_every_filter_share_correct_denominators(pg_repo):
     assert total == total2 == 3 and counts["active"] == 10
     assert len(page1) == 2 and len(page2) == 1 and page1[0]["id"] != page2[0]["id"]
     assert page1[0]["sources"] == ["monosans_socks4", "zloi_socks4"]
-    assert await repo.filtered_proxy_pool_counts(**filters) == {"active": 3, "probing": 0, "dead": 0}
+    assert await repo.filtered_proxy_pool_counts(**filters) == {
+        "active": 3, "degraded": 0, "probing": 0, "error": 0, "dead": 0,
+    }
     assert (await repo.list_proxy_pool_nodes(keyword="zloi_socks4"))[1] == 3
     assert (await repo.list_proxy_pool_nodes(capability="icp_ok"))[1] == 0
 

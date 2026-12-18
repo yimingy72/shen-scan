@@ -83,13 +83,15 @@ export interface ProxyPoolCapabilities {
   tyc_ok?: boolean
 }
 
+export type ProxyPoolCleanupScope = 'dead' | 'unhealthy'
+
 export interface ProxyPoolNode {
   id: string
   url: string
   scheme: ProxyPoolScheme
   source: string
   hunter_query: string
-  status: 'active' | 'probing' | 'dead'
+  status: 'active' | 'degraded' | 'error' | 'probing' | 'dead'
   latency_ms?: number | null
   success_count: number
   fail_count: number
@@ -110,7 +112,16 @@ export interface ProxyPoolNode {
 export interface ProxyPoolNodeList {
   items: ProxyPoolNode[]
   total: number
-  counts: Record<string, number>
+  counts: {
+    active?: number
+    degraded?: number
+    probing?: number
+    error?: number
+    dead?: number
+    total?: number
+    cleanable?: number
+    [key: string]: number | undefined
+  }
   filtered_counts?: Record<string, number>
 }
 
@@ -177,6 +188,10 @@ export interface ProxyPoolSummary {
   manual_tyc_ok: number
   pool_total: number
   pool_active: number
+  pool_degraded?: number
+  pool_error?: number
+  pool_dead?: number
+  pool_probing?: number
   pool_icp_ok: number
   pool_tyc_ok: number
 }

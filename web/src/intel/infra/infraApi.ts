@@ -15,6 +15,7 @@ import type {
   ProxyInventoryMode,
   ProxyInventoryResult,
   ProxyInventoryStatus,
+  ProxyPoolCleanupScope,
   ProxyPoolManualResponse,
   ProxyPoolNode,
   ProxyPoolNodeList,
@@ -898,6 +899,15 @@ export class IcwInfraClient {
     })
   }
 
+  async cleanupManualProxies(
+    scope: ProxyPoolCleanupScope = 'dead',
+  ): Promise<{ deleted: number }> {
+    return this.request<{ deleted: number }>('/settings/manual-proxies/cleanup', {
+      method: 'POST',
+      body: JSON.stringify({ scope }),
+    })
+  }
+
   async toggleManualProxy(proxyId: string): Promise<ManualProxy> {
     return this.request<ManualProxy>(
       `/settings/manual-proxies/${encodeURIComponent(proxyId)}/toggle`,
@@ -963,7 +973,9 @@ export class IcwInfraClient {
     })
   }
 
-  async cleanupProxyPool(options: { ids?: string[]; days?: number } = {}): Promise<{
+  async cleanupProxyPool(
+    options: { ids?: string[]; days?: number; scope?: ProxyPoolCleanupScope } = {},
+  ): Promise<{
     deleted: number
   }> {
     return this.request<{ deleted: number }>('/proxy-pool/cleanup', {
@@ -1179,6 +1191,7 @@ export interface ProxyPoolKpis {
   readyTotal: number
   routableTotal: number
   poolActiveCount: number
+  poolTotalCount: number
   manualReadyCount: number
   icpOkTotal: number
   cnReady: number
@@ -1186,6 +1199,97 @@ export interface ProxyPoolKpis {
   totalTycCount: number
   manualTycCount: number
   poolTycOkCount: number
+}
+
+export function manualStatusInfo(
+  status: string,
+  cooldownSeconds = 0,
+): { value: string; label: string } {
+  if (
+    status === 'cooling' ||
+    (cooldownSeconds > 0 && status !== 'dead' && status !== 'testing')
+  ) {
+    return { value: 'paused', label: '冷却中' }
+  }
+  if (status === 'ok' || status === 'ready') return { value: 'ready', label: '健康' }
+  if (status === 'testing') return { value: 'running', label: '检测中' }
+  if (status === 'configured') return { value: 'unknown', label: '待检测' }
+  if (status === 'error') return { value: 'failed', label: '异常' }
+  if (status === 'dead') return { value: 'offline', label: '失效' }
+  return { value: status, label: status }
+}
+
+export function poolStatusInfo(status: ProxyPoolNode['status']): { value: string; label: string } {
+  if (status === 'active') return { value: 'ready', label: '健康' }
+  if (status === 'degraded') return { value: 'partial', label: '降级' }
+  if (status === 'probing') return { value: 'running', label: '探测中' }
+  if (status === 'error') return { value: 'paused', label: '异常' }
+  return { value: 'offline', label: '失效' }
+}
+
+export interface PoolCapabilitiesView {
+  tags: Array<{ key: 'global_ok' | 'icp_ok' | 'tyc_ok'; color: string; label: string }>
+  emptyLabel: '' | '待探测' | '无可用能力'
+  isUnusable: boolean
+}
+
+export function poolCapabilitiesState(
+  node: Pick<ProxyPoolNode, 'capabilities' | 'last_probe_at'>,
+): PoolCapabilitiesView {
+  const tags: PoolCapabilitiesView['tags'] = []
+  if (node.capabilities?.global_ok) tags.push({ key: 'global_ok', color: 'blue', label: 'global_ok' })
+  if (node.capabilities?.icp_ok) tags.push({ key: 'icp_ok', color: 'success', label: 'icp_ok' })
+  if (node.capabilities?.tyc_ok) tags.push({ key: 'tyc_ok', color: 'cyan', label: 'tyc_ok' })
+  if (tags.length > 0) {
+    return { tags, emptyLabel: '', isUnusable: false }
+  }
+  if (!node.last_probe_at) {
+    return { tags, emptyLabel: '待探测', isUnusable: false }
+  }
+  return { tags, emptyLabel: '无可用能力', isUnusable: true }
+}
+
+export function summarizeProxyError(
+  lastError?: string | null,
+  maxLen = 44,
+): { summary: string; full: string } {
+  const full = sanitizeProxyError(String(lastError || '').trim())
+  if (!full) return { summary: '', full: '' }
+  const summary = full.length > maxLen ? `${full.slice(0, maxLen)}…` : full
+  return { summary, full }
+}
+
+export function resolveAutoPoolTabCount(
+  poolData?: Pick<ProxyPoolNodeList, 'total' | 'counts'> | null,
+  summary?: Pick<ProxyPoolSummary, 'pool_total'> | null,
+): number {
+  if (typeof poolData?.counts?.total === 'number') return poolData.counts.total
+  if (typeof summary?.pool_total === 'number') return summary.pool_total
+  if (poolData?.counts) {
+    const bucketSum =
+      (poolData.counts.active ?? 0) +
+      (poolData.counts.degraded ?? 0) +
+      (poolData.counts.probing ?? 0) +
+      (poolData.counts.error ?? 0) +
+      (poolData.counts.dead ?? 0)
+    if (bucketSum > 0) return bucketSum
+  }
+  return poolData?.total ?? 0
+}
+
+export function resolveAutoPoolCleanableStats(
+  poolData?: Pick<ProxyPoolNodeList, 'counts'> | null,
+  summary?: Pick<ProxyPoolSummary, 'pool_dead' | 'pool_error'> | null,
+): { cleanable: number; dead: number; error: number; unusable: number } {
+  const dead = poolData?.counts?.dead ?? summary?.pool_dead ?? 0
+  const error = poolData?.counts?.error ?? summary?.pool_error ?? 0
+  const cleanable = poolData?.counts?.cleanable ?? dead + error
+  const unusable = Math.max(0, cleanable - dead)
+  return { cleanable, dead, error, unusable }
+}
+
+export function resolveImportOnlyHealthy(probeOnAdd: boolean, onlyHealthy: boolean): boolean {
+  return probeOnAdd ? onlyHealthy : false
 }
 
 export function computeProxyPoolKpis({
@@ -1202,15 +1306,30 @@ export function computeProxyPoolKpis({
   const localManualTyc = manualProxies.filter(
     (n) => n.enabled && n.tyc_ok && !(n.cooldown_seconds > 0),
   ).length
-  const localPoolIcp = poolNodes.filter((n) => n.status === 'active' && n.capabilities?.icp_ok).length
-  const localPoolTyc = poolNodes.filter((n) => n.status === 'active' && n.capabilities?.tyc_ok).length
+  const hasAnyCap = (n: ProxyPoolNode) =>
+    Boolean(n.capabilities?.global_ok || n.capabilities?.icp_ok || n.capabilities?.tyc_ok)
+  const localPoolIcp = poolNodes.filter(
+    (n) => (n.status === 'active' || n.status === 'degraded') && n.capabilities?.icp_ok,
+  ).length
+  const localPoolTyc = poolNodes.filter(
+    (n) => (n.status === 'active' || n.status === 'degraded') && n.capabilities?.tyc_ok,
+  ).length
+  const localPoolActive = poolNodes.filter(
+    (n) => (n.status === 'active' || n.status === 'degraded') && hasAnyCap(n),
+  ).length
+
+  const countsActiveAndDegraded =
+    typeof poolData?.counts?.active === 'number' || typeof poolData?.counts?.degraded === 'number'
+      ? (poolData?.counts?.active ?? 0) + (poolData?.counts?.degraded ?? 0)
+      : undefined
 
   const poolActiveCount =
     summary?.pool_active ??
     overview?.proxies?.pool_active ??
-    poolData?.counts?.active ??
+    countsActiveAndDegraded ??
     settings?.proxy_summary?.pool_active ??
-    0
+    localPoolActive
+  const poolTotalCount = resolveAutoPoolTabCount(poolData, summary)
   const manualReadyCount =
     summary?.manual_ready ??
     overview?.proxies?.manual_ready ??
@@ -1258,6 +1377,7 @@ export function computeProxyPoolKpis({
     readyTotal,
     routableTotal,
     poolActiveCount,
+    poolTotalCount,
     manualReadyCount,
     icpOkTotal,
     cnReady,

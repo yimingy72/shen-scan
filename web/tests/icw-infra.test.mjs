@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -51,17 +51,24 @@ const {
   formatProxySkippedReasons,
   getSourceTestBlocker,
   isRevisionConflictError,
+  manualStatusInfo,
   maskProxyUrlCredentials,
   normalizeProxyMode,
   parseInfraError,
   parseProxyBatchInput,
   planManualProxyEdit,
   poolAvailabilityForSource,
+  poolCapabilitiesState,
+  poolStatusInfo,
   proxyRunReasonSummary,
   proxySourceReasonSummary,
   proxySourceStatusMeta,
+  resolveAutoPoolCleanableStats,
+  resolveAutoPoolTabCount,
+  resolveImportOnlyHealthy,
   sanitizeProxyError,
   startProxyProbePolling,
+  summarizeProxyError,
 } = infraMod
 
 const originalFetch = globalThis.fetch
@@ -832,4 +839,117 @@ test('computeProxyPoolKpis uses whole-pool icp_ok total even when cn_ok is 0 due
   assert.equal(kpis.totalTycCount, 15)
   assert.equal(kpis.manualTycCount, 1)
   assert.equal(kpis.poolTycOkCount, 14)
+  assert.equal(kpis.poolTotalCount, 248)
+})
+
+test('status/capability labels, error summary, tab totals, cleanable stats, and import switch coupling', () => {
+  assert.deepEqual(poolStatusInfo('active'), { value: 'ready', label: '健康' })
+  assert.deepEqual(poolStatusInfo('degraded'), { value: 'partial', label: '降级' })
+  assert.deepEqual(poolStatusInfo('probing'), { value: 'running', label: '探测中' })
+  assert.deepEqual(poolStatusInfo('error'), { value: 'paused', label: '异常' })
+  assert.deepEqual(poolStatusInfo('dead'), { value: 'offline', label: '失效' })
+
+  assert.deepEqual(manualStatusInfo('ok', 12), { value: 'paused', label: '冷却中' })
+  assert.deepEqual(manualStatusInfo('cooling', 0), { value: 'paused', label: '冷却中' })
+  assert.deepEqual(manualStatusInfo('dead', 12), { value: 'offline', label: '失效' })
+  assert.deepEqual(manualStatusInfo('ok', 0), { value: 'ready', label: '健康' })
+
+  // Never probed -> 待探测; probed with all capabilities false -> 无可用能力
+  const neverProbed = poolCapabilitiesState({
+    last_probe_at: null,
+    capabilities: { global_ok: false, icp_ok: false, tyc_ok: false },
+  })
+  assert.equal(neverProbed.emptyLabel, '待探测')
+  assert.equal(neverProbed.isUnusable, false)
+
+  const probedEmpty = poolCapabilitiesState({
+    last_probe_at: '2026-12-18T03:00:00Z',
+    capabilities: { global_ok: false, icp_ok: false, tyc_ok: false },
+  })
+  assert.equal(probedEmpty.emptyLabel, '无可用能力')
+  assert.equal(probedEmpty.isUnusable, true)
+
+  const partial = poolCapabilitiesState({
+    last_probe_at: '2026-12-18T03:00:00Z',
+    capabilities: { global_ok: false, icp_ok: true, tyc_ok: false },
+  })
+  assert.equal(partial.tags.length, 1)
+  assert.equal(partial.tags[0].label, 'icp_ok')
+
+  const errInfo = summarizeProxyError(
+    'http://ops:secret@198.51.100.2:8080 handshake:timeout:TimeoutError on long upstream path',
+    30,
+  )
+  assert.doesNotMatch(errInfo.full, /secret/)
+  assert.match(errInfo.summary, /…$/)
+
+  // Segmented Tab total stays pinned to whole-pool counts.total even when filtered total is 0
+  assert.equal(
+    resolveAutoPoolTabCount(
+      { total: 0, counts: { active: 20, degraded: 15, probing: 0, error: 25, dead: 8, total: 68, cleanable: 33 } },
+      { pool_total: 68 },
+    ),
+    68,
+  )
+  assert.deepEqual(
+    resolveAutoPoolCleanableStats(
+      { counts: { dead: 5, error: 10, cleanable: 33 } },
+      { pool_dead: 5, pool_error: 10 },
+    ),
+    { cleanable: 33, dead: 5, error: 10, unusable: 28 },
+  )
+
+  // Disabling probeOnAdd forces onlyHealthy to false
+  assert.equal(resolveImportOnlyHealthy(false, true), false)
+  assert.equal(resolveImportOnlyHealthy(true, true), true)
+})
+
+test('cleanup client calls pass explicit scope and ProxyPoolTab preserves global toolbar + bulk bar separation', async () => {
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, method: init?.method || 'GET', body: init?.body })
+    return new Response(JSON.stringify({ deleted: 7 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  const client = new IcwInfraClient('/api/icw')
+  const poolCleanup = await client.cleanupProxyPool({ days: 0, scope: 'unhealthy' })
+  assert.equal(poolCleanup.deleted, 7)
+  assert.deepEqual(JSON.parse(requests[0].body), { days: 0, scope: 'unhealthy' })
+
+  const manualCleanup = await client.cleanupManualProxies('dead')
+  assert.equal(manualCleanup.deleted, 7)
+  assert.equal(requests[1].url, '/api/icw/settings/manual-proxies/cleanup')
+  assert.deepEqual(JSON.parse(requests[1].body), { scope: 'dead' })
+
+  const tabSrc = readFileSync(resolve(webDir, 'src', 'intel', 'infra', 'ProxyPoolTab.tsx'), 'utf8')
+  const modalSrc = readFileSync(resolve(webDir, 'src', 'intel', 'infra', 'ProxySettingsModal.tsx'), 'utf8')
+  assert.doesNotMatch(tabSrc + modalSrc, /\bDrawer\b/)
+  assert.match(tabSrc, /className="infra-bulk-bar"/)
+  assert.match(tabSrc, /一键清理失效/)
+  assert.doesNotMatch(modalSrc, /infra-runtime-bar/)
+  assert.match(modalSrc, /调整冷启动与 Hunter 策略/)
+
+  // Detail 2: operate returns Promise<boolean> and CleanupModal / batch-delete only close/clear on true
+  const operateStart = tabSrc.indexOf('const operate = async')
+  const operateEnd = tabSrc.indexOf('const probeSingleManual', operateStart)
+  assert.ok(operateStart !== -1 && operateEnd > operateStart)
+  const operateText = tabSrc.slice(operateStart, operateEnd)
+  assert.match(operateText, /Promise<boolean>/)
+  assert.match(operateText, /return true/)
+  assert.match(operateText, /return false/)
+
+  const cleanupStart = tabSrc.indexOf('<CleanupModal')
+  const cleanupEnd = tabSrc.indexOf('/>', cleanupStart)
+  assert.ok(cleanupStart !== -1 && cleanupEnd > cleanupStart)
+  const cleanupText = tabSrc.slice(cleanupStart, cleanupEnd)
+  assert.match(
+    cleanupText,
+    /onConfirm=\{\(scope\) => \{[\s\S]*void operate\([\s\S]*\)\.then\(\(ok\) => \{[\s\S]*if \(!ok\) return[\s\S]*setSelectedKeys\(\[\]\)[\s\S]*setCleanupOpen\(false\)/,
+  )
+  assert.match(
+    tabSrc,
+    /'选中节点已删除'[\s\S]{0,120}\.then\(\(ok\) => \{[\s\S]{0,60}if \(ok\) setSelectedKeys\(\[\]\)/,
+  )
 })

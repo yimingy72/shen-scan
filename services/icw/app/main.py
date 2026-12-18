@@ -41,6 +41,7 @@ from app.models import (
     IcpRetryRequest,
     IcpCompaniesResponse,
     ManualProxyRequest,
+    ManualProxyCleanupRequest,
     ManualProxyDeleteRequest,
     ManualProxyImportRequest,
     ManualProxyImportResponse,
@@ -1261,6 +1262,12 @@ async def delete_manual_proxies(request: ManualProxyDeleteRequest) -> dict[str, 
     return {"deleted": await current_repo().delete_manual_proxies(list(dict.fromkeys(request.ids)))}
 
 
+@app.post("/api/v1/settings/manual-proxies/cleanup")
+async def cleanup_manual_proxies(request: ManualProxyCleanupRequest | None = None) -> dict[str, int]:
+    req = request or ManualProxyCleanupRequest()
+    return {"deleted": await current_repo().cleanup_manual_proxies(scope=req.scope)}
+
+
 @app.post("/api/v1/settings/manual-proxies/probe-all", response_model=ProxyProbeStatusResponse, status_code=202)
 async def probe_all_manual_proxies(request: ManualProxyProbeAllRequest | None = None) -> ProxyProbeStatusResponse:
     req = request or ManualProxyProbeAllRequest()
@@ -1486,13 +1493,13 @@ def _validate_proxy_pool_filters(
     region: str | None = None,
     capability: str | None = None,
 ) -> JSONResponse | None:
-    if status and status not in {"active", "probing", "dead"}:
-        raise HTTPException(400, "状态必须是 active / probing / dead")
+    if status and status not in {"active", "degraded", "probing", "error", "dead"}:
+        raise HTTPException(400, "状态必须是 active / degraded / probing / error / dead")
     if protocol and protocol not in {"http", "https", "socks4", "socks5", "socks5h"}:
         return routes_proxy_sources.failure(400, "INVALID_FILTER", "代理协议无效", "protocol")
     if region and region not in {"cn", "overseas", "unknown"}:
         return routes_proxy_sources.failure(400, "INVALID_FILTER", "地区无效", "region")
-    if capability and capability not in {"global_ok", "icp_ok", "tyc_ok"}:
+    if capability and capability not in {"global_ok", "icp_ok", "tyc_ok", "none"}:
         return routes_proxy_sources.failure(400, "INVALID_FILTER", "能力无效", "capability")
     return None
 
@@ -1585,6 +1592,10 @@ async def get_proxy_pool_summary() -> ProxyPoolSummaryResponse:
             manual_tyc_ok=int(data.get("manual_tyc_ok") or 0),
             pool_total=int(data.get("pool_total") or 0),
             pool_active=int(data.get("pool_active") or 0),
+            pool_degraded=int(data.get("pool_degraded") or 0),
+            pool_error=int(data.get("pool_error") or 0),
+            pool_dead=int(data.get("pool_dead") or 0),
+            pool_probing=int(data.get("pool_probing") or 0),
             pool_icp_ok=int(data.get("pool_icp_ok") or 0),
             pool_tyc_ok=int(data.get("pool_tyc_ok") or 0),
         )
@@ -1599,7 +1610,19 @@ async def get_proxy_pool_summary() -> ProxyPoolSummaryResponse:
     ]
     manual_cn = [r for r in manual_icp if r.get("region_hint") == "cn"]
     manual_tyc = [r for r in manual_icp if r.get("tyc_ok")]
-    pool_active = [r for r in pool_nodes if r.get("status") == "active" and not r.get("disabled_at")]
+    def _has_any_cap(row: dict[str, Any]) -> bool:
+        caps = row.get("capabilities") or {}
+        return bool(caps.get("global_ok") or caps.get("icp_ok") or caps.get("tyc_ok"))
+    pool_active = [
+        r for r in pool_nodes
+        if r.get("status") in {"active", "degraded"}
+        and not r.get("disabled_at")
+        and _has_any_cap(r)
+    ]
+    pool_degraded = [r for r in pool_active if r.get("status") == "degraded"]
+    pool_error = [r for r in pool_nodes if r.get("status") == "error"]
+    pool_dead = [r for r in pool_nodes if r.get("status") == "dead"]
+    pool_probing = [r for r in pool_nodes if r.get("status") == "probing"]
     pool_ready = [
         r for r in pool_active
         if r.get("approved", True) and not (float(r.get("cooldown_seconds") or 0) > 0)
@@ -1628,6 +1651,10 @@ async def get_proxy_pool_summary() -> ProxyPoolSummaryResponse:
         manual_tyc_ok=len(manual_tyc),
         pool_total=len(pool_nodes),
         pool_active=len(pool_active),
+        pool_degraded=len(pool_degraded),
+        pool_error=len(pool_error),
+        pool_dead=len(pool_dead),
+        pool_probing=len(pool_probing),
         pool_icp_ok=len(pool_icp),
         pool_tyc_ok=len(pool_tyc),
     )
@@ -1670,12 +1697,13 @@ async def delete_proxy_pool_nodes(request: ProxyPoolBatchDeleteRequest) -> dict[
 
 
 @app.post("/api/v1/proxy-pool/cleanup")
-async def cleanup_proxy_pool(request: ProxyPoolCleanupRequest) -> dict[str, int]:
+async def cleanup_proxy_pool(request: ProxyPoolCleanupRequest | None = None) -> dict[str, int]:
+    req = request or ProxyPoolCleanupRequest()
     store = current_repo()
-    if request.ids:
-        return {"deleted": await store.delete_proxy_pool_nodes(list(dict.fromkeys(request.ids)))}
+    if req.ids:
+        return {"deleted": await store.delete_proxy_pool_nodes(list(dict.fromkeys(req.ids)))}
     service = HunterProxyPoolService(store)
-    return {"deleted": await service.cleanup(request.days)}
+    return {"deleted": await service.cleanup(req.days, scope=req.scope)}
 
 
 async def _start_pool_probe_job(req: ProxyPoolProbeAllRequest | ProxyPoolProbeRequest) -> ProxyProbeStatusResponse | JSONResponse:
