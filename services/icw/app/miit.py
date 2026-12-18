@@ -416,7 +416,8 @@ def _icp_verified_routes(config: dict[str, Any]) -> set[str]:
         if row.get("enabled") and (row.get("status") in {"ok", "ready"} or row.get("last_ok_at"))
         and row.get("status") != PROXY_STATUS_DEAD
     } | {row["url"] for row in config.get("proxy_pool_nodes", [])
-         if row.get("status") == "active" and row.get("url")}
+         if row.get("status") in {"active", "degraded"} and row.get("url")
+         and (not row.get("capabilities") or any(bool(v) for v in row["capabilities"].values()))}
 
 
 def _icp_budget_maps(

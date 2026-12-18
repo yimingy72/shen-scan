@@ -319,3 +319,24 @@ async def test_global_cooldown_during_authentication_does_not_quarantine_that_en
     assert not req.app['icp_budget_pool'].dead_hosts
     assert not req.app['icp_budget_pool'].notes
     assert events == [('claim', FIRST_SCOPE), ('release', FIRST_SCOPE)]
+
+
+@pytest.mark.asyncio
+async def test_configured_proxy_allows_active_and_degraded_managed_nodes(adapter):
+    seen_queries = []
+    node_id = uuid4()
+    statuses = {"http://degraded.test:8080": "degraded", "http://error.test:8080": "error"}
+
+    class Pool:
+        async def fetchrow(self, query, *args):
+            seen_queries.append(query)
+            st = statuses.get(args[5])
+            if st in {"active", "degraded"}:
+                return {"id": node_id}
+            return None
+
+    req = SimpleNamespace(app={"icp_budget_pool": Pool()})
+    assert await adapter.configured_proxy(req, "http://degraded.test:8080") == node_id
+    assert "status IN ('active', 'degraded')" in seen_queries[0]
+    with pytest.raises(icp_budget.IcpBudgetError):
+        await adapter.configured_proxy(req, "http://error.test:8080")

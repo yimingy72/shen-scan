@@ -472,6 +472,11 @@ class ManualProxyDeleteRequest(BaseModel):
     ids: list[UUID] = Field(min_length=1, max_length=1000)
 
 
+class ManualProxyCleanupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: Literal["dead", "unhealthy"] = "dead"
+
+
 class ManualProxyTestResponse(BaseModel):
     status: Literal["ok"] = "ok"
     proxy_id: UUID
@@ -485,7 +490,7 @@ class ProxyPoolNodeView(BaseModel):
     scheme: Literal["http", "https", "socks4", "socks5", "socks5h"]
     source: str
     hunter_query: str
-    status: Literal["active", "probing", "dead"]
+    status: Literal["active", "degraded", "error", "probing", "dead"]
     latency_ms: int | None = None
     success_count: int = 0
     fail_count: int = 0
@@ -608,6 +613,10 @@ class ProxyPoolSummaryResponse(BaseModel):
     manual_tyc_ok: int = 0
     pool_total: int = 0
     pool_active: int = 0
+    pool_degraded: int = 0
+    pool_error: int = 0
+    pool_dead: int = 0
+    pool_probing: int = 0
     pool_icp_ok: int = 0
     pool_tyc_ok: int = 0
 
@@ -646,6 +655,7 @@ class ProxyPoolCleanupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ids: list[UUID] = Field(default_factory=list, max_length=1000)
     days: int | None = Field(default=None, ge=0, le=3650)
+    scope: Literal["dead", "unhealthy"] = "unhealthy"
 
 
 class HunterQueryView(BaseModel):
@@ -830,6 +840,10 @@ class OverviewProxies(BaseModel):
     manual_tyc_ok: int = 0
     pool_total: int = 0
     pool_active: int = 0
+    pool_degraded: int = 0
+    pool_error: int = 0
+    pool_dead: int = 0
+    pool_probing: int = 0
     pool_icp_ok: int = 0
     pool_tyc_ok: int = 0
     global_cooldown_until: datetime | None = None

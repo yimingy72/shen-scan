@@ -57,7 +57,7 @@ async def configured_proxy(request, proxy):
               AND (status IN ('ok','ready') OR last_ok_at IS NOT NULL)
             UNION ALL
             SELECT id, 1 AS priority FROM proxy_pool_nodes
-             WHERE url=$6 AND status='active' AND disabled_at IS NULL
+             WHERE url=$6 AND status IN ('active', 'degraded') AND disabled_at IS NULL
             ) configured ORDER BY priority LIMIT 1""",
         parsed.scheme, parsed.hostname, parsed.port,
         unquote(parsed.username or ""), unquote(parsed.password or ""), proxy,

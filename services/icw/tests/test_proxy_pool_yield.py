@@ -328,7 +328,7 @@ async def test_save_verified_keeps_existing_node_on_first_timeout(pg_repo):
     rows = await pg_repo.save_verified_proxy_candidates([timeout.row()], "maximilianfeix")
     assert rows == []
     kept = await pg_repo.get_proxy_pool_node(node_id)
-    assert kept["status"] == "active" and kept["fail_count"] == 1
+    assert kept["status"] == "degraded" and kept["fail_count"] == 1
     assert kept["hard_fail_count"] == 0 and kept["disabled_at"] is None
     assert kept["capabilities"]["icp_ok"] and kept["capabilities"]["tyc_ok"]
     assert not kept["capabilities"]["global_ok"]
@@ -366,7 +366,7 @@ async def test_icp_only_insert_clears_overseas_error_and_uses_icp_latency(pg_rep
     saved = await pg_repo.save_verified_proxy_candidates([item.row()], "maximilianfeix")
     assert len(saved) == 1
     node = await pg_repo.get_proxy_pool_node(saved[0]["id"])
-    assert node["status"] == "active" and node["approved"]
+    assert node["status"] == "degraded" and node["approved"]
     assert node["capabilities"] == {"global_ok": False, "icp_ok": True, "tyc_ok": False}
     assert node["latency_ms"] == 37 and node["last_error"] == ""
 
@@ -379,11 +379,12 @@ async def test_save_verified_hard_failures_mark_dead_with_six_hour_tombstone(pg_
     node_id = (await pg_repo.save_verified_proxy_candidates([good.row()], "maximilianfeix"))[0]["id"]
     hard = ProbeResult(candidate, stage1_ok=False, connection_failure=True,
                        error="handshake:protocol_or_connect:ConnectionRefusedError")
-    for attempt in (1, 2, 3):
+    for attempt in (1, 2):
         await pg_repo.save_verified_proxy_candidates([hard.row()], "maximilianfeix")
         node = await pg_repo.get_proxy_pool_node(node_id)
-        if attempt < 3:
-            assert node["status"] == "active" and node["hard_fail_count"] == attempt
+        if attempt == 1:
+            assert node["status"] == "error" and node["hard_fail_count"] == 1
+            assert node["latency_ms"] is None
             assert await pg_repo.pool.fetchval("SELECT count(*) FROM proxy_dead_tombstones") == 0
         else:
             assert node["status"] == "dead" and node["disabled_at"] is not None

@@ -361,8 +361,17 @@ async def test_runtime_config_exposes_only_active_managed_nodes():
                 return [{"scheme": "http", "host": "manual.test", "port": 8080,
                          "username": "", "password": "", "enabled": True, "status": "ok"}]
             if "proxy_pool_nodes" in query:
-                assert "status='active'" in query
-                return [{"id": uuid4(), "url": "socks5://managed.test:1080", "status": "active"}]
+                assert "status IN ('active', 'degraded')" in query
+                return [
+                    {"id": uuid4(), "url": "socks5://managed.test:1080", "status": "active",
+                     "capabilities": {"global_ok": True, "icp_ok": True, "tyc_ok": False}},
+                    {"id": uuid4(), "url": "socks5://degraded.test:1080", "status": "degraded",
+                     "capabilities": {"global_ok": False, "icp_ok": True, "tyc_ok": False}},
+                    {"id": uuid4(), "url": "socks5://error.test:1080", "status": "error",
+                     "capabilities": {"global_ok": True, "icp_ok": True, "tyc_ok": False}},
+                    {"id": uuid4(), "url": "socks5://nocap.test:1080", "status": "active",
+                     "capabilities": {"global_ok": False, "icp_ok": False, "tyc_ok": False}},
+                ]
             return []
 
         async def fetchrow(self, query, *args):
@@ -372,7 +381,7 @@ async def test_runtime_config_exposes_only_active_managed_nodes():
     config = await repo.get_runtime_config()
     assert config["proxy_pool_nodes"][0]["url"] == "socks5://managed.test:1080"
     assert require_proxy_urls(config) == [
-        "http://manual.test:8080", "socks5://managed.test:1080",
+        "http://manual.test:8080", "socks5://managed.test:1080", "socks5://degraded.test:1080",
     ]
 
 
