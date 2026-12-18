@@ -127,7 +127,11 @@ export function RunsPage({
           {modes.map(mode => (
             <Tag key={mode}>{mode === 'port' ? '端口' : 'HTTP'}</Tag>
           ))}
-          {run.poc_enabled && <Tag color="blue">PoC</Tag>}
+          {run.poc_enabled && (
+            <Tag color={run.poc_dispatch_mode === 'direct' ? 'purple' : 'blue'}>
+              {run.poc_dispatch_mode === 'direct' ? '定向漏洞' : 'PoC'}
+            </Tag>
+          )}
         </span>
       ),
     },

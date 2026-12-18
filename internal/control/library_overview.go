@@ -117,13 +117,15 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 	var pocStats pocTemplatesOverview
 
 	// Query rule_library metrics cleanly in one pass.
-	var httpLibTotal, httpLibEnabled, httpLibActiveCapable, httpWappTotal, httpWappEnabled, httpCatalogOnly, httpLocalMod, httpLocalOverride, httpLocalCustom int64
+	var httpLibTotal, httpLibEnabled, httpLibActiveCapable, httpWappTotal, httpWappEnabled, httpNucleiTotal, httpNucleiEnabled, httpCatalogOnly, httpLocalMod, httpLocalOverride, httpLocalCustom int64
 	err = s.db.QueryRow(ctx, `SELECT
 		COUNT(*) FILTER (WHERE rule->>'kind'='http'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (rule->'collection' IS NOT NULL OR rule->>'engine'='nuclei')),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='wappalyzer'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='wappalyzer' AND (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='nuclei-templates'),
+		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND source_id='nuclei-templates' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND COALESCE((rule#>>'{nuclei,catalog_only}')::boolean,false)),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND local_modified),
 		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (local_modified OR enabled_override IS NOT NULL)),
@@ -137,6 +139,7 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule->>'purpose'='verification')
 		FROM rule_library WHERE deleted_at IS NULL`).Scan(
 		&httpLibTotal, &httpLibEnabled, &httpLibActiveCapable, &httpWappTotal, &httpWappEnabled,
+		&httpNucleiTotal, &httpNucleiEnabled,
 		&httpCatalogOnly, &httpLocalMod, &httpLocalOverride, &httpLocalCustom,
 		&portMatchersCount,
 		&pocStats.LibraryTotal, &pocStats.LibraryEnabled, &pocStats.LibraryDisabled,
@@ -144,6 +147,20 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load library overview failed")
+		return
+	}
+
+	var nucleiCatalogHTTPTotal, nucleiCatalogHTTPCatalogOnly int64
+	err = s.db.QueryRow(ctx, `SELECT
+		COUNT(*),
+		COUNT(*) FILTER (WHERE COALESCE((c.rule#>>'{nuclei,catalog_only}')::boolean,false))
+		FROM rule_source_catalog c
+		JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
+		WHERE c.source_id='nuclei-templates' AND c.rule->>'kind'='http'`).Scan(
+		&nucleiCatalogHTTPTotal, &nucleiCatalogHTTPCatalogOnly,
+	)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "load nuclei catalog counts failed")
 		return
 	}
 
@@ -253,12 +270,26 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 				pocStats.UpstreamCatalogTotal = int64(src.Stats.Catalog.Total)
 				pocStats.UpstreamVulnerabilityCount = int64(src.Stats.Catalog.Purpose["vulnerability"])
 				card.DedupShared = src.Stats.Catalog.Duplicates.ExactRedundant + src.Stats.Catalog.Duplicates.NearEntries
+			}
+			switch {
+			case httpNucleiTotal > 0:
+				card.MergedContribution = httpNucleiTotal
+			case src.Stats.Catalog != nil:
 				card.MergedContribution = int64(src.Stats.Catalog.Purpose["fingerprint"])
-				funnel.CatalogOnlyHTTP += int64(src.Stats.Catalog.Purpose["fingerprint"])
-			} else {
+			default:
 				card.MergedContribution = int64(src.Stats.Accepted)
 			}
-			card.EnabledCount = enabledBySource[src.ID]
+			if nucleiCatalogHTTPTotal > 0 {
+				funnel.RawUpstreamRecords += nucleiCatalogHTTPTotal
+			} else if httpNucleiTotal > 0 {
+				funnel.RawUpstreamRecords += httpNucleiTotal
+			}
+			funnel.CatalogOnlyHTTP += httpCatalogOnly + nucleiCatalogHTTPCatalogOnly
+			if httpNucleiEnabled > 0 {
+				card.EnabledCount = httpNucleiEnabled
+			} else {
+				card.EnabledCount = enabledBySource[src.ID]
+			}
 			card.LocalOverrides = localOverridesBySource[src.ID]
 			if src.Revision != "" {
 				var compatCount int64

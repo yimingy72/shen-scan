@@ -483,9 +483,12 @@ func TestSourceIRFingersAndNucleiAPI(t *testing.T) {
 	if nucleiAgain.Status != "ready" || nucleiAgain.Incremental.Result.Files.RecordsReused != 1 {
 		t.Fatalf("nuclei repeat=%+v", nucleiAgain)
 	}
-	var count int
-	if err := s.db.QueryRow(context.Background(), `SELECT count(*) FROM rule_library WHERE source_id='nuclei-templates'`).Scan(&count); err != nil || count != 0 {
-		t.Fatal("file inventory gained execution eligibility")
+	var httpCount, pocCount int
+	if err := s.db.QueryRow(context.Background(), `SELECT
+		COUNT(*) FILTER (WHERE rule->>'kind'='http' AND (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc')
+		FROM rule_library WHERE source_id='nuclei-templates' AND deleted_at IS NULL`).Scan(&httpCount, &pocCount); err != nil || httpCount != 1 || pocCount != 0 {
+		t.Fatalf("unexpected nuclei-templates rule_library sync: http_enabled=%d poc=%d err=%v", httpCount, pocCount, err)
 	}
 }
 

@@ -520,6 +520,14 @@ func (s *Server) WorkerInstances(ctx context.Context) (map[string]Worker, error)
 		if err := json.Unmarshal(metrics, &w.Metrics); err != nil {
 			return nil, fmt.Errorf("decode worker metrics: %w", err)
 		}
+		var nucleiSpec struct {
+			Ready   bool   `json:"nuclei_ready"`
+			Version string `json:"nuclei_version"`
+		}
+		if len(w.Spec) > 0 && json.Unmarshal(w.Spec, &nucleiSpec) == nil {
+			w.NucleiReady = nucleiSpec.Ready
+			w.NucleiVersion = strings.TrimSpace(nucleiSpec.Version)
+		}
 		w.LastHeartbeat = w.LastHeartbeat.UTC()
 		out[w.InstanceID] = w
 	}

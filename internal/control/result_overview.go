@@ -121,6 +121,7 @@ const runPOCSummaryQuery = `WITH raw_findings AS (
 )
 SELECT jsonb_build_object(
  'poc_enabled',r.poc_enabled,
+ 'poc_dispatch_mode',COALESCE(NULLIF(r.poc_dispatch_mode,''),'fingerprint'),
  'poc_rules_count',` + runPOCRulesCountExpr + `,
  'findings_total',(SELECT count(*) FROM dedup),
  'findings_matched',(SELECT count(*) FROM dedup WHERE finding_status='matched'),

@@ -81,6 +81,13 @@ func (a *Agent) supportsNucleiOriginal() bool {
 }
 func (a *Agent) supportsNucleiBatch() bool { return a.supportsNucleiOriginal() && a.nucleiBatchOK }
 
+func (a *Agent) nucleiCapability() (bool, string) {
+	if !a.supportsNucleiOriginal() {
+		return false, ""
+	}
+	return true, a.nucleiEngineVersion
+}
+
 type boundedCapture struct {
 	bytes.Buffer
 	limit    int

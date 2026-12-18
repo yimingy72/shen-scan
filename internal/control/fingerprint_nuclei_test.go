@@ -68,14 +68,11 @@ func TestFingerprintNucleiCatalogImportKeepsSource(t *testing.T) {
 	if original.Template != fingerprintNucleiFixture || original.Upstream == nil || original.Upstream.Revision != catalog.Revision || original.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileFingerprint {
 		t.Fatalf("lost catalog provenance: %+v", original)
 	}
-	raw, _ := json.Marshal(original)
-	callAdminAPI(t, handler, http.MethodPost, "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(raw)}, http.StatusCreated, nil)
 	var stored rulelib.Rule
 	callAdminAPI(t, handler, http.MethodGet, "/api/library/"+original.ID, adminCookie, nil, http.StatusOK, &stored)
-	if stored.Enabled || stored.Template != original.Template || stored.Source != original.Source || *stored.Upstream != *original.Upstream {
-		t.Fatalf("import lost source or enabled without selection: %+v", stored)
+	if !stored.Enabled || stored.Template != original.Template || stored.Source != original.Source || *stored.Upstream != *original.Upstream {
+		t.Fatalf("auto-synced nuclei HTTP fingerprint mismatch: %+v", stored)
 	}
-	callAdminAPI(t, handler, http.MethodPatch, "/api/library/"+original.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": stored.Revision}, http.StatusOK, nil)
 	tx, err := server.db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

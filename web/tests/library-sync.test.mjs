@@ -177,7 +177,9 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
 
     let jobPollCount = 0
     let syncAllCalled = false
+    let syncAllPayload = null
     let syncJobState = null
+    const httpFingerprintRequests = []
 
     const baseOverview = () => ({
       funnel: {
@@ -312,6 +314,11 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       if (path === '/api/runs') return ok({ items: [] })
       if (path === '/api/library/overview') return ok(baseOverview())
       if (path === '/api/library/http-fingerprints') {
+        httpFingerprintRequests.push({
+          dedup: url.searchParams.get('dedup'),
+          source_id: url.searchParams.get('source_id'),
+          engine: url.searchParams.get('engine'),
+        })
         return ok({
           total: 2,
           counts: { http: 6910, port: 22, poc: 42 },
@@ -376,6 +383,7 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
       }
       if (path === '/api/library/sources/sync-all' && method === 'POST') {
         syncAllCalled = true
+        syncAllPayload = JSON.parse(route.request().postData() || '{}')
         jobPollCount = 0
         syncJobState = {
           id: 'job-sync-all-1',
@@ -439,6 +447,7 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     await page.waitForSelector('text=6,680')
     await page.waitForSelector('text=兼容 1,479 · 待审 9,120')
     await page.waitForSelector('text=Nginx')
+    assert.ok(httpFingerprintRequests.some(req => req.dedup === 'unique'), 'expected default dedup=unique filter on HTTP fingerprints')
 
     const previewDir = process.env.PREVIEW_DIR
     if (previewDir) {
@@ -450,8 +459,16 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     await page.getByRole('button', { name: /同步全部来源/ }).click()
     await page.waitForSelector('text=同步完成（成功 2/2）')
     assert.equal(syncAllCalled, true)
+    assert.equal(syncAllPayload?.scope, 'all')
 
-    // Switch to 数据来源 tab and open 同步详情 modal on Wappalyzer card.
+    // Switch to 数据来源 tab, click sub-source chip to jump with filters, and open 同步详情 modal on Wappalyzer card.
+    await page.getByRole('tab', { name: /数据来源/ }).click()
+    await page.getByRole('button', { name: /FingerprintHub/ }).click()
+    await page.waitForTimeout(250)
+    assert.ok(
+      httpFingerprintRequests.some(req => req.source_id === 'fingers' && req.engine === 'fingerprinthub' && req.dedup === 'unique'),
+      `expected clickable FingerprintHub sub-source to filter HTTP tab, got ${JSON.stringify(httpFingerprintRequests)}`,
+    )
     await page.getByRole('tab', { name: /数据来源/ }).click()
     const diffButtons = page.getByRole('button', { name: '同步详情' })
     await diffButtons.nth(1).click()
@@ -463,16 +480,16 @@ test('Fingerprint Library UI renders funnel, sync-all job polling, diff drawer, 
     }
     await page.keyboard.press('Escape')
 
-    // Switch to 端口探针 tab and verify 53 (accurate go-fastpath-v1 catalog, not 22).
-    await page.getByRole('tab', { name: /端口探针/ }).click()
+    // Switch to 端口指纹 tab and verify 53 (accurate go-fastpath-v1 catalog, not 22).
+    await page.getByRole('tab', { name: /端口指纹/ }).click()
     await page.waitForSelector('text=go-fastpath-v1')
     await page.waitForSelector('text=Redis RESP PING')
     if (previewDir) {
       await page.screenshot({ path: join(previewDir, 'library-port-probes.png'), fullPage: false })
     }
 
-    // Switch to Nuclei PoC tab and verify table renders.
-    await page.getByRole('tab', { name: /Nuclei PoC/ }).click()
+    // Switch to 漏洞指纹 tab and verify table renders.
+    await page.getByRole('tab', { name: /漏洞指纹/ }).click()
     await page.waitForSelector('text=Exposed Git HEAD')
 
     assert.deepEqual(pageErrors, [], `page errors before 404 test: ${pageErrors.join('; ')}`)

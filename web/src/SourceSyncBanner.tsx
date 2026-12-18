@@ -115,16 +115,16 @@ export function MergeFunnelStrip({
         </div>
       </div>
       <div className="wb-summary-item">
-        <span>已启用 Nuclei PoC / 兼容</span>
+        <span>漏洞指纹</span>
         <div>
           <b>{overview ? number(poc?.library_enabled || 0) : '—'}</b>
           <small>
-            兼容 {number(poc?.upstream_compatible_count ?? poc?.http_basic_enabled ?? 0)} · 待审 {number(poc?.upstream_catalog_total || 0)}
+            已启用 / 兼容 {number(poc?.upstream_compatible_count ?? poc?.http_basic_enabled ?? 0)} · 待审 {number(poc?.upstream_catalog_total || 0)}
           </small>
         </div>
       </div>
       <div className="wb-summary-item">
-        <span>端口服务探针</span>
+        <span>端口指纹</span>
         <div>
           <b>{overview ? number(ps?.total_native_capabilities || 0) : '—'}</b>
           <small>

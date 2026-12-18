@@ -108,10 +108,10 @@ func integrationHTTPToNucleiClosure(t *testing.T, automatic, recognize bool) {
 		t.Fatal(err)
 	}
 	var fp rulelib.Rule
-	callAdminAPI(t, h, "GET", "/api/library/sources/nuclei-templates/catalog/"+catalog.Rules[0].ID, adminCookie, nil, 200, &fp)
-	fpRaw, _ := json.Marshal(fp)
-	callAdminAPI(t, h, "POST", "/api/library/import", adminCookie, map[string]any{"format": "json", "content": string(fpRaw)}, 201, nil)
-	callAdminAPI(t, h, "PATCH", "/api/library/"+fp.ID, adminCookie, map[string]any{"enabled": true, "expected_revision": 1}, 200, &fp)
+	callAdminAPI(t, h, "GET", "/api/library/"+catalog.Rules[0].ID, adminCookie, nil, 200, &fp)
+	if !fp.Enabled || fp.Kind != "http" {
+		t.Fatalf("expected auto-synced enabled nuclei HTTP fingerprint, got %+v", fp)
+	}
 	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "reject explicit fingerprint", "targets": []string{"http://declared.example.test/"}, "modes": []string{"http"}, "poc_enabled": true, "poc_rule_ids": []string{fp.ID}}, 400, nil)
 	// Production run API protection remains enabled.
 	callAdminAPI(t, h, "POST", "/api/runs", adminCookie, map[string]any{"name": "reject loopback", "targets": []string{fixture.URL}, "modes": []string{"http"}}, 400, nil)

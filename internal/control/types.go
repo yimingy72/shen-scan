@@ -29,6 +29,7 @@ type Run struct {
 	HTTPCount                int64                       `json:"http_count"`
 	InputCount               int                         `json:"input_count"`
 	POCEnabled               bool                        `json:"poc_enabled"`
+	POCDispatchMode          string                      `json:"poc_dispatch_mode,omitempty"`
 	POCRulesCount            int64                       `json:"poc_rules_count"`
 	FindingCount             int64                       `json:"finding_count"`
 	VerificationFindingCount int64                       `json:"verification_finding_count"`
@@ -146,6 +147,8 @@ type Worker struct {
 	CurrentTaskID string             `json:"current_task_id,omitempty"`
 	AZ            string             `json:"az,omitempty"`
 	Spec          json.RawMessage    `json:"spec,omitempty"`
+	NucleiReady   bool               `json:"nuclei_ready"`
+	NucleiVersion string             `json:"nuclei_version,omitempty"`
 	Metrics       map[string]float64 `json:"metrics"`
 	ActiveTasks   []WorkerTask       `json:"active_tasks"`
 }

@@ -29,11 +29,13 @@ export function NucleiUpstreamCatalogPanel({
   active = true,
   mode = 'all',
   onPromoted,
+  onQuickScan,
 }: {
   api: ApiClient
   active?: boolean
   mode?: 'all' | 'poc'
   onPromoted: () => void
+  onQuickScan?: (ruleId: string, rule?: OriginalRule) => void
 }) {
   const { message } = App.useApp()
   const [purposeClass, setPurposeClass] = useState('')
@@ -222,9 +224,12 @@ export function NucleiUpstreamCatalogPanel({
           ),
         },
         {
-          title: '操作', key: 'detail', width: 180, render: (_, rule) => (
+          title: '操作', key: 'detail', width: 230, render: (_, rule) => (
             <Space size={4}>
               <Button type="link" size="small" onClick={() => setSelected(rule.id)}>预览与审核</Button>
+              {rule.kind === 'poc' && rule.http_basic_compatible && onQuickScan && (
+                <Button type="link" size="small" onClick={() => onQuickScan(rule.id, rule)}>单漏洞检测</Button>
+              )}
               {rule.kind === 'poc' && rule.http_basic_compatible && !rule.promoted && (
                 <Tooltip title={rule.applies_to?.length ? '直接加入并启用该 PoC 模板' : '缺少产品绑定，请点击“预览与审核”指定关联产品'}>
                   <Button
@@ -326,11 +331,11 @@ export function NucleiUpstreamCatalogPanel({
   </>
 }
 
-export function UpstreamCatalog({ api, open, close, imported }: { api: ApiClient; open: boolean; close: () => void; imported: () => void }) {
+export function UpstreamCatalog({ api, open, close, imported, onQuickScan }: { api: ApiClient; open: boolean; close: () => void; imported: () => void; onQuickScan?: (ruleId: string, rule?: OriginalRule) => void }) {
   return (
     <Modal title="Nuclei 上游原库" open={open} centered width={1120} footer={null} onCancel={close} destroyOnHidden>
       <div className="wb-modal-body-scroll">
-        <NucleiUpstreamCatalogPanel api={api} active={open} mode="all" onPromoted={imported} />
+        <NucleiUpstreamCatalogPanel api={api} active={open} mode="all" onPromoted={imported} onQuickScan={onQuickScan} />
       </div>
     </Modal>
   )

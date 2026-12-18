@@ -11,6 +11,7 @@ export interface Run {
   targets: string[]
   input_count?: number
   poc_enabled?: boolean
+  poc_dispatch_mode?: 'fingerprint' | 'direct'
   poc_rules_count?: number
   finding_count?: number
   verification_finding_count?: number
@@ -111,6 +112,8 @@ export interface Worker {
   current_task_id?: string
   az?: string
   spec?: Record<string, string | number | boolean | null>
+  nuclei_ready?: boolean
+  nuclei_version?: string
   metrics?: Record<string, number>
   active_tasks?: { id: string; type: string; target: string; targets?: string[]; run_id: string; run_name: string }[]
 }
@@ -210,6 +213,7 @@ export interface RunOverview {
   target_alerts?: TargetAlerts
   poc_summary?: {
     poc_enabled: boolean
+    poc_dispatch_mode?: 'fingerprint' | 'direct'
     poc_rules_count: number
     findings_total: number
     findings_matched: number

@@ -18,7 +18,7 @@ import (
 	"scanplatform/internal/webevidence"
 )
 
-const maxNucleiCacheEntries = 128
+const maxNucleiCacheEntries = 1024
 const maxNucleiCacheBytes = 16 << 20
 
 type cachedNucleiUnit struct {
