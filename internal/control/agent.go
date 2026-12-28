@@ -25,8 +25,9 @@ import (
 )
 
 const (
-	controlLockID            int64 = 0x5343414e
-	workerClaimLockNamespace int32 = 0x53434e
+	controlLockID                     int64  = 0x5343414e
+	workerClaimLockNamespace          int32  = 0x53434e
+	originalNucleiExecutionProfileSQL string = "('http-basic-v1','tcp-basic-v1')"
 )
 
 func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {
@@ -497,7 +498,7 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 			}
 			if !expired && !originalNucleiCapable {
 				var requiresOriginal bool
-				checkErr := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->'rules'->0->'nuclei'->>'execution_profile','')='http-basic-v1'
+				checkErr := tx.QueryRow(r.Context(), `SELECT COALESCE(payload->'rules'->0->'nuclei'->>'execution_profile','') IN `+originalNucleiExecutionProfileSQL+`
 					FROM tasks WHERE id=$1`, *previousTaskID).Scan(&requiresOriginal)
 				if checkErr == nil && requiresOriginal {
 					expired = true
@@ -685,7 +686,7 @@ func (s *Server) claimTaskOnce(w http.ResponseWriter, r *http.Request) {
 		AND (t.type<>'http' OR COALESCE(t.payload->>'web_profile','')='' OR (t.payload->>'web_profile'=$12 AND CASE WHEN COALESCE(t.payload->>'fingerprint_bundle_schema','')='' THEN (t.payload->>'fingerprint_bundle'=$13 OR t.payload->>'fingerprint_bundle'='b5946286a877ff75a1c7b9914e9c3e4b0aba4e15287ee1cf594eef6db8e18538' AND $13='6f267d12bdb5e7f6fc64db8b44c71cdae78b70175dd93a346a9d05405867e84e') ELSE $14<>'' AND (t.payload->>'fingerprint_bundle_schema'=$14 OR t.payload->>'fingerprint_bundle_schema'='shen-fingerprint-bundle-v1' AND $14='shen-fingerprint-bundle-v2') END))
 		AND (t.type<>'http' OR COALESCE(t.payload->>'web_enrichment_profile','')='' OR t.payload->>'web_enrichment_profile'=$15)
 		AND (t.type<>'http' OR COALESCE(t.payload->>'web_execution_profile','')='' OR t.payload->>'web_execution_profile'=$16)
-		AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') <> 'http-basic-v1' OR $17)
+		AND (t.type<>'poc' OR COALESCE(t.payload->'rules'->0->'nuclei'->>'execution_profile','') NOT IN `+originalNucleiExecutionProfileSQL+` OR $17)
 		AND (COALESCE(t.payload->>'nuclei_batch_profile','')='' OR $18)
 		AND (COALESCE(t.payload->>'nuclei_batch_profile','')<>'nuclei-3.11.1-clustered-http-batch-v1' OR $19='nuclei-3.11.1-clustered-http-batch-v1')
 		AND (t.type='port' OR NOT EXISTS (SELECT 1 FROM tasks active_target

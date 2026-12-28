@@ -130,21 +130,21 @@ func validateRawNucleiRule(rule Rule, purpose string) error {
 		}
 		return validateNucleiMetadata(rule.Template, rule.Nuclei)
 	}
-	if rule.Nuclei.ExecutionProfile == NucleiExecutionProfileHTTPBasic {
+	if rule.Nuclei.ExecutionProfile == NucleiExecutionProfileHTTPBasic || rule.Nuclei.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 {
 		if rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" {
-			return fmt.Errorf("http-basic-v1 rules must be executable, not catalog-only entries")
+			return fmt.Errorf("%s rules must be executable, not catalog-only entries", rule.Nuclei.ExecutionProfile)
 		}
 		if purpose != "check" || rule.Kind != "poc" {
-			return fmt.Errorf("http-basic-v1 rules must use poc kind and check purpose")
+			return fmt.Errorf("%s rules must use poc kind and check purpose", rule.Nuclei.ExecutionProfile)
 		}
 		if len(rule.AppliesTo) == 0 {
-			return fmt.Errorf("http-basic-v1 rules require an explicit product binding")
+			return fmt.Errorf("%s rules require an explicit product binding", rule.Nuclei.ExecutionProfile)
 		}
 		if len(rule.Template) == 0 || len(rule.Template) > maxOriginalTemplateBytes {
 			return fmt.Errorf("original nuclei template must be 1..%d bytes", maxOriginalTemplateBytes)
 		}
 		if !reflect.DeepEqual(rule.Definition, Definition{}) {
-			return fmt.Errorf("http-basic-v1 rules cannot contain a normalized native definition")
+			return fmt.Errorf("%s rules cannot contain a normalized native definition", rule.Nuclei.ExecutionProfile)
 		}
 		return validateNucleiMetadata(rule.Template, rule.Nuclei)
 	}

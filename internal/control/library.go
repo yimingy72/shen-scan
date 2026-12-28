@@ -53,8 +53,12 @@ type ruleSummary struct {
 	RuntimeReason          string                  `json:"runtime_reason,omitempty"`
 	CatalogOnly            bool                    `json:"catalog_only,omitempty"`
 	ExecutionProfile       string                  `json:"execution_profile,omitempty"`
+	CompatibleProfile      string                  `json:"compatible_profile,omitempty"`
 	HTTPBasicCompatible    bool                    `json:"http_basic_compatible"`
+	TCPBasicCompatible     bool                    `json:"tcp_basic_compatible"`
+	Compatible             bool                    `json:"compatible"`
 	CompatibilityReason    string                  `json:"compatibility_reason,omitempty"`
+	Protocols              []string                `json:"protocols,omitempty"`
 	Promoted               bool                    `json:"promoted,omitempty"`
 	TemplateID             string                  `json:"template_id,omitempty"`
 	ContentSHA256          string                  `json:"content_sha256,omitempty"`
@@ -354,7 +358,7 @@ func promoteCatalogRuleForDirectScan(rule rulelib.Rule) (rulelib.Rule, error) {
 	}
 	analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
 	if err != nil {
-		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: not compatible with http-basic-v1: %w", rule.ID, err)
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: not compatible with http-basic-v1 or tcp-basic-v1: %w", rule.ID, err)
 	}
 	promoted := rule
 	promoted.Kind = "poc"
@@ -444,6 +448,13 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 				parts = append(parts, request.Method+" "+prefix+request.Path)
 			}
 		}
+	} else if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1 {
+		if analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template)); err == nil {
+			for _, req := range analysis.Plan.TCPRequests {
+				host := strings.Join(req.Hosts, ",")
+				parts = append(parts, fmt.Sprintf("TCP %s (%d input(s))", host, req.Inputs))
+			}
+		}
 	} else if rule.Kind == "poc" {
 		for _, request := range rule.Definition.Requests {
 			parts = append(parts, request.Method+" "+request.Path)
@@ -497,6 +508,7 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 	}
 	if rule.Nuclei != nil {
 		item.Capabilities = rule.Nuclei.Capabilities
+		item.Protocols = rule.Nuclei.Protocols
 		item.DefaultDisabledReason = rule.Nuclei.DefaultDisabledReason
 		item.RuntimeReason = rule.Nuclei.RuntimeReason
 		item.CatalogOnly = rule.Nuclei.CatalogOnly
@@ -510,18 +522,37 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 			item.CVEs = extractNucleiCVEs(rule.Nuclei.Classification)
 		}
 		if rule.Engine == "nuclei" && rule.Kind == "poc" {
+			profile := rule.Nuclei.ExecutionProfile
+			if profile == "" {
+				profile = rule.Nuclei.CompatibleProfile
+			}
 			switch {
-			case rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic:
+			case profile == rulelib.NucleiExecutionProfileHTTPBasic:
+				item.CompatibleProfile = rulelib.NucleiExecutionProfileHTTPBasic
 				item.HTTPBasicCompatible = true
-				item.CompatibilityReason = "compatible"
-			case rule.Nuclei.CompatibleProfile == rulelib.NucleiExecutionProfileHTTPBasic:
-				item.HTTPBasicCompatible = true
-				item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+				item.Compatible = true
+				if rule.Nuclei.ExecutionProfile != "" {
+					item.CompatibilityReason = "compatible"
+				} else {
+					item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+				}
+			case profile == rulelib.NucleiExecutionProfileTCPBasicV1:
+				item.CompatibleProfile = rulelib.NucleiExecutionProfileTCPBasicV1
+				item.TCPBasicCompatible = true
+				item.Compatible = true
+				if rule.Nuclei.ExecutionProfile != "" {
+					item.CompatibilityReason = "compatible"
+				} else {
+					item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+				}
 			case rule.Nuclei.CompatibilityReason != "":
 				item.CompatibilityReason = rule.Nuclei.CompatibilityReason
 			case rule.Template != "":
-				if _, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template)); err == nil {
-					item.HTTPBasicCompatible = true
+				if analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template)); err == nil {
+					item.CompatibleProfile = analysis.Metadata.ExecutionProfile
+					item.HTTPBasicCompatible = analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic
+					item.TCPBasicCompatible = analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
+					item.Compatible = true
 					item.CompatibilityReason = "compatible"
 				} else {
 					item.CompatibilityReason = err.Error()
@@ -720,6 +751,17 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	executionProfile, err := libraryFilter(r.URL.Query().Get("execution_profile"), "execution_profile",
+		rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1, "native")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	protocol, err := libraryFilter(r.URL.Query().Get("protocol"), "protocol", "http", "tcp", "native")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if purposeClass != "" {
 		// Old libraries may predate purpose evidence. Fill it before count and
 		// page so the same filter cannot show a total that excludes its own rows.
@@ -744,13 +786,15 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)
 	 AND ($8='' OR lower(COALESCE(rule->>'severity','info'))=$8)
 	 AND ($9='' OR COALESCE(rule->'applies_to','[]'::jsonb)::text ILIKE '%'||$9||'%' OR COALESCE(rule->'definition'->>'product','') ILIKE '%'||$9||'%')
-	 AND ($10='' OR ($10='true' AND COALESCE(rule#>>'{nuclei,execution_profile}','')='http-basic-v1') OR ($10='false' AND COALESCE(rule#>>'{nuclei,execution_profile}','')<>'http-basic-v1'))`
+	 AND ($10='' OR ($10='true' AND COALESCE(rule#>>'{nuclei,execution_profile}','') IN ('http-basic-v1','tcp-basic-v1')) OR ($10='false' AND COALESCE(rule#>>'{nuclei,execution_profile}','') NOT IN ('http-basic-v1','tcp-basic-v1')))
+	 AND ($11='' OR ($11='native' AND rule->>'engine'='native') OR ($11<>'native' AND COALESCE(rule#>>'{nuclei,execution_profile}','')=$11))
+	 AND ($12='' OR ($12='native' AND rule->>'engine'='native') OR ($12='tcp' AND COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'tcp') OR ($12='http' AND (rule->>'engine'='native' OR COALESCE(rule#>>'{nuclei,execution_profile}','')='http-basic-v1' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'http')))`
 	var total int64
-	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible).Scan(&total); err != nil {
+	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible, executionProfile, protocol).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $11 OFFSET $12`, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible, limit, offset)
+	rows, err := s.db.Query(r.Context(), `SELECT rule,source_id`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $13 OFFSET $14`, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible, executionProfile, protocol, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
@@ -813,14 +857,16 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocHTTPBasicEnabledCount, pocNativeCount int64
+	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocHTTPBasicEnabledCount, pocTCPBasicCount, pocTCPBasicEnabledCount, pocNativeCount int64
 	if err = s.db.QueryRow(r.Context(), `SELECT
 		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE NOT (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
 		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
+		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='tcp-basic-v1'),
+		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='tcp-basic-v1'),
 		COUNT(*) FILTER (WHERE rule->>'engine'='native')
-		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocHTTPBasicEnabledCount, &pocNativeCount); err != nil {
+		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocHTTPBasicEnabledCount, &pocTCPBasicCount, &pocTCPBasicEnabledCount, &pocNativeCount); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
@@ -830,6 +876,8 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		"disabled":           pocDisabledCount,
 		"http_basic_v1":      pocHTTPBasicCount,
 		"http_basic_enabled": pocHTTPBasicEnabledCount,
+		"tcp_basic_v1":       pocTCPBasicCount,
+		"tcp_basic_enabled":  pocTCPBasicEnabledCount,
 		"native":             pocNativeCount,
 		"verification":       purposeCounts["verification"],
 		"discovery":          purposeCounts["discovery"],
@@ -907,13 +955,16 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		}
 		return nil
 	}
-	if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic {
+	if rule.Nuclei != nil && (rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic || rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1) {
 		if rule.Kind != "poc" {
-			return errors.New("http-basic-v1 rules must use poc kind")
+			return fmt.Errorf("%s rules must use poc kind", rule.Nuclei.ExecutionProfile)
 		}
 		parsed, err := rulelib.ParseNucleiOriginal(rule.Template)
 		if err != nil {
 			return err
+		}
+		if parsed.Nuclei == nil || parsed.Nuclei.ExecutionProfile != rule.Nuclei.ExecutionProfile {
+			return fmt.Errorf("template protocol does not match execution_profile %q", rule.Nuclei.ExecutionProfile)
 		}
 		rule.Purpose = "check"
 		rule.Nuclei = parsed.Nuclei
@@ -1434,12 +1485,15 @@ func (s *Server) importLibrary(w http.ResponseWriter, r *http.Request) {
 		switch request.ExecutionProfile {
 		case "", "legacy":
 			rule, err = rulelib.ParseNuclei(request.Content)
-		case rulelib.NucleiExecutionProfileHTTPBasic:
+		case rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1:
 			rule, err = rulelib.ParseNucleiOriginal(request.Content)
+			if err == nil && (rule.Nuclei == nil || rule.Nuclei.ExecutionProfile != request.ExecutionProfile) {
+				err = fmt.Errorf("template protocol does not match execution_profile %q", request.ExecutionProfile)
+			}
 		case rulelib.NucleiExecutionProfileFingerprint:
 			rule, err = rulelib.ParseNucleiFingerprint(request.Content)
 		default:
-			err = fmt.Errorf("execution_profile must be fingerprint-http-v1, http-basic-v1 or legacy")
+			err = fmt.Errorf("execution_profile must be fingerprint-http-v1, http-basic-v1, tcp-basic-v1 or legacy")
 		}
 		rules = []rulelib.Rule{rule}
 	default:

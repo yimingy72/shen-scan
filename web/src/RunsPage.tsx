@@ -125,7 +125,7 @@ export function RunsPage({
       render: (modes: string[], run: Run) => (
         <span className="tag-list">
           {modes.map(mode => (
-            <Tag key={mode}>{mode === 'port' ? '端口' : 'HTTP'}</Tag>
+            <Tag key={mode}>{mode === 'port' ? '端口' : mode === 'service' ? '服务探测' : 'HTTP'}</Tag>
           ))}
           {run.poc_enabled && (
             <Tag color={run.poc_dispatch_mode === 'direct' ? 'purple' : 'blue'}>

@@ -119,7 +119,8 @@ export function MergeFunnelStrip({
         <div>
           <b>{overview ? number(poc?.library_enabled || 0) : '—'}</b>
           <small>
-            已启用 / 兼容 {number(poc?.upstream_compatible_count ?? poc?.http_basic_enabled ?? 0)} · 待审 {number(poc?.upstream_catalog_total || 0)}
+            已启用 / 兼容 {number(poc?.upstream_compatible_count ?? ((poc?.http_basic_enabled ?? 0) + (poc?.tcp_basic_enabled ?? 0)))} · 待审 {number(poc?.upstream_catalog_total || 0)}
+            {(poc?.http_basic_enabled !== undefined || poc?.tcp_basic_enabled !== undefined) && ` · HTTP ${number(poc?.http_basic_enabled ?? 0)} / TCP ${number(poc?.tcp_basic_enabled ?? 0)}`}
           </small>
         </div>
       </div>

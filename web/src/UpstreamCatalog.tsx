@@ -24,6 +24,32 @@ const purposeClassLabels: Record<string, { label: string; color?: string }> = {
   invalid: { label: '无效模板', color: 'error' },
 }
 
+function isUpstreamRuleCompatible(rule: Pick<OriginalRule, 'http_basic_compatible' | 'tcp_basic_compatible' | 'compatible' | 'compatible_profile' | 'execution_profile' | 'nuclei'>) {
+  return Boolean(
+    rule.compatible ||
+    rule.http_basic_compatible ||
+    rule.tcp_basic_compatible ||
+    rule.compatible_profile === 'http-basic-v1' ||
+    rule.compatible_profile === 'tcp-basic-v1' ||
+    rule.execution_profile === 'http-basic-v1' ||
+    rule.execution_profile === 'tcp-basic-v1' ||
+    rule.nuclei?.compatible_profile === 'http-basic-v1' ||
+    rule.nuclei?.compatible_profile === 'tcp-basic-v1' ||
+    rule.nuclei?.execution_profile === 'http-basic-v1' ||
+    rule.nuclei?.execution_profile === 'tcp-basic-v1',
+  )
+}
+
+function upstreamRuleProfile(rule: Pick<OriginalRule, 'http_basic_compatible' | 'tcp_basic_compatible' | 'compatible_profile' | 'execution_profile' | 'nuclei'>) {
+  return (
+    rule.compatible_profile ||
+    rule.execution_profile ||
+    rule.nuclei?.compatible_profile ||
+    rule.nuclei?.execution_profile ||
+    (rule.tcp_basic_compatible ? 'tcp-basic-v1' : rule.http_basic_compatible ? 'http-basic-v1' : '')
+  )
+}
+
 export function NucleiUpstreamCatalogPanel({
   api,
   active = true,
@@ -41,6 +67,7 @@ export function NucleiUpstreamCatalogPanel({
   const [purposeClass, setPurposeClass] = useState('')
   const [severity, setSeverity] = useState('')
   const [compatible, setCompatible] = useState(mode === 'poc' ? 'true' : '')
+  const [execProfile, setExecProfile] = useState('')
   const [productDraft, setProductDraft] = useState('')
   const [draft, setDraft] = useState('')
   const query = useDebouncedValue(draft.trim())
@@ -60,6 +87,7 @@ export function NucleiUpstreamCatalogPanel({
     purpose_class: purposeClass,
     severity,
     compatible,
+    ...(execProfile ? { execution_profile: execProfile } : {}),
     product,
     ...(mode === 'poc' ? { exclude_kind: 'http' } : {}),
     limit: '50',
@@ -78,7 +106,7 @@ export function NucleiUpstreamCatalogPanel({
 
   useEffect(() => {
     setSelectedRows([])
-  }, [query, purpose, purposeClass, severity, compatible, product, page])
+  }, [query, purpose, purposeClass, severity, compatible, execProfile, product, page])
 
   const download = async () => {
     setBusy(true)
@@ -138,12 +166,13 @@ export function NucleiUpstreamCatalogPanel({
       {mode === 'all' && (
         <Select aria-label="上游规则用途" value={purpose} onChange={v => { setPurpose(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部用途' }, { value: 'discovery', label: '产品发现' }, { value: 'verification', label: '漏洞模板' }, { value: 'check', label: '其他检查' }]} />
       )}
-      <Select aria-label="兼容状态" value={compatible} onChange={v => { setCompatible(v); setPage(1) }} style={{ width: 155 }} options={[{ value: '', label: '全部兼容性' }, { value: 'true', label: 'http-basic-v1 兼容' }, { value: 'false', label: '暂不支持执行' }]} />
+      <Select aria-label="兼容状态" value={compatible} onChange={v => { setCompatible(v); setPage(1) }} style={{ width: 165 }} options={[{ value: '', label: '全部兼容性' }, { value: 'true', label: '兼容（HTTP / TCP）' }, { value: 'false', label: '暂不支持执行' }]} />
+      <Select aria-label="协议通道" value={execProfile} onChange={v => { setExecProfile(v); if (v) setCompatible('true'); setPage(1) }} style={{ width: 165 }} options={[{ value: '', label: '全部协议' }, { value: 'http-basic-v1', label: 'HTTP (http-basic-v1)' }, { value: 'tcp-basic-v1', label: 'TCP (tcp-basic-v1)' }]} />
       <Select aria-label="风险级别" value={severity} onChange={v => { setSeverity(v); setPage(1) }} style={{ width: 115 }} options={[{ value: '', label: '全部级别' }, ...Object.entries(severityNames).map(([value, label]) => ({ value, label }))]} />
       <Select aria-label="模板分类" value={purposeClass} onChange={v => { setPurposeClass(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部分类' }, ...(mode === 'all' ? [{ value: 'fingerprint', label: '产品识别' }] : []), { value: 'vulnerability', label: '漏洞检查' }, { value: 'mixed', label: '混合用途' }, { value: 'unknown', label: '用途未确认' }]} />
       <Input aria-label="筛选产品" placeholder="关联产品" value={productDraft} allowClear onChange={e => { setProductDraft(e.target.value); setPage(1) }} style={{ width: 130 }} />
       <Input.Search aria-label="搜索上游规则" placeholder="名称、ID、CVE、标签或路径" value={draft} onChange={e => setDraft(e.target.value)} onSearch={v => { setDraft(v.trim()); setPage(1) }} allowClear className="result-search" style={{ maxWidth: 260 }} />
-      {(purpose || purposeClass || severity || compatible || product || query) && <Button type="link" size="small" onClick={clearFilters}>清空</Button>}
+      {(purpose || purposeClass || severity || compatible || execProfile || product || query) && <Button type="link" size="small" onClick={() => { setExecProfile(''); clearFilters() }}>清空</Button>}
       <Button icon={<DownloadOutlined />} loading={busy} disabled={!data.data?.revision} onClick={() => void download()}>下载原库 ZIP</Button>
     </div>
     {!!selectedRows.length && (
@@ -164,7 +193,7 @@ export function NucleiUpstreamCatalogPanel({
         selectedRowKeys: selectedRows.map(r => r.id),
         onChange: (_, rows) => setSelectedRows(rows.filter(Boolean).slice(0, 100)),
         getCheckboxProps: r => ({
-          disabled: r.kind !== 'poc' || !r.http_basic_compatible || !r.applies_to?.length || !!r.promoted,
+          disabled: r.kind !== 'poc' || !isUpstreamRuleCompatible(r) || !r.applies_to?.length || !!r.promoted,
           'aria-label': `选择上游模板 ${r.name}`,
         }),
       }}
@@ -204,19 +233,25 @@ export function NucleiUpstreamCatalogPanel({
           ) : <span className="muted">未声明（审核时指定）</span>,
         },
         {
-          title: 'http-basic-v1 兼容性', key: 'compat', width: 185, render: (_, rule) => (
-            rule.kind === 'http' ? (
+          title: '协议 / 兼容性', key: 'compat', width: 205, render: (_, rule) => {
+            const prof = upstreamRuleProfile(rule)
+            const compat = isUpstreamRuleCompatible(rule)
+            const isTCP = prof === 'tcp-basic-v1'
+            return rule.kind === 'http' ? (
               <Tag color="cyan">HTTP 指纹模板（隔离）</Tag>
-            ) : rule.http_basic_compatible ? (
-              <Tooltip title={rule.applies_to?.length ? '符合静态只读子集，可安全入库执行' : '模板语法兼容，需在审核弹窗绑定产品后入库'}>
-                <Tag color="success" icon={<CheckCircleOutlined />}>兼容 · 可审核入库</Tag>
-              </Tooltip>
+            ) : compat ? (
+              <Space size={4}>
+                <Tag color={isTCP ? 'purple' : 'cyan'}>{isTCP ? 'TCP' : 'HTTP'}</Tag>
+                <Tooltip title={rule.applies_to?.length ? `符合 ${prof} 静态只读子集，可安全入库执行` : '模板语法兼容，需在审核弹窗绑定产品后入库'}>
+                  <Tag color="success" icon={<CheckCircleOutlined />}>兼容 · 可审核入库</Tag>
+                </Tooltip>
+              </Space>
             ) : (
-              <Tooltip title={rule.compatibility_reason || rule.runtime_reason || '超出 http-basic-v1 静态只读范围'}>
+              <Tooltip title={rule.compatibility_reason || rule.runtime_reason || '超出 http-basic-v1 / tcp-basic-v1 静态只读范围'}>
                 <Tag>不支持 · 仅目录</Tag>
               </Tooltip>
             )
-          ),
+          },
         },
         {
           title: '状态', key: 'policy', width: 120, render: (_, rule) => (
@@ -227,10 +262,10 @@ export function NucleiUpstreamCatalogPanel({
           title: '操作', key: 'detail', width: 230, render: (_, rule) => (
             <Space size={4}>
               <Button type="link" size="small" onClick={() => setSelected(rule.id)}>预览与审核</Button>
-              {rule.kind === 'poc' && rule.http_basic_compatible && onQuickScan && (
+              {rule.kind === 'poc' && isUpstreamRuleCompatible(rule) && onQuickScan && (
                 <Button type="link" size="small" onClick={() => onQuickScan(rule.id, rule)}>单漏洞检测</Button>
               )}
-              {rule.kind === 'poc' && rule.http_basic_compatible && !rule.promoted && (
+              {rule.kind === 'poc' && isUpstreamRuleCompatible(rule) && !rule.promoted && (
                 <Tooltip title={rule.applies_to?.length ? '直接加入并启用该 PoC 模板' : '缺少产品绑定，请点击“预览与审核”指定关联产品'}>
                   <Button
                     type="link"
@@ -272,7 +307,7 @@ export function NucleiUpstreamCatalogPanel({
             {detail.data.kind === 'http' && detail.data.nuclei?.execution_profile === 'fingerprint-http-v1' && (
               <Button icon={<ImportOutlined />} loading={promoting} onClick={() => void importFingerprint()}>导入 HTTP 指纹库</Button>
             )}
-            {detail.data.kind === 'poc' && detail.data.http_basic_compatible && !detail.data.promoted && (
+            {detail.data.kind === 'poc' && isUpstreamRuleCompatible(detail.data) && !detail.data.promoted && (
               <>
                 <Button
                   icon={<ImportOutlined />}
@@ -297,26 +332,37 @@ export function NucleiUpstreamCatalogPanel({
           </Space>
         </div>
         <div className="compact-note mono">{detail.data.upstream?.path} · SHA-256 {detail.data.upstream?.sha256?.slice(0, 16)}…</div>
-        {detail.data.kind === 'poc' && (
-          <Alert
-            className="inline-alert"
-            showIcon
-            type={detail.data.http_basic_compatible ? 'success' : 'warning'}
-            title={detail.data.http_basic_compatible ? 'http-basic-v1 兼容性校验通过（GET/HEAD、≤3 静态同源请求）' : '该模板超出 http-basic-v1 静态只读范围，仅保留目录浏览'}
-            description={detail.data.http_basic_compatible ? (detail.data.execution_risk_flags?.length ? `风险标记：${detail.data.execution_risk_flags.join(', ')}（入库后需显式手动指定或复核）` : '无高危执行标记；入库并启用后可按指纹精准匹配执行') : (detail.data.compatibility_reason || detail.data.runtime_reason)}
-          />
-        )}
-        {detail.data.kind === 'poc' && detail.data.http_basic_compatible && !detail.data.promoted && (
+        {detail.data.kind === 'poc' && (() => {
+          const compat = isUpstreamRuleCompatible(detail.data)
+          const prof = upstreamRuleProfile(detail.data)
+          const isTCP = prof === 'tcp-basic-v1'
+          return (
+            <Alert
+              className="inline-alert"
+              showIcon
+              type={compat ? 'success' : 'warning'}
+              title={
+                compat
+                  ? isTCP
+                    ? 'tcp-basic-v1 兼容性校验通过（静态只读 TCP/Network 探测，受控代理执行）'
+                    : 'http-basic-v1 兼容性校验通过（GET/HEAD、≤3 静态同源请求）'
+                  : '该模板超出 http-basic-v1 / tcp-basic-v1 静态只读范围，仅保留目录浏览'
+              }
+              description={compat ? (detail.data.execution_risk_flags?.length ? `风险标记：${detail.data.execution_risk_flags.join(', ')}（入库后需显式手动指定或复核）` : '无高危执行标记；入库并启用后可按指纹精准匹配执行') : (detail.data.compatibility_reason || detail.data.runtime_reason)}
+            />
+          )
+        })()}
+        {detail.data.kind === 'poc' && isUpstreamRuleCompatible(detail.data) && !detail.data.promoted && (
           <div className="fp-provenance-box" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <strong>关联产品绑定（applies_to，必填）</strong>
-              <span className="muted">PoC 仅对命中对应产品的 HTTP 资产派发，绝不无条件遍历目标</span>
+              <span className="muted">PoC 仅对命中对应产品的 HTTP / 端口服务资产派发，绝不无条件遍历目标</span>
             </div>
             <Select
               mode="tags"
               tokenSeparators={[',']}
               aria-label="绑定关联产品"
-              placeholder="输入或确认产品名，例如 minio、nacos、grafana"
+              placeholder="输入或确认产品名，例如 ssh、redis、mysql、minio、grafana"
               value={promoteProducts}
               onChange={vals => setPromoteProducts(vals.map(v => v.trim()).filter(Boolean))}
               style={{ width: '100%' }}

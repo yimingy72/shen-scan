@@ -110,11 +110,23 @@ function EvidenceContent({
     : a.kind === 'poc'
       ? [
           { key: 'time', label: '观测时间', children: formatTime(a.observed_at), span: 1 },
-          { key: 'engine', label: '执行引擎', children: a.engine === 'nuclei' ? `Nuclei${a.engine_version ? ` v${a.engine_version}` : ''}` : '原生只读检查', span: 1 },
+          {
+            key: 'engine',
+            label: '协议 / 执行引擎',
+            children: (
+              <Space size={6}>
+                <Tag color={a.protocol?.toLowerCase() === 'tcp' || a.execution_profile === 'tcp-basic-v1' ? 'purple' : 'cyan'}>
+                  {a.protocol?.toLowerCase() === 'tcp' || a.execution_profile === 'tcp-basic-v1' ? 'TCP' : 'HTTP'}
+                </Tag>
+                <span>{a.engine === 'nuclei' ? `Nuclei${a.engine_version ? ` v${a.engine_version}` : ''}` : '原生只读检查'}</span>
+              </Space>
+            ),
+            span: 1,
+          },
           { key: 'rule', label: '检查规则', children: `${a.rule_name || a.rule_id} · v${a.rule_revision}`, span: 1 },
           { key: 'template_id', label: '模板 ID', children: <CopyValue value={a.template_id || a.rule_id || '—'} />, span: 1 },
           { key: 'purpose', label: '检查类型', children: <RulePurpose value={a.purpose} />, span: 1 },
-          { key: 'host', label: '目标 Host', children: a.host ? <span className="mono">{a.host}</span> : '—', span: 1 },
+          { key: 'host', label: '命中目标', children: a.matched_at || a.host ? <CopyValue value={a.matched_at || a.host || ''} /> : '—', span: 1 },
           { key: 'trigger', label: '触发依据', children: `${a.matched_products?.join(' / ') || a.matched_product || '未绑定产品'} · ${triggerLabel(a.trigger_reason)}`, span: 2 },
           ...(a.matcher_name ? [{ key: 'matcher', label: '匹配器', children: <span className="mono">{a.matcher_name}</span>, span: a.content_sha256 ? 1 : 2 }] : []),
           ...(a.content_sha256 ? [{ key: 'sha', label: '模板摘要', children: <span className="mono">{a.content_sha256.slice(0, 16)}…</span>, span: a.matcher_name ? 1 : 2 }] : []),

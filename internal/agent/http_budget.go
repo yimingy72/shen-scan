@@ -62,6 +62,7 @@ type httpTaskBudget struct {
 	batchSupported      bool
 	key                 httpPermitKey
 	slots               []httpPermitSlot
+	tcpFetchLast        time.Time
 }
 
 func (a *Agent) withHTTPBudget(ctx context.Context, task Task) context.Context {
@@ -100,6 +101,73 @@ func finishHTTPFetchBudget(ctx context.Context, runErr *error) {
 func admitHTTPRequest(ctx context.Context, ip, host, port string) error {
 	_, err := admitHTTPPermit(ctx, ip, host, port)
 	return err
+}
+
+// admitTCPConnection admits a single outbound TCP PoC dial against the target IP.
+// Unlike HTTP transport probes, TCP PoC traffic uses the loopback TCP proxy
+// rather than /fetch, so local-fetch-v1 runs still pace per IP via collaborative
+// ownership/fetch lanes (or per-budget IP interval when ownership v1 is unset)
+// without tripping "local-fetch task must send through /fetch".
+func admitTCPConnection(ctx context.Context, ip, host, port string) error {
+	budget, ok := ctx.Value(httpBudgetKey{}).(*httpTaskBudget)
+	if !ok || !budget.localFetch {
+		return admitHTTPRequest(ctx, ip, host, port)
+	}
+	parsed, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return fmt.Errorf("invalid TCP admission IP %q: %w", ip, err)
+	}
+	ip = parsed.Unmap().String()
+	number, err := strconv.Atoi(port)
+	if err != nil || number < 1 || number > 65535 {
+		return errors.New("invalid TCP admission port")
+	}
+	if budget.agent != nil {
+		releaseLocal, err := budget.agent.acquireHTTPTarget(ctx, ip)
+		if err != nil {
+			return err
+		}
+		defer releaseLocal()
+	}
+	var owner *httpOwner
+	if budget.agent != nil && budget.task.HTTPOwnershipVersion == 1 {
+		key := httpPermitKey{ip: ip, host: host, port: port}
+		ownerRelease, err := budget.agent.takeHTTPOwner(ctx, budget, key, false)
+		if err != nil {
+			return err
+		}
+		defer ownerRelease()
+		budget.agent.httpOwners.mu.Lock()
+		owner = budget.agent.httpOwners.ips[ip]
+		budget.agent.httpOwners.mu.Unlock()
+	}
+	if owner != nil {
+		done, err := budget.agent.httpFetches.beginSend(ctx, owner, budget.fetchRateProfile)
+		if err != nil {
+			return err
+		}
+		done(true)
+		return nil
+	}
+	select {
+	case budget.lock <- struct{}{}:
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+	defer func() { <-budget.lock }()
+	interval := time.Second / 10
+	if budget.fetchRateProfile == webevidence.HTTPRateFast {
+		interval = time.Second / 25
+	}
+	if !budget.tcpFetchLast.IsZero() {
+		if delay := time.Until(budget.tcpFetchLast.Add(interval)); delay > 0 {
+			if err := waitHTTPPermit(ctx, delay); err != nil {
+				return err
+			}
+		}
+	}
+	budget.tcpFetchLast = time.Now()
+	return nil
 }
 func admitHTTPPermit(ctx context.Context, ip, host, port string) (time.Time, error) {
 	return admitHTTPPermitMode(ctx, ip, host, port, true)
