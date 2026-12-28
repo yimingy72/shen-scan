@@ -59,6 +59,38 @@ func normalizeProduct(product string) string {
 		return "next.js"
 	case "aspnet", "asp net":
 		return "asp.net"
+	case "postgres", "postgresql":
+		return "postgresql"
+	case "microsoft ds", "cifs":
+		return "smb"
+	case "ms wbt server", "remote desktop":
+		return "rdp"
+	case "rfb":
+		return "vnc"
+	case "ms sql s", "mssql":
+		return "microsoft sql server"
+	case "ldaps", "openldap":
+		return "ldap"
+	case "smtps":
+		return "smtp"
+	case "pop3s":
+		return "pop3"
+	case "imaps":
+		return "imap"
+	case "mongo":
+		return "mongodb"
+	case "apache zookeeper":
+		return "zookeeper"
+	case "elastic", "elastic elasticsearch":
+		return "elasticsearch"
+	case "docker engine":
+		return "docker"
+	case "redis server":
+		return "redis"
+	case "openbsd openssh":
+		return "openssh"
+	case "oracle mysql":
+		return "mysql"
 	}
 	return product
 }

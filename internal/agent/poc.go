@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -87,6 +88,17 @@ func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) er
 	if err := rulelib.Validate(rule); err != nil {
 		return &TaskError{Reason: "invalid poc rule: " + err.Error(), Retryable: false}
 	}
+	if isTCPNucleiRule(rule) {
+		tcpHost, tcpPort, tcpURL, err := pocTCPEndpoint(payload.Endpoint)
+		if err != nil {
+			return &TaskError{Reason: "invalid tcp poc endpoint: " + err.Error(), Retryable: false}
+		}
+		obs := newTCPPoCObservation(payload.Endpoint, tcpHost, tcpPort, tcpURL, rule)
+		pocCtx, cancel := context.WithTimeout(ctx, maxNucleiPoCExecution)
+		obs = a.runNucleiTCPPoC(pocCtx, payload.Endpoint, tcpHost, tcpPort, rule, obs)
+		cancel()
+		return emitWithProducts(obs)
+	}
 	base, err := pocBaseURL(payload.Endpoint)
 	if isOriginalNucleiRule(rule) {
 		base, err = pocOriginalBaseURL(payload.Endpoint)
@@ -123,6 +135,49 @@ func pocBaseURL(ep Endpoint) (*url.URL, error) {
 
 func isOriginalNucleiRule(rule rulelib.Rule) bool {
 	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic
+}
+
+func isTCPNucleiRule(rule rulelib.Rule) bool {
+	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
+}
+
+func pocTCPEndpoint(ep Endpoint) (string, int, string, error) {
+	if ep.Port < 1 || ep.Port > 65535 {
+		return "", 0, "", fmt.Errorf("tcp port %d out of range", ep.Port)
+	}
+	if ep.IP != "" {
+		addr, err := netip.ParseAddr(strings.TrimSpace(ep.IP))
+		if err != nil {
+			return "", 0, "", fmt.Errorf("invalid endpoint ip %q", ep.IP)
+		}
+		ep.IP = addr.Unmap().String()
+	}
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(ep.Host), "."))
+	if host == "" {
+		host = ep.IP
+	}
+	if host == "" {
+		return "", 0, "", fmt.Errorf("tcp endpoint requires host or ip")
+	}
+	return host, ep.Port, "tcp://" + net.JoinHostPort(host, strconv.Itoa(ep.Port)), nil
+}
+
+func newTCPPoCObservation(ep Endpoint, host string, port int, tcpURL string, rule rulelib.Rule) Observation {
+	target := endpointTarget(ep)
+	if target == "" {
+		target = host
+	}
+	observation := Observation{
+		Kind: "poc", Target: target, IP: ep.IP, Port: port, Protocol: "tcp", URL: tcpURL,
+		RuleID: rule.ID, RuleName: rule.Name, RuleRevision: rule.Revision,
+		Engine: rule.Engine, Severity: rule.Severity,
+	}
+	if rule.Nuclei != nil {
+		observation.TemplateID = rule.Nuclei.TemplateID
+		observation.ExecutionProfile = rule.Nuclei.ExecutionProfile
+		observation.ContentSHA256 = rule.Nuclei.ContentSHA256
+	}
+	return observation
 }
 
 // pocOriginalBaseURL preserves the endpoint path because Nuclei's BaseURL is

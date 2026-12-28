@@ -169,7 +169,7 @@ func Assess(rule rulelib.Rule) Assessment {
 			return block(assessment, "runtime is unavailable: "+rule.Nuclei.RuntimeReason)
 		}
 		switch rule.Nuclei.ExecutionProfile {
-		case "", rulelib.NucleiExecutionProfileHTTPBasic:
+		case "", rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1:
 		case rulelib.NucleiExecutionProfileFingerprint:
 			return block(assessment, "fingerprint identification profile is not a PoC execution profile")
 		default:
@@ -196,8 +196,8 @@ func Assess(rule rulelib.Rule) Assessment {
 	}
 	purpose, err := Classify(rule)
 	if err != nil {
-		if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic {
-			return block(assessment, "purpose classification failed for http-basic-v1: "+err.Error())
+		if rule.Nuclei != nil && (rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic || rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1) {
+			return block(assessment, "purpose classification failed for "+rule.Nuclei.ExecutionProfile+": "+err.Error())
 		}
 		// Legacy normalized templates can contain shapes the original-YAML
 		// classifier rejects. Never infer a vulnerability: keep them manual.

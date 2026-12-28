@@ -11,7 +11,14 @@ export function findingEvidence(value = '') {
   return marker < 0 ? { summary: value, jsonl: '' } : { summary: value.slice(0, marker), jsonl: value.slice(marker + 9) }
 }
 export function triggerLabel(reason = '') {
-  const labels: Record<string, string> = { http_technology: 'HTTP 指纹匹配', service_product: '端口产品匹配', explicit_unbound_rule: '手动选择通用检查', legacy_all_enabled: '历史任务规则策略' }
+  const labels: Record<string, string> = {
+    http_technology: 'HTTP 指纹匹配',
+    service_product: '端口产品匹配',
+    service_fingerprint_match: '端口服务指纹匹配',
+    explicit_direct_rule: '定向指定规则',
+    explicit_unbound_rule: '手动选择通用检查',
+    legacy_all_enabled: '历史任务规则策略',
+  }
   return reason.split('+').map(value => labels[value] || value).join(' + ')
 }
 export function FindingStatus({ value, purpose }: { value?: string; purpose?: string }) {
@@ -66,11 +73,24 @@ export function FindingsTable({ api, runId, polling, openEvidence }: { api: ApiC
 
   const columns = [
     { title: '检查项 / 模板', key: 'rule', width: 265, render: (_: unknown, a: Asset) => <div className="name-cell"><button className="text-link strong" onClick={() => openEvidence(a.id, ids)}>{a.rule_name || a.rule_id || '未知规则'}</button><span><RulePurpose value={a.purpose} /></span><span className="cell-secondary mono">{a.template_id || a.rule_id} · v{a.rule_revision}</span></div> },
-    { title: '命中 URL / 目标', key: 'url', width: 280, render: (_: unknown, a: Asset) => <div className="name-cell"><span className="mono line-clamp">{a.matched_at || a.url || a.target}</span><span className="cell-secondary mono">来源 {a.source_target || a.target}</span></div> },
+    { title: '命中目标', key: 'url', width: 280, render: (_: unknown, a: Asset) => <div className="name-cell"><span className="mono line-clamp">{a.matched_at || a.url || (a.ip && a.port ? `${a.ip}:${a.port}` : a.target)}</span><span className="cell-secondary mono">来源 {a.source_target || a.target}</span></div> },
     { title: '关联产品', key: 'product', width: 145, render: (_: unknown, a: Asset) => <span className="tag-list">{a.matched_products?.length ? a.matched_products.slice(0, 2).map(p => <Tag key={p} color="blue">{p}</Tag>) : a.matched_product ? <Tag color="blue">{a.matched_product}</Tag> : <span className="muted">—</span>}</span> },
     { title: '级别', dataIndex: 'severity', width: 75, render: (v: string) => <Severity value={v} /> },
     { title: '状态', dataIndex: 'finding_status', width: 90, render: (v: string, a: Asset) => <FindingStatus value={v} purpose={a.purpose} /> },
-    { title: '引擎', dataIndex: 'engine', width: 80, render: (v: string) => <Tag>{v === 'nuclei' ? 'Nuclei' : '原生'}</Tag> },
+    {
+      title: '协议 / 引擎',
+      key: 'engine',
+      width: 120,
+      render: (_: unknown, a: Asset) => {
+        const isTCP = a.protocol?.toLowerCase() === 'tcp' || a.execution_profile === 'tcp-basic-v1'
+        return (
+          <Space size={4}>
+            <Tag color={isTCP ? 'purple' : 'cyan'}>{isTCP ? 'TCP' : 'HTTP'}</Tag>
+            <Tag>{a.engine === 'nuclei' ? 'Nuclei' : '原生'}</Tag>
+          </Space>
+        )
+      },
+    },
     { title: '依据 / 匹配详情', key: 'evidence', width: 245, render: (_: unknown, a: Asset) => <div className="name-cell"><Tooltip title={a.error || findingEvidence(a.evidence).summary}><span className={`line-clamp ${a.error ? 'error-text' : 'muted'}`}>{a.error || findingEvidence(a.evidence).summary || '—'}</span></Tooltip>{(a.matcher_name || a.trigger_reason) && <span className="cell-secondary line-clamp">{[a.matcher_name ? `Matcher: ${a.matcher_name}` : '', a.trigger_reason ? triggerLabel(a.trigger_reason) : ''].filter(Boolean).join(' · ')}</span>}</div> },
     { title: '', key: 'details', width: 65, render: (_: unknown, a: Asset) => <Button size="small" type="link" onClick={() => openEvidence(a.id, ids)}>详情</Button> },
   ]

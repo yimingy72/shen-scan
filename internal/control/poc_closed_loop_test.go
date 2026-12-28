@@ -324,8 +324,8 @@ http:
 }
 
 func TestConverterVersionAndDeterministicDedupSQL(t *testing.T) {
-	if rulesource.ConverterVersion != "7" {
-		t.Fatalf("ConverterVersion=%q, want 7 after Nuclei catalog metadata changes", rulesource.ConverterVersion)
+	if rulesource.ConverterVersion != "8" {
+		t.Fatalf("ConverterVersion=%q, want 8 after Nuclei TCP catalog metadata changes", rulesource.ConverterVersion)
 	}
 	if strings.Contains(runAssetStatsLateral, "row_number() OVER()") {
 		t.Fatalf("runAssetStatsLateral must not use unordered row_number() OVER()")

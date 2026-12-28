@@ -60,6 +60,8 @@ export type LibraryPageData = {
     disabled: number
     http_basic_v1: number
     http_basic_enabled?: number
+    tcp_basic_v1?: number
+    tcp_basic_enabled?: number
     native: number
     verification: number
     discovery: number
@@ -716,7 +718,7 @@ export function LibraryPage({
 }: {
   api: ApiClient
   active?: boolean
-  onQuickVulnScan?: (ruleId: string) => void
+  onQuickVulnScan?: (ruleId: string, rule?: LibraryRule) => void
 }) {
   const { message, modal } = App.useApp()
   const pageVisible = usePageVisible()
@@ -734,6 +736,7 @@ export function LibraryPage({
   const productFilter = useDeferredValue(useDebouncedValue(productDraft.trim()))
   const [enabled, setEnabled] = useState('')
   const [engine, setEngine] = useState('')
+  const [pocProtocol, setPocProtocol] = useState('')
   const [capability, setCapability] = useState('')
   const [execMode, setExecMode] = useState('')
   const [dedup, setDedup] = useState('unique')
@@ -794,7 +797,8 @@ export function LibraryPage({
           purpose: kind === 'poc' ? purpose : '',
           severity: kind === 'poc' ? severity : '',
           product: kind === 'poc' ? productFilter : '',
-          engine: kind !== 'port' ? engine : '',
+          engine: kind === 'poc' && pocProtocol === 'native' ? 'native' : kind !== 'port' ? engine : '',
+          ...(kind === 'poc' && (pocProtocol === 'http-basic-v1' || pocProtocol === 'tcp-basic-v1') ? { execution_profile: pocProtocol } : {}),
           limit: '50',
           offset: String((page - 1) * 50),
         })
@@ -1203,17 +1207,21 @@ export function LibraryPage({
     ...(kind === 'poc'
       ? [
           {
-            title: '引擎 / 级别',
+            title: '协议 / 引擎 / 级别',
             key: 'engine',
-            width: 165,
+            width: 195,
             render: (_: unknown, r: LibraryRule) => {
-              const execProfile = r.execution_profile || r.nuclei?.execution_profile
+              const execProfile = r.execution_profile || r.nuclei?.execution_profile || r.compatible_profile
               const templateID = r.template_id || r.nuclei?.template_id
+              const isTCP = execProfile === 'tcp-basic-v1' || r.tcp_basic_compatible
               return (
                 <Space size={4}>
-                  <Tooltip title={execProfile === 'http-basic-v1' && templateID ? `原始 YAML · ${templateID}` : undefined}>
-                    <Tag color={execProfile === 'http-basic-v1' ? 'geekblue' : undefined}>
-                      {r.engine === 'nuclei' ? (execProfile === 'http-basic-v1' ? 'Nuclei 原文' : 'Nuclei') : '原生'}
+                  {kind === 'poc' && (
+                    <Tag color={isTCP ? 'purple' : 'cyan'}>{isTCP ? 'TCP' : 'HTTP'}</Tag>
+                  )}
+                  <Tooltip title={execProfile && templateID ? `原始 YAML · ${templateID}` : undefined}>
+                    <Tag color={isTCP ? 'purple' : execProfile === 'http-basic-v1' ? 'geekblue' : undefined}>
+                      {r.engine === 'nuclei' ? (isTCP ? 'Nuclei TCP' : execProfile === 'http-basic-v1' ? 'Nuclei 原文' : 'Nuclei') : '原生'}
                     </Tag>
                   </Tooltip>
                   <Severity value={r.severity} />
@@ -1290,8 +1298,8 @@ export function LibraryPage({
           </Button>
         ) : (
           <Space size={2}>
-            {kind === 'poc' && onQuickVulnScan && r.http_basic_compatible !== false && (
-              <Button type="link" size="small" onClick={() => onQuickVulnScan(r.id)}>
+            {kind === 'poc' && onQuickVulnScan && r.compatible !== false && (r.http_basic_compatible !== false || r.tcp_basic_compatible === true || (r.execution_profile || r.nuclei?.execution_profile) === 'tcp-basic-v1') && (
+              <Button type="link" size="small" onClick={() => onQuickVulnScan(r.id, r)}>
                 单漏洞检测
               </Button>
             )}
@@ -1328,6 +1336,7 @@ export function LibraryPage({
     execMode ||
     (kind === 'http' && dedup !== 'unique') ||
     localState ||
+    pocProtocol ||
     (kind === 'poc' && pocView !== 'all')
   )
 
@@ -1499,7 +1508,7 @@ export function LibraryPage({
               active={active}
               mode="poc"
               onPromoted={reloadAll}
-              onQuickScan={ruleId => onQuickVulnScan?.(ruleId)}
+              onQuickScan={(ruleId, rule) => onQuickVulnScan?.(ruleId, rule as LibraryRule | undefined)}
             />
           </Suspense>
         ) : (
@@ -1651,10 +1660,28 @@ export function LibraryPage({
                 ]}
               />
               <Select
+                aria-label="PoC 协议"
+                value={pocProtocol}
+                onChange={v => {
+                  setPocProtocol(v)
+                  if (v === 'native') setEngine('native')
+                  else if (engine === 'native') setEngine('')
+                  setPage(1)
+                }}
+                options={[
+                  { value: '', label: '全部协议' },
+                  { value: 'http-basic-v1', label: 'HTTP (http-basic-v1)' },
+                  { value: 'tcp-basic-v1', label: 'TCP (tcp-basic-v1)' },
+                  { value: 'native', label: '内置原生' },
+                ]}
+                style={{ width: 165 }}
+              />
+              <Select
                 aria-label="PoC 引擎"
                 value={engine}
                 onChange={v => {
                   setEngine(v)
+                  if (v !== 'native' && pocProtocol === 'native') setPocProtocol('')
                   setPage(1)
                 }}
                 options={[
@@ -1731,6 +1758,7 @@ export function LibraryPage({
                 setLocalState('')
                 setSeverity('')
                 setProductDraft('')
+                setPocProtocol('')
                 if (kind === 'poc') setPocView('all')
                 setPage(1)
               }}

@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +31,10 @@ const (
 
 var nucleiVersionPattern = regexp.MustCompile(`Nuclei Engine Version:\s*v?([0-9]+\.[0-9]+\.[0-9]+)`)
 
-const nucleiSingleResponseProfile = "nuclei-3.11.1-single-http-response-v1"
+const (
+	nucleiSingleResponseProfile = "nuclei-3.11.1-single-http-response-v1"
+	nucleiTCPResponseProfile    = "nuclei-3.11.1-tcp-response-v1"
+)
 
 func (a *Agent) supportsNucleiOriginal() bool {
 	a.nucleiOriginalOnce.Do(func() {
@@ -259,6 +264,329 @@ func (a *Agent) runNucleiPoC(ctx context.Context, ep Endpoint, baseURL *url.URL,
 		return nucleiError(obs, "read nuclei error log: "+readErr.Error(), proxy)
 	}
 	return nucleiOutcome(obs, rule, expectedTemplateID, stdout.Bytes(), proxy, negativeBody)
+}
+
+func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost string, targetPort int, rule rulelib.Rule, obs Observation) Observation {
+	analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
+	if err != nil {
+		return pocError(obs, "original tcp nuclei template failed compatibility validation: "+err.Error())
+	}
+	if rule.Nuclei == nil || rule.Nuclei.TemplateID != analysis.Plan.TemplateID ||
+		rule.Nuclei.ContentSHA256 != analysis.Plan.ContentSHA256 || rule.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileTCPBasicV1 {
+		return pocError(obs, "original tcp nuclei metadata does not match the dispatched template")
+	}
+	templateBytes := []byte(rule.Template)
+	expectedTemplateID := analysis.Plan.TemplateID
+	negativeBody := analysis.Plan.HasNegativeBodyMatcher
+	binary, err := exec.LookPath(a.cfg.NucleiBinary)
+	if err != nil {
+		return pocError(obs, fmt.Sprintf("nuclei executable %q was not found", a.cfg.NucleiBinary))
+	}
+	binary, err = filepath.Abs(binary)
+	if err != nil {
+		return pocError(obs, "resolve nuclei executable: "+err.Error())
+	}
+	_ = a.supportsNucleiOriginal()
+	obs.EngineVersion = a.nucleiEngineVersion
+	if obs.EngineVersion == "3.11.1" && analysis.Metadata.RequestCount != nil && *analysis.Metadata.RequestCount == 1 {
+		obs.EvidenceProfile = nucleiTCPResponseProfile
+	}
+	digest := sha256.Sum256(templateBytes)
+	obs.ContentSHA256 = fmt.Sprintf("%x", digest[:])
+	workDir, err := os.MkdirTemp("", "scanplatform-nuclei-tcp-")
+	if err != nil {
+		return pocError(obs, "create nuclei workspace: "+err.Error())
+	}
+	defer os.RemoveAll(workDir)
+	for _, dir := range []string{"home", "config", "cache", "templates", "tmp"} {
+		if err := os.Mkdir(filepath.Join(workDir, dir), 0o700); err != nil {
+			return pocError(obs, "prepare nuclei workspace: "+err.Error())
+		}
+	}
+	templatePath := filepath.Join(workDir, "template.yaml")
+	if err := os.WriteFile(templatePath, templateBytes, 0o400); err != nil {
+		return pocError(obs, "write tcp nuclei template: "+err.Error())
+	}
+	written, err := os.ReadFile(templatePath)
+	if err != nil {
+		return pocError(obs, "read back tcp nuclei template: "+err.Error())
+	}
+	readDigest := sha256.Sum256(written)
+	if fmt.Sprintf("%x", readDigest[:]) != rule.Nuclei.ContentSHA256 {
+		return pocError(obs, "nuclei tcp template digest changed before execution")
+	}
+	errorLog := filepath.Join(workDir, "errors.log")
+
+	dialTarget := ep.IP
+	if dialTarget == "" {
+		dialTarget = targetHost
+	}
+	tcpProxy, err := startTCPScopeProxy(ctx, dialTarget, targetPort, func(bCtx context.Context, ip string, port int) error {
+		return admitHTTPRequest(bCtx, ip, targetHost, strconv.Itoa(port))
+	}, tcpScopeProxyOptions{
+		Policy:     a.policy,
+		TargetHost: targetHost,
+	})
+	if err != nil {
+		return pocError(obs, "start tcp nuclei scope proxy: "+err.Error())
+	}
+	defer tcpProxy.Close()
+	if obs.IP == "" {
+		obs.IP = tcpProxy.TargetIP()
+	}
+
+	realHostPort := net.JoinHostPort(targetHost, strconv.Itoa(targetPort))
+	args := []string{
+		"-target", tcpProxy.Addr(), "-templates", templatePath, "-type", "tcp",
+		"-jsonl", "-silent", "-no-color", "-matcher-status", "-include-rr",
+		"-disable-update-check", "-no-interactsh", "-no-httpx", "-no-stdin",
+		"-auth=false",
+		"-rate-limit", "3", "-bulk-size", "1", "-concurrency", "1", "-payload-concurrency", "1",
+		"-retries", "0", "-timeout", "30", "-response-size-read", "1048576", "-response-size-save", "196608",
+		"-error-log", errorLog,
+	}
+	cmd := exec.Command(binary, args...)
+	setProcessGroup(cmd)
+	cmd.Dir = workDir
+	cmd.Env = nucleiEnvironment(workDir)
+	stdout := &boundedCapture{limit: maxNucleiOutput}
+	stderr := &stderrTail{limit: 64 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Start(); err != nil {
+		return nucleiTCPError(obs, "start tcp nuclei: "+err.Error(), tcpProxy, realHostPort)
+	}
+	releaseProcess := a.resources.trackTool(toolNuclei, cmd.Process.Pid)
+	defer releaseProcess()
+	waitDone := make(chan error, 1)
+	go func() { err := cmd.Wait(); releaseProcess(); waitDone <- err }()
+	var waitErr error
+	select {
+	case <-ctx.Done():
+		killProcessGroup(cmd.Process)
+		waitErr = <-waitDone
+		_ = waitErr
+		waitErr = context.Cause(ctx)
+	case waitErr = <-waitDone:
+	}
+	if waitErr != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail == "" {
+			detail = waitErr.Error()
+		}
+		return nucleiTCPError(obs, "tcp nuclei execution failed: "+detail, tcpProxy, realHostPort)
+	}
+	if stdout.overflow {
+		return nucleiTCPError(obs, fmt.Sprintf("nuclei JSONL exceeded %d bytes", maxNucleiOutput), tcpProxy, realHostPort)
+	}
+	if scopeErr := tcpProxy.Err(); scopeErr != nil {
+		return nucleiTCPError(obs, "tcp nuclei scope proxy: "+scopeErr.Error(), tcpProxy, realHostPort)
+	}
+	if data, readErr := os.ReadFile(errorLog); readErr == nil && strings.TrimSpace(string(data)) != "" {
+		message, _ := truncateBytes(data, 64<<10)
+		return nucleiTCPError(obs, "nuclei tcp request error: "+strings.TrimSpace(message), tcpProxy, realHostPort)
+	} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return nucleiTCPError(obs, "read nuclei error log: "+readErr.Error(), tcpProxy, realHostPort)
+	}
+	return nucleiTCPOutcome(obs, expectedTemplateID, stdout.Bytes(), tcpProxy, targetHost, targetPort, negativeBody)
+}
+
+func sanitizeTCPProxyText(value string, proxyAddr string, realHostPort string, targetHost string, realTargetIsLoopback bool) string {
+	if value == "" {
+		return ""
+	}
+	out := strings.ReplaceAll(value, proxyAddr, realHostPort)
+	if !realTargetIsLoopback || (targetHost != "" && targetHost != "127.0.0.1") {
+		if _, port, err := net.SplitHostPort(proxyAddr); err == nil && port != "" {
+			out = strings.ReplaceAll(out, "127.0.0.1:"+port, realHostPort)
+		}
+		out = strings.ReplaceAll(out, "127.0.0.1", targetHost)
+	}
+	return out
+}
+
+func nucleiTCPError(obs Observation, message string, tcpProxy *tcpScopeProxy, realHostPort string) Observation {
+	realLoopback := tcpProxy.TargetIP() == "127.0.0.1"
+	proxyAddr := tcpProxy.Addr()
+	targetHost, _, _ := net.SplitHostPort(realHostPort)
+	if obs.RequestRaw == "" && obs.ResponseRaw == "" {
+		req, resp := tcpProxy.Evidence()
+		obs.RequestRaw = sanitizeTCPProxyText(req, proxyAddr, realHostPort, targetHost, realLoopback)
+		obs.ResponseRaw = sanitizeTCPProxyText(resp, proxyAddr, realHostPort, targetHost, realLoopback)
+	}
+	obs.Truncated = obs.Truncated || tcpProxy.Truncated()
+	return pocError(obs, sanitizeTCPProxyText(message, proxyAddr, realHostPort, targetHost, realLoopback))
+}
+
+func tcpResultAllowed(matchedAt, host, proxyAddr, realHostPort string) bool {
+	realHost, _, _ := net.SplitHostPort(realHostPort)
+	check := func(v string) bool {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return true
+		}
+		v = strings.TrimPrefix(v, "tcp://")
+		v = strings.TrimPrefix(v, "tls://")
+		return strings.EqualFold(v, proxyAddr) ||
+			strings.EqualFold(v, realHostPort) ||
+			strings.EqualFold(v, realHost) ||
+			v == "127.0.0.1"
+	}
+	return check(matchedAt) && check(host)
+}
+
+func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte, tcpProxy *tcpScopeProxy, targetHost string, targetPort int, negativeBody bool) Observation {
+	realHostPort := net.JoinHostPort(targetHost, strconv.Itoa(targetPort))
+	proxyAddr := tcpProxy.Addr()
+	realLoopback := tcpProxy.TargetIP() == "127.0.0.1"
+	sanitize := func(s string) string {
+		return sanitizeTCPProxyText(s, proxyAddr, realHostPort, targetHost, realLoopback)
+	}
+
+	scanner := bufio.NewScanner(bytes.NewReader(output))
+	scanner.Buffer(make([]byte, 64<<10), maxNucleiLine)
+	matched, events, truncated := false, 0, false
+	completeResponses := true
+	var requests, responses bytes.Buffer
+	var jsonEvidence bytes.Buffer
+	var matchedAt, matchedHost string
+	var matcherNames []string
+	var extractedResults []string
+	seenMatcher := map[string]bool{}
+	seenExtracted := map[string]bool{}
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var event nucleiEvent
+		if err := json.Unmarshal(line, &event); err != nil {
+			return nucleiTCPError(obs, "invalid nuclei JSONL: "+err.Error(), tcpProxy, realHostPort)
+		}
+		if event.TemplateID != expectedTemplateID {
+			return nucleiTCPError(obs, fmt.Sprintf("nuclei returned unexpected template id %q", event.TemplateID), tcpProxy, realHostPort)
+		}
+		if event.Error != "" {
+			return nucleiTCPError(obs, "nuclei tcp request error: "+event.Error, tcpProxy, realHostPort)
+		}
+		if event.MatcherStatus == nil {
+			return nucleiTCPError(obs, "nuclei JSONL omitted matcher-status", tcpProxy, realHostPort)
+		}
+		if !tcpResultAllowed(event.MatchedAt, event.Host, proxyAddr, realHostPort) {
+			return nucleiTCPError(obs, fmt.Sprintf("nuclei returned out-of-scope tcp result matched-at=%q host=%q", event.MatchedAt, event.Host), tcpProxy, realHostPort)
+		}
+		normMatchedAt := sanitize(event.MatchedAt)
+		normHost := sanitize(event.Host)
+		normReq := sanitize(event.Request)
+		normResp := sanitize(event.Response)
+		if normResp == "" {
+			completeResponses = false
+		}
+		events++
+		if obs.Host == "" && normHost != "" {
+			obs.Host = normHost
+		}
+		if obs.MatchedAt == "" && normMatchedAt != "" {
+			obs.MatchedAt = normMatchedAt
+		}
+		if obs.RuleName == "" && event.Info != nil && strings.TrimSpace(event.Info.Name) != "" {
+			obs.RuleName = strings.TrimSpace(event.Info.Name)
+		}
+		if obs.Severity == "" && event.Info != nil && strings.TrimSpace(event.Info.Severity) != "" {
+			obs.Severity = strings.ToLower(strings.TrimSpace(event.Info.Severity))
+		}
+		if *event.MatcherStatus {
+			matched = true
+			if normMatchedAt != "" {
+				matchedAt = normMatchedAt
+			}
+			if normHost != "" {
+				matchedHost = normHost
+			}
+			if name := strings.TrimSpace(event.MatcherName); name != "" && !seenMatcher[name] {
+				seenMatcher[name] = true
+				matcherNames = append(matcherNames, name)
+			}
+			for _, value := range event.ExtractedResults {
+				if len(extractedResults) >= 16 {
+					break
+				}
+				value = sanitize(value)
+				if len(value) > 512 {
+					value = value[:512]
+				}
+				if value != "" && !seenExtracted[value] {
+					seenExtracted[value] = true
+					extractedResults = append(extractedResults, value)
+				}
+			}
+		}
+		appendBounded(&requests, normReq, maxRawRequest)
+		appendBounded(&responses, normResp, maxRawResponse)
+		appendBounded(&jsonEvidence, sanitize(string(line)), 32<<10)
+		truncated = truncated || len(event.Response) >= maxNucleiSavedResponse
+	}
+	if err := scanner.Err(); err != nil {
+		return nucleiTCPError(obs, "read nuclei JSONL: "+err.Error(), tcpProxy, realHostPort)
+	}
+	if tcpProxy.ConnCount() == 0 {
+		return pocError(obs, "nuclei completed without issuing a scoped tcp connection")
+	}
+	if events == 0 {
+		return nucleiTCPError(obs, "nuclei completed without a valid matcher-status event", tcpProxy, realHostPort)
+	}
+	if requests.Len() == 0 && responses.Len() == 0 {
+		proxyReq, proxyResp := tcpProxy.Evidence()
+		appendBounded(&requests, sanitize(proxyReq), maxRawRequest)
+		appendBounded(&responses, sanitize(proxyResp), maxRawResponse)
+	}
+	obs.RequestRaw, obs.ResponseRaw = requests.String(), responses.String()
+	obs.Truncated = truncated || requests.Len() >= maxRawRequest || responses.Len() >= maxRawResponse || tcpProxy.Truncated()
+	if obs.Truncated && negativeBody {
+		return nucleiTCPError(obs, "nuclei tcp response evidence was truncated; negative body matcher result is incomplete", tcpProxy, realHostPort)
+	}
+	if !matched && obs.Truncated {
+		return nucleiTCPError(obs, "nuclei tcp response evidence was truncated; negative result is incomplete", tcpProxy, realHostPort)
+	}
+	if matched {
+		obs.FindingStatus = "matched"
+		obs.Evidence = "nuclei tcp matcher status matched"
+		if matchedAt != "" {
+			obs.MatchedAt = matchedAt
+		} else {
+			obs.MatchedAt = realHostPort
+		}
+		if matchedHost != "" {
+			obs.Host = matchedHost
+		} else {
+			obs.Host = targetHost
+		}
+		if len(matcherNames) > 0 {
+			obs.MatcherName = strings.Join(matcherNames, ", ")
+		}
+		if len(extractedResults) > 0 {
+			obs.ExtractedResults = extractedResults
+		}
+	} else {
+		obs.CanProveNoMatch = obs.EvidenceProfile == nucleiTCPResponseProfile &&
+			obs.EngineVersion == "3.11.1" && obs.ContentSHA256 != "" && obs.ResponseRaw != "" && (completeResponses || tcpProxy.ConnCount() > 0)
+		if obs.Host == "" {
+			obs.Host = targetHost
+		}
+		if obs.MatchedAt == "" {
+			obs.MatchedAt = realHostPort
+		}
+		if !obs.CanProveNoMatch {
+			obs.FindingStatus = "incomplete"
+			obs.Evidence = "nuclei returned no match, but this tcp execution does not prove complete matcher coverage"
+			return obs
+		}
+		obs.FindingStatus = "not_matched"
+		obs.Evidence = "nuclei completed the scoped tcp probe; matchers did not match"
+	}
+	if jsonEvidence.Len() > 0 {
+		obs.Evidence += "; JSONL: " + jsonEvidence.String()
+	}
+	return obs
 }
 
 func nucleiError(obs Observation, message string, proxy *scopeProxy) Observation {

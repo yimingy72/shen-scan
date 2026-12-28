@@ -222,9 +222,9 @@ export function SendToScanModal({
       .then((overview) => {
         if (controller.signal.aborted) return
         const compatibleEnabled =
-          overview.poc_templates?.http_basic_enabled ??
-          overview.poc_templates?.library_enabled ??
-          0
+          overview.poc_templates?.http_basic_enabled !== undefined || overview.poc_templates?.tcp_basic_enabled !== undefined
+            ? (overview.poc_templates?.http_basic_enabled ?? 0) + (overview.poc_templates?.tcp_basic_enabled ?? 0)
+            : (overview.poc_templates?.library_enabled ?? 0)
         const totalEnabled = overview.poc_templates?.library_enabled ?? compatibleEnabled
         setPocOverview({ loading: false, compatibleEnabled, totalEnabled, error: '' })
       })
@@ -390,7 +390,7 @@ export function SendToScanModal({
     const nextModes = nextValues.filter((v): v is 'port' | 'http' => v === 'port' || v === 'http')
     setModesCustomized(true)
     setModes(nextModes)
-    if (!nextModes.includes('http')) {
+    if (nextModes.length === 0) {
       setPocEnabled(false)
       setPocRuleIds([])
     }
@@ -423,8 +423,8 @@ export function SendToScanModal({
             }
           : {}),
         ...(webOpts ? { web_scan_options: webOpts } : {}),
-        poc_enabled: httpEnabled && pocEnabled,
-        poc_rule_ids: httpEnabled && pocEnabled ? pocRuleIds : [],
+        poc_enabled: modes.length > 0 && pocEnabled,
+        poc_rule_ids: modes.length > 0 && pocEnabled ? pocRuleIds : [],
       }
       const created = await getApiClient().request<Run>('/runs', {
         method: 'POST',
@@ -778,7 +778,7 @@ export function SendToScanModal({
                   size="small"
                   aria-label="漏洞验证 (PoC)"
                   checked={pocEnabled}
-                  disabled={!hasHttpMode}
+                  disabled={modes.length === 0}
                   onChange={(checked) => {
                     setPocEnabled(checked)
                     if (!checked) setPocRuleIds([])
@@ -794,7 +794,7 @@ export function SendToScanModal({
                         pocOverview.totalEnabled !== pocOverview.compatibleEnabled
                           ? `（共 ${number(pocOverview.totalEnabled)} 条已启用）`
                           : ''
-                      }；仅对命中对应产品的 HTTP 资产精准派发`}
+                      }；仅对命中对应产品的 HTTP / 端口服务资产精准派发`}
               </div>
               {!pocOverview.loading && !pocOverview.error && pocOverview.compatibleEnabled === 0 && (
                 <Alert
@@ -804,7 +804,7 @@ export function SendToScanModal({
                   title="当前暂无已启用的可执行 PoC 模板"
                 />
               )}
-              {pocEnabled && hasHttpMode && (
+              {pocEnabled && modes.length > 0 && (
                 <>
                   <LoadError error={pocRules.error} />
                   <Select

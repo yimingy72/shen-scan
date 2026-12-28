@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"scanplatform/internal/fingerprintbundle"
 	"scanplatform/internal/pocpolicy"
+	"scanplatform/internal/rulelib"
 	"scanplatform/internal/webevidence"
 )
 
@@ -67,8 +68,8 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if request.POCEnabled && !contains(modes, "http") {
-		writeError(w, http.StatusBadRequest, "poc_enabled requires http mode")
+	if request.POCEnabled && !contains(modes, "http") && !contains(modes, "port") && !contains(modes, "service") {
+		writeError(w, http.StatusBadRequest, "poc_enabled requires http, port, or service mode")
 		return
 	}
 	if !request.POCEnabled && len(request.POCRuleIDs) != 0 {
@@ -86,10 +87,6 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	if dispatchMode == "direct" {
 		if !request.POCEnabled {
 			writeError(w, http.StatusBadRequest, "direct poc_dispatch_mode requires poc_enabled")
-			return
-		}
-		if !contains(modes, "http") {
-			writeError(w, http.StatusBadRequest, "direct poc_dispatch_mode requires http mode")
 			return
 		}
 		if len(request.POCRuleIDs) == 0 || len(request.POCRuleIDs) > 20 {
@@ -142,6 +139,15 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshot, err := loadRuleSnapshotWithMode(r.Context(), tx, request.POCEnabled, request.POCRuleIDs, dispatchMode)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err = validateRunPOCModeCompatibility(modes, request.POCEnabled, dispatchMode, snapshot.POC, seeds); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	seeds, err = expandDirectTCPSeeds(seeds, snapshot.POC)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -348,7 +354,7 @@ func normalizeModes(input []string) ([]string, error) {
 	var modes []string
 	for _, mode := range input {
 		mode = strings.ToLower(strings.TrimSpace(mode))
-		if mode != "port" && mode != "http" {
+		if mode != "port" && mode != "service" && mode != "http" {
 			return nil, fmt.Errorf("unsupported mode %q", mode)
 		}
 		if !seen[mode] {
@@ -362,11 +368,107 @@ func normalizeModes(input []string) ([]string, error) {
 	return modes, nil
 }
 
+func validateRunPOCModeCompatibility(modes []string, pocEnabled bool, dispatchMode string, pocRules []rulelib.Rule, seeds []taskSeed) error {
+	hasDirectTCPHostnameTarget := false
+	for _, seed := range seeds {
+		if seed.typeName == "tcp_direct_target" {
+			hasDirectTCPHostnameTarget = true
+			break
+		}
+	}
+	if !pocEnabled {
+		if hasDirectTCPHostnameTarget {
+			return errors.New("hostname:port targets require poc_enabled with direct tcp-basic-v1 rules")
+		}
+		return nil
+	}
+	hasHTTPMode := contains(modes, "http")
+	hasPortOrService := contains(modes, "port") || contains(modes, "service")
+	hasHTTPRule, hasTCPRule := false, false
+	for _, rule := range pocRules {
+		if isTCPPoCRule(rule) {
+			hasTCPRule = true
+		} else {
+			hasHTTPRule = true
+		}
+	}
+	if hasDirectTCPHostnameTarget && (dispatchMode != "direct" || !hasTCPRule) {
+		return errors.New("hostname:port targets require direct poc_dispatch_mode with at least one tcp-basic-v1 rule")
+	}
+	if dispatchMode == "direct" {
+		if hasHTTPRule && !hasHTTPMode {
+			return errors.New("direct poc_dispatch_mode with HTTP PoC rules requires http mode")
+		}
+		if hasTCPRule && !hasPortOrService {
+			return errors.New("direct poc_dispatch_mode with TCP PoC rules requires port or service mode")
+		}
+		return nil
+	}
+	if !hasHTTPMode && !hasPortOrService {
+		return errors.New("poc_enabled requires http, port, or service mode")
+	}
+	return nil
+}
+
+func expandDirectTCPSeeds(seeds []taskSeed, pocRules []rulelib.Rule) ([]taskSeed, error) {
+	expanded := make([]taskSeed, 0, len(seeds))
+	for _, seed := range seeds {
+		if seed.typeName != "tcp_direct_target" {
+			expanded = append(expanded, seed)
+			continue
+		}
+		m, ok := seed.payload.(map[string]any)
+		if !ok {
+			return nil, errors.New("invalid tcp_direct_target seed")
+		}
+		host, _ := m["host"].(string)
+		port, _ := m["port"].(int)
+		if host == "" || port < 1 || port > 65535 {
+			return nil, errors.New("invalid tcp_direct_target endpoint")
+		}
+		count := 0
+		for _, rule := range pocRules {
+			if !isTCPPoCRule(rule) {
+				continue
+			}
+			count++
+			expanded = append(expanded, taskSeed{
+				typeName: "poc",
+				key:      fmt.Sprintf("%s:poc:%s:%d", seed.key, rule.ID, rule.Revision),
+				payload: map[string]any{
+					"endpoint":                  taskEndpoint{Host: host, Port: port},
+					"rules":                     []rulelib.Rule{rule},
+					"execution_timeout_seconds": 90,
+					"matched_products":          []string{},
+					"trigger_reason":            "explicit_direct_rule",
+					"nuclei_cluster":            false,
+				},
+			})
+		}
+		if count == 0 {
+			return nil, errors.New("hostname:port targets require at least one tcp-basic-v1 rule")
+		}
+	}
+	return expanded, nil
+}
+
+func parseHostPortTarget(target string) (string, int, bool) {
+	host, portStr, err := net.SplitHostPort(target)
+	if err != nil || host == "" || portStr == "" {
+		return "", 0, false
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, false
+	}
+	return strings.TrimSpace(host), port, true
+}
+
 func buildTaskSeeds(targets, modes []string, allowPrivate bool) ([]taskSeed, error) {
 	if len(targets) == 0 || len(targets) > maxExpandedTargets {
 		return nil, fmt.Errorf("targets must contain 1 to %d entries", maxExpandedTargets)
 	}
-	hasPort, hasHTTP := contains(modes, "port"), contains(modes, "http")
+	hasPort, hasService, hasHTTP := contains(modes, "port"), contains(modes, "service"), contains(modes, "http")
 	var seeds []taskSeed
 	expanded := 0
 	for index, raw := range targets {
@@ -413,6 +515,40 @@ func buildTaskSeeds(targets, modes []string, allowPrivate bool) ([]taskSeed, err
 				return nil, fmt.Errorf("target %q is a protected address", target)
 			}
 			seeds = append(seeds, seedsForAddress(address, hasPort, hasHTTP, fmt.Sprintf("ip:%d", index))...)
+			expanded++
+			continue
+		}
+		if host, port, ok := parseHostPortTarget(target); ok {
+			if !hasPort && !hasService {
+				return nil, fmt.Errorf("target %q with port requires port or service mode", target)
+			}
+			if address, err := netip.ParseAddr(host); err == nil {
+				if !allowedAddress(address, allowPrivate) {
+					return nil, fmt.Errorf("target %q is a protected address", target)
+				}
+				addrText := address.String()
+				seeds = append(seeds, taskSeed{
+					typeName: "service",
+					key:      fmt.Sprintf("hostport:%d:%s:%d", index, addrText, port),
+					payload: map[string]any{
+						"endpoints":                 []map[string]any{{"ip": addrText, "port": port, "work_key": fmt.Sprintf("service:%s:%d:nmap-light-v1", addrText, port)}},
+						"timeout_seconds":           60,
+						"execution_timeout_seconds": 90,
+						"service_profile":           "nmap-light-v1",
+						"http_enabled":              hasHTTP,
+					},
+				})
+				expanded++
+				continue
+			}
+			if net.ParseIP(host) != nil || !validHostname(host) {
+				return nil, fmt.Errorf("target %q is not a valid host:port", target)
+			}
+			seeds = append(seeds, taskSeed{
+				typeName: "tcp_direct_target",
+				key:      fmt.Sprintf("hostport:%d:%s:%d", index, strings.ToLower(host), port),
+				payload:  map[string]any{"host": strings.ToLower(host), "port": port},
+			})
 			expanded++
 			continue
 		}

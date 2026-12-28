@@ -96,7 +96,7 @@ func validateNucleiMetadata(template string, metadata *NucleiMetadata) error {
 		return fmt.Errorf("nuclei metadata is required")
 	}
 	if metadata.ExecutionProfile != "" {
-		if metadata.ExecutionProfile != NucleiExecutionProfileHTTPBasic && metadata.ExecutionProfile != NucleiExecutionProfileFingerprint {
+		if metadata.ExecutionProfile != NucleiExecutionProfileHTTPBasic && metadata.ExecutionProfile != NucleiExecutionProfileTCPBasicV1 && metadata.ExecutionProfile != NucleiExecutionProfileFingerprint {
 			return fmt.Errorf("unsupported nuclei execution profile %q", metadata.ExecutionProfile)
 		}
 		analyze := AnalyzeNucleiOriginal
@@ -108,7 +108,7 @@ func validateNucleiMetadata(template string, metadata *NucleiMetadata) error {
 			return err
 		}
 		indexed := analysis.Metadata
-		if metadata.TemplateID != indexed.TemplateID || metadata.ContentSHA256 != indexed.ContentSHA256 ||
+		if metadata.ExecutionProfile != indexed.ExecutionProfile || metadata.TemplateID != indexed.TemplateID || metadata.ContentSHA256 != indexed.ContentSHA256 ||
 			metadata.Raw != indexed.Raw || !equalStrings(metadata.Protocols, indexed.Protocols) ||
 			!equalStrings(metadata.Capabilities, indexed.Capabilities) || !equalOptionalInt(metadata.RequestCount, indexed.RequestCount) ||
 			!equalJSON(metadata.Info, indexed.Info) || !equalJSON(metadata.Classification, indexed.Classification) {

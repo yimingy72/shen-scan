@@ -42,3 +42,31 @@ func TestAffectedVersionBoundariesAndUnknowns(t *testing.T) {
 		}
 	}
 }
+
+func TestPortServiceProductAliases(t *testing.T) {
+	cases := []struct {
+		alias string
+		want  string
+	}{
+		{"OpenSSH", "cpe:/a:openbsd:openssh"},
+		{"ssh", "product:ssh"},
+		{"Redis", "cpe:/a:redis:redis"},
+		{"MariaDB", "cpe:/a:mariadb:mariadb"},
+		{"postgres", "cpe:/a:postgresql:postgresql"},
+		{"PostgreSQL", "cpe:/a:postgresql:postgresql"},
+		{"memcached", "cpe:/a:memcached:memcached"},
+		{"MongoDB", "cpe:/a:mongodb:mongodb"},
+		{"vsftpd", "cpe:/a:vsftpd_project:vsftpd"},
+		{"samba", "cpe:/a:samba:samba"},
+		{"ms-wbt-server", "product:rdp"},
+		{"RealVNC", "product:vnc"},
+		{"Elasticsearch", "cpe:/a:elastic:elasticsearch"},
+		{"ZooKeeper", "cpe:/a:apache:zookeeper"},
+		{"OpenLDAP", "cpe:/a:openldap:openldap"},
+	}
+	for _, tc := range cases {
+		if got := ID(tc.alias); got != tc.want {
+			t.Errorf("ID(%q) = %q, want %q", tc.alias, got, tc.want)
+		}
+	}
+}

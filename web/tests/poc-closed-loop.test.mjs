@@ -107,6 +107,33 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
         template: `id: benign-minio-fixture\ninfo:\n  name: Benign MinIO Fixture Check\n  author: shen-test\n  severity: high\n  metadata:\n    product: minio\nhttp:\n  - method: GET\n    path:\n      - "{{BaseURL}}/health"\n    matchers:\n      - type: word\n        part: header\n        words:\n          - "X-Shen-Test-Fixture: benign-ok"\n`,
       },
       {
+        id: 'src-nuclei-benign-redis-tcp',
+        kind: 'poc',
+        purpose: 'check',
+        name: 'Benign Redis TCP Probe',
+        description: 'Static read-only TCP PING check compatible with tcp-basic-v1',
+        engine: 'nuclei',
+        severity: 'high',
+        tags: ['redis', 'network'],
+        applies_to: ['Redis'],
+        enabled: false,
+        promoted: false,
+        compatible: true,
+        http_basic_compatible: false,
+        tcp_basic_compatible: true,
+        compatible_profile: 'tcp-basic-v1',
+        compatibility_reason: 'compatible',
+        nuclei: {
+          template_id: 'benign-redis-tcp-fixture',
+          catalog_only: true,
+          compatible_profile: 'tcp-basic-v1',
+          compatibility_reason: 'compatible',
+          purpose_class: 'vulnerability',
+          protocols: ['tcp'],
+        },
+        template: `id: benign-redis-tcp-fixture\ninfo:\n  name: Benign Redis TCP Probe\n  author: shen-test\n  severity: high\n  metadata:\n    product: Redis\ntcp:\n  - host:\n      - "{{Hostname}}"\n    inputs:\n      - data: "PING\\r\\n"\n    read-size: 512\n    matchers:\n      - type: word\n        words:\n          - "+PONG"\n`,
+      },
+      {
         id: 'src-nuclei-dns-unsupported',
         kind: 'poc',
         purpose: 'check',
@@ -182,6 +209,35 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
         response_raw: 'HTTP/1.1 200 OK\r\nX-Shen-Test-Fixture: benign-ok\r\n\r\ntoken=benign-extracted-token',
         observed_at: '2026-12-14T04:12:00Z',
         technologies: [{ name: 'MinIO', source: 'nuclei-poc' }],
+      },
+      {
+        id: 'obs-poc-2',
+        run_id: 'run-1',
+        kind: 'poc',
+        target: 'redis.example.test',
+        ip: '127.0.0.1',
+        port: 6379,
+        protocol: 'tcp',
+        execution_profile: 'tcp-basic-v1',
+        url: 'tcp://redis.example.test:6379',
+        matched_at: 'redis.example.test:6379',
+        host: 'redis.example.test',
+        title: 'Benign Redis TCP Probe',
+        template_id: 'benign-redis-tcp-fixture',
+        rule_id: 'poc-benign-redis-tcp-fixture',
+        rule_name: 'Benign Redis TCP Probe',
+        rule_revision: 1,
+        trigger_reason: 'service_fingerprint_match',
+        matcher_name: 'pong',
+        matched_product: 'Redis',
+        matched_products: ['Redis'],
+        severity: 'high',
+        purpose: 'check',
+        finding_status: 'matched',
+        evidence: 'nuclei tcp matcher status matched',
+        request_raw: 'PING\r\n',
+        response_raw: '+PONG\r\n',
+        observed_at: '2026-12-14T04:13:00Z',
       },
     ]
 
@@ -286,6 +342,9 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
       if (path === '/observations/obs-poc-1' || path === '/runs/run-1/observations/obs-poc-1') {
         return json(200, findings[0])
       }
+      if (path === '/observations/obs-poc-2' || path === '/runs/run-1/observations/obs-poc-2') {
+        return json(200, findings[1])
+      }
       if (path === '/runs/run-1/poc-policy') {
         return json(200, { enabled: true, mode: 'product_match', rule_ids: [], poc_rules_count: 1 })
       }
@@ -303,12 +362,14 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
             library_total: libraryRules.length,
             library_enabled: libEnabled,
             library_disabled: libDisabled,
-            http_basic_total: libraryRules.length,
-            http_basic_enabled: libEnabled,
+            http_basic_total: libraryRules.filter(r => r.execution_profile !== 'tcp-basic-v1').length,
+            http_basic_enabled: libraryRules.filter(r => r.enabled && r.execution_profile !== 'tcp-basic-v1').length,
+            tcp_basic_total: libraryRules.filter(r => r.execution_profile === 'tcp-basic-v1').length,
+            tcp_basic_enabled: libraryRules.filter(r => r.enabled && r.execution_profile === 'tcp-basic-v1').length,
             verification_count: libraryRules.length,
             upstream_catalog_total: upstreamCatalog.length,
             upstream_vulnerability_count: upstreamCatalog.length,
-            upstream_compatible_count: upstreamCatalog.filter(r => r.http_basic_compatible).length,
+            upstream_compatible_count: upstreamCatalog.filter(r => r.http_basic_compatible || r.tcp_basic_compatible).length,
           },
           sources: [
             {
@@ -357,7 +418,12 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
         const kind = url.searchParams.get('kind') || 'http'
         if (kind !== 'poc') return json(200, { items: [], total: 0 })
         const en = url.searchParams.get('enabled') || ''
-        const items = libraryRules.filter(r => (en === '' ? true : String(r.enabled) === en))
+        const prof = url.searchParams.get('execution_profile') || ''
+        const items = libraryRules.filter(r => {
+          if (en !== '' && String(r.enabled) !== en) return false
+          if (prof !== '' && (r.execution_profile || r.nuclei?.execution_profile) !== prof) return false
+          return true
+        })
         return json(200, {
           items,
           total: items.length,
@@ -366,8 +432,10 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
             total: libraryRules.length,
             enabled: libraryRules.filter(r => r.enabled).length,
             disabled: libraryRules.filter(r => !r.enabled).length,
-            http_basic_v1: libraryRules.length,
-            http_basic_enabled: libraryRules.filter(r => r.enabled).length,
+            http_basic_v1: libraryRules.filter(r => r.execution_profile !== 'tcp-basic-v1').length,
+            http_basic_enabled: libraryRules.filter(r => r.enabled && r.execution_profile !== 'tcp-basic-v1').length,
+            tcp_basic_v1: libraryRules.filter(r => r.execution_profile === 'tcp-basic-v1').length,
+            tcp_basic_enabled: libraryRules.filter(r => r.enabled && r.execution_profile === 'tcp-basic-v1').length,
             native: 0,
             verification: libraryRules.length,
             discovery: 0,
@@ -391,12 +459,15 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
       }
       if (path === '/library/sources/nuclei-templates/catalog' && method === 'GET') {
         const compat = url.searchParams.get('compatible')
+        const prof = url.searchParams.get('execution_profile') || ''
         const items = upstreamCatalog.filter(r => {
-          if (compat === 'true') return r.http_basic_compatible
-          if (compat === 'false') return !r.http_basic_compatible
+          const isComp = !!(r.http_basic_compatible || r.tcp_basic_compatible || r.compatible)
+          if (compat === 'true' && !isComp) return false
+          if (compat === 'false' && isComp) return false
+          if (prof && (r.compatible_profile || r.nuclei?.compatible_profile) !== prof) return false
           return true
         })
-        return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '7' })
+        return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '8' })
       }
       if (path.startsWith('/library/sources/nuclei-templates/catalog/src-') && method === 'GET') {
         const id = path.split('/').pop()
@@ -411,6 +482,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
           const src = upstreamCatalog.find(r => r.id === item.rule_id)
           if (!src) continue
           src.promoted = true
+          const prof = src.compatible_profile || 'http-basic-v1'
           const created = {
             ...src,
             id: `poc-promoted-${src.nuclei.template_id}`,
@@ -420,7 +492,8 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
             applies_to: item.applies_to || src.applies_to,
             revision: 1,
             source: 'nuclei-templates',
-            nuclei: { ...src.nuclei, catalog_only: false, execution_profile: 'http-basic-v1' },
+            execution_profile: prof,
+            nuclei: { ...src.nuclei, catalog_only: false, execution_profile: prof },
           }
           if (!libraryRules.some(r => r.id === created.id)) {
             libraryRules.unshift(created)
@@ -442,9 +515,10 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByText('已启用 / 兼容').waitFor()
     await maybeShot(page, '01-library-poc-tab.png')
 
-    // 2. Switch to 上游待审核, open YAML & compatibility modal, promote & enable
-    await page.getByText(/上游待审核 \(2\)/).click()
+    // 2. Switch to 上游待审核, verify both HTTP and TCP compatible entries, promote & enable MinIO HTTP
+    await page.getByText(/上游待审核 \(3\)/).click()
     await page.getByText('Benign MinIO Fixture Check').waitFor()
+    await page.getByText('Benign Redis TCP Probe').waitFor()
     await page.getByRole('button', { name: '预览与审核' }).first().click()
     await page.getByText('关联产品绑定（applies_to，必填）').waitFor()
     await page.waitForTimeout(350)
@@ -483,13 +557,15 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     assert.equal(createRunRequests.length, 1)
     assert.equal(createRunRequests[0].poc_enabled, true)
 
-    // 5. Inspect run-1 Overview + Findings + EvidenceModal
+    // 5. Inspect run-1 Overview + Findings (HTTP + TCP) + EvidenceModal
     await page.getByRole('button', { name: '扫描任务', exact: true }).click()
     await page.getByRole('button', { name: 'benign-poc-verification', exact: true }).click()
     await page.getByText('漏洞发现 (PoC)').waitFor()
     await page.getByText(/冻结 1 条/).waitFor()
     await page.getByRole('button', { name: /漏洞发现 · 1/ }).click()
     await page.getByText('benign-minio-fixture').waitFor()
+    await page.getByText('benign-redis-tcp-fixture').waitFor()
+    await page.getByText('redis.example.test:6379').waitFor()
     await page.getByText('fixture-header').waitFor()
     await page.getByRole('button', { name: '详情' }).first().click()
     await page.getByText('benign-extracted-token', { exact: true }).waitFor()
@@ -497,7 +573,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.waitForTimeout(350)
     await maybeShot(page, '04-run-findings-modal.png')
 
-    // 6. Quick single-vuln scan from 漏洞指纹 jumps to #scans and submits direct mode
+    // 6. Quick single-vuln scan from 漏洞指纹 jumps to #scans and submits HTTP direct mode
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '指纹库', exact: true }).click()
     await page.getByRole('tab', { name: /漏洞指纹/ }).click()
@@ -512,6 +588,25 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     assert.equal(createRunRequests[1].poc_dispatch_mode, 'direct')
     assert.deepEqual(createRunRequests[1].modes, ['http'])
     assert.ok(createRunRequests[1].poc_rule_ids.length === 1)
+
+    // 7. Quick TCP single-vuln scan from 上游待审核 (tcp-basic-v1) submits service mode for host:port
+    await page.getByRole('button', { name: '指纹库', exact: true }).click()
+    await page.getByRole('tab', { name: /漏洞指纹/ }).click()
+    await page.getByText(/上游待审核 \(3\)/).click()
+    await page.getByLabel('协议通道').click()
+    await page.getByText('TCP (tcp-basic-v1)', { exact: true }).click()
+    await page.getByText('Benign Redis TCP Probe').waitFor()
+    await page.getByRole('button', { name: '单漏洞检测' }).first().click()
+    await page.getByText('指定漏洞模板（1–20 条）').waitFor()
+    await page.getByPlaceholder('例如：CVE 定向漏洞验证').fill('direct-quick-tcp-vuln')
+    await page.getByPlaceholder(/192\.0\.2\.10/).fill('redis.example.test:6379')
+    await page.getByRole('button', { name: '创建任务' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(createRunRequests.length, 3)
+    assert.equal(createRunRequests[2].poc_enabled, true)
+    assert.equal(createRunRequests[2].poc_dispatch_mode, 'direct')
+    assert.deepEqual(createRunRequests[2].modes, ['service'])
+    assert.deepEqual(createRunRequests[2].poc_rule_ids, ['src-nuclei-benign-redis-tcp'])
   } finally {
     await browser?.close()
     await server?.close()

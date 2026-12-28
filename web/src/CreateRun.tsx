@@ -38,19 +38,43 @@ type CreateRunValues = ScanSpeed & {
   scan_purpose: 'discovery' | 'direct'
   name: string
   targets: string
-  modes: ('port' | 'http')[]
+  modes: ('port' | 'service' | 'http')[]
   poc_enabled: boolean
   poc_dispatch_mode: 'fingerprint' | 'direct'
   poc_rule_ids: string[]
   web_scan_options: WebScanOptions
 }
 
-function formatPocOptionLabel(r: Pick<LibraryRule, 'id' | 'name' | 'purpose' | 'applies_to' | 'severity' | 'template_id'> & { engine?: string; nuclei?: { template_id?: string }; upstream_catalog?: boolean }) {
+type PocOptionMeta = Pick<
+  LibraryRule,
+  'id' | 'name' | 'purpose' | 'applies_to' | 'severity' | 'template_id' | 'execution_profile' | 'compatible_profile' | 'tcp_basic_compatible' | 'http_basic_compatible' | 'compatible'
+> & { engine?: string; nuclei?: { template_id?: string; execution_profile?: string; compatible_profile?: string }; upstream_catalog?: boolean }
+
+function isTcpPocRule(r: PocOptionMeta): boolean {
+  const profile = r.compatible_profile || r.execution_profile || r.nuclei?.compatible_profile || r.nuclei?.execution_profile
+  return profile === 'tcp-basic-v1' || !!r.tcp_basic_compatible
+}
+
+function isHostPortTarget(target: string): boolean {
+  if (!target || target.includes('://') || target.includes('/')) return false
+  const ipv6Match = /^\[[^\]]+\]:(\d{1,5})$/.exec(target)
+  if (ipv6Match) {
+    const port = Number(ipv6Match[1])
+    return port >= 1 && port <= 65535
+  }
+  const idx = target.lastIndexOf(':')
+  if (idx <= 0 || target.indexOf(':') !== idx) return false
+  const port = Number(target.slice(idx + 1))
+  return Number.isInteger(port) && port >= 1 && port <= 65535
+}
+
+function formatPocOptionLabel(r: PocOptionMeta) {
   const sev = r.severity ? `[${r.severity.toUpperCase()}] ` : ''
+  const protoTag = isTcpPocRule(r) ? '[TCP] ' : r.engine === 'nuclei' ? '[HTTP] ' : '[原生] '
   const originTag = r.upstream_catalog ? '上游 Nuclei 兼容' : '已入库'
   const productPart = r.applies_to?.length ? r.applies_to.slice(0, 2).join('/') : '不限指纹'
   const tplID = r.template_id || r.nuclei?.template_id
-  return `${sev}${r.name}${tplID ? ` (${tplID})` : ''} · ${productPart} · ${originTag}`
+  return `${protoTag}${sev}${r.name}${tplID ? ` (${tplID})` : ''} · ${productPart} · ${originTag}`
 }
 
 export function CreateRun({
@@ -72,7 +96,7 @@ export function CreateRun({
   source?: Run
   initialName?: string
   initialTargets?: string[]
-  initialModes?: ('port' | 'http')[]
+  initialModes?: ('port' | 'service' | 'http')[]
   initialScanPurpose?: 'discovery' | 'direct'
   initialPocRuleIDs?: string[]
 }) {
@@ -81,7 +105,7 @@ export function CreateRun({
   const [error, setError] = useState('')
   const text = Form.useWatch('targets', form) || ''
   const targets = useMemo(() => parseTargets(text), [text])
-  const domainCount = targets.filter(item => !/^\d{1,3}(\.\d{1,3}){3}(\/\d+)?$/.test(item)).length
+  const domainCount = targets.filter(item => !/^\d{1,3}(\.\d{1,3}){3}(\/\d+)?$/.test(item) && !isHostPortTarget(item)).length
   const scanPurpose = (Form.useWatch('scan_purpose', form) || 'discovery') as 'discovery' | 'direct'
   const modes = Form.useWatch('modes', form) || []
   const speed = Form.useWatch('scan_speed_profile', form)
@@ -100,7 +124,7 @@ export function CreateRun({
       ...(initialName !== undefined ? { name: initialName.slice(0, 120) } : {}),
       ...(initialTargets !== undefined ? { targets: initialTargets.join('\n') } : {}),
       ...(nextPurpose === 'direct'
-        ? { modes: ['http'], poc_enabled: true, poc_dispatch_mode: 'direct' }
+        ? { modes: initialModes?.length ? initialModes : ['http'], poc_enabled: true, poc_dispatch_mode: 'direct' }
         : initialModes?.length ? { modes: initialModes } : {}),
       ...(initialPocRuleIDs !== undefined ? { poc_rule_ids: initialPocRuleIDs } : {}),
     })
@@ -115,17 +139,25 @@ export function CreateRun({
       : null,
   )
   const enabledPocCount = pocCountData.data?.poc_counts?.enabled ?? pocCountData.data?.total ?? 0
-  const mergedPocOptions = useMemo(() => {
+  const httpEnabledCount = pocCountData.data?.poc_counts?.http_basic_enabled ?? 0
+  const tcpEnabledCount = pocCountData.data?.poc_counts?.tcp_basic_enabled ?? 0
+  const { mergedPocOptions, pocMetaByID } = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>()
+    const meta = new Map<string, PocOptionMeta>()
     for (const r of pocRules.data?.items || []) {
-      if (scanPurpose === 'direct' && r.http_basic_compatible === false) continue
+      const compatible = r.compatible !== false && (r.http_basic_compatible !== false || isTcpPocRule(r))
+      if (scanPurpose === 'direct' && !compatible) continue
       if (scanPurpose === 'discovery' && pocDispatchMode === 'fingerprint' && !r.enabled) continue
       map.set(r.id, { value: r.id, label: formatPocOptionLabel(r) })
+      meta.set(r.id, r)
     }
     if (scanPurpose === 'direct' || pocDispatchMode === 'direct') {
       for (const r of catalogPocRules.data?.items || []) {
-        if (!r.http_basic_compatible || map.has(r.id)) continue
-        map.set(r.id, { value: r.id, label: formatPocOptionLabel({ ...r, upstream_catalog: true }) })
+        const compatible = Boolean(r.compatible || r.http_basic_compatible || r.tcp_basic_compatible || isTcpPocRule(r))
+        if (!compatible || map.has(r.id)) continue
+        const enriched = { ...r, upstream_catalog: true }
+        map.set(r.id, { value: r.id, label: formatPocOptionLabel(enriched) })
+        meta.set(r.id, enriched)
       }
     }
     for (const id of selectedRuleIDs) {
@@ -133,14 +165,35 @@ export function CreateRun({
         map.set(id, { value: id, label: id })
       }
     }
-    return [...map.values()]
+    return { mergedPocOptions: [...map.values()], pocMetaByID: meta }
   }, [pocRules.data, catalogPocRules.data, scanPurpose, pocDispatchMode, selectedRuleIDs])
+  const hasSelectedTCP = useMemo(
+    () => selectedRuleIDs.some(id => { const item = pocMetaByID.get(id); return item ? isTcpPocRule(item) : false }) || (!!initialModes?.length && (initialModes.includes('service') || (initialModes.includes('port') && !initialModes.includes('http')))),
+    [selectedRuleIDs, pocMetaByID, initialModes],
+  )
+  const hasSelectedHTTP = useMemo(
+    () => selectedRuleIDs.some(id => { const item = pocMetaByID.get(id); return item ? !isTcpPocRule(item) : false }),
+    [selectedRuleIDs, pocMetaByID],
+  )
 
   const submit = async (values: CreateRunValues) => {
     setSaving(true); setError('')
     try {
+      const parsedTargets = parseTargets(values.targets)
       const isDirect = values.scan_purpose === 'direct'
-      const effectiveModes: ('port' | 'http')[] = isDirect ? ['http'] : values.modes
+      let effectiveModes: ('port' | 'service' | 'http')[] = values.modes
+      if (isDirect) {
+        const tcpSelected = (values.poc_rule_ids || []).some(id => { const item = pocMetaByID.get(id); return item ? isTcpPocRule(item) : false }) ||
+          (!values.poc_rule_ids?.length && (values.modes?.includes('service') || values.modes?.includes('port')))
+        const httpSelected = (values.poc_rule_ids || []).some(id => { const item = pocMetaByID.get(id); return item ? !isTcpPocRule(item) : true })
+        if (tcpSelected) {
+          const allHostPort = parsedTargets.length > 0 && parsedTargets.every(isHostPortTarget)
+          const tcpMode: 'service' | 'port' = allHostPort ? 'service' : 'port'
+          effectiveModes = httpSelected ? [tcpMode, 'http'] : [tcpMode]
+        } else {
+          effectiveModes = ['http']
+        }
+      }
       const effectivePocEnabled = isDirect ? true : !!values.poc_enabled
       const effectiveDispatchMode: 'fingerprint' | 'direct' = isDirect
         ? 'direct'
@@ -198,7 +251,7 @@ export function CreateRun({
           scan_purpose: source?.poc_dispatch_mode === 'direct' ? 'direct' : (initialScanPurpose || 'discovery'),
           name: source ? `${source.name} · 复扫`.slice(0, 120) : (initialName ?? '').slice(0, 120),
           targets: source?.targets.join('\n') ?? (initialTargets?.join('\n') || ''),
-          modes: (initialScanPurpose === 'direct' || source?.poc_dispatch_mode === 'direct') ? ['http'] : (source?.modes ?? (initialModes?.length ? initialModes : ['port', 'http'])),
+          modes: (initialScanPurpose === 'direct' || source?.poc_dispatch_mode === 'direct') ? (initialModes?.length ? initialModes : ['http']) : (source?.modes ?? (initialModes?.length ? initialModes : ['port', 'http'])),
           scan_speed_profile: source?.scan_speed?.scan_speed_profile || 'safe',
           port_rate_pps: source?.scan_speed?.port_rate_pps || 20000,
           port_wait_seconds: source?.scan_speed?.port_wait_seconds || 5,
@@ -210,11 +263,11 @@ export function CreateRun({
         }}
         onValuesChange={changed => {
           if (changed.scan_purpose === 'direct') {
-            form.setFieldsValue({ modes: ['http'], poc_enabled: true, poc_dispatch_mode: 'direct' })
+            form.setFieldsValue({ modes: initialModes?.length ? initialModes : ['http'], poc_enabled: true, poc_dispatch_mode: 'direct' })
           } else if (changed.scan_purpose === 'discovery') {
             form.setFieldsValue({ modes: initialModes?.length ? initialModes : ['port', 'http'], poc_enabled: false, poc_dispatch_mode: 'fingerprint', poc_rule_ids: [] })
           }
-          if (changed.modes && !changed.modes.includes('http')) {
+          if (changed.modes && changed.modes.length === 0) {
             form.setFieldsValue({ poc_enabled: false, poc_dispatch_mode: 'fingerprint', poc_rule_ids: [] })
           }
         }}
@@ -241,9 +294,17 @@ export function CreateRun({
             </Upload>
           </div>
           <Form.Item name="targets" rules={[{ required: true, whitespace: true, message: '请输入扫描目标' }]}>
-            <Input.TextArea className="mono" rows={4} placeholder={'192.0.2.10\n192.0.2.0/24\nexample.com\nhttps://example.com:8443/'} />
+            <Input.TextArea
+              className="mono"
+              rows={4}
+              placeholder={
+                hasSelectedTCP
+                  ? '192.0.2.10:22\nexample.com:6379\n192.0.2.0/24\nhttps://example.com:8443/'
+                  : '192.0.2.10\n192.0.2.0/24\nexample.com\nhttps://example.com:8443/'
+              }
+            />
           </Form.Item>
-          <div className="form-summary">{targets.length ? `${number(targets.length)} 条输入 · ${number(domainCount)} 个域名 / URL` : '支持 IP、CIDR、域名和 URL，每行一个'}</div>
+          <div className="form-summary">{targets.length ? `${number(targets.length)} 条输入 · ${number(domainCount)} 个域名 / URL` : hasSelectedTCP ? '支持 IP:端口、主机:端口、IP、CIDR、域名和 URL，每行一个' : '支持 IP、CIDR、域名和 URL，每行一个'}</div>
           <Form.Item name="scan_speed_profile" label="扫描速度">
             <Select options={[...SCAN_SPEED_OPTIONS]} />
           </Form.Item>
@@ -274,7 +335,7 @@ export function CreateRun({
                   mode="multiple"
                   showSearch
                   aria-label="选择漏洞模板"
-                  placeholder="搜索已入库或上游 Nuclei 兼容 http-basic-v1 漏洞模板（名称 / CVE / 产品）"
+                  placeholder="搜索已入库或上游 Nuclei 兼容 HTTP / TCP 漏洞模板（名称 / CVE / 产品）"
                   filterOption={false}
                   onSearch={setPocSearch}
                   loading={pocRules.loading || catalogPocRules.loading}
@@ -284,7 +345,9 @@ export function CreateRun({
                 />
               </Form.Item>
               <div className="muted">
-                对目标存活 HTTP 端点轻量探测后直接运行所选只读模板，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。
+                {hasSelectedTCP && !hasSelectedHTTP
+                  ? '对 IP:端口、主机:端口或网段开放端口执行受控 TCP 代理只读探测，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。'
+                  : '对目标存活 HTTP / TCP 服务轻量探测后运行所选只读模板，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。'}
               </div>
               {selectedRuleIDs.length === 0 && (
                 <div className="form-validation">请至少选择 1 条漏洞模板（最多 20 条）</div>
@@ -326,13 +389,13 @@ export function CreateRun({
                     <strong>漏洞验证 (PoC)</strong> <Tag color={pocEnabled ? 'blue' : undefined}>{pocEnabled ? '已开启' : '默认关闭'}</Tag>
                   </span>
                   <Form.Item name="poc_enabled" valuePropName="checked" noStyle>
-                    <Switch size="small" aria-label="漏洞验证 (PoC)" disabled={!modes.includes('http')} />
+                    <Switch size="small" aria-label="漏洞验证 (PoC)" disabled={!modes.length} />
                   </Form.Item>
                 </div>
                 <div className="muted">
                   {pocCountData.loading && !pocCountData.data
                     ? '正在统计已启用 PoC 模板…'
-                    : `当前已启用 ${number(enabledPocCount)} 条兼容 PoC；支持按指纹匹配或指定模板直检`}
+                    : `当前已启用 ${number(enabledPocCount)} 条兼容 PoC（HTTP ${number(httpEnabledCount)} · TCP ${number(tcpEnabledCount)}）；将按 HTTP / 端口服务指纹精准匹配派发（可切为指定模板直检）`}
                 </div>
                 {!pocCountData.loading && !pocCountData.error && enabledPocCount === 0 && pocDispatchMode !== 'direct' && (
                   <Alert className="inline-alert" type="info" showIcon title="暂无已启用的可执行 PoC 模板（可切为“指定模板直检”选用兼容模板）" />

@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -275,9 +277,12 @@ func validatePOCObservation(payload []byte, item *Observation) error {
 	if item.FindingStatus != "matched" && item.FindingStatus != "not_matched" && item.FindingStatus != "error" && item.FindingStatus != "incomplete" && item.FindingStatus != "unknown" && item.FindingStatus != "skipped" {
 		return errors.New("PoC observation finding_status is invalid")
 	}
-	proofProfile := item.CanProveNoMatch && !item.Truncated && item.Error == "" && item.RequestRaw != "" && item.ResponseRaw != ""
+	isTCPPoC := rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
+	proofProfile := item.CanProveNoMatch && !item.Truncated && item.Error == "" && item.ResponseRaw != "" && (isTCPPoC || item.RequestRaw != "")
 	if item.Engine == "native" {
 		proofProfile = proofProfile && item.EvidenceProfile == "native-http-matcher-v1" && len(item.Checks) == len(rule.Definition.Requests)
+	} else if isTCPPoC {
+		proofProfile = proofProfile && item.EngineVersion == "3.11.1" && item.EvidenceProfile == "nuclei-3.11.1-tcp-response-v1" && item.ContentSHA256 != ""
 	} else {
 		proofProfile = proofProfile && item.EngineVersion == "3.11.1" && item.EvidenceProfile == "nuclei-3.11.1-single-http-response-v1" && item.ContentSHA256 != ""
 	}
@@ -292,6 +297,37 @@ func validatePOCObservation(payload []byte, item *Observation) error {
 		item.FindingStatus = "incomplete"
 		item.Coverage = "partial"
 		item.Outcome = "incomplete"
+	}
+	if isTCPPoC {
+		if assignment.Endpoint.Port < 1 || assignment.Endpoint.Port > 65535 {
+			return errors.New("invalid assigned TCP PoC endpoint port")
+		}
+		expectedHost := canonicalTarget(assignment.Endpoint.Host)
+		if expectedHost == "" {
+			expectedHost = canonicalTarget(assignment.Endpoint.IP)
+		}
+		if expectedHost == "" {
+			return errors.New("invalid assigned TCP PoC endpoint host")
+		}
+		if !strings.EqualFold(item.Protocol, "tcp") || item.Port != assignment.Endpoint.Port {
+			return errors.New("TCP PoC observation endpoint does not match assigned endpoint")
+		}
+		expectedURL := "tcp://" + net.JoinHostPort(expectedHost, strconv.Itoa(assignment.Endpoint.Port))
+		if !strings.EqualFold(item.URL, expectedURL) {
+			return errors.New("TCP PoC observation URL is outside the assigned endpoint")
+		}
+		if expectedHost != "127.0.0.1" && (strings.Contains(item.MatchedAt, "127.0.0.1:") || strings.Contains(item.Host, "127.0.0.1:")) {
+			return errors.New("TCP PoC observation leaked local proxy loopback address")
+		}
+		if item.TemplateID != rule.Nuclei.TemplateID || item.ExecutionProfile != rule.Nuclei.ExecutionProfile ||
+			item.ContentSHA256 != rule.Nuclei.ContentSHA256 {
+			return errors.New("original PoC observation template identity does not match assigned rule")
+		}
+		analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
+		if err != nil || analysis.Plan.TemplateID != rule.Nuclei.TemplateID || analysis.Plan.ContentSHA256 != rule.Nuclei.ContentSHA256 || analysis.Metadata.ExecutionProfile != rulelib.NucleiExecutionProfileTCPBasicV1 {
+			return errors.New("assigned original TCP PoC template is invalid")
+		}
+		return nil
 	}
 	base, err := endpointBaseURL(assignment.Endpoint)
 	if err != nil {

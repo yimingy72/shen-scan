@@ -19,7 +19,14 @@ const (
 	// NucleiExecutionProfileHTTPBasic marks rules executed from their original
 	// YAML bytes with the narrow HTTP request subset checked below.
 	NucleiExecutionProfileHTTPBasic = "http-basic-v1"
-	maxOriginalTemplateBytes        = 256 << 10
+	// NucleiExecutionProfileTCPBasicV1 marks rules executed from their original
+	// YAML bytes with the narrow, bounded, read-only TCP/Network subset checked below.
+	NucleiExecutionProfileTCPBasicV1 = "tcp-basic-v1"
+	maxOriginalTemplateBytes         = 256 << 10
+	maxTCPReadSize                   = 65536
+	maxTCPInputSteps                 = 4
+	maxTotalTCPInputSteps            = 6
+	maxTCPInputDataBytes             = 2048
 )
 
 type NucleiOriginalRequest struct {
@@ -28,11 +35,20 @@ type NucleiOriginalRequest struct {
 	Root   bool   `json:"root"`
 }
 
+type NucleiOriginalTCPRequest struct {
+	Hosts    []string `json:"hosts"`
+	TLS      bool     `json:"tls,omitempty"`
+	Inputs   int      `json:"inputs"`
+	ReadSize int      `json:"read_size,omitempty"`
+}
+
 type NucleiOriginalPlan struct {
-	TemplateID             string                  `json:"template_id"`
-	ContentSHA256          string                  `json:"content_sha256"`
-	Requests               []NucleiOriginalRequest `json:"requests"`
-	HasNegativeBodyMatcher bool                    `json:"has_negative_body_matcher,omitempty"`
+	TemplateID             string                     `json:"template_id"`
+	ContentSHA256          string                     `json:"content_sha256"`
+	Protocol               string                     `json:"protocol,omitempty"`
+	Requests               []NucleiOriginalRequest    `json:"requests,omitempty"`
+	TCPRequests            []NucleiOriginalTCPRequest `json:"tcp_requests,omitempty"`
+	HasNegativeBodyMatcher bool                       `json:"has_negative_body_matcher,omitempty"`
 }
 
 type NucleiOriginalAnalysis struct {
@@ -49,6 +65,10 @@ var nucleiOriginalRootFields = map[string]bool{
 	"id": true, "info": true, "http": true, "requests": true,
 }
 
+var nucleiOriginalTCPRootFields = map[string]bool{
+	"id": true, "info": true, "tcp": true, "network": true,
+}
+
 var nucleiOriginalInfoFields = map[string]bool{
 	"name": true, "author": true, "severity": true, "description": true, "tags": true,
 	"reference": true, "remediation": true, "metadata": true, "classification": true,
@@ -57,6 +77,15 @@ var nucleiOriginalInfoFields = map[string]bool{
 
 var nucleiOriginalHTTPFields = map[string]bool{
 	"method": true, "path": true, "headers": true, "matchers-condition": true, "matchers": true,
+}
+
+var nucleiOriginalTCPFields = map[string]bool{
+	"host": true, "inputs": true, "read-size": true, "read-all": true,
+	"stop-at-first-match": true, "matchers-condition": true, "matchers": true,
+}
+
+var nucleiOriginalTCPInputFields = map[string]bool{
+	"data": true, "type": true, "read": true,
 }
 
 var nucleiOriginalMatcherFields = map[string]bool{
@@ -70,8 +99,9 @@ func ParseNucleiOriginal(content string) (Rule, error) {
 	return ParseNucleiOriginalWithProducts(content, nil)
 }
 
-// ParseNucleiOriginalWithProducts builds an executable http-basic-v1 PoC rule,
-// using explicit product bindings when supplied or info.metadata.product from YAML.
+// ParseNucleiOriginalWithProducts builds an executable http-basic-v1 or
+// tcp-basic-v1 PoC rule, using explicit product bindings when supplied or
+// info.metadata.product from YAML.
 func ParseNucleiOriginalWithProducts(content string, products []string) (Rule, error) {
 	if len(content) == 0 || len(content) > maxOriginalTemplateBytes {
 		return Rule{}, fmt.Errorf("original nuclei template must be 1..%d bytes", maxOriginalTemplateBytes)
@@ -95,13 +125,17 @@ func ParseNucleiOriginalWithProducts(content string, products []string) (Rule, e
 		}
 	}
 	if len(appliesTo) == 0 {
-		return Rule{}, fmt.Errorf("http-basic-v1 requires an explicit product binding (applies_to or info.metadata.product)")
+		return Rule{}, fmt.Errorf("%s requires an explicit product binding (applies_to or info.metadata.product)", analysis.Metadata.ExecutionProfile)
+	}
+	sourceLabel := "Imported original Nuclei HTTP YAML"
+	if analysis.Metadata.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 {
+		sourceLabel = "Imported original Nuclei TCP YAML"
 	}
 	rule := Rule{
 		ID: originalRuleID(analysis.Plan.TemplateID, analysis.Plan.ContentSHA256), Kind: "poc", Purpose: "check",
 		Name: analysis.Name, Description: analysis.Description, Engine: "nuclei", Severity: analysis.Severity,
 		Enabled: false, Builtin: false, Revision: 1, Tags: analysis.Tags, AppliesTo: appliesTo,
-		Source: "Imported original Nuclei HTTP YAML", Nuclei: &analysis.Metadata, Template: content,
+		Source: sourceLabel, Nuclei: &analysis.Metadata, Template: content,
 	}
 	if err := Validate(rule); err != nil {
 		return Rule{}, err
@@ -134,10 +168,21 @@ func AnalyzeNucleiOriginal(data []byte) (NucleiOriginalAnalysis, error) {
 	if err := validateOriginalYAML(root, "$"); err != nil {
 		return NucleiOriginalAnalysis{}, err
 	}
+	hasHTTP := mappingNode(root, "http") != nil || mappingNode(root, "requests") != nil
+	hasTCP := mappingNode(root, "tcp") != nil || mappingNode(root, "network") != nil
+	if hasHTTP && hasTCP {
+		return NucleiOriginalAnalysis{}, fmt.Errorf("nuclei template cannot mix http and tcp/network protocols")
+	}
+	allowedRoot := nucleiOriginalRootFields
+	profileName := NucleiExecutionProfileHTTPBasic
+	if hasTCP {
+		allowedRoot = nucleiOriginalTCPRootFields
+		profileName = NucleiExecutionProfileTCPBasicV1
+	}
 	for index := 0; index+1 < len(root.Content); index += 2 {
 		key := root.Content[index].Value
-		if !nucleiOriginalRootFields[key] {
-			return NucleiOriginalAnalysis{}, unsupportedNucleiField("$." + key)
+		if !allowedRoot[key] {
+			return NucleiOriginalAnalysis{}, unsupportedNucleiFieldForProfile(profileName, "$."+key)
 		}
 	}
 	templateID := strings.TrimSpace(scalarValue(mappingNode(root, "id")))
@@ -192,6 +237,26 @@ func AnalyzeNucleiOriginal(data []byte) (NucleiOriginalAnalysis, error) {
 	products, err := originalProducts(mappingNode(infoNode, "metadata"))
 	if err != nil {
 		return NucleiOriginalAnalysis{}, err
+	}
+
+	digest := sha256.Sum256(data)
+	contentSHA := hex.EncodeToString(digest[:])
+
+	if hasTCP {
+		tcpRequests, totalRequests, negativeBody, tcpErr := analyzeNucleiTCPBlocks(root)
+		if tcpErr != nil {
+			return NucleiOriginalAnalysis{}, tcpErr
+		}
+		metadata := NucleiMetadata{
+			TemplateID: templateID, ExecutionProfile: NucleiExecutionProfileTCPBasicV1, ContentSHA256: contentSHA,
+			Protocols: []string{"tcp"}, Capabilities: []string{}, Info: infoJSON, Classification: classificationJSON,
+			RequestCount: &totalRequests,
+		}
+		return NucleiOriginalAnalysis{
+			Metadata: metadata, Plan: NucleiOriginalPlan{TemplateID: templateID, ContentSHA256: contentSHA,
+				Protocol: "tcp", TCPRequests: tcpRequests, HasNegativeBodyMatcher: negativeBody},
+			Name: name, Description: description, Severity: severity, Tags: tags, Products: products,
+		}, nil
 	}
 
 	httpNode := mappingNode(root, "http")
@@ -272,8 +337,6 @@ func AnalyzeNucleiOriginal(data []byte) (NucleiOriginalAnalysis, error) {
 			}
 		}
 	}
-	digest := sha256.Sum256(data)
-	contentSHA := hex.EncodeToString(digest[:])
 	requestCount := len(requests)
 	metadata := NucleiMetadata{
 		TemplateID: templateID, ExecutionProfile: NucleiExecutionProfileHTTPBasic, ContentSHA256: contentSHA,
@@ -282,7 +345,7 @@ func AnalyzeNucleiOriginal(data []byte) (NucleiOriginalAnalysis, error) {
 	}
 	return NucleiOriginalAnalysis{
 		Metadata: metadata, Plan: NucleiOriginalPlan{TemplateID: templateID, ContentSHA256: contentSHA,
-			Requests: requests, HasNegativeBodyMatcher: negativeBody},
+			Protocol: "http", Requests: requests, HasNegativeBodyMatcher: negativeBody},
 		Name: name, Description: description, Severity: severity, Tags: tags, Products: products,
 	}, nil
 }
@@ -470,6 +533,10 @@ func originalProducts(metadata *yaml.Node) ([]string, error) {
 }
 
 func validateOriginalMatcher(node *yaml.Node, path string) (bool, error) {
+	return validateOriginalMatcherForProtocol(node, path, "http")
+}
+
+func validateOriginalMatcherForProtocol(node *yaml.Node, path, protocol string) (bool, error) {
 	if node == nil || node.Kind != yaml.MappingNode {
 		return false, fmt.Errorf("%s must be a mapping", path)
 	}
@@ -483,14 +550,22 @@ func validateOriginalMatcher(node *yaml.Node, path string) (bool, error) {
 	if typeName == "" {
 		return false, fmt.Errorf("%s.type is required", path)
 	}
-	if typeName != "word" && typeName != "regex" && typeName != "status" {
+	if protocol == "tcp" {
+		if typeName != "word" && typeName != "regex" {
+			return false, fmt.Errorf("%s.type %q is outside the supported tcp-basic-v1 word/regex subset", path, typeName)
+		}
+	} else if typeName != "word" && typeName != "regex" && typeName != "status" {
 		return false, fmt.Errorf("%s.type %q is outside the supported word/regex/status subset", path, typeName)
 	}
 	part := strings.ToLower(strings.TrimSpace(scalarValue(mappingNode(node, "part"))))
 	if part == "" {
-		part = "body"
-		if typeName == "status" {
-			part = "status"
+		if protocol == "tcp" {
+			part = "all"
+		} else {
+			part = "body"
+			if typeName == "status" {
+				part = "status"
+			}
 		}
 	}
 	if typeName == "status" {
@@ -510,7 +585,11 @@ func validateOriginalMatcher(node *yaml.Node, path string) (bool, error) {
 			}
 		}
 	} else {
-		if part != "body" && part != "header" && part != "all" {
+		if protocol == "tcp" {
+			if part != "body" && part != "all" && part != "data" && part != "raw" {
+				return false, fmt.Errorf("%s.part %q is outside the supported tcp body/data/raw/all subset", path, part)
+			}
+		} else if part != "body" && part != "header" && part != "all" {
 			return false, fmt.Errorf("%s.part %q is outside the supported body/header/all subset", path, part)
 		}
 		valueField := "words"
@@ -550,7 +629,7 @@ func validateOriginalMatcher(node *yaml.Node, path string) (bool, error) {
 			return false, fmt.Errorf("%s.case-insensitive must be a boolean", path)
 		}
 	}
-	return negative && (part == "body" || part == "all"), nil
+	return negative && (part == "body" || part == "all" || part == "data" || part == "raw"), nil
 }
 
 func originalRequestPath(node *yaml.Node, method string) (NucleiOriginalRequest, error) {
@@ -661,5 +740,230 @@ func integerList(node *yaml.Node, maxItems int) ([]int, error) {
 }
 
 func unsupportedNucleiField(path string) error {
-	return fmt.Errorf("unsupported http-basic-v1 field %s", path)
+	return unsupportedNucleiFieldForProfile(NucleiExecutionProfileHTTPBasic, path)
+}
+
+func unsupportedNucleiFieldForProfile(profile, path string) error {
+	return fmt.Errorf("unsupported %s field %s", profile, path)
+}
+
+func analyzeNucleiTCPBlocks(root *yaml.Node) ([]NucleiOriginalTCPRequest, int, bool, error) {
+	tcpNode := mappingNode(root, "tcp")
+	keyName := "tcp"
+	if networkNode := mappingNode(root, "network"); networkNode != nil {
+		if tcpNode != nil {
+			return nil, 0, false, fmt.Errorf("nuclei template cannot contain both tcp and network")
+		}
+		tcpNode = networkNode
+		keyName = "network"
+	}
+	if tcpNode == nil || tcpNode.Kind != yaml.SequenceNode || len(tcpNode.Content) == 0 {
+		return nil, 0, false, fmt.Errorf("nuclei template must contain a non-empty %s sequence", keyName)
+	}
+	if len(tcpNode.Content) > maxRequests {
+		return nil, 0, false, fmt.Errorf("template exceeds %d TCP request blocks", maxRequests)
+	}
+	requests := make([]NucleiOriginalTCPRequest, 0, len(tcpNode.Content))
+	totalSteps := 0
+	totalEstimatedRequests := 0
+	negativeBody := false
+	for blockIndex, block := range tcpNode.Content {
+		base := fmt.Sprintf("$.%s[%d]", keyName, blockIndex+1)
+		if block.Kind != yaml.MappingNode {
+			return nil, 0, false, fmt.Errorf("%s must be a mapping", base)
+		}
+		for index := 0; index+1 < len(block.Content); index += 2 {
+			key := block.Content[index].Value
+			if !nucleiOriginalTCPFields[key] {
+				return nil, 0, false, unsupportedNucleiFieldForProfile(NucleiExecutionProfileTCPBasicV1, base+"."+key)
+			}
+		}
+		hostsNode := mappingNode(block, "host")
+		if hostsNode == nil {
+			return nil, 0, false, fmt.Errorf("%s.host is required", base)
+		}
+		hosts, tlsWrapped, err := validateTCPHosts(hostsNode, base+".host")
+		if err != nil {
+			return nil, 0, false, err
+		}
+		readSize := 0
+		if readSizeNode := mappingNode(block, "read-size"); readSizeNode != nil {
+			if readSizeNode.Kind != yaml.ScalarNode {
+				return nil, 0, false, fmt.Errorf("%s.read-size must be an integer", base)
+			}
+			parsed, convErr := strconv.Atoi(strings.TrimSpace(readSizeNode.Value))
+			if convErr != nil || parsed < 1 || parsed > maxTCPReadSize {
+				return nil, 0, false, fmt.Errorf("%s.read-size must be 1..%d", base, maxTCPReadSize)
+			}
+			readSize = parsed
+		}
+		for _, boolField := range []string{"read-all", "stop-at-first-match"} {
+			if node := mappingNode(block, boolField); node != nil {
+				if node.Kind != yaml.ScalarNode || (node.Value != "true" && node.Value != "false") {
+					return nil, 0, false, fmt.Errorf("%s.%s must be a boolean", base, boolField)
+				}
+			}
+		}
+		if condition := strings.ToLower(strings.TrimSpace(scalarValue(mappingNode(block, "matchers-condition")))); condition != "" && condition != "and" && condition != "or" {
+			return nil, 0, false, fmt.Errorf("%s.matchers-condition must be and or or", base)
+		}
+		matchers := mappingNode(block, "matchers")
+		if matchers == nil || matchers.Kind != yaml.SequenceNode || len(matchers.Content) == 0 {
+			return nil, 0, false, fmt.Errorf("%s.matchers must contain at least one matcher", base)
+		}
+		for matcherIndex, matcher := range matchers.Content {
+			path := fmt.Sprintf("%s.matchers[%d]", base, matcherIndex+1)
+			negative, err := validateOriginalMatcherForProtocol(matcher, path, "tcp")
+			if err != nil {
+				return nil, 0, false, err
+			}
+			negativeBody = negativeBody || negative
+		}
+		inputSteps := 0
+		if inputsNode := mappingNode(block, "inputs"); inputsNode != nil {
+			if inputsNode.Kind != yaml.SequenceNode {
+				return nil, 0, false, fmt.Errorf("%s.inputs must be a sequence", base)
+			}
+			if len(inputsNode.Content) > maxTCPInputSteps {
+				return nil, 0, false, fmt.Errorf("%s.inputs exceeds %d steps", base, maxTCPInputSteps)
+			}
+			for stepIdx, step := range inputsNode.Content {
+				stepPath := fmt.Sprintf("%s.inputs[%d]", base, stepIdx+1)
+				if err := validateTCPInputStep(step, stepPath); err != nil {
+					return nil, 0, false, err
+				}
+			}
+			inputSteps = len(inputsNode.Content)
+			totalSteps += inputSteps
+			if totalSteps > maxTotalTCPInputSteps {
+				return nil, 0, false, fmt.Errorf("template exceeds %d total TCP input steps", maxTotalTCPInputSteps)
+			}
+		}
+		est := 1
+		if inputSteps > est {
+			est = inputSteps
+		}
+		totalEstimatedRequests += est
+		requests = append(requests, NucleiOriginalTCPRequest{
+			Hosts:    hosts,
+			TLS:      tlsWrapped,
+			Inputs:   inputSteps,
+			ReadSize: readSize,
+		})
+	}
+	return requests, totalEstimatedRequests, negativeBody, nil
+}
+
+func validateTCPHosts(node *yaml.Node, path string) ([]string, bool, error) {
+	items := []*yaml.Node{node}
+	if node.Kind == yaml.SequenceNode {
+		items = node.Content
+	} else if node.Kind != yaml.ScalarNode {
+		return nil, false, fmt.Errorf("%s must be a string or string list", path)
+	}
+	if len(items) == 0 || len(items) > 4 {
+		return nil, false, fmt.Errorf("%s must contain 1..4 host entries", path)
+	}
+	hosts := make([]string, 0, len(items))
+	tlsWrapped := false
+	for idx, item := range items {
+		if item.Kind != yaml.ScalarNode {
+			return nil, false, fmt.Errorf("%s[%d] must be a string", path, idx+1)
+		}
+		raw := strings.TrimSpace(item.Value)
+		trimmed := raw
+		if strings.HasPrefix(strings.ToLower(trimmed), "tls://") {
+			tlsWrapped = true
+			trimmed = trimmed[len("tls://"):]
+		}
+		switch trimmed {
+		case "{{Hostname}}", "{{Host}}", "{{Host}}:{{Port}}", "{{Hostname}}:{{Port}}":
+		default:
+			return nil, false, fmt.Errorf("%s[%d] must point only to the current target placeholder (e.g. {{Hostname}}, {{Host}}, {{Host}}:{{Port}}, or tls://{{Hostname}})", path, idx+1)
+		}
+		hosts = append(hosts, raw)
+	}
+	return hosts, tlsWrapped, nil
+}
+
+func validateTCPInputStep(node *yaml.Node, path string) error {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return fmt.Errorf("%s must be a mapping", path)
+	}
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key := node.Content[index].Value
+		if !nucleiOriginalTCPInputFields[key] {
+			return unsupportedNucleiFieldForProfile(NucleiExecutionProfileTCPBasicV1, path+"."+key)
+		}
+	}
+	inputType := strings.ToLower(strings.TrimSpace(scalarValue(mappingNode(node, "type"))))
+	if inputType != "" && inputType != "text" && inputType != "hex" {
+		return fmt.Errorf("%s.type %q must be text or hex", path, inputType)
+	}
+	if readNode := mappingNode(node, "read"); readNode != nil {
+		if readNode.Kind != yaml.ScalarNode {
+			return fmt.Errorf("%s.read must be an integer", path)
+		}
+		parsed, err := strconv.Atoi(strings.TrimSpace(readNode.Value))
+		if err != nil || parsed < 0 || parsed > maxTCPReadSize {
+			return fmt.Errorf("%s.read must be 0..%d", path, maxTCPReadSize)
+		}
+	}
+	if dataNode := mappingNode(node, "data"); dataNode != nil {
+		if dataNode.Kind != yaml.ScalarNode {
+			return fmt.Errorf("%s.data must be a string", path)
+		}
+		raw := dataNode.Value
+		lower := strings.ToLower(raw)
+		if strings.Contains(raw, "{{") || strings.Contains(lower, "interactsh") || strings.Contains(lower, "oast") {
+			return fmt.Errorf("%s.data contains dynamic or external-callback expressions", path)
+		}
+		payloadText := raw
+		if inputType == "hex" {
+			cleaned := strings.ReplaceAll(strings.TrimSpace(raw), " ", "")
+			if len(cleaned) > maxTCPInputDataBytes*2 {
+				return fmt.Errorf("%s.data exceeds %d hex characters", path, maxTCPInputDataBytes*2)
+			}
+			decoded, err := hex.DecodeString(cleaned)
+			if err != nil {
+				return fmt.Errorf("%s.data is invalid hex: %w", path, err)
+			}
+			if len(decoded) > maxTCPInputDataBytes {
+				return fmt.Errorf("%s.data exceeds %d bytes", path, maxTCPInputDataBytes)
+			}
+			payloadText = string(decoded)
+		} else if len(raw) > maxTCPInputDataBytes {
+			return fmt.Errorf("%s.data exceeds %d bytes", path, maxTCPInputDataBytes)
+		}
+		if hasDestructiveTCPCommand(payloadText) {
+			return fmt.Errorf("%s.data contains a disallowed state-changing or destructive command", path)
+		}
+	}
+	return nil
+}
+
+func hasDestructiveTCPCommand(payload string) bool {
+	lower := strings.ToLower(payload)
+	for _, token := range []string{
+		"flushall", "flushdb", "flush_all", "shutdown", "bgrewriteaof", "bgsave",
+		"config set", "slaveof", "replicaof", "module load", "evalsha",
+		"drop table", "drop database", "truncate ", "delete from", "insert into",
+		"rm -rf", "mkfs", "dd if=",
+	} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(lower, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		for _, prefix := range []string{"eval ", "set ", "del ", "rename ", "migrate ", "restore ", "stor ", "dele ", "rmd ", "mkd ", "appe ", "post ", "put ", "delete ", "patch ", "update "} {
+			if strings.HasPrefix(trimmed, prefix) {
+				return true
+			}
+		}
+	}
+	return false
 }

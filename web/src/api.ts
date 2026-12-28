@@ -18,7 +18,7 @@ export interface Run {
   discovery_match_count?: number
   check_match_count?: number
   poc_checked_count?: number
-  modes: ('port' | 'http')[]
+  modes: ('port' | 'service' | 'http')[]
   status: string
   created_at: string
   updated_at: string
@@ -74,6 +74,7 @@ export interface Asset {
   extracted_results?: string[]
   curl_command?: string
   evidence?: string
+  execution_profile?: string
   source_target?: string
   id: string
   run_id: string
@@ -511,7 +512,7 @@ export interface LibraryRule {
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
   purpose?: string; verification?: Verification
   cves?: string[]
-  http_basic_compatible?: boolean; compatibility_reason?: string; promoted?: boolean
+  http_basic_compatible?: boolean; tcp_basic_compatible?: boolean; compatible?: boolean; compatible_profile?: string; compatibility_reason?: string; promoted?: boolean
   nuclei?: NucleiMetadata; execution_profile?: string; template_id?: string; content_sha256?: string
   purpose_class?: string; purpose_reasons?: string[]; purpose_risk_flags?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean
   fingerprint?: Record<string, unknown>; execution_available?: boolean; runtime_reason?: string
@@ -602,6 +603,7 @@ export interface LibraryOverviewData {
   poc_templates: {
     library_total: number; library_enabled: number; library_disabled?: number
     http_basic_total?: number; http_basic_enabled?: number
+    tcp_basic_total?: number; tcp_basic_enabled?: number
     verification_count: number
     upstream_catalog_total: number; upstream_vulnerability_count: number; upstream_compatible_count?: number
   }

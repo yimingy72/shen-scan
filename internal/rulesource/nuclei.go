@@ -87,8 +87,8 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 			metadata.CatalogOnly = true
 			metadata.RuntimeReason = e.Error()
 		}
-	} else if _, compatErr := rulelib.AnalyzeNucleiOriginal(data); compatErr == nil {
-		metadata.CompatibleProfile = rulelib.NucleiExecutionProfileHTTPBasic
+	} else if analysis, compatErr := rulelib.AnalyzeNucleiOriginal(data); compatErr == nil {
+		metadata.CompatibleProfile = analysis.Metadata.ExecutionProfile
 		metadata.CompatibilityReason = "compatible"
 	} else {
 		metadata.CompatibilityReason = truncateSourceText(compatErr.Error(), 512)
@@ -124,7 +124,7 @@ func nucleiSourceRule(filePath string, data []byte, metadata rulelib.NucleiMetad
 func nucleiRuntimeReason(metadata rulelib.NucleiMetadata) string {
 	unsupported := make([]string, 0)
 	for _, protocol := range metadata.Protocols {
-		if protocol != "http" {
+		if protocol != "http" && protocol != "tcp" {
 			unsupported = append(unsupported, protocol)
 		}
 	}

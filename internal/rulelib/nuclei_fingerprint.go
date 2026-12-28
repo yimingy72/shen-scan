@@ -124,11 +124,19 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 		}
 	}
 	fingerprint := intent && safe && identity
+	tcpVulnerability := false
+	if len(meta.Protocols) == 1 && meta.Protocols[0] == "tcp" {
+		if analysis, tcpErr := AnalyzeNucleiOriginal(data); tcpErr == nil && analysis.Metadata.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 {
+			if risk {
+				tcpVulnerability = true
+			}
+		}
+	}
 	class := "unknown"
 	switch {
 	case fingerprint && (risk || exposure):
 		class = "mixed"
-	case exposure:
+	case exposure || tcpVulnerability:
 		class = "vulnerability"
 	case fingerprint:
 		class = "fingerprint"
@@ -136,6 +144,8 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 	if exposure {
 		reasons = append(reasons, "positive response exposure evidence required in every HTTP matching branch")
 		risks = append(risks, "response_exposure_evidence")
+	} else if tcpVulnerability {
+		reasons = append(reasons, "read-only tcp-basic-v1 check with vulnerability intent")
 	} else if risk {
 		reasons = append(reasons, "risk intent/markers alone do not establish vulnerability behavior")
 	}

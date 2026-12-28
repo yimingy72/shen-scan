@@ -258,6 +258,20 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	executionProfile, err := libraryFilter(r.URL.Query().Get("execution_profile"), "execution_profile",
+		rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1, rulelib.NucleiExecutionProfileFingerprint)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	protocol, err := libraryFilter(r.URL.Query().Get("protocol"), "protocol", "http", "tcp", "network", "dns", "ssl")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if protocol == "network" {
+		protocol = "tcp"
+	}
 	product := strings.TrimSpace(r.URL.Query().Get("product"))
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	const filtered = ` FROM rule_source_catalog WHERE source_id=$1 AND revision=$2 AND converter_version=$3
@@ -267,16 +281,18 @@ func (s *Server) listRuleSourceCatalog(w http.ResponseWriter, r *http.Request) {
 		AND ($9='' OR CASE WHEN COALESCE(rule#>>'{nuclei,runtime_reason}','')='' THEN 'available' ELSE 'catalog_only' END=$9)
 		AND ($10='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$10)
 		AND ($11='' OR lower(COALESCE(rule->>'severity','info'))=$11)
-		AND ($12='' OR ($12='true' AND COALESCE(rule#>>'{nuclei,compatible_profile}','')='http-basic-v1') OR ($12='false' AND COALESCE(rule#>>'{nuclei,compatible_profile}','')<>'http-basic-v1'))
+		AND ($12='' OR ($12='true' AND COALESCE(rule#>>'{nuclei,compatible_profile}','') IN ('http-basic-v1','tcp-basic-v1')) OR ($12='false' AND COALESCE(rule#>>'{nuclei,compatible_profile}','') NOT IN ('http-basic-v1','tcp-basic-v1')))
 		AND ($13='' OR rule->>'kind'<>$13)
-		AND ($14='' OR COALESCE(rule->'applies_to','[]'::jsonb)::text ILIKE '%'||$14||'%' OR COALESCE(rule#>>'{nuclei,info,metadata,product}','') ILIKE '%'||$14||'%')`
-	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime, purposeClass, severity, compatible, excludeKind, product}
+		AND ($14='' OR COALESCE(rule->'applies_to','[]'::jsonb)::text ILIKE '%'||$14||'%' OR COALESCE(rule#>>'{nuclei,info,metadata,product}','') ILIKE '%'||$14||'%')
+		AND ($15='' OR COALESCE(NULLIF(rule#>>'{nuclei,execution_profile}',''),NULLIF(rule#>>'{nuclei,compatible_profile}',''))=$15)
+		AND ($16='' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? $16)`
+	args := []any{sourceID, revision, converterVersion, kind, engine, purpose, enabled, query, runtime, purposeClass, severity, compatible, excludeKind, product, executionProfile, protocol}
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, args...).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule source catalog failed")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT rule,sanitized_fields`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $15 OFFSET $16`,
+	rows, err := s.db.Query(r.Context(), `SELECT rule,sanitized_fields`+filtered+` ORDER BY rule->>'kind',lower(rule->>'name'),id LIMIT $17 OFFSET $18`,
 		append(args, limit, offset)...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule source catalog failed")
@@ -369,8 +385,8 @@ func (s *Server) getRuleSourceCatalogRule(w http.ResponseWriter, r *http.Request
 		}
 		rule.Template = string(template)
 		if rule.Kind == "poc" {
-			if _, compatErr := rulelib.AnalyzeNucleiOriginal(template); compatErr == nil {
-				rule.Nuclei.CompatibleProfile = rulelib.NucleiExecutionProfileHTTPBasic
+			if analysis, compatErr := rulelib.AnalyzeNucleiOriginal(template); compatErr == nil {
+				rule.Nuclei.CompatibleProfile = analysis.Metadata.ExecutionProfile
 				rule.Nuclei.CompatibilityReason = "compatible"
 			} else {
 				rule.Nuclei.CompatibleProfile = ""
@@ -387,14 +403,20 @@ func (s *Server) getRuleSourceCatalogRule(w http.ResponseWriter, r *http.Request
 		rulelib.Rule
 		CatalogSanitizedFields []string `json:"catalog_sanitized_fields,omitempty"`
 		CVEs                   []string `json:"cves,omitempty"`
+		CompatibleProfile      string   `json:"compatible_profile,omitempty"`
 		HTTPBasicCompatible    bool     `json:"http_basic_compatible"`
+		TCPBasicCompatible     bool     `json:"tcp_basic_compatible"`
+		Compatible             bool     `json:"compatible"`
 		CompatibilityReason    string   `json:"compatibility_reason,omitempty"`
 		Promoted               bool     `json:"promoted,omitempty"`
 	}{
 		Rule:                   rule,
 		CatalogSanitizedFields: sanitizedFields,
 		CVEs:                   summary.CVEs,
+		CompatibleProfile:      summary.CompatibleProfile,
 		HTTPBasicCompatible:    summary.HTTPBasicCompatible,
+		TCPBasicCompatible:     summary.TCPBasicCompatible,
+		Compatible:             summary.Compatible,
 		CompatibilityReason:    summary.CompatibilityReason,
 		Promoted:               summary.Promoted,
 	})
@@ -487,7 +509,7 @@ func (s *Server) promoteSourceCatalogRules(w http.ResponseWriter, r *http.Reques
 		}
 		rule, parseErr := rulelib.ParseNucleiOriginalWithProducts(string(template), products)
 		if parseErr != nil {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("catalog rule %s is not http-basic-v1 compatible: %v", item.RuleID, parseErr))
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("catalog rule %s is not http-basic-v1 or tcp-basic-v1 compatible: %v", item.RuleID, parseErr))
 			return
 		}
 		rule.Enabled = item.Enabled

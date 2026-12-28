@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -151,33 +152,176 @@ func productEndpointKey(targetKey, ip string, port int) string {
 	return targetKey + "\x00" + canonicalTarget(ip) + "\x00" + strconv.Itoa(port)
 }
 
+type tcpServiceCandidate struct {
+	ParentID  string
+	Attempt   int
+	TargetKey string
+	Target    string
+	IP        string
+	Port      int
+	Products  []string
+	Versions  map[string][]string
+}
+
+func isTCPPoCRule(rule rulelib.Rule) bool {
+	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
+}
+
+type selectedPOCTask struct {
+	Rule            rulelib.Rule
+	MatchedProducts []string
+	TriggerReason   string
+}
+
+func selectPOCRulesForEndpoint(
+	rules []rulelib.Rule,
+	productIndex nucleiProductIndex,
+	explicit map[string]bool,
+	directMode bool,
+	optimized bool,
+	httpProducts []string,
+	serviceProducts []string,
+	versions map[string][]string,
+	tcpOnly bool,
+) []selectedPOCTask {
+	var candidates []rulelib.Rule
+	if directMode {
+		candidates = rules
+	} else {
+		combined := make([]string, 0, len(httpProducts)+len(serviceProducts))
+		combined = append(combined, httpProducts...)
+		combined = append(combined, serviceProducts...)
+		candidates = productIndex.candidates(combined)
+		if !optimized && len(rules) != len(candidates) {
+			// Keep non-optimized fallback matching consistent when AppliesTo uses aliases/CPEs.
+			candidates = rules
+		}
+	}
+	selected := make([]selectedPOCTask, 0)
+	for _, rule := range candidates {
+		if isTCPPoCRule(rule) != tcpOnly {
+			continue
+		}
+		// Defense in depth for snapshots written before purpose evidence was
+		// persisted: fingerprints and catalog-only entries never become PoCs.
+		if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" || rule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
+			continue
+		}
+		matchedProducts := make([]string, 0)
+		httpMatched, serviceMatched := false, false
+		for _, product := range httpProducts {
+			if nucleiMatchesProduct(rule, product) || rulelib.MatchesProducts(rule, []string{product}) {
+				matchedProducts = appendUniqueProductName(matchedProducts, product)
+				httpMatched = true
+			}
+		}
+		for _, product := range serviceProducts {
+			if nucleiMatchesProduct(rule, product) || rulelib.MatchesProducts(rule, []string{product}) {
+				matchedProducts = appendUniqueProductName(matchedProducts, product)
+				serviceMatched = true
+			}
+		}
+		reasons := make([]string, 0, 2)
+		if httpMatched {
+			reasons = append(reasons, "http_technology")
+		}
+		if serviceMatched {
+			if tcpOnly {
+				reasons = append(reasons, "service_fingerprint_match")
+			} else {
+				reasons = append(reasons, "service_product")
+			}
+		}
+		if directMode {
+			if !explicit[rule.ID] {
+				continue
+			}
+			reasons = appendUniqueString(reasons, "explicit_direct_rule")
+		} else {
+			if len(rule.AppliesTo) == 0 {
+				if !explicit[rule.ID] {
+					continue
+				}
+				reasons = append(reasons, "explicit_unbound_rule")
+			} else if len(matchedProducts) == 0 {
+				continue
+			}
+			if optimized && productIndex.safeVersion(rule, matchedProducts, versions) {
+				continue
+			}
+		}
+		sort.Strings(matchedProducts)
+		selected = append(selected, selectedPOCTask{
+			Rule:            rule,
+			MatchedProducts: matchedProducts,
+			TriggerReason:   strings.Join(reasons, "+"),
+		})
+	}
+	return selected
+}
+
 func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, runID string, triggerAttempt int, triggerType, sourceTarget string, snapshot ruleSnapshot) error {
 	serviceProducts := make(map[string][]string)
 	serviceVersions := make(map[string]map[string][]string)
+	tcpCandidates := make(map[string]*tcpServiceCandidate)
 	optimized := snapshot.WebScanOptions != nil && snapshot.WebScanOptions.FingerprintMode != ""
 	productIndex := compileNucleiProductIndex(snapshot.POC)
-	serviceRows, err := tx.Query(ctx, `SELECT a.target_key,a.observation->>'ip',(a.observation->>'port')::int,a.observation->>'product',COALESCE(a.observation->>'version','')
+	serviceRows, err := tx.Query(ctx, `SELECT a.task_id,a.attempt_no,a.target_key,COALESCE(a.observation->>'target',''),COALESCE(a.observation->>'ip',''),
+		COALESCE((a.observation->>'port')::int,0),COALESCE(a.observation->>'service',''),COALESCE(a.observation->>'product',''),
+		COALESCE(a.observation->>'version',''),COALESCE(a.observation->>'outcome','')
 		FROM assets a JOIN tasks t ON t.id=a.task_id AND t.attempt_no=a.attempt_no
 		WHERE a.run_id=$1 AND a.target_key=$2 AND a.observation->>'kind'='service'
-		AND COALESCE(a.observation->>'product','')<>'' AND COALESCE(a.observation->>'error','')='' AND
-		(t.state='completed' OR ($3='service' AND t.id=$4 AND t.attempt_no=$5))`,
+		AND COALESCE(a.observation->>'error','')='' AND COALESCE(a.observation->>'outcome','') NOT IN('skipped','skipped_by_policy','not_open','error') AND
+		(t.state='completed' OR ($3='service' AND t.id=$4 AND t.attempt_no=$5))
+		ORDER BY a.task_id,a.attempt_no,a.batch_seq,a.item_index`,
 		runID, sourceTarget, triggerType, triggerTaskID, triggerAttempt)
 	if err != nil {
 		return fmt.Errorf("load service fingerprints: %w", err)
 	}
 	for serviceRows.Next() {
-		var targetKey, ip, product, version string
-		var port int
-		if err = serviceRows.Scan(&targetKey, &ip, &port, &product, &version); err != nil {
+		var sTaskID, targetKey, obsTarget, ip, serviceName, product, version, outcome string
+		var sAttempt, port int
+		if err = serviceRows.Scan(&sTaskID, &sAttempt, &targetKey, &obsTarget, &ip, &port, &serviceName, &product, &version, &outcome); err != nil {
 			serviceRows.Close()
 			return fmt.Errorf("load service fingerprints: %w", err)
 		}
+		_ = outcome
+		product = strings.TrimSpace(product)
+		serviceName = strings.TrimSpace(serviceName)
 		key := productEndpointKey(targetKey, ip, port)
-		serviceProducts[key] = appendUniqueString(serviceProducts[key], product)
-		if serviceVersions[key] == nil {
-			serviceVersions[key] = map[string][]string{}
+		if product != "" {
+			serviceProducts[key] = appendUniqueString(serviceProducts[key], product)
+			if serviceVersions[key] == nil {
+				serviceVersions[key] = map[string][]string{}
+			}
+			addNucleiVersion(serviceVersions[key], product, version)
 		}
-		addNucleiVersion(serviceVersions[key], product, version)
+		if triggerType == "service" && sTaskID == triggerTaskID && sAttempt == triggerAttempt && ip != "" && port >= 1 && port <= 65535 {
+			tcpKey := fmt.Sprintf("%s\x00%d\x00%s", sTaskID, sAttempt, key)
+			cand := tcpCandidates[tcpKey]
+			if cand == nil {
+				cand = &tcpServiceCandidate{
+					ParentID:  sTaskID,
+					Attempt:   sAttempt,
+					TargetKey: targetKey,
+					Target:    obsTarget,
+					IP:        ip,
+					Port:      port,
+					Versions:  map[string][]string{},
+				}
+				tcpCandidates[tcpKey] = cand
+			}
+			for _, label := range []string{product, serviceName} {
+				label = strings.TrimSpace(label)
+				if label == "" || strings.EqualFold(label, "unknown") {
+					continue
+				}
+				cand.Products = appendUniqueProductName(cand.Products, label)
+				if version != "" {
+					addNucleiVersion(cand.Versions, label, version)
+				}
+			}
+		}
 	}
 	serviceRows.Close()
 	if err = serviceRows.Err(); err != nil {
@@ -301,65 +445,35 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 				candidate.Versions[id] = appendUniqueString(candidate.Versions[id], version)
 			}
 		}
-		var rules []rulelib.Rule
-		if directMode {
-			rules = snapshot.POC
-		} else {
-			rules = productIndex.candidates(append(append([]string{}, candidate.HTTPProducts...), service...))
-			if !optimized && len(snapshot.POC) != len(rules) {
-				// Keep non-optimized fallback matching consistent when AppliesTo uses aliases/CPEs.
-				rules = snapshot.POC
+		for _, chosen := range selectPOCRulesForEndpoint(snapshot.POC, productIndex, explicit, directMode, optimized,
+			candidate.HTTPProducts, service, candidate.Versions, false) {
+			if err := insertPOCTask(ctx, tx, runID, candidate.ParentID, candidate.Attempt, candidate.Origin,
+				candidate.TargetKey, candidate.Endpoint, chosen.Rule, chosen.MatchedProducts, chosen.TriggerReason, true, optimized); err != nil {
+				return err
 			}
 		}
-		for _, rule := range rules {
-			// Defense in depth for snapshots written before purpose evidence was
-			// persisted: fingerprints and catalog-only entries never become PoCs.
-			if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" || rule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
-				continue
-			}
-			matchedProducts := make([]string, 0)
-			httpMatched, serviceMatched := false, false
-			for _, product := range candidate.HTTPProducts {
-				if nucleiMatchesProduct(rule, product) || rulelib.MatchesProducts(rule, []string{product}) {
-					matchedProducts = appendUniqueProductName(matchedProducts, product)
-					httpMatched = true
+	}
+	if len(tcpCandidates) > 0 {
+		tcpKeys := make([]string, 0, len(tcpCandidates))
+		for key := range tcpCandidates {
+			tcpKeys = append(tcpKeys, key)
+		}
+		sort.Strings(tcpKeys)
+		for _, key := range tcpKeys {
+			cand := tcpCandidates[key]
+			ep := taskEndpoint{IP: cand.IP, Port: cand.Port}
+			if cand.Target != "" {
+				if _, err := netip.ParseAddr(cand.Target); err != nil && validHostname(cand.Target) {
+					ep.Host = canonicalTarget(cand.Target)
 				}
 			}
-			for _, product := range service {
-				if nucleiMatchesProduct(rule, product) || rulelib.MatchesProducts(rule, []string{product}) {
-					matchedProducts = appendUniqueProductName(matchedProducts, product)
-					serviceMatched = true
+			endpointKey := fmt.Sprintf("tcp:%s:%s:%d", canonicalTarget(cand.TargetKey), canonicalTarget(cand.IP), cand.Port)
+			for _, chosen := range selectPOCRulesForEndpoint(snapshot.POC, productIndex, explicit, directMode, optimized,
+				nil, cand.Products, cand.Versions, true) {
+				if err := insertPOCTask(ctx, tx, runID, cand.ParentID, cand.Attempt, endpointKey,
+					cand.TargetKey, ep, chosen.Rule, chosen.MatchedProducts, chosen.TriggerReason, true, false); err != nil {
+					return err
 				}
-			}
-			reasons := make([]string, 0, 2)
-			if httpMatched {
-				reasons = append(reasons, "http_technology")
-			}
-			if serviceMatched {
-				reasons = append(reasons, "service_product")
-			}
-			if directMode {
-				if !explicit[rule.ID] {
-					continue
-				}
-				reasons = appendUniqueString(reasons, "explicit_direct_rule")
-			} else {
-				if len(rule.AppliesTo) == 0 {
-					if !explicit[rule.ID] {
-						continue
-					}
-					reasons = append(reasons, "explicit_unbound_rule")
-				} else if len(matchedProducts) == 0 {
-					continue
-				}
-				if optimized && productIndex.safeVersion(rule, matchedProducts, candidate.Versions) {
-					continue
-				}
-			}
-			sort.Strings(matchedProducts)
-			if err := insertPOCTask(ctx, tx, runID, candidate.ParentID, candidate.Attempt, candidate.Origin,
-				candidate.TargetKey, candidate.Endpoint, rule, matchedProducts, strings.Join(reasons, "+"), true, optimized); err != nil {
-				return err
 			}
 		}
 	}
