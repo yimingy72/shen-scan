@@ -14,8 +14,8 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
 3. 原子部署 `scan-server`、`tools/fingerprint-worker`、`web/dist` 与 `downloads/scan-agent-linux-amd64.tar.gz`，安装 `scan-platform.service` 并检查 `/api/health`。
 4. **默认部署信息收集工作台（ICW + YMICP）**（检测到可用的 Python >= 3.11 与 `venv/ensurepip` 时自动启用，推荐 **Python 3.12+**）：
    - 将 `services/icw` 与 `services/ymicp` 分别部署至 `/opt/scan-platform/icw` 和 `/opt/scan-platform/ymicp` 的独立虚拟环境（`icw/venv`、`ymicp/venv`）。
-   - 生成/保留 `0600` 的 `/opt/scan-platform/icw.env`（含 `ICW_DB_SCHEMA=icw`、`ICW_INTERNAL_PROXY_SECRET`、`SUBDOMAIN_CREDENTIALS_KEY`、`ICP_PROXY_CONTROL_TOKEN`、`MIIT_API_URL`、`YMICP_BASE_URL`），并在控制面 `runtime.env` 自动补齐 `SCAN_ICW_UPSTREAM_URL=http://127.0.0.1:8000` 与同一 `ICW_INTERNAL_PROXY_SECRET`。
-   - 安装并启动 `shen-ymicp.service`、`shen-icw-api.service` 与 `shen-icw-worker.service`，并探测 `http://127.0.0.1:8000/api/health`。可使用 `--without-icw` 跳过，或 `--with-icw` 强制校验 Python 环境。
+   - 生成/保留 `0600` 的 `/opt/scan-platform/icw.env`（含 `ICW_DB_SCHEMA=icw`、`ICW_INTERNAL_PROXY_SECRET`、`SUBDOMAIN_CREDENTIALS_KEY`、`ICP_PROXY_CONTROL_TOKEN`、`MIIT_API_URL`、`YMICP_BASE_URL`、`ICP_PROXY_CONCURRENCY_PER_NODE=1`、`ICP_WARMUP_CONCURRENCY=16`、`ICP_RECENT_PROBE_SKIP_SECONDS=900`），并在控制面 `runtime.env` 自动补齐 `SCAN_ICW_UPSTREAM_URL=http://127.0.0.1:8000` 与同一 `ICW_INTERNAL_PROXY_SECRET`。
+   - 同步部署 `ymicp_icp_budget.py` 并安装启动 `shen-ymicp.service`、`shen-icw-api.service` 与 `shen-icw-worker.service`，探测 `http://127.0.0.1:8000/api/health`。可使用 `--without-icw` 跳过，或 `--with-icw` 强制校验 Python 环境。
 5. **默认安装本机 Worker（`scan-agent.service`）与 Chrome 隔离运行环境**（在 Linux amd64 + root/systemd 环境下默认开启）：
    - 按顺序查找本机 Agent 产物：**① `<release-dir>/scan-agent-linux-amd64.tar.gz`** → **② `<install-dir>/downloads/scan-agent-linux-amd64.tar.gz`** → **③ 本地构建二进制**（`bin/scan-agent`、`bin/web-probe-worker`、`bin/fingerprint-worker` 及可选 `bin/masscan/masscan`、`bin/nuclei/nuclei`、`bin/httpx/httpx`）。
    - 安装系统 `nmap`（若缺失），并在 `/opt/scan-platform/agent/agent.env`（`0600`）写入 `AGENT_CONTROL_URL`、`AGENT_CA_FILE`（公开 Root CA）、与控制面同步的 `SCAN_JOIN_TOKEN`、`AGENT_METADATA_URL=off`、`AGENT_INSTANCE_ID` 回退标识及工具路径。
@@ -23,7 +23,7 @@ sudo deploy/deploy-platform.sh --host <控制面公网IP或域名>
    - 可选跳过参数：`--skip-local-agent`（仅部署控制面，不安装本机 `scan-agent.service`）和 `--skip-local-browser`（安装本机 `scan-agent.service`，但跳过 Chrome 与隔离启动器安装）。
    - 原地升级会完整保留已有数据库管理员账号、`SCAN_JOIN_TOKEN`、`DATABASE_URL`、TLS/CA 证书、`icw.env`、`agent.env` 自定义参数及数据库中的 Worker 维护状态，并重启相关 systemd 服务（若已安装）。
 
-部署完成后直接通过 HTTPS 打开平台工作台（左侧分「信息收集」与「资产测绘」3+3 零 Drawer 极简工作台）：
+部署完成后直接通过 HTTPS 打开平台工作台（左侧分「信息收集」与「资产测绘」3+3 全站零抽屉极简工作台，不使用侧边抽屉）：
 - **信息收集工作台**：进入 **信息收集 -> 基础配置** 配置代理节点与 37 源子域名凭据后，即可在 **ICP 查询** / **子域名收集** 顶部内联发起企业穿透、ICP 备案查询与子域名收集，并通过「一键送扫」导入资产测绘。
 - **手动节点模式（默认）**：已注册的本机节点在 **资产测绘 -> 节点配置** 中可见，点击「**启动接单**」即可立即开始本机扫描。
 - **阿里云弹性调度**：前往 **资产测绘 -> 节点配置 -> 云配置 -> 阿里云账号**，输入 **AccessKey ID / AccessKey Secret** 点击「验证并保存」即可热切换至 `aliyun` 模式，无需修改服务器环境变量或重启控制面。
@@ -88,9 +88,12 @@ sudo apt-get install -y python3.12 python3.12-venv python3.12-dev gcc
 
 部署脚本会分别为 `/opt/scan-platform/icw/venv`（安装 `services/icw/requirements.txt`）与 `/opt/scan-platform/ymicp/venv`（安装 `services/ymicp/requirements-ymicp.txt`）创建隔离虚拟环境，并通过 requirements SHA-256 标记避免重复安装（设置 `ICW_FORCE_DEPS=1` 可强制重装）。
 
-**v2.3.0 升级与依赖注意事项**：
+**v2.4.0 升级与依赖注意事项**：
 - **YMICP `aiohttp>=3.10` 要求**：`services/ymicp/ymicp_patched.py` 与 `services/ymicp/query_routes_patched.py` 使用 `aiohttp.ConnectionTimeoutError`（`aiohttp 3.10` 新增异常类）将代理握手/传输失败精准归类为 `502`（`proxy_connect_error: true`），同时避免将慢速读超时（`TimeoutError`/`SocketTimeoutError`）误判为坏代理。由于 `services/ymicp/requirements-ymicp.txt` 最低声明仍为 `aiohttp>=3.9.0`，从旧环境升级 `ymicp/venv` 时需确保已升级至 **`aiohttp>=3.10`**（可执行 `/opt/scan-platform/ymicp/venv/bin/python -c "from aiohttp import ConnectionTimeoutError"` 核验，否则需在 venv 内升级 `aiohttp>=3.10`）；同时保留 Python `>=3.11`（`asyncio.timeout`）、`aiohttp-socks==0.11.0`、`quickjs==1.19.4` 与 `asyncpg==0.30.0`。
-- **ICW Schema 自动迁移（含 `058_proxy_pool_runtime_options.sql`）**：`shen-icw-api` 启动时按序自动执行 `services/icw/migrations/`（当前至 **`058_proxy_pool_runtime_options.sql`**），为 `proxy_pool_settings` 新增运行时持久化字段 `hunter_source_daily_max_points`（`0..500`）、`hunter_egress_mode`（`proxy` / `direct`）与 `allow_direct_bootstrap`（默认 `TRUE`）。
+- **ICW Schema 自动迁移（含 `058` 与 `059_proxy_pool_health_statuses.sql`）**：`shen-icw-api` 启动时按序自动执行 `services/icw/migrations/`：
+  - `058_proxy_pool_runtime_options.sql`：为 `proxy_pool_settings` 新增运行时持久化字段 `hunter_source_daily_max_points`（`0..500`）、`hunter_egress_mode`（`proxy` / `direct`）与 `allow_direct_bootstrap`（默认 `TRUE`）。
+  - `059_proxy_pool_health_statuses.sql`：将 `proxy_pool_nodes.status` 扩展为 **5 态健康状态机**（`active`、`degraded`、`error`、`probing`、`dead`），自动清理历史全能力失败的僵尸 `active` 行并写入冷却墓碑，同时更新 `claim_icp_budget` 与 [`ymicp_icp_budget.py`](../services/ymicp/ymicp_icp_budget.py) 放行 `degraded` 节点参与容量计算与执行。
+- **ICP 极速调度默认参数**：原地升级执行 `deploy/deploy-platform.sh` 时会自动为缺少对应键的 `icw.env` 幂等补齐 `ICP_PROXY_CONCURRENCY_PER_NODE=1`、`ICP_WARMUP_CONCURRENCY=16` 与 `ICP_RECENT_PROBE_SKIP_SECONDS=900`（并保留已有自定义覆盖值）。
 
 ### 3. `icw.env`、内网共享密钥与可选运行时参数
 
@@ -104,6 +107,9 @@ sudo apt-get install -y python3.12 python3.12-venv python3.12-dev gcc
 | `SUBDOMAIN_CREDENTIALS_KEY` | Fernet 对称加密密钥，用于加密持久化 37 源子域名数据源凭据（`shen-icw-api` 与 `shen-icw-worker` 必须使用同一密钥，请与数据库一并备份） |
 | `ICP_PROXY_CONTROL_TOKEN` | YMICP / ICW 共享 ICP 预算协调控制令牌 |
 | `MIIT_API_URL` / `YMICP_BASE_URL` | YMICP 侧车回环地址，默认 `http://127.0.0.1:16181` |
+| `ICP_RECENT_PROBE_SKIP_SECONDS` | 近期（默认 **`900`** 秒，允许 `0–86400`，`0` 为禁用）已在自动池验证 `icp_ok=true` 的 `active` / `degraded` 节点，ICP 任务启动阶段跳过冗余二次 MIIT 首页探测 |
+| `ICP_WARMUP_CONCURRENCY` | ICP 会话预热并发数，默认 **`16`**（允许 `1–32`），采用无阻塞并发预热，移除早期 8 路启动屏障 |
+| `ICP_PROXY_CONCURRENCY_PER_NODE` | 单代理节点同时持有的 ICP 会话并发数，默认 **`1`**（允许 `1–8`），防止高并发请求打爆上游触发 429 |
 | `HUNTER_EGRESS_MODE` | 可选：Hunter 代理采集默认出口模式（`proxy` 仅走已验证国内代理，默认；或 `direct` 服务器直连）。当 Web UI（`基础配置 -> 代理池`）未显式保存数据库覆盖值（`NULL`）时回退读取该环境变量 |
 | `HUNTER_SOURCE_DAILY_MAX_POINTS` | 可选：Hunter 渠道每日采集积分预算默认上限（`0..500`，默认 `0` 表示禁用自动消耗积分）。Web UI 持久化保存非空值后优先以数据库设置为准 |
 
@@ -223,9 +229,9 @@ fingers被动库的一键更新需要控制面checker。将发布目录的 `tool
 
 推荐顺序为：先升级 Control，再升级 Agent 并安装 HTTPx，最后更新 Wapp source 和创建新任务。新版 Agent 在 claim 中声明 rules_ref 与 HTTPx capability；含 Wapp CFF 的 HTTP task 不会分配给旧 Agent。旧 Agent 仍可处理不要求 HTTPx 的历史快照和其他任务类型。不要在 Control 已升级而 Agent / HTTPx 尚未就绪的间隙启动新的 Wapp HTTP 任务。
 
-手动 Worker 的 `NUCLEI_BINARY` 可指定引擎路径，默认从 PATH 查找 `nuclei`。云发布包安装到 `/usr/local/bin/nuclei`。缺失引擎或执行失败会记录“检测错误”，不会当作未命中。新版 Agent 认领时会检查二进制及原始 YAML 所需参数，并上报 `supports_nuclei_http_original`；旧 Agent 不会领取 `http-basic-v1` 任务。滚动升级时先停止创建新格式任务，等空闲 Worker 分批替换，再恢复派发。每 Worker 最多一个 PoC 任务；Nuclei 不使用用户 HOME、云账号、外部回连或自动模板下载。
+手动 Worker 的 `NUCLEI_BINARY` 可指定引擎路径，默认从 PATH 查找 `nuclei`。云发布包安装到 `/usr/local/bin/nuclei`。缺失引擎或执行失败会记录“检测错误”，不会当作未命中。新版 Agent 认领与心跳时会检查二进制及参数，上报 `nuclei_ready`、`nuclei_version` 与 `supports_nuclei_http_original`；旧 Agent 不会领取原始模板任务（当前支持 `http-basic-v1`、`tcp-basic-v1`、`ssl-basic-v1` 与 `dns-basic-v1` 四种只读安全执行通道）。滚动升级时先停止创建新格式任务，等空闲 Worker 分批替换，再恢复派发。每 Worker 最多一个 PoC 任务；Nuclei 不使用用户 HOME、云账号、外部回连或自动模板下载。
 
-手动 Worker 的 `HTTPX_BINARY` 可指定 HTTPx 路径，云发布包安装到 `/usr/local/bin/httpx`。缺少 HTTPx 的新任务会 retryable release，不把规则记成永久失败。Nuclei 全量上游原库不会打包进任务，也不会由当前 Nuclei 二进制执行。
+手动 Worker 的 `HTTPX_BINARY` 可指定 HTTPx 路径，云发布包安装到 `/usr/local/bin/httpx`。缺少 HTTPx 的新任务会 retryable release，不把规则记成永久失败。Nuclei 上游同步会自动增量启用 `fingerprint-http-v1` HTTP 指纹（`cmd/fingerprint-worker` 内置 `768` 条 / `4 MiB` LRU 缓存容纳约 546 条规则）；其余 Nuclei PoC 模板保留在独立上游目录中，仅在管理员显式审核晋升或创建 `direct` 定向扫描时按需下发单条受控模板。
 
 规则修改只影响随后创建的任务；已有任务继续使用快照。旧版历史任务没有快照时保留原识别逻辑，且不会被追溯追加 PoC。
 
