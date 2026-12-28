@@ -93,9 +93,31 @@ func (a *Agent) runPoC(ctx context.Context, task Task, emit func(Observation) er
 		if err != nil {
 			return &TaskError{Reason: "invalid tcp poc endpoint: " + err.Error(), Retryable: false}
 		}
-		obs := newTCPPoCObservation(payload.Endpoint, tcpHost, tcpPort, tcpURL, rule)
+		obs := newScopedPoCObservation(payload.Endpoint, tcpHost, tcpPort, "tcp", tcpURL, rule)
 		pocCtx, cancel := context.WithTimeout(ctx, maxNucleiPoCExecution)
 		obs = a.runNucleiTCPPoC(pocCtx, payload.Endpoint, tcpHost, tcpPort, rule, obs)
+		cancel()
+		return emitWithProducts(obs)
+	}
+	if isSSLNucleiRule(rule) {
+		sslHost, sslPort, sslURL, err := pocSSLEndpoint(payload.Endpoint)
+		if err != nil {
+			return &TaskError{Reason: "invalid ssl poc endpoint: " + err.Error(), Retryable: false}
+		}
+		obs := newScopedPoCObservation(payload.Endpoint, sslHost, sslPort, "ssl", sslURL, rule)
+		pocCtx, cancel := context.WithTimeout(ctx, maxNucleiPoCExecution)
+		obs = a.runNucleiSSLPoC(pocCtx, payload.Endpoint, sslHost, sslPort, rule, obs)
+		cancel()
+		return emitWithProducts(obs)
+	}
+	if isDNSNucleiRule(rule) {
+		dnsDomain, dnsURL, err := pocDNSEndpoint(payload.Endpoint)
+		if err != nil {
+			return &TaskError{Reason: "invalid dns poc endpoint: " + err.Error(), Retryable: false}
+		}
+		obs := newScopedPoCObservation(payload.Endpoint, dnsDomain, 0, "dns", dnsURL, rule)
+		pocCtx, cancel := context.WithTimeout(ctx, maxNucleiPoCExecution)
+		obs = a.runNucleiDNSPoC(pocCtx, payload.Endpoint, dnsDomain, rule, obs)
 		cancel()
 		return emitWithProducts(obs)
 	}
@@ -141,9 +163,41 @@ func isTCPNucleiRule(rule rulelib.Rule) bool {
 	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
 }
 
+func isSSLNucleiRule(rule rulelib.Rule) bool {
+	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileSSLBasicV1
+}
+
+func isDNSNucleiRule(rule rulelib.Rule) bool {
+	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileDNSBasicV1
+}
+
 func pocTCPEndpoint(ep Endpoint) (string, int, string, error) {
-	if ep.Port < 1 || ep.Port > 65535 {
-		return "", 0, "", fmt.Errorf("tcp port %d out of range", ep.Port)
+	return pocSocketEndpoint(ep, "tcp", false)
+}
+
+func pocSSLEndpoint(ep Endpoint) (string, int, string, error) {
+	return pocSocketEndpoint(ep, "ssl", true)
+}
+
+func pocSocketEndpoint(ep Endpoint, scheme string, inferHTTPSPort bool) (string, int, string, error) {
+	port := ep.Port
+	var parsedHost string
+	if raw := strings.TrimSpace(ep.URL); raw != "" {
+		if u, err := url.Parse(raw); err == nil {
+			parsedHost = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+			if port == 0 {
+				if pStr := u.Port(); pStr != "" {
+					if p, pErr := strconv.Atoi(pStr); pErr == nil {
+						port = p
+					}
+				} else if inferHTTPSPort && (u.Scheme == "https" || u.Scheme == "ssl" || u.Scheme == "tls") {
+					port = 443
+				}
+			}
+		}
+	}
+	if port < 1 || port > 65535 {
+		return "", 0, "", fmt.Errorf("%s port %d out of range", scheme, port)
 	}
 	if ep.IP != "" {
 		addr, err := netip.ParseAddr(strings.TrimSpace(ep.IP))
@@ -154,21 +208,45 @@ func pocTCPEndpoint(ep Endpoint) (string, int, string, error) {
 	}
 	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(ep.Host), "."))
 	if host == "" {
+		host = parsedHost
+	}
+	if host == "" {
 		host = ep.IP
 	}
 	if host == "" {
-		return "", 0, "", fmt.Errorf("tcp endpoint requires host or ip")
+		return "", 0, "", fmt.Errorf("%s endpoint requires host or ip", scheme)
 	}
-	return host, ep.Port, "tcp://" + net.JoinHostPort(host, strconv.Itoa(ep.Port)), nil
+	return host, port, scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port)), nil
+}
+
+func pocDNSEndpoint(ep Endpoint) (string, string, error) {
+	rawHost := strings.TrimSpace(ep.Host)
+	if rawHost == "" && strings.TrimSpace(ep.URL) != "" {
+		rawURL := strings.TrimSpace(ep.URL)
+		if !strings.Contains(rawURL, "://") {
+			rawHost = rawURL
+		} else if u, err := url.Parse(rawURL); err == nil {
+			rawHost = u.Hostname()
+		}
+	}
+	domain, err := validatePublicDNSDomain(rawHost)
+	if err != nil {
+		return "", "", err
+	}
+	return domain, "dns://" + domain, nil
 }
 
 func newTCPPoCObservation(ep Endpoint, host string, port int, tcpURL string, rule rulelib.Rule) Observation {
+	return newScopedPoCObservation(ep, host, port, "tcp", tcpURL, rule)
+}
+
+func newScopedPoCObservation(ep Endpoint, host string, port int, protocol, rawURL string, rule rulelib.Rule) Observation {
 	target := endpointTarget(ep)
 	if target == "" {
 		target = host
 	}
 	observation := Observation{
-		Kind: "poc", Target: target, IP: ep.IP, Port: port, Protocol: "tcp", URL: tcpURL,
+		Kind: "poc", Target: target, IP: ep.IP, Port: port, Protocol: protocol, URL: rawURL,
 		RuleID: rule.ID, RuleName: rule.Name, RuleRevision: rule.Revision,
 		Engine: rule.Engine, Severity: rule.Severity,
 	}

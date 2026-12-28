@@ -45,9 +45,8 @@ import { evaluateSyncJobPollError, executionModeInfo, shouldPollSync, syncJobPol
 
 const SourceSyncPanel = lazy(() => import('./SourceSyncPanel').then(m => ({ default: m.SourceSyncPanel })))
 const UpstreamCatalog = lazy(() => import('./UpstreamCatalog').then(m => ({ default: m.UpstreamCatalog })))
-const NucleiUpstreamCatalogPanel = lazy(() =>
-  import('./UpstreamCatalog').then(m => ({ default: m.NucleiUpstreamCatalogPanel })),
-)
+const NucleiUpstreamCatalogPanel = lazy(() => import('./UpstreamCatalog').then(m => ({ default: m.NucleiUpstreamCatalogPanel })))
+const CustomNucleiModal = lazy(() => import('./CustomNucleiModal').then(m => ({ default: m.CustomNucleiModal })))
 
 export type LibraryPageData = {
   items: LibraryRule[]
@@ -62,6 +61,10 @@ export type LibraryPageData = {
     http_basic_enabled?: number
     tcp_basic_v1?: number
     tcp_basic_enabled?: number
+    ssl_basic_v1?: number
+    ssl_basic_enabled?: number
+    dns_basic_v1?: number
+    dns_basic_enabled?: number
     native: number
     verification: number
     discovery: number
@@ -748,6 +751,7 @@ export function LibraryPage({
   }
 
   const [editing, setEditing] = useState<LibraryRule | 'new' | null>(null)
+  const [customNucleiEdit, setCustomNucleiEdit] = useState<LibraryRule | 'new' | null>(null)
   const [original, setOriginal] = useState<LibraryRule | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [importPreset, setImportPreset] = useState<'json' | 'nuclei' | 'fingers'>('json')
@@ -762,6 +766,7 @@ export function LibraryPage({
   useEffect(() => {
     if (!active) {
       setEditing(null)
+      setCustomNucleiEdit(null)
       setOriginal(null)
       setImportOpen(false)
       setCatalogOpen(false)
@@ -798,7 +803,7 @@ export function LibraryPage({
           severity: kind === 'poc' ? severity : '',
           product: kind === 'poc' ? productFilter : '',
           engine: kind === 'poc' && pocProtocol === 'native' ? 'native' : kind !== 'port' ? engine : '',
-          ...(kind === 'poc' && (pocProtocol === 'http-basic-v1' || pocProtocol === 'tcp-basic-v1') ? { execution_profile: pocProtocol } : {}),
+          ...(kind === 'poc' && (pocProtocol === 'http-basic-v1' || pocProtocol === 'tcp-basic-v1' || pocProtocol === 'ssl-basic-v1' || pocProtocol === 'dns-basic-v1') ? { execution_profile: pocProtocol } : {}),
           limit: '50',
           offset: String((page - 1) * 50),
         })
@@ -971,6 +976,14 @@ export function LibraryPage({
         await api.request('/library', { method: 'POST', body: JSON.stringify(item) })
         reloadAll()
         message.success('副本已创建，默认禁用')
+      } else if (r.kind === 'poc' && r.engine === 'nuclei' && !r.builtin) {
+        setCustomNucleiEdit({
+          ...r,
+          source_id: row?.source_id,
+          execution_mode: row?.execution_mode,
+          local_modified: row?.local_modified,
+          upstream_retired: row?.upstream_retired,
+        })
       } else {
         // Carry list provenance flags into editor banner without altering rule fields.
         setEditing({
@@ -1213,15 +1226,20 @@ export function LibraryPage({
             render: (_: unknown, r: LibraryRule) => {
               const execProfile = r.execution_profile || r.nuclei?.execution_profile || r.compatible_profile
               const templateID = r.template_id || r.nuclei?.template_id
-              const isTCP = execProfile === 'tcp-basic-v1' || r.tcp_basic_compatible
+              const badge =
+                execProfile === 'tcp-basic-v1' || r.tcp_basic_compatible
+                  ? { label: 'TCP', engineLabel: 'Nuclei TCP', color: 'purple' as const }
+                  : execProfile === 'ssl-basic-v1' || r.ssl_basic_compatible
+                    ? { label: 'SSL', engineLabel: 'Nuclei SSL', color: 'geekblue' as const }
+                    : execProfile === 'dns-basic-v1' || r.dns_basic_compatible
+                      ? { label: 'DNS', engineLabel: 'Nuclei DNS', color: 'gold' as const }
+                      : { label: 'HTTP', engineLabel: execProfile === 'http-basic-v1' ? 'Nuclei 原文' : 'Nuclei', color: 'cyan' as const }
               return (
                 <Space size={4}>
-                  {kind === 'poc' && (
-                    <Tag color={isTCP ? 'purple' : 'cyan'}>{isTCP ? 'TCP' : 'HTTP'}</Tag>
-                  )}
+                  {kind === 'poc' && <Tag color={badge.color}>{badge.label}</Tag>}
                   <Tooltip title={execProfile && templateID ? `原始 YAML · ${templateID}` : undefined}>
-                    <Tag color={isTCP ? 'purple' : execProfile === 'http-basic-v1' ? 'geekblue' : undefined}>
-                      {r.engine === 'nuclei' ? (isTCP ? 'Nuclei TCP' : execProfile === 'http-basic-v1' ? 'Nuclei 原文' : 'Nuclei') : '原生'}
+                    <Tag color={r.engine === 'nuclei' ? badge.color : undefined}>
+                      {r.engine === 'nuclei' ? badge.engineLabel : '原生'}
                     </Tag>
                   </Tooltip>
                   <Severity value={r.severity} />
@@ -1298,7 +1316,13 @@ export function LibraryPage({
           </Button>
         ) : (
           <Space size={2}>
-            {kind === 'poc' && onQuickVulnScan && r.compatible !== false && (r.http_basic_compatible !== false || r.tcp_basic_compatible === true || (r.execution_profile || r.nuclei?.execution_profile) === 'tcp-basic-v1') && (
+            {kind === 'poc' && onQuickVulnScan && r.compatible !== false && (
+              r.http_basic_compatible !== false ||
+              r.tcp_basic_compatible === true ||
+              r.ssl_basic_compatible === true ||
+              r.dns_basic_compatible === true ||
+              ['http-basic-v1', 'tcp-basic-v1', 'ssl-basic-v1', 'dns-basic-v1'].includes(r.execution_profile || r.nuclei?.execution_profile || '')
+            ) && (
               <Button type="link" size="small" onClick={() => onQuickVulnScan(r.id, r)}>
                 单漏洞检测
               </Button>
@@ -1488,16 +1512,26 @@ export function LibraryPage({
                 { label: `上游待审核 (${number(overview.data?.poc_templates?.upstream_catalog_total || 0)})`, value: 'upstream' },
               ]}
             />
-            <Button
-              size="small"
-              icon={<ImportOutlined />}
-              onClick={() => {
-                setImportPreset('nuclei')
-                setImportOpen(true)
-              }}
-            >
-              导入 YAML PoC
-            </Button>
+            <Space size={8}>
+              <Button
+                size="small"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setCustomNucleiEdit('new')}
+              >
+                新建漏洞模板
+              </Button>
+              <Button
+                size="small"
+                icon={<ImportOutlined />}
+                onClick={() => {
+                  setImportPreset('nuclei')
+                  setImportOpen(true)
+                }}
+              >
+                导入 YAML PoC
+              </Button>
+            </Space>
           </div>
         )}
 
@@ -1672,9 +1706,11 @@ export function LibraryPage({
                   { value: '', label: '全部协议' },
                   { value: 'http-basic-v1', label: 'HTTP (http-basic-v1)' },
                   { value: 'tcp-basic-v1', label: 'TCP (tcp-basic-v1)' },
+                  { value: 'ssl-basic-v1', label: 'SSL (ssl-basic-v1)' },
+                  { value: 'dns-basic-v1', label: 'DNS (dns-basic-v1)' },
                   { value: 'native', label: '内置原生' },
                 ]}
-                style={{ width: 165 }}
+                style={{ width: 175 }}
               />
               <Select
                 aria-label="PoC 引擎"
@@ -1873,6 +1909,20 @@ export function LibraryPage({
           message.success('规则已保存')
         }}
       />
+      <Suspense fallback={null}>
+        {Boolean(customNucleiEdit) && (
+          <CustomNucleiModal
+            api={api}
+            open={Boolean(customNucleiEdit)}
+            initialRule={customNucleiEdit === 'new' ? null : customNucleiEdit}
+            close={() => setCustomNucleiEdit(null)}
+            onSaved={() => {
+              reloadAll()
+              message.success('自定义 Nuclei 漏洞模板已保存')
+            }}
+          />
+        )}
+      </Suspense>
       <ImportRules
         api={api}
         open={importOpen}

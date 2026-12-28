@@ -130,14 +130,17 @@ func validateRawNucleiRule(rule Rule, purpose string) error {
 		}
 		return validateNucleiMetadata(rule.Template, rule.Nuclei)
 	}
-	if rule.Nuclei.ExecutionProfile == NucleiExecutionProfileHTTPBasic || rule.Nuclei.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 {
+	if rule.Nuclei.ExecutionProfile == NucleiExecutionProfileHTTPBasic ||
+		rule.Nuclei.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 ||
+		rule.Nuclei.ExecutionProfile == NucleiExecutionProfileSSLBasicV1 ||
+		rule.Nuclei.ExecutionProfile == NucleiExecutionProfileDNSBasicV1 {
 		if rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" {
 			return fmt.Errorf("%s rules must be executable, not catalog-only entries", rule.Nuclei.ExecutionProfile)
 		}
 		if purpose != "check" || rule.Kind != "poc" {
 			return fmt.Errorf("%s rules must use poc kind and check purpose", rule.Nuclei.ExecutionProfile)
 		}
-		if len(rule.AppliesTo) == 0 {
+		if (rule.Nuclei.ExecutionProfile == NucleiExecutionProfileHTTPBasic || rule.Nuclei.ExecutionProfile == NucleiExecutionProfileTCPBasicV1) && len(rule.AppliesTo) == 0 {
 			return fmt.Errorf("%s rules require an explicit product binding", rule.Nuclei.ExecutionProfile)
 		}
 		if len(rule.Template) == 0 || len(rule.Template) > maxOriginalTemplateBytes {

@@ -7,8 +7,8 @@ import (
 )
 
 func TestConverterVersionAndTCPCatalogClassification(t *testing.T) {
-	if ConverterVersion != "8" {
-		t.Fatalf("ConverterVersion = %q, want 8", ConverterVersion)
+	if ConverterVersion != "9" {
+		t.Fatalf("ConverterVersion = %q, want 9", ConverterVersion)
 	}
 
 	sshYAML := []byte(`id: cve-2023-openssh-check

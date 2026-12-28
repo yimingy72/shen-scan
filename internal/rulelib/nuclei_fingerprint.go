@@ -125,6 +125,7 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 	}
 	fingerprint := intent && safe && identity
 	tcpVulnerability := false
+	sslOrDNSCheck := false
 	if len(meta.Protocols) == 1 && meta.Protocols[0] == "tcp" {
 		if analysis, tcpErr := AnalyzeNucleiOriginal(data); tcpErr == nil && analysis.Metadata.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 {
 			if risk {
@@ -132,11 +133,18 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 			}
 		}
 	}
+	if len(meta.Protocols) == 1 && (meta.Protocols[0] == "ssl" || meta.Protocols[0] == "dns") {
+		if analysis, protoErr := AnalyzeNucleiOriginal(data); protoErr == nil &&
+			(analysis.Metadata.ExecutionProfile == NucleiExecutionProfileSSLBasicV1 ||
+				analysis.Metadata.ExecutionProfile == NucleiExecutionProfileDNSBasicV1) {
+			sslOrDNSCheck = true
+		}
+	}
 	class := "unknown"
 	switch {
 	case fingerprint && (risk || exposure):
 		class = "mixed"
-	case exposure || tcpVulnerability:
+	case exposure || tcpVulnerability || sslOrDNSCheck:
 		class = "vulnerability"
 	case fingerprint:
 		class = "fingerprint"
@@ -146,6 +154,8 @@ func ClassifyNucleiPurpose(filePath string, data []byte) (NucleiPurposeAssessmen
 		risks = append(risks, "response_exposure_evidence")
 	} else if tcpVulnerability {
 		reasons = append(reasons, "read-only tcp-basic-v1 check with vulnerability intent")
+	} else if sslOrDNSCheck {
+		reasons = append(reasons, "read-only "+meta.Protocols[0]+"-basic-v1 security configuration check")
 	} else if risk {
 		reasons = append(reasons, "risk intent/markers alone do not establish vulnerability behavior")
 	}

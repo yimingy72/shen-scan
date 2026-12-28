@@ -94,7 +94,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	seeds, err := buildTaskSeeds(request.Targets, modes, s.allowLocal)
+	seeds, err := buildTaskSeedsForRun(request.Targets, modes, s.allowLocal, dispatchMode == "direct")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -147,7 +147,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	seeds, err = expandDirectTCPSeeds(seeds, snapshot.POC)
+	seeds, err = expandDirectTargetSeeds(seeds, snapshot.POC, dispatchMode)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -370,30 +370,44 @@ func normalizeModes(input []string) ([]string, error) {
 
 func validateRunPOCModeCompatibility(modes []string, pocEnabled bool, dispatchMode string, pocRules []rulelib.Rule, seeds []taskSeed) error {
 	hasDirectTCPHostnameTarget := false
+	hasDirectDNSDomainTarget := false
 	for _, seed := range seeds {
-		if seed.typeName == "tcp_direct_target" {
+		switch seed.typeName {
+		case "tcp_direct_target":
 			hasDirectTCPHostnameTarget = true
-			break
+		case "dns_direct_target":
+			hasDirectDNSDomainTarget = true
 		}
 	}
 	if !pocEnabled {
 		if hasDirectTCPHostnameTarget {
-			return errors.New("hostname:port targets require poc_enabled with direct tcp-basic-v1 rules")
+			return errors.New("hostname:port targets require poc_enabled with direct tcp-basic-v1 or ssl-basic-v1 rules")
+		}
+		if hasDirectDNSDomainTarget {
+			return errors.New("domain targets require http mode")
 		}
 		return nil
 	}
 	hasHTTPMode := contains(modes, "http")
 	hasPortOrService := contains(modes, "port") || contains(modes, "service")
-	hasHTTPRule, hasTCPRule := false, false
+	hasHTTPRule, hasTCPRule, hasSSLRule, hasDNSRule := false, false, false, false
 	for _, rule := range pocRules {
-		if isTCPPoCRule(rule) {
+		switch {
+		case isTCPPoCRule(rule):
 			hasTCPRule = true
-		} else {
+		case isSSLPoCRule(rule):
+			hasSSLRule = true
+		case isDNSPoCRule(rule):
+			hasDNSRule = true
+		default:
 			hasHTTPRule = true
 		}
 	}
-	if hasDirectTCPHostnameTarget && (dispatchMode != "direct" || !hasTCPRule) {
-		return errors.New("hostname:port targets require direct poc_dispatch_mode with at least one tcp-basic-v1 rule")
+	if hasDirectTCPHostnameTarget && (dispatchMode != "direct" || (!hasTCPRule && !hasSSLRule)) {
+		return errors.New("hostname:port targets require direct poc_dispatch_mode with at least one tcp-basic-v1 or ssl-basic-v1 rule")
+	}
+	if hasDirectDNSDomainTarget && (dispatchMode != "direct" || !hasDNSRule) {
+		return errors.New("domain targets require http mode")
 	}
 	if dispatchMode == "direct" {
 		if hasHTTPRule && !hasHTTPMode {
@@ -401,6 +415,45 @@ func validateRunPOCModeCompatibility(modes []string, pocEnabled bool, dispatchMo
 		}
 		if hasTCPRule && !hasPortOrService {
 			return errors.New("direct poc_dispatch_mode with TCP PoC rules requires port or service mode")
+		}
+		if hasSSLRule && !hasHTTPMode && !hasPortOrService {
+			return errors.New("direct poc_dispatch_mode with SSL PoC rules requires http, port, or service mode")
+		}
+		if hasDNSRule {
+			for _, seed := range seeds {
+				switch seed.typeName {
+				case "port", "service":
+					return errors.New("dns-basic-v1 requires domain targets; bare IP or IP:port targets are not supported")
+				case "dns_direct_target":
+					m, _ := seed.payload.(map[string]any)
+					host, _ := m["host"].(string)
+					if _, ok := isValidPublicDNSDomain(host); !ok {
+						return fmt.Errorf("dns-basic-v1 target %q is not a valid public domain", host)
+					}
+				case "tcp_direct_target":
+					m, _ := seed.payload.(map[string]any)
+					host, _ := m["host"].(string)
+					if _, ok := isValidPublicDNSDomain(host); !ok {
+						return fmt.Errorf("dns-basic-v1 target %q is not a valid public domain", host)
+					}
+				case "http":
+					m, _ := seed.payload.(map[string]any)
+					eps, _ := m["endpoints"].([]map[string]any)
+					for _, ep := range eps {
+						host, _ := ep["host"].(string)
+						if host == "" {
+							if rawURL, _ := ep["url"].(string); rawURL != "" {
+								if u, err := url.Parse(rawURL); err == nil {
+									host = u.Hostname()
+								}
+							}
+						}
+						if _, ok := isValidPublicDNSDomain(host); !ok {
+							return errors.New("dns-basic-v1 requires domain targets; bare IP or local/reserved targets are not supported")
+						}
+					}
+				}
+			}
 		}
 		return nil
 	}
@@ -411,32 +464,42 @@ func validateRunPOCModeCompatibility(modes []string, pocEnabled bool, dispatchMo
 }
 
 func expandDirectTCPSeeds(seeds []taskSeed, pocRules []rulelib.Rule) ([]taskSeed, error) {
+	return expandDirectTargetSeeds(seeds, pocRules, "direct")
+}
+
+func expandDirectTargetSeeds(seeds []taskSeed, pocRules []rulelib.Rule, dispatchMode string) ([]taskSeed, error) {
+	hasHTTPRule, hasSSLRule, hasDNSRule := false, false, false
+	for _, rule := range pocRules {
+		switch {
+		case isSSLPoCRule(rule):
+			hasSSLRule = true
+		case isDNSPoCRule(rule):
+			hasDNSRule = true
+		case !isTCPPoCRule(rule):
+			hasHTTPRule = true
+		}
+	}
 	expanded := make([]taskSeed, 0, len(seeds))
-	for _, seed := range seeds {
-		if seed.typeName != "tcp_direct_target" {
-			expanded = append(expanded, seed)
-			continue
-		}
-		m, ok := seed.payload.(map[string]any)
+	seenDNS := make(map[string]bool)
+	appendDNSForHost := func(keyPrefix, rawHost string) {
+		domain, ok := isValidPublicDNSDomain(rawHost)
 		if !ok {
-			return nil, errors.New("invalid tcp_direct_target seed")
+			return
 		}
-		host, _ := m["host"].(string)
-		port, _ := m["port"].(int)
-		if host == "" || port < 1 || port > 65535 {
-			return nil, errors.New("invalid tcp_direct_target endpoint")
-		}
-		count := 0
 		for _, rule := range pocRules {
-			if !isTCPPoCRule(rule) {
+			if !isDNSPoCRule(rule) {
 				continue
 			}
-			count++
+			dedupKey := fmt.Sprintf("%s:%s:%d", domain, rule.ID, rule.Revision)
+			if seenDNS[dedupKey] {
+				continue
+			}
+			seenDNS[dedupKey] = true
 			expanded = append(expanded, taskSeed{
 				typeName: "poc",
-				key:      fmt.Sprintf("%s:poc:%s:%d", seed.key, rule.ID, rule.Revision),
+				key:      fmt.Sprintf("%s:dns:%s:%s:%d", keyPrefix, domain, rule.ID, rule.Revision),
 				payload: map[string]any{
-					"endpoint":                  taskEndpoint{Host: host, Port: port},
+					"endpoint":                  taskEndpoint{Host: domain},
 					"rules":                     []rulelib.Rule{rule},
 					"execution_timeout_seconds": 90,
 					"matched_products":          []string{},
@@ -445,8 +508,76 @@ func expandDirectTCPSeeds(seeds []taskSeed, pocRules []rulelib.Rule) ([]taskSeed
 				},
 			})
 		}
-		if count == 0 {
-			return nil, errors.New("hostname:port targets require at least one tcp-basic-v1 rule")
+	}
+	for _, seed := range seeds {
+		switch seed.typeName {
+		case "tcp_direct_target":
+			m, ok := seed.payload.(map[string]any)
+			if !ok {
+				return nil, errors.New("invalid tcp_direct_target seed")
+			}
+			host, _ := m["host"].(string)
+			port, _ := m["port"].(int)
+			if host == "" || port < 1 || port > 65535 {
+				return nil, errors.New("invalid tcp_direct_target endpoint")
+			}
+			count := 0
+			for _, rule := range pocRules {
+				if !isTCPPoCRule(rule) && !isSSLPoCRule(rule) {
+					continue
+				}
+				count++
+				expanded = append(expanded, taskSeed{
+					typeName: "poc",
+					key:      fmt.Sprintf("%s:poc:%s:%d", seed.key, rule.ID, rule.Revision),
+					payload: map[string]any{
+						"endpoint":                  taskEndpoint{Host: host, Port: port},
+						"rules":                     []rulelib.Rule{rule},
+						"execution_timeout_seconds": 90,
+						"matched_products":          []string{},
+						"trigger_reason":            "explicit_direct_rule",
+						"nuclei_cluster":            false,
+					},
+				})
+			}
+			if dispatchMode == "direct" && hasDNSRule {
+				appendDNSForHost(seed.key, host)
+				count++
+			}
+			if count == 0 {
+				return nil, errors.New("hostname:port targets require at least one tcp-basic-v1 or ssl-basic-v1 rule")
+			}
+		case "dns_direct_target":
+			m, ok := seed.payload.(map[string]any)
+			if !ok {
+				return nil, errors.New("invalid dns_direct_target seed")
+			}
+			host, _ := m["host"].(string)
+			appendDNSForHost(seed.key, host)
+		case "http":
+			if dispatchMode == "direct" && hasDNSRule {
+				m, _ := seed.payload.(map[string]any)
+				eps, _ := m["endpoints"].([]map[string]any)
+				for _, ep := range eps {
+					host, _ := ep["host"].(string)
+					if host == "" {
+						if rawURL, _ := ep["url"].(string); rawURL != "" {
+							if u, err := url.Parse(rawURL); err == nil {
+								host = u.Hostname()
+							}
+						}
+					}
+					appendDNSForHost(seed.key, host)
+				}
+				// For DNS-only direct runs, avoid generating failing HTTP 80/443 tasks
+				// against domains that may only serve DNS records.
+				if !hasHTTPRule && !hasSSLRule {
+					continue
+				}
+			}
+			expanded = append(expanded, seed)
+		default:
+			expanded = append(expanded, seed)
 		}
 	}
 	return expanded, nil
@@ -465,6 +596,10 @@ func parseHostPortTarget(target string) (string, int, bool) {
 }
 
 func buildTaskSeeds(targets, modes []string, allowPrivate bool) ([]taskSeed, error) {
+	return buildTaskSeedsForRun(targets, modes, allowPrivate, false)
+}
+
+func buildTaskSeedsForRun(targets, modes []string, allowPrivate, allowDirectDNS bool) ([]taskSeed, error) {
 	if len(targets) == 0 || len(targets) > maxExpandedTargets {
 		return nil, fmt.Errorf("targets must contain 1 to %d entries", maxExpandedTargets)
 	}
@@ -556,6 +691,15 @@ func buildTaskSeeds(targets, modes []string, allowPrivate bool) ([]taskSeed, err
 			return nil, fmt.Errorf("target %q is not a valid IP, CIDR, hostname, or URL", target)
 		}
 		if !hasHTTP {
+			if allowDirectDNS {
+				seeds = append(seeds, taskSeed{
+					typeName: "dns_direct_target",
+					key:      fmt.Sprintf("dns:%d:%s", index, strings.ToLower(target)),
+					payload:  map[string]any{"host": strings.ToLower(target)},
+				})
+				expanded++
+				continue
+			}
 			return nil, fmt.Errorf("domain target %q requires http mode", target)
 		}
 		for _, scheme := range []string{"http", "https"} {

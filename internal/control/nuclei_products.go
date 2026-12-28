@@ -167,6 +167,104 @@ func isTCPPoCRule(rule rulelib.Rule) bool {
 	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
 }
 
+func isSSLPoCRule(rule rulelib.Rule) bool {
+	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileSSLBasicV1
+}
+
+func isDNSPoCRule(rule rulelib.Rule) bool {
+	return rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileDNSBasicV1
+}
+
+func isTLSService(serviceName, product string, port int) bool {
+	svc := strings.ToLower(strings.TrimSpace(serviceName))
+	prod := strings.ToLower(strings.TrimSpace(product))
+	for _, token := range []string{svc, prod} {
+		if token == "" {
+			continue
+		}
+		if token == "https" || token == "ssl" || token == "tls" || token == "imaps" || token == "smtps" ||
+			token == "pop3s" || token == "ldaps" || token == "ftps" ||
+			strings.HasPrefix(token, "ssl/") || strings.HasPrefix(token, "tls/") ||
+			strings.Contains(token, "tls") || strings.Contains(token, "ssl") {
+			return true
+		}
+	}
+	if svc != "http" && svc != "ssh" && svc != "redis" && svc != "mysql" && svc != "ftp" && svc != "smtp" && svc != "imap" && svc != "pop3" && svc != "ldap" && svc != "telnet" {
+		switch port {
+		case 443, 8443, 465, 636, 990, 993, 995:
+			return true
+		}
+	}
+	return false
+}
+
+func isValidPublicDNSDomain(raw string) (string, bool) {
+	domain := canonicalTarget(raw)
+	if domain == "" || strings.ContainsAny(domain, ":/\\ \t\r\n") {
+		return "", false
+	}
+	if _, err := netip.ParseAddr(domain); err == nil {
+		return "", false
+	}
+	if !strings.Contains(domain, ".") || !validHostname(domain) {
+		return "", false
+	}
+	if domain == "localhost" {
+		return "", false
+	}
+	for _, suffix := range []string{".localhost", ".local", ".internal", ".localdomain", ".arpa", ".lan", ".home", ".corp", ".intranet", ".private"} {
+		if strings.HasSuffix(domain, suffix) {
+			return "", false
+		}
+	}
+	labels := strings.Split(domain, ".")
+	tld := labels[len(labels)-1]
+	allDigits := len(tld) > 0
+	for _, ch := range tld {
+		if ch < '0' || ch > '9' {
+			allDigits = false
+			break
+		}
+	}
+	if allDigits {
+		return "", false
+	}
+	return domain, true
+}
+
+func hasOnlyGenericBinding(bindings []string, allowed map[string]bool) bool {
+	if len(bindings) == 0 {
+		return true
+	}
+	for _, b := range bindings {
+		norm := strings.ToLower(strings.TrimSpace(b))
+		if !allowed[norm] {
+			return false
+		}
+	}
+	return true
+}
+
+var genericTLSBindings = map[string]bool{
+	"ssl": true, "tls": true, "ssl-tls": true, "tls-ssl": true,
+	"certificate": true, "cert": true, "x509": true, "https-tls": true,
+}
+
+var genericDNSBindings = map[string]bool{
+	"dns": true, "domain": true, "dmarc": true, "spf": true,
+	"dkim": true, "caa": true, "mx": true, "txt": true, "dnssec": true,
+}
+
+type sslServiceCandidate struct {
+	ParentID  string
+	Attempt   int
+	TargetKey string
+	Host      string
+	IP        string
+	Port      int
+	Products  []string
+}
+
 type selectedPOCTask struct {
 	Rule            rulelib.Rule
 	MatchedProducts []string
@@ -199,6 +297,9 @@ func selectPOCRulesForEndpoint(
 	}
 	selected := make([]selectedPOCTask, 0)
 	for _, rule := range candidates {
+		if isSSLPoCRule(rule) || isDNSPoCRule(rule) {
+			continue
+		}
 		if isTCPPoCRule(rule) != tcpOnly {
 			continue
 		}
@@ -260,10 +361,83 @@ func selectPOCRulesForEndpoint(
 	return selected
 }
 
+func selectSSLPOCRules(rules []rulelib.Rule, explicit map[string]bool, directMode bool, products []string) []selectedPOCTask {
+	selected := make([]selectedPOCTask, 0)
+	for _, rule := range rules {
+		if !isSSLPoCRule(rule) {
+			continue
+		}
+		if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" || rule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
+			continue
+		}
+		if directMode {
+			if !explicit[rule.ID] {
+				continue
+			}
+			selected = append(selected, selectedPOCTask{Rule: rule, TriggerReason: "explicit_direct_rule"})
+			continue
+		}
+		matched := make([]string, 0)
+		for _, p := range products {
+			if nucleiMatchesProduct(rule, p) || rulelib.MatchesProducts(rule, []string{p}) {
+				matched = appendUniqueProductName(matched, p)
+			}
+		}
+		switch {
+		case hasOnlyGenericBinding(rule.AppliesTo, genericTLSBindings):
+			selected = append(selected, selectedPOCTask{Rule: rule, MatchedProducts: matched, TriggerReason: "tls_endpoint_match"})
+		case len(matched) > 0:
+			sort.Strings(matched)
+			selected = append(selected, selectedPOCTask{Rule: rule, MatchedProducts: matched, TriggerReason: "tls_product_match"})
+		case explicit[rule.ID]:
+			selected = append(selected, selectedPOCTask{Rule: rule, TriggerReason: "explicit_unbound_rule"})
+		}
+	}
+	return selected
+}
+
+func selectDNSPOCRules(rules []rulelib.Rule, explicit map[string]bool, directMode bool, products []string) []selectedPOCTask {
+	selected := make([]selectedPOCTask, 0)
+	for _, rule := range rules {
+		if !isDNSPoCRule(rule) {
+			continue
+		}
+		if rule.Nuclei != nil && (rule.Nuclei.CatalogOnly || rule.Nuclei.RuntimeReason != "" || rule.Nuclei.PurposeClass == pocpolicy.ClassFingerprint) {
+			continue
+		}
+		if directMode {
+			if !explicit[rule.ID] {
+				continue
+			}
+			selected = append(selected, selectedPOCTask{Rule: rule, TriggerReason: "explicit_direct_rule"})
+			continue
+		}
+		matched := make([]string, 0)
+		for _, p := range products {
+			if nucleiMatchesProduct(rule, p) || rulelib.MatchesProducts(rule, []string{p}) {
+				matched = appendUniqueProductName(matched, p)
+			}
+		}
+		switch {
+		case hasOnlyGenericBinding(rule.AppliesTo, genericDNSBindings):
+			selected = append(selected, selectedPOCTask{Rule: rule, MatchedProducts: matched, TriggerReason: "domain_target_match"})
+		case len(matched) > 0:
+			sort.Strings(matched)
+			selected = append(selected, selectedPOCTask{Rule: rule, MatchedProducts: matched, TriggerReason: "domain_product_match"})
+		case explicit[rule.ID]:
+			selected = append(selected, selectedPOCTask{Rule: rule, TriggerReason: "explicit_unbound_rule"})
+		}
+	}
+	return selected
+}
+
 func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, runID string, triggerAttempt int, triggerType, sourceTarget string, snapshot ruleSnapshot) error {
+	directMode := snapshot.POCDispatchMode == "direct"
 	serviceProducts := make(map[string][]string)
 	serviceVersions := make(map[string]map[string][]string)
 	tcpCandidates := make(map[string]*tcpServiceCandidate)
+	sslCandidates := make(map[string]*sslServiceCandidate)
+	allTargetProducts := make([]string, 0)
 	optimized := snapshot.WebScanOptions != nil && snapshot.WebScanOptions.FingerprintMode != ""
 	productIndex := compileNucleiProductIndex(snapshot.POC)
 	serviceRows, err := tx.Query(ctx, `SELECT a.task_id,a.attempt_no,a.target_key,COALESCE(a.observation->>'target',''),COALESCE(a.observation->>'ip',''),
@@ -317,8 +491,42 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 					continue
 				}
 				cand.Products = appendUniqueProductName(cand.Products, label)
+				allTargetProducts = appendUniqueProductName(allTargetProducts, label)
 				if version != "" {
 					addNucleiVersion(cand.Versions, label, version)
+				}
+			}
+			if isTLSService(serviceName, product, port) || directMode {
+				sslHost := ""
+				if obsTarget != "" {
+					if _, parseErr := netip.ParseAddr(obsTarget); parseErr != nil && validHostname(obsTarget) {
+						sslHost = canonicalTarget(obsTarget)
+					}
+				}
+				if sslHost == "" {
+					if _, parseErr := netip.ParseAddr(targetKey); parseErr != nil && validHostname(targetKey) {
+						sslHost = canonicalTarget(targetKey)
+					}
+				}
+				hostOrIP := sslHost
+				if hostOrIP == "" {
+					hostOrIP = ip
+				}
+				sslKey := productEndpointKey(targetKey, hostOrIP, port)
+				sc := sslCandidates[sslKey]
+				if sc == nil {
+					sc = &sslServiceCandidate{
+						ParentID:  sTaskID,
+						Attempt:   sAttempt,
+						TargetKey: targetKey,
+						Host:      sslHost,
+						IP:        ip,
+						Port:      port,
+					}
+					sslCandidates[sslKey] = sc
+				}
+				for _, p := range cand.Products {
+					sc.Products = appendUniqueProductName(sc.Products, p)
 				}
 			}
 		}
@@ -412,10 +620,34 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 				if !technology.Candidate && strings.TrimSpace(technology.Name) != "" {
 					name := strings.TrimSpace(technology.Name)
 					candidate.HTTPProducts = appendUniqueProductName(candidate.HTTPProducts, name)
+					allTargetProducts = appendUniqueProductName(allTargetProducts, name)
 					addNucleiVersion(candidate.Versions, name, technology.Version)
 					if cid := strings.TrimSpace(technology.CanonicalProductID); cid != "" {
 						addNucleiVersion(candidate.Versions, cid, technology.Version)
 					}
+				}
+			}
+			if strings.EqualFold(observedURL.Scheme, "https") {
+				sslPort := urlPortNumber(observedURL)
+				sslHost := canonicalTarget(observedURL.Hostname())
+				if sslHost == "" {
+					sslHost = ip
+				}
+				sslKey := productEndpointKey(targetKey, sslHost, sslPort)
+				sc := sslCandidates[sslKey]
+				if sc == nil {
+					sc = &sslServiceCandidate{
+						ParentID:  parentID,
+						Attempt:   attempt,
+						TargetKey: targetKey,
+						Host:      canonicalTarget(observedURL.Hostname()),
+						IP:        ip,
+						Port:      sslPort,
+					}
+					sslCandidates[sslKey] = sc
+				}
+				for _, p := range candidate.HTTPProducts {
+					sc.Products = appendUniqueProductName(sc.Products, p)
 				}
 			}
 			break
@@ -430,7 +662,6 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 	for _, id := range snapshot.ExplicitPOCRuleIDs {
 		explicit[id] = true
 	}
-	directMode := snapshot.POCDispatchMode == "direct"
 	keys := make([]string, 0, len(candidates))
 	for key := range candidates {
 		keys = append(keys, key)
@@ -472,6 +703,44 @@ func deriveFingerprintPOCTasks(ctx context.Context, tx pgx.Tx, triggerTaskID, ru
 				nil, cand.Products, cand.Versions, true) {
 				if err := insertPOCTask(ctx, tx, runID, cand.ParentID, cand.Attempt, endpointKey,
 					cand.TargetKey, ep, chosen.Rule, chosen.MatchedProducts, chosen.TriggerReason, true, false); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if len(sslCandidates) > 0 {
+		sslKeys := make([]string, 0, len(sslCandidates))
+		for key := range sslCandidates {
+			sslKeys = append(sslKeys, key)
+		}
+		sort.Strings(sslKeys)
+		for _, key := range sslKeys {
+			cand := sslCandidates[key]
+			serviceKey := productEndpointKey(cand.TargetKey, cand.IP, cand.Port)
+			mergedProducts := append([]string(nil), cand.Products...)
+			for _, p := range serviceProducts[serviceKey] {
+				mergedProducts = appendUniqueProductName(mergedProducts, p)
+			}
+			ep := taskEndpoint{Host: cand.Host, IP: cand.IP, Port: cand.Port}
+			hostOrIP := cand.Host
+			if hostOrIP == "" {
+				hostOrIP = cand.IP
+			}
+			endpointKey := fmt.Sprintf("ssl:%s:%s:%d", canonicalTarget(cand.TargetKey), canonicalTarget(hostOrIP), cand.Port)
+			for _, chosen := range selectSSLPOCRules(snapshot.POC, explicit, directMode, mergedProducts) {
+				if err := insertPOCTask(ctx, tx, runID, cand.ParentID, cand.Attempt, endpointKey,
+					cand.TargetKey, ep, chosen.Rule, chosen.MatchedProducts, chosen.TriggerReason, true, false); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if !directMode {
+		if domain, ok := isValidPublicDNSDomain(sourceTarget); ok {
+			endpointKey := "dns:" + domain
+			for _, chosen := range selectDNSPOCRules(snapshot.POC, explicit, false, allTargetProducts) {
+				if err := insertPOCTask(ctx, tx, runID, triggerTaskID, triggerAttempt, endpointKey,
+					sourceTarget, taskEndpoint{Host: domain}, chosen.Rule, chosen.MatchedProducts, chosen.TriggerReason, true, false); err != nil {
 					return err
 				}
 			}

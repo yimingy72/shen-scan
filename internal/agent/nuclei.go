@@ -34,6 +34,8 @@ var nucleiVersionPattern = regexp.MustCompile(`Nuclei Engine Version:\s*v?([0-9]
 const (
 	nucleiSingleResponseProfile = "nuclei-3.11.1-single-http-response-v1"
 	nucleiTCPResponseProfile    = "nuclei-3.11.1-tcp-response-v1"
+	nucleiSSLResponseProfile    = "nuclei-3.11.1-ssl-response-v1"
+	nucleiDNSResponseProfile    = "nuclei-3.11.1-dns-response-v1"
 )
 
 func (a *Agent) supportsNucleiOriginal() bool {
@@ -266,14 +268,50 @@ func (a *Agent) runNucleiPoC(ctx context.Context, ep Endpoint, baseURL *url.URL,
 	return nucleiOutcome(obs, rule, expectedTemplateID, stdout.Bytes(), proxy, negativeBody)
 }
 
+type nucleiSocketSpec struct {
+	executionProfile string
+	evidenceProfile  string
+	nucleiType       string
+	rateLimit        string
+	workDirPrefix    string
+	requireSingleReq bool
+}
+
+var (
+	nucleiTCPSpec = nucleiSocketSpec{
+		executionProfile: rulelib.NucleiExecutionProfileTCPBasicV1,
+		evidenceProfile:  nucleiTCPResponseProfile,
+		nucleiType:       "tcp",
+		rateLimit:        "3",
+		workDirPrefix:    "scanplatform-nuclei-tcp-",
+		requireSingleReq: true,
+	}
+	nucleiSSLSpec = nucleiSocketSpec{
+		executionProfile: rulelib.NucleiExecutionProfileSSLBasicV1,
+		evidenceProfile:  nucleiSSLResponseProfile,
+		nucleiType:       "ssl",
+		rateLimit:        "2",
+		workDirPrefix:    "scanplatform-nuclei-ssl-",
+		requireSingleReq: false,
+	}
+)
+
 func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost string, targetPort int, rule rulelib.Rule, obs Observation) Observation {
+	return a.runNucleiSocketPoC(ctx, ep, targetHost, targetPort, rule, obs, nucleiTCPSpec)
+}
+
+func (a *Agent) runNucleiSSLPoC(ctx context.Context, ep Endpoint, targetHost string, targetPort int, rule rulelib.Rule, obs Observation) Observation {
+	return a.runNucleiSocketPoC(ctx, ep, targetHost, targetPort, rule, obs, nucleiSSLSpec)
+}
+
+func (a *Agent) runNucleiSocketPoC(ctx context.Context, ep Endpoint, targetHost string, targetPort int, rule rulelib.Rule, obs Observation, spec nucleiSocketSpec) Observation {
 	analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
 	if err != nil {
-		return pocError(obs, "original tcp nuclei template failed compatibility validation: "+err.Error())
+		return pocError(obs, fmt.Sprintf("original %s nuclei template failed compatibility validation: %s", spec.nucleiType, err.Error()))
 	}
 	if rule.Nuclei == nil || rule.Nuclei.TemplateID != analysis.Plan.TemplateID ||
-		rule.Nuclei.ContentSHA256 != analysis.Plan.ContentSHA256 || rule.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileTCPBasicV1 {
-		return pocError(obs, "original tcp nuclei metadata does not match the dispatched template")
+		rule.Nuclei.ContentSHA256 != analysis.Plan.ContentSHA256 || rule.Nuclei.ExecutionProfile != spec.executionProfile {
+		return pocError(obs, fmt.Sprintf("original %s nuclei metadata does not match the dispatched template", spec.nucleiType))
 	}
 	templateBytes := []byte(rule.Template)
 	expectedTemplateID := analysis.Plan.TemplateID
@@ -288,12 +326,12 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 	}
 	_ = a.supportsNucleiOriginal()
 	obs.EngineVersion = a.nucleiEngineVersion
-	if obs.EngineVersion == "3.11.1" && analysis.Metadata.RequestCount != nil && *analysis.Metadata.RequestCount == 1 {
-		obs.EvidenceProfile = nucleiTCPResponseProfile
+	if obs.EngineVersion == "3.11.1" && (!spec.requireSingleReq || (analysis.Metadata.RequestCount != nil && *analysis.Metadata.RequestCount == 1)) {
+		obs.EvidenceProfile = spec.evidenceProfile
 	}
 	digest := sha256.Sum256(templateBytes)
 	obs.ContentSHA256 = fmt.Sprintf("%x", digest[:])
-	workDir, err := os.MkdirTemp("", "scanplatform-nuclei-tcp-")
+	workDir, err := os.MkdirTemp("", spec.workDirPrefix)
 	if err != nil {
 		return pocError(obs, "create nuclei workspace: "+err.Error())
 	}
@@ -305,15 +343,15 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 	}
 	templatePath := filepath.Join(workDir, "template.yaml")
 	if err := os.WriteFile(templatePath, templateBytes, 0o400); err != nil {
-		return pocError(obs, "write tcp nuclei template: "+err.Error())
+		return pocError(obs, fmt.Sprintf("write %s nuclei template: %s", spec.nucleiType, err.Error()))
 	}
 	written, err := os.ReadFile(templatePath)
 	if err != nil {
-		return pocError(obs, "read back tcp nuclei template: "+err.Error())
+		return pocError(obs, fmt.Sprintf("read back %s nuclei template: %s", spec.nucleiType, err.Error()))
 	}
 	readDigest := sha256.Sum256(written)
 	if fmt.Sprintf("%x", readDigest[:]) != rule.Nuclei.ContentSHA256 {
-		return pocError(obs, "nuclei tcp template digest changed before execution")
+		return pocError(obs, fmt.Sprintf("nuclei %s template digest changed before execution", spec.nucleiType))
 	}
 	errorLog := filepath.Join(workDir, "errors.log")
 
@@ -328,7 +366,7 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 		TargetHost: targetHost,
 	})
 	if err != nil {
-		return pocError(obs, "start tcp nuclei scope proxy: "+err.Error())
+		return pocError(obs, fmt.Sprintf("start %s nuclei scope proxy: %s", spec.nucleiType, err.Error()))
 	}
 	defer tcpProxy.Close()
 	if obs.IP == "" {
@@ -337,11 +375,11 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 
 	realHostPort := net.JoinHostPort(targetHost, strconv.Itoa(targetPort))
 	args := []string{
-		"-target", tcpProxy.Addr(), "-templates", templatePath, "-type", "tcp",
+		"-target", tcpProxy.Addr(), "-templates", templatePath, "-type", spec.nucleiType,
 		"-jsonl", "-silent", "-no-color", "-matcher-status", "-include-rr",
 		"-disable-update-check", "-no-interactsh", "-no-httpx", "-no-stdin",
 		"-auth=false",
-		"-rate-limit", "3", "-bulk-size", "1", "-concurrency", "1", "-payload-concurrency", "1",
+		"-rate-limit", spec.rateLimit, "-bulk-size", "1", "-concurrency", "1", "-payload-concurrency", "1",
 		"-retries", "0", "-timeout", "30", "-response-size-read", "1048576", "-response-size-save", "196608",
 		"-error-log", errorLog,
 	}
@@ -353,7 +391,7 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 	stderr := &stderrTail{limit: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Start(); err != nil {
-		return nucleiTCPError(obs, "start tcp nuclei: "+err.Error(), tcpProxy, realHostPort)
+		return nucleiTCPError(obs, fmt.Sprintf("start %s nuclei: %s", spec.nucleiType, err.Error()), tcpProxy, realHostPort)
 	}
 	releaseProcess := a.resources.trackTool(toolNuclei, cmd.Process.Pid)
 	defer releaseProcess()
@@ -373,21 +411,21 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 		if detail == "" {
 			detail = waitErr.Error()
 		}
-		return nucleiTCPError(obs, "tcp nuclei execution failed: "+detail, tcpProxy, realHostPort)
+		return nucleiTCPError(obs, fmt.Sprintf("%s nuclei execution failed: %s", spec.nucleiType, detail), tcpProxy, realHostPort)
 	}
 	if stdout.overflow {
 		return nucleiTCPError(obs, fmt.Sprintf("nuclei JSONL exceeded %d bytes", maxNucleiOutput), tcpProxy, realHostPort)
 	}
 	if scopeErr := tcpProxy.Err(); scopeErr != nil {
-		return nucleiTCPError(obs, "tcp nuclei scope proxy: "+scopeErr.Error(), tcpProxy, realHostPort)
+		return nucleiTCPError(obs, fmt.Sprintf("%s nuclei scope proxy: %s", spec.nucleiType, scopeErr.Error()), tcpProxy, realHostPort)
 	}
 	if data, readErr := os.ReadFile(errorLog); readErr == nil && strings.TrimSpace(string(data)) != "" {
 		message, _ := truncateBytes(data, 64<<10)
-		return nucleiTCPError(obs, "nuclei tcp request error: "+strings.TrimSpace(message), tcpProxy, realHostPort)
+		return nucleiTCPError(obs, fmt.Sprintf("nuclei %s request error: %s", spec.nucleiType, strings.TrimSpace(message)), tcpProxy, realHostPort)
 	} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 		return nucleiTCPError(obs, "read nuclei error log: "+readErr.Error(), tcpProxy, realHostPort)
 	}
-	return nucleiTCPOutcome(obs, expectedTemplateID, stdout.Bytes(), tcpProxy, targetHost, targetPort, negativeBody)
+	return nucleiSocketOutcome(obs, expectedTemplateID, stdout.Bytes(), tcpProxy, targetHost, targetPort, negativeBody, spec)
 }
 
 func sanitizeTCPProxyText(value string, proxyAddr string, realHostPort string, targetHost string, realTargetIsLoopback bool) string {
@@ -424,8 +462,9 @@ func tcpResultAllowed(matchedAt, host, proxyAddr, realHostPort string) bool {
 		if v == "" {
 			return true
 		}
-		v = strings.TrimPrefix(v, "tcp://")
-		v = strings.TrimPrefix(v, "tls://")
+		for _, prefix := range []string{"tcp://", "ssl://", "tls://", "https://"} {
+			v = strings.TrimPrefix(v, prefix)
+		}
 		return strings.EqualFold(v, proxyAddr) ||
 			strings.EqualFold(v, realHostPort) ||
 			strings.EqualFold(v, realHost) ||
@@ -434,7 +473,7 @@ func tcpResultAllowed(matchedAt, host, proxyAddr, realHostPort string) bool {
 	return check(matchedAt) && check(host)
 }
 
-func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte, tcpProxy *tcpScopeProxy, targetHost string, targetPort int, negativeBody bool) Observation {
+func nucleiSocketOutcome(obs Observation, expectedTemplateID string, output []byte, tcpProxy *tcpScopeProxy, targetHost string, targetPort int, negativeBody bool, spec nucleiSocketSpec) Observation {
 	realHostPort := net.JoinHostPort(targetHost, strconv.Itoa(targetPort))
 	proxyAddr := tcpProxy.Addr()
 	realLoopback := tcpProxy.TargetIP() == "127.0.0.1"
@@ -466,13 +505,13 @@ func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte,
 			return nucleiTCPError(obs, fmt.Sprintf("nuclei returned unexpected template id %q", event.TemplateID), tcpProxy, realHostPort)
 		}
 		if event.Error != "" {
-			return nucleiTCPError(obs, "nuclei tcp request error: "+event.Error, tcpProxy, realHostPort)
+			return nucleiTCPError(obs, fmt.Sprintf("nuclei %s request error: %s", spec.nucleiType, event.Error), tcpProxy, realHostPort)
 		}
 		if event.MatcherStatus == nil {
 			return nucleiTCPError(obs, "nuclei JSONL omitted matcher-status", tcpProxy, realHostPort)
 		}
 		if !tcpResultAllowed(event.MatchedAt, event.Host, proxyAddr, realHostPort) {
-			return nucleiTCPError(obs, fmt.Sprintf("nuclei returned out-of-scope tcp result matched-at=%q host=%q", event.MatchedAt, event.Host), tcpProxy, realHostPort)
+			return nucleiTCPError(obs, fmt.Sprintf("nuclei returned out-of-scope %s result matched-at=%q host=%q", spec.nucleiType, event.MatchedAt, event.Host), tcpProxy, realHostPort)
 		}
 		normMatchedAt := sanitize(event.MatchedAt)
 		normHost := sanitize(event.Host)
@@ -529,7 +568,7 @@ func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte,
 		return nucleiTCPError(obs, "read nuclei JSONL: "+err.Error(), tcpProxy, realHostPort)
 	}
 	if tcpProxy.ConnCount() == 0 {
-		return pocError(obs, "nuclei completed without issuing a scoped tcp connection")
+		return pocError(obs, fmt.Sprintf("nuclei completed without issuing a scoped %s connection", spec.nucleiType))
 	}
 	if events == 0 {
 		return nucleiTCPError(obs, "nuclei completed without a valid matcher-status event", tcpProxy, realHostPort)
@@ -542,14 +581,14 @@ func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte,
 	obs.RequestRaw, obs.ResponseRaw = requests.String(), responses.String()
 	obs.Truncated = truncated || requests.Len() >= maxRawRequest || responses.Len() >= maxRawResponse || tcpProxy.Truncated()
 	if obs.Truncated && negativeBody {
-		return nucleiTCPError(obs, "nuclei tcp response evidence was truncated; negative body matcher result is incomplete", tcpProxy, realHostPort)
+		return nucleiTCPError(obs, fmt.Sprintf("nuclei %s response evidence was truncated; negative body matcher result is incomplete", spec.nucleiType), tcpProxy, realHostPort)
 	}
 	if !matched && obs.Truncated {
-		return nucleiTCPError(obs, "nuclei tcp response evidence was truncated; negative result is incomplete", tcpProxy, realHostPort)
+		return nucleiTCPError(obs, fmt.Sprintf("nuclei %s response evidence was truncated; negative result is incomplete", spec.nucleiType), tcpProxy, realHostPort)
 	}
 	if matched {
 		obs.FindingStatus = "matched"
-		obs.Evidence = "nuclei tcp matcher status matched"
+		obs.Evidence = fmt.Sprintf("nuclei %s matcher status matched", spec.nucleiType)
 		if matchedAt != "" {
 			obs.MatchedAt = matchedAt
 		} else {
@@ -567,7 +606,7 @@ func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte,
 			obs.ExtractedResults = extractedResults
 		}
 	} else {
-		obs.CanProveNoMatch = obs.EvidenceProfile == nucleiTCPResponseProfile &&
+		obs.CanProveNoMatch = obs.EvidenceProfile == spec.evidenceProfile &&
 			obs.EngineVersion == "3.11.1" && obs.ContentSHA256 != "" && obs.ResponseRaw != "" && (completeResponses || tcpProxy.ConnCount() > 0)
 		if obs.Host == "" {
 			obs.Host = targetHost
@@ -577,11 +616,268 @@ func nucleiTCPOutcome(obs Observation, expectedTemplateID string, output []byte,
 		}
 		if !obs.CanProveNoMatch {
 			obs.FindingStatus = "incomplete"
-			obs.Evidence = "nuclei returned no match, but this tcp execution does not prove complete matcher coverage"
+			obs.Evidence = fmt.Sprintf("nuclei returned no match, but this %s execution does not prove complete matcher coverage", spec.nucleiType)
 			return obs
 		}
 		obs.FindingStatus = "not_matched"
-		obs.Evidence = "nuclei completed the scoped tcp probe; matchers did not match"
+		obs.Evidence = fmt.Sprintf("nuclei completed the scoped %s probe; matchers did not match", spec.nucleiType)
+	}
+	if jsonEvidence.Len() > 0 {
+		obs.Evidence += "; JSONL: " + jsonEvidence.String()
+	}
+	return obs
+}
+
+func (a *Agent) runNucleiDNSPoC(ctx context.Context, ep Endpoint, rawDomain string, rule rulelib.Rule, obs Observation) Observation {
+	analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
+	if err != nil {
+		return pocError(obs, "original dns nuclei template failed compatibility validation: "+err.Error())
+	}
+	if rule.Nuclei == nil || rule.Nuclei.TemplateID != analysis.Plan.TemplateID ||
+		rule.Nuclei.ContentSHA256 != analysis.Plan.ContentSHA256 || rule.Nuclei.ExecutionProfile != rulelib.NucleiExecutionProfileDNSBasicV1 {
+		return pocError(obs, "original dns nuclei metadata does not match the dispatched template")
+	}
+	domain, err := a.admitDNSTarget(ctx, ep, rawDomain)
+	if err != nil {
+		return pocError(obs, "dns target guard/rate-limit rejected target: "+err.Error())
+	}
+	templateBytes := []byte(rule.Template)
+	expectedTemplateID := analysis.Plan.TemplateID
+	negativeBody := analysis.Plan.HasNegativeBodyMatcher
+	binary, err := exec.LookPath(a.cfg.NucleiBinary)
+	if err != nil {
+		return pocError(obs, fmt.Sprintf("nuclei executable %q was not found", a.cfg.NucleiBinary))
+	}
+	binary, err = filepath.Abs(binary)
+	if err != nil {
+		return pocError(obs, "resolve nuclei executable: "+err.Error())
+	}
+	_ = a.supportsNucleiOriginal()
+	obs.EngineVersion = a.nucleiEngineVersion
+	if obs.EngineVersion == "3.11.1" {
+		obs.EvidenceProfile = nucleiDNSResponseProfile
+	}
+	digest := sha256.Sum256(templateBytes)
+	obs.ContentSHA256 = fmt.Sprintf("%x", digest[:])
+	workDir, err := os.MkdirTemp("", "scanplatform-nuclei-dns-")
+	if err != nil {
+		return pocError(obs, "create nuclei workspace: "+err.Error())
+	}
+	defer os.RemoveAll(workDir)
+	for _, dir := range []string{"home", "config", "cache", "templates", "tmp"} {
+		if err := os.Mkdir(filepath.Join(workDir, dir), 0o700); err != nil {
+			return pocError(obs, "prepare nuclei workspace: "+err.Error())
+		}
+	}
+	templatePath := filepath.Join(workDir, "template.yaml")
+	if err := os.WriteFile(templatePath, templateBytes, 0o400); err != nil {
+		return pocError(obs, "write dns nuclei template: "+err.Error())
+	}
+	written, err := os.ReadFile(templatePath)
+	if err != nil {
+		return pocError(obs, "read back dns nuclei template: "+err.Error())
+	}
+	readDigest := sha256.Sum256(written)
+	if fmt.Sprintf("%x", readDigest[:]) != rule.Nuclei.ContentSHA256 {
+		return pocError(obs, "nuclei dns template digest changed before execution")
+	}
+	errorLog := filepath.Join(workDir, "errors.log")
+
+	args := []string{
+		"-t", templatePath, "-u", domain, "-type", "dns",
+		"-jsonl", "-matcher-status", "-include-rr",
+		"-no-interactsh", "-disable-update-check",
+		"-silent", "-no-color", "-no-httpx", "-no-stdin", "-auth=false",
+		"-rate-limit", "3", "-bulk-size", "1", "-concurrency", "1", "-payload-concurrency", "1",
+		"-retries", "0", "-timeout", "30",
+		"-error-log", errorLog,
+	}
+	cmd := exec.Command(binary, args...)
+	setProcessGroup(cmd)
+	cmd.Dir = workDir
+	cmd.Env = nucleiEnvironment(workDir)
+	stdout := &boundedCapture{limit: maxNucleiOutput}
+	stderr := &stderrTail{limit: 64 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Start(); err != nil {
+		return pocError(obs, "start dns nuclei: "+err.Error())
+	}
+	releaseProcess := a.resources.trackTool(toolNuclei, cmd.Process.Pid)
+	defer releaseProcess()
+	waitDone := make(chan error, 1)
+	go func() { err := cmd.Wait(); releaseProcess(); waitDone <- err }()
+	var waitErr error
+	select {
+	case <-ctx.Done():
+		killProcessGroup(cmd.Process)
+		waitErr = <-waitDone
+		_ = waitErr
+		waitErr = context.Cause(ctx)
+	case waitErr = <-waitDone:
+	}
+	if waitErr != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail == "" {
+			detail = waitErr.Error()
+		}
+		return pocError(obs, "dns nuclei execution failed: "+detail)
+	}
+	if stdout.overflow {
+		return pocError(obs, fmt.Sprintf("nuclei JSONL exceeded %d bytes", maxNucleiOutput))
+	}
+	if data, readErr := os.ReadFile(errorLog); readErr == nil && strings.TrimSpace(string(data)) != "" {
+		message, _ := truncateBytes(data, 64<<10)
+		return pocError(obs, "nuclei dns request error: "+strings.TrimSpace(message))
+	} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return pocError(obs, "read nuclei error log: "+readErr.Error())
+	}
+	return nucleiDNSOutcome(obs, expectedTemplateID, stdout.Bytes(), domain, negativeBody)
+}
+
+func dnsResultAllowed(matchedAt, host, domain string) bool {
+	check := func(v string) bool {
+		v = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(v), "."))
+		if v == "" {
+			return true
+		}
+		v = strings.TrimPrefix(v, "dns://")
+		if h, _, err := net.SplitHostPort(v); err == nil && h != "" {
+			v = h
+		}
+		v = strings.TrimSuffix(v, ".")
+		return v == domain || strings.HasSuffix(v, "."+domain)
+	}
+	return check(matchedAt) && check(host)
+}
+
+func nucleiDNSOutcome(obs Observation, expectedTemplateID string, output []byte, domain string, negativeBody bool) Observation {
+	scanner := bufio.NewScanner(bytes.NewReader(output))
+	scanner.Buffer(make([]byte, 64<<10), maxNucleiLine)
+	matched, events, truncated := false, 0, false
+	completeResponses := true
+	var requests, responses bytes.Buffer
+	var jsonEvidence bytes.Buffer
+	var matchedAt, matchedHost string
+	var matcherNames []string
+	var extractedResults []string
+	seenMatcher := map[string]bool{}
+	seenExtracted := map[string]bool{}
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var event nucleiEvent
+		if err := json.Unmarshal(line, &event); err != nil {
+			return pocError(obs, "invalid nuclei JSONL: "+err.Error())
+		}
+		if event.TemplateID != expectedTemplateID {
+			return pocError(obs, fmt.Sprintf("nuclei returned unexpected template id %q", event.TemplateID))
+		}
+		if event.Error != "" {
+			return pocError(obs, "nuclei dns request error: "+event.Error)
+		}
+		if event.MatcherStatus == nil {
+			return pocError(obs, "nuclei JSONL omitted matcher-status")
+		}
+		if !dnsResultAllowed(event.MatchedAt, event.Host, domain) {
+			return pocError(obs, fmt.Sprintf("nuclei returned out-of-scope dns result matched-at=%q host=%q", event.MatchedAt, event.Host))
+		}
+		if event.Response == "" {
+			completeResponses = false
+		}
+		events++
+		if obs.Host == "" && event.Host != "" {
+			obs.Host = strings.TrimSuffix(strings.TrimSpace(event.Host), ".")
+		}
+		if obs.MatchedAt == "" && event.MatchedAt != "" {
+			obs.MatchedAt = strings.TrimSuffix(strings.TrimSpace(event.MatchedAt), ".")
+		}
+		if obs.RuleName == "" && event.Info != nil && strings.TrimSpace(event.Info.Name) != "" {
+			obs.RuleName = strings.TrimSpace(event.Info.Name)
+		}
+		if obs.Severity == "" && event.Info != nil && strings.TrimSpace(event.Info.Severity) != "" {
+			obs.Severity = strings.ToLower(strings.TrimSpace(event.Info.Severity))
+		}
+		if *event.MatcherStatus {
+			matched = true
+			if event.MatchedAt != "" {
+				matchedAt = strings.TrimSuffix(strings.TrimSpace(event.MatchedAt), ".")
+			}
+			if event.Host != "" {
+				matchedHost = strings.TrimSuffix(strings.TrimSpace(event.Host), ".")
+			}
+			if name := strings.TrimSpace(event.MatcherName); name != "" && !seenMatcher[name] {
+				seenMatcher[name] = true
+				matcherNames = append(matcherNames, name)
+			}
+			for _, value := range event.ExtractedResults {
+				if len(extractedResults) >= 16 {
+					break
+				}
+				if len(value) > 512 {
+					value = value[:512]
+				}
+				if value != "" && !seenExtracted[value] {
+					seenExtracted[value] = true
+					extractedResults = append(extractedResults, value)
+				}
+			}
+		}
+		appendBounded(&requests, event.Request, maxRawRequest)
+		appendBounded(&responses, event.Response, maxRawResponse)
+		appendBounded(&jsonEvidence, string(line), 32<<10)
+		truncated = truncated || len(event.Response) >= maxNucleiSavedResponse
+	}
+	if err := scanner.Err(); err != nil {
+		return pocError(obs, "read nuclei JSONL: "+err.Error())
+	}
+	if events == 0 {
+		return pocError(obs, "nuclei completed without a valid matcher-status event")
+	}
+	obs.RequestRaw, obs.ResponseRaw = requests.String(), responses.String()
+	obs.Truncated = truncated || requests.Len() >= maxRawRequest || responses.Len() >= maxRawResponse
+	if obs.Truncated && negativeBody {
+		return pocError(obs, "nuclei dns response evidence was truncated; negative body matcher result is incomplete")
+	}
+	if !matched && obs.Truncated {
+		return pocError(obs, "nuclei dns response evidence was truncated; negative result is incomplete")
+	}
+	if matched {
+		obs.FindingStatus = "matched"
+		obs.Evidence = "nuclei dns matcher status matched"
+		if matchedAt != "" {
+			obs.MatchedAt = matchedAt
+		} else {
+			obs.MatchedAt = domain
+		}
+		if matchedHost != "" {
+			obs.Host = matchedHost
+		} else {
+			obs.Host = domain
+		}
+		if len(matcherNames) > 0 {
+			obs.MatcherName = strings.Join(matcherNames, ", ")
+		}
+		if len(extractedResults) > 0 {
+			obs.ExtractedResults = extractedResults
+		}
+	} else {
+		obs.CanProveNoMatch = obs.EvidenceProfile == nucleiDNSResponseProfile &&
+			obs.EngineVersion == "3.11.1" && obs.ContentSHA256 != "" && obs.ResponseRaw != "" && completeResponses
+		if obs.Host == "" {
+			obs.Host = domain
+		}
+		if obs.MatchedAt == "" {
+			obs.MatchedAt = domain
+		}
+		if !obs.CanProveNoMatch {
+			obs.FindingStatus = "incomplete"
+			obs.Evidence = "nuclei returned no match, but this dns execution does not prove complete matcher coverage"
+			return obs
+		}
+		obs.FindingStatus = "not_matched"
+		obs.Evidence = "nuclei completed the scoped dns probe; matchers did not match"
 	}
 	if jsonEvidence.Len() > 0 {
 		obs.Evidence += "; JSONL: " + jsonEvidence.String()

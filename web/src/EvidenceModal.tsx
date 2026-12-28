@@ -233,6 +233,7 @@ export function EvidenceModal({
   terminal,
   close,
   select,
+  onRetest,
 }: {
   api: ApiClient
   selection: EvidenceSelection
@@ -240,6 +241,7 @@ export function EvidenceModal({
   terminal: boolean
   close: () => void
   select: (id: string) => void
+  onRetest?: (a: Asset) => void
 }) {
   const { id, ids, tab } = selection
   const data = useLoad<Asset>(api, `/observations/${encodeURIComponent(id)}`)
@@ -275,7 +277,21 @@ export function EvidenceModal({
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span className="muted" style={{ fontSize: 12 }}>↑ / ↓ 切换结果 · Esc 关闭</span>
-          <Button onClick={close}>关闭</Button>
+          <Space>
+            {data.data?.kind === 'poc' && data.data.rule_id && onRetest && (
+              <Button
+                type="primary"
+                onClick={() => {
+                  const finding = data.data!
+                  close()
+                  onRetest(finding)
+                }}
+              >
+                一键复测
+              </Button>
+            )}
+            <Button onClick={close}>关闭</Button>
+          </Space>
         </div>
       }
       destroyOnHidden

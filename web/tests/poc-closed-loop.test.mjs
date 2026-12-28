@@ -619,3 +619,356 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await server?.close()
   }
 })
+
+test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS filters, Markdown export, and one-click retest', { timeout: 90000 }, async t => {
+  const executablePath = findChrome()
+  if (!executablePath) {
+    t.skip('requires google-chrome on PATH or CHROME_BIN')
+    return
+  }
+
+  let server, browser
+  try {
+    server = await createServer({
+      root: fileURLToPath(new URL('../', import.meta.url)),
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    await server.listen()
+    const { port } = server.httpServer.address()
+
+    browser = await chromium.launch({
+      executablePath,
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 960 } })
+    const page = await context.newPage()
+
+    const promoteRequests = []
+    const validateRequests = []
+    const createCustomRequests = []
+    const exportRequests = []
+    const createRunRequests = []
+
+    const libraryRules = [
+      {
+        id: 'poc-ssl-existing',
+        kind: 'poc',
+        purpose: 'verification',
+        name: 'SSL Weak TLS Version',
+        engine: 'nuclei',
+        severity: 'medium',
+        tags: ['ssl', 'tls'],
+        applies_to: ['ssl/tls'],
+        enabled: true,
+        builtin: false,
+        revision: 1,
+        execution_profile: 'ssl-basic-v1',
+        ssl_basic_compatible: true,
+        compatible: true,
+        nuclei: {
+          template_id: 'ssl-weak-tls',
+          execution_profile: 'ssl-basic-v1',
+          compatible_profile: 'ssl-basic-v1',
+        },
+        template: 'id: ssl-weak-tls\ninfo:\n  name: SSL Weak TLS Version\n  severity: medium\nssl:\n  - address: "{{Hostname}}"\n    min_version: tls10\n    tls_version_enum: true\n    matchers:\n      - type: word\n        part: tls_version\n        words:\n          - "tls10"\n',
+      },
+    ]
+
+    const upstreamCatalog = [
+      {
+        id: 'src-nuclei-ssl-expired',
+        kind: 'poc',
+        purpose: 'check',
+        name: 'Upstream SSL Expired Cert',
+        engine: 'nuclei',
+        severity: 'medium',
+        tags: ['ssl', 'cert'],
+        applies_to: ['ssl/tls'],
+        enabled: false,
+        promoted: false,
+        compatible: true,
+        ssl_basic_compatible: true,
+        compatible_profile: 'ssl-basic-v1',
+        nuclei: { template_id: 'ssl-expired-cert', catalog_only: true, compatible_profile: 'ssl-basic-v1', purpose_class: 'vulnerability', protocols: ['ssl'] },
+      },
+      {
+        id: 'src-nuclei-dns-dmarc',
+        kind: 'poc',
+        purpose: 'check',
+        name: 'Upstream DNS Missing DMARC',
+        engine: 'nuclei',
+        severity: 'info',
+        tags: ['dns', 'dmarc'],
+        applies_to: [],
+        enabled: false,
+        promoted: false,
+        compatible: true,
+        dns_basic_compatible: true,
+        compatible_profile: 'dns-basic-v1',
+        nuclei: { template_id: 'dns-dmarc-check', catalog_only: true, compatible_profile: 'dns-basic-v1', purpose_class: 'vulnerability', protocols: ['dns'] },
+      },
+    ]
+
+    const runs = [
+      {
+        id: 'run-deep-1',
+        name: 'ssl-dns-verification-run',
+        status: 'completed',
+        targets: ['portal.example.com'],
+        target_count: 1,
+        input_count: 1,
+        open_port_count: 1,
+        http_count: 1,
+        asset_count: 1,
+        task_failed: 0,
+        finding_count: 2,
+        poc_checked_count: 2,
+        poc_enabled: true,
+        poc_rules_count: 2,
+        modes: ['port', 'http'],
+        created_at: '2026-12-28T06:00:00Z',
+      },
+    ]
+
+    const findings = [
+      {
+        id: 'obs-ssl-1',
+        run_id: 'run-deep-1',
+        kind: 'poc',
+        target: 'portal.example.com',
+        host: 'portal.example.com',
+        ip: '198.51.100.20',
+        port: 443,
+        protocol: 'ssl',
+        execution_profile: 'ssl-basic-v1',
+        url: 'ssl://portal.example.com:443',
+        matched_at: 'portal.example.com:443',
+        template_id: 'ssl-weak-tls',
+        rule_id: 'poc-ssl-existing',
+        rule_name: 'SSL Weak TLS Version',
+        rule_revision: 1,
+        matcher_name: 'tls10',
+        severity: 'medium',
+        purpose: 'verification',
+        finding_status: 'matched',
+        evidence: 'nuclei ssl matcher status matched',
+        observed_at: '2026-12-28T06:02:00Z',
+      },
+      {
+        id: 'obs-dns-1',
+        run_id: 'run-deep-1',
+        kind: 'poc',
+        target: 'portal.example.com',
+        host: 'portal.example.com',
+        ip: '',
+        port: 0,
+        protocol: 'dns',
+        execution_profile: 'dns-basic-v1',
+        url: 'dns://portal.example.com',
+        matched_at: '_dmarc.portal.example.com',
+        template_id: 'dns-dmarc-check',
+        rule_id: 'poc-promoted-dns-dmarc-check',
+        rule_name: 'Upstream DNS Missing DMARC',
+        rule_revision: 1,
+        matcher_name: 'dmarc-missing',
+        severity: 'info',
+        purpose: 'check',
+        finding_status: 'matched',
+        evidence: 'nuclei dns matcher status matched',
+        observed_at: '2026-12-28T06:01:00Z',
+      },
+    ]
+
+    await page.addInitScript(() => {
+      sessionStorage.setItem('scan-platform-last-run', 'run-deep-1')
+    })
+
+    await page.route('**/api/**', async route => {
+      const url = new URL(route.request().url())
+      const path = url.pathname.replace(/^\/api/, '')
+      const method = route.request().method()
+      const json = (status, data) =>
+        route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
+
+      if (path === '/auth/me') return json(200, { authenticated: true, username: 'admin', must_change_password: false })
+      if (path === '/worker-pool') return json(200, { enabled: true, desired_workers: 1, online_workers: 1 })
+      if (path === '/health' || path === '/system/status') return json(200, { status: 'ok' })
+      if (path === '/workers') return json(200, { items: [], total: 0 })
+      if (path === '/runs' && method === 'GET') return json(200, { items: runs, total: runs.length })
+      if (path === '/runs' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        createRunRequests.push(body)
+        const created = { id: `run-deep-${runs.length + 1}`, name: body.name, status: 'queued', targets: body.targets, modes: body.modes, poc_enabled: !!body.poc_enabled, poc_dispatch_mode: body.poc_dispatch_mode, poc_rules_count: (body.poc_rule_ids || []).length, target_count: 1, input_count: 1, open_port_count: 0, http_count: 0, asset_count: 0, task_failed: 0, finding_count: 0, poc_checked_count: 0, created_at: new Date().toISOString() }
+        runs.unshift(created)
+        return json(201, created)
+      }
+      if (path === '/runs/run-deep-1') return json(200, runs[0])
+      if (path === '/runs/run-deep-1/overview') {
+        return json(200, {
+          run: runs[0],
+          stages: [{ stage: 'poc', total: 2, queued: 0, running: 0, completed: 2, failed: 0, cancelled: 0 }],
+          poc_summary: { poc_enabled: true, poc_rules_count: 2, findings_total: 2, findings_matched: 2, findings_not_matched: 0, findings_error: 0, findings_incomplete: 0 },
+        })
+      }
+      if (path === '/runs/run-deep-1/assets') return json(200, { items: [], total: 0 })
+      if (path === '/runs/run-deep-1/findings') {
+        return json(200, { items: findings, total: findings.length, summary: { matched: 2, error: 0, not_matched: 0, incomplete: 0 }, severity_counts: { medium: 1, info: 1 } })
+      }
+      if (path === '/runs/run-deep-1/findings/export') {
+        const fmt = url.searchParams.get('format') || 'json'
+        exportRequests.push(fmt)
+        if (fmt === 'markdown') {
+          return route.fulfill({ status: 200, contentType: 'text/markdown; charset=utf-8', body: '# 漏洞扫描防守评估报告\n' })
+        }
+        return json(200, { items: findings })
+      }
+      if (path === '/observations/obs-ssl-1' || path === '/runs/run-deep-1/observations/obs-ssl-1') return json(200, findings[0])
+      if (path === '/library/overview') {
+        return json(200, {
+          poc_templates: {
+            library_total: libraryRules.length,
+            library_enabled: libraryRules.filter(r => r.enabled).length,
+            library_disabled: libraryRules.filter(r => !r.enabled).length,
+            ssl_basic_total: libraryRules.filter(r => r.execution_profile === 'ssl-basic-v1').length,
+            ssl_basic_enabled: libraryRules.filter(r => r.enabled && r.execution_profile === 'ssl-basic-v1').length,
+            dns_basic_total: libraryRules.filter(r => r.execution_profile === 'dns-basic-v1').length,
+            dns_basic_enabled: libraryRules.filter(r => r.enabled && r.execution_profile === 'dns-basic-v1').length,
+            upstream_catalog_total: upstreamCatalog.length,
+            upstream_compatible_count: upstreamCatalog.length,
+          },
+          sources: [{ id: 'nuclei-templates', name: 'Nuclei Templates', kind: 'nuclei_catalog', status: 'ready', revision: 'rev-test', stats: { total: upstreamCatalog.length, accepted: upstreamCatalog.length }, ir_breakdown: { catalog_only: upstreamCatalog.length } }],
+        })
+      }
+      if (path === '/library/nuclei/validate' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        validateRequests.push(body)
+        if ((body.template || '').includes('AXFR')) {
+          return json(200, { valid: false, compatibility_reason: 'dns record type "AXFR" is prohibited', errors: ['dns record type "AXFR" is prohibited'] })
+        }
+        return json(200, {
+          valid: true,
+          kind: 'poc',
+          execution_profile: 'dns-basic-v1',
+          compatible_profile: 'dns-basic-v1',
+          compatibility_reason: 'compatible',
+          template_id: 'custom-dns-dmarc-check',
+          name: 'Custom DNS DMARC Check',
+          severity: 'info',
+          tags: ['custom', 'dns', 'dmarc'],
+          suggested_applies_to: ['dns'],
+        })
+      }
+      if (path === '/library' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        createCustomRequests.push(body)
+        const created = {
+          ...body,
+          revision: 1,
+          execution_profile: 'dns-basic-v1',
+          compatible_profile: 'dns-basic-v1',
+          dns_basic_compatible: true,
+          compatible: true,
+          nuclei: { template_id: 'custom-dns-dmarc-check', execution_profile: 'dns-basic-v1', compatible_profile: 'dns-basic-v1' },
+        }
+        libraryRules.unshift(created)
+        return json(201, created)
+      }
+      if (path === '/library' && method === 'GET') {
+        const prof = url.searchParams.get('execution_profile') || ''
+        const items = libraryRules.filter(r => !prof || (r.execution_profile || r.nuclei?.execution_profile) === prof)
+        return json(200, { items, total: items.length, poc_counts: { total: libraryRules.length, enabled: libraryRules.filter(r => r.enabled).length, http_basic_v1: 0, ssl_basic_v1: 1, ssl_basic_enabled: 1, dns_basic_v1: 0, dns_basic_enabled: 0, native: 0 } })
+      }
+      if (path === '/library/sources/nuclei-templates/catalog' && method === 'GET') {
+        const prof = url.searchParams.get('execution_profile') || ''
+        const items = upstreamCatalog.filter(r => !prof || (r.compatible_profile || r.nuclei?.compatible_profile) === prof)
+        return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '9' })
+      }
+      if (path === '/library/sources/nuclei-templates/catalog/promote' && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        promoteRequests.push(body)
+        const promoted = []
+        for (const item of body.items || []) {
+          const src = upstreamCatalog.find(r => r.id === item.rule_id)
+          if (!src) continue
+          src.promoted = true
+          const created = {
+            ...src,
+            id: `poc-promoted-${src.nuclei.template_id}`,
+            enabled: !!(body.enable ?? item.enabled),
+            applies_to: item.applies_to?.length ? item.applies_to : ['dns'],
+            revision: 1,
+            execution_profile: src.compatible_profile,
+            nuclei: { ...src.nuclei, catalog_only: false, execution_profile: src.compatible_profile },
+          }
+          libraryRules.unshift(created)
+          promoted.push(created.id)
+        }
+        return json(201, { promoted, updated: [], skipped: [], skipped_count: 0, count: promoted.length, errors: [] })
+      }
+      return json(200, { items: [], total: 0 })
+    })
+
+    // 1. Batch promote SSL + DNS upstream templates via multi-select + preview modal
+    await page.goto(`http://127.0.0.1:${port}/#library`, { waitUntil: 'networkidle' })
+    await page.getByRole('tab', { name: /漏洞指纹/ }).click()
+    await page.getByText(/上游待审核 \(2\)/).click()
+    await page.getByText('Upstream SSL Expired Cert').waitFor()
+    await page.getByRole('checkbox', { name: '选择上游模板 Upstream SSL Expired Cert' }).check()
+    await page.getByRole('checkbox', { name: '选择上游模板 Upstream DNS Missing DMARC' }).check()
+    await page.getByRole('button', { name: '批量入库并启用' }).click()
+    await page.getByText('确认批量入库并启用 PoC 模板').waitFor()
+    await page.getByText('SSL 1 条').waitFor()
+    await page.getByText('DNS 1 条').waitFor()
+    await page.getByRole('button', { name: '确认入库并启用' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(promoteRequests.length, 1)
+    assert.equal(promoteRequests[0].enable, true)
+    assert.equal(promoteRequests[0].items.length, 2)
+
+    // 2. Test SSL protocol filter + Create custom YAML template with real-time /nuclei/validate
+    await page.getByText(/已入库全部/).click()
+    await page.getByLabel('PoC 协议').click()
+    await page.getByText('DNS (dns-basic-v1)', { exact: true }).click()
+    await page.getByText('Upstream DNS Missing DMARC').waitFor()
+    await page.getByRole('button', { name: /新建漏洞模板/ }).click()
+    await page.getByLabel('自定义 Nuclei YAML 模板').fill('id: bad-dns\ninfo:\n  name: Bad\n  severity: high\ndns:\n  - name: "{{FQDN}}"\n    type: AXFR\n    matchers:\n      - type: word\n        words: ["SOA"]\n')
+    await page.getByRole('button', { name: /安全校验/ }).click()
+    await page.getByText(/prohibited/).first().waitFor()
+    await page.getByRole('button', { name: 'DNS 模板' }).click()
+    await page.getByRole('button', { name: /安全校验/ }).click()
+    await page.getByText('DNS 安全通道 (dns-basic-v1)').waitFor()
+    await page.getByRole('button', { name: /校验并创建模板/ }).click()
+    await page.waitForTimeout(300)
+    assert.equal(validateRequests.length, 2)
+    assert.equal(createCustomRequests.length, 1)
+
+    // 3. Findings Markdown export & one-click retest prefill on SSL finding
+    await page.getByRole('button', { name: '扫描任务', exact: true }).click()
+    await page.getByRole('button', { name: 'ssl-dns-verification-run', exact: true }).click()
+    await page.getByRole('button', { name: /漏洞发现/ }).click()
+    await page.getByText('SSL Weak TLS Version').first().waitFor()
+    await page.getByText('Upstream DNS Missing DMARC').first().waitFor()
+    await page.locator('.ant-dropdown-trigger').filter({ hasText: /导\s*出|导出/ }).click()
+    await page.getByText('导出 Markdown 报告').click()
+    await page.waitForTimeout(250)
+    assert.deepEqual(exportRequests, ['markdown'])
+
+    await page.getByRole('button', { name: '一键复测' }).first().click()
+    await page.getByText('指定漏洞模板（1–20 条）').waitFor()
+    await page.getByText(/\[SSL\].*SSL Weak TLS Version/).waitFor()
+    const targetText = await page.getByPlaceholder(/192\.0\.2/).inputValue()
+    assert.equal(targetText, 'portal.example.com:443')
+    await page.getByRole('button', { name: '创建任务' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(createRunRequests.length, 1)
+    assert.equal(createRunRequests[0].poc_dispatch_mode, 'direct')
+    assert.deepEqual(createRunRequests[0].targets, ['portal.example.com:443'])
+    assert.deepEqual(createRunRequests[0].poc_rule_ids, ['poc-ssl-existing'])
+    assert.deepEqual(createRunRequests[0].modes, ['service'])
+  } finally {
+    await browser?.close()
+    await server?.close()
+  }
+})

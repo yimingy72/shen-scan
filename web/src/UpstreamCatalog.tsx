@@ -24,30 +24,51 @@ const purposeClassLabels: Record<string, { label: string; color?: string }> = {
   invalid: { label: '无效模板', color: 'error' },
 }
 
-function isUpstreamRuleCompatible(rule: Pick<OriginalRule, 'http_basic_compatible' | 'tcp_basic_compatible' | 'compatible' | 'compatible_profile' | 'execution_profile' | 'nuclei'>) {
+const ALL_PROTOCOLS = new Set(['http-basic-v1', 'tcp-basic-v1', 'ssl-basic-v1', 'dns-basic-v1'])
+
+function isUpstreamRuleCompatible(rule: Pick<OriginalRule, 'http_basic_compatible' | 'tcp_basic_compatible' | 'ssl_basic_compatible' | 'dns_basic_compatible' | 'compatible' | 'compatible_profile' | 'execution_profile' | 'nuclei'>) {
   return Boolean(
     rule.compatible ||
     rule.http_basic_compatible ||
     rule.tcp_basic_compatible ||
-    rule.compatible_profile === 'http-basic-v1' ||
-    rule.compatible_profile === 'tcp-basic-v1' ||
-    rule.execution_profile === 'http-basic-v1' ||
-    rule.execution_profile === 'tcp-basic-v1' ||
-    rule.nuclei?.compatible_profile === 'http-basic-v1' ||
-    rule.nuclei?.compatible_profile === 'tcp-basic-v1' ||
-    rule.nuclei?.execution_profile === 'http-basic-v1' ||
-    rule.nuclei?.execution_profile === 'tcp-basic-v1',
+    rule.ssl_basic_compatible ||
+    rule.dns_basic_compatible ||
+    ALL_PROTOCOLS.has(rule.compatible_profile || '') ||
+    ALL_PROTOCOLS.has(rule.execution_profile || '') ||
+    ALL_PROTOCOLS.has(rule.nuclei?.compatible_profile || '') ||
+    ALL_PROTOCOLS.has(rule.nuclei?.execution_profile || ''),
   )
 }
 
-function upstreamRuleProfile(rule: Pick<OriginalRule, 'http_basic_compatible' | 'tcp_basic_compatible' | 'compatible_profile' | 'execution_profile' | 'nuclei'>) {
+function upstreamRuleProfile(rule: Pick<OriginalRule, 'http_basic_compatible' | 'tcp_basic_compatible' | 'ssl_basic_compatible' | 'dns_basic_compatible' | 'compatible_profile' | 'execution_profile' | 'nuclei'>) {
   return (
     rule.compatible_profile ||
     rule.execution_profile ||
     rule.nuclei?.compatible_profile ||
     rule.nuclei?.execution_profile ||
-    (rule.tcp_basic_compatible ? 'tcp-basic-v1' : rule.http_basic_compatible ? 'http-basic-v1' : '')
+    (rule.ssl_basic_compatible
+      ? 'ssl-basic-v1'
+      : rule.dns_basic_compatible
+        ? 'dns-basic-v1'
+        : rule.tcp_basic_compatible
+          ? 'tcp-basic-v1'
+          : rule.http_basic_compatible
+            ? 'http-basic-v1'
+            : '')
   )
+}
+
+function protocolBadge(prof: string) {
+  switch (prof) {
+    case 'tcp-basic-v1':
+      return { label: 'TCP', color: 'purple' }
+    case 'ssl-basic-v1':
+      return { label: 'SSL', color: 'geekblue' }
+    case 'dns-basic-v1':
+      return { label: 'DNS', color: 'gold' }
+    default:
+      return { label: 'HTTP', color: 'cyan' }
+  }
 }
 
 export function NucleiUpstreamCatalogPanel({
@@ -79,6 +100,8 @@ export function NucleiUpstreamCatalogPanel({
   const [promoteProducts, setPromoteProducts] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [promoting, setPromoting] = useState(false)
+  const [batchModal, setBatchModal] = useState<{ open: boolean; enable: boolean } | null>(null)
+  const [batchFallbackProducts, setBatchFallbackProducts] = useState<string[]>([])
 
   const prefix = '/library/sources/nuclei-templates'
   const params = new URLSearchParams({
@@ -129,18 +152,30 @@ export function NucleiUpstreamCatalogPanel({
     } catch (e) { message.error(e instanceof Error ? e.message : '导入失败') } finally { setPromoting(false) }
   }
 
-  const promotePoCs = async (items: { rule_id: string; applies_to?: string[]; enabled: boolean }[], skipExisting = false) => {
+  const promotePoCs = async (items: { rule_id: string; applies_to?: string[]; enabled: boolean }[], skipExisting = false, fallbackAppliesTo?: string[], batchEnable?: boolean) => {
     setPromoting(true)
     try {
-      const res = await api.request<{ count: number; skipped_count?: number }>(`${prefix}/catalog/promote`, {
+      const res = await api.request<{ count: number; promoted?: string[]; updated?: string[]; skipped_count?: number; errors?: { rule_id?: string; error: string }[] }>(`${prefix}/catalog/promote`, {
         method: 'POST',
-        body: JSON.stringify({ revision: data.data?.revision || undefined, skip_existing: skipExisting, items }),
+        body: JSON.stringify({
+          revision: data.data?.revision || undefined,
+          skip_existing: skipExisting,
+          enable: batchEnable,
+          applies_to: fallbackAppliesTo?.length ? fallbackAppliesTo : undefined,
+          items,
+        }),
       })
-      const msg = items.length === 1
-        ? (items[0].enabled ? '已加入并启用 PoC 模板' : '已加入 PoC 库（默认禁用）')
-        : `已导入 ${res.count} 条 PoC 模板${res.skipped_count ? `（跳过 ${res.skipped_count} 条已存在）` : ''}${items[0]?.enabled ? '并启用' : '（默认禁用）'}`
-      message.success(msg)
+      const enabledFlag = batchEnable ?? items[0]?.enabled
+      const baseMsg = items.length === 1
+        ? (enabledFlag ? '已加入并启用 PoC 模板' : '已加入 PoC 库（默认禁用）')
+        : `已入库 ${res.count} 条${res.updated?.length ? `（更新 ${res.updated.length} 条）` : ''}${res.skipped_count ? `（跳过 ${res.skipped_count} 条已存在）` : ''}${enabledFlag ? '并启用' : '（默认禁用）'}`
+      if (res.errors?.length) {
+        message.warning(`${baseMsg}；另有 ${res.errors.length} 条失败：${res.errors[0].error}`)
+      } else {
+        message.success(baseMsg)
+      }
       setSelectedRows([])
+      setBatchModal(null)
       onPromoted()
       void data.reload()
       if (selected) setSelected('')
@@ -166,8 +201,8 @@ export function NucleiUpstreamCatalogPanel({
       {mode === 'all' && (
         <Select aria-label="上游规则用途" value={purpose} onChange={v => { setPurpose(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部用途' }, { value: 'discovery', label: '产品发现' }, { value: 'verification', label: '漏洞模板' }, { value: 'check', label: '其他检查' }]} />
       )}
-      <Select aria-label="兼容状态" value={compatible} onChange={v => { setCompatible(v); setPage(1) }} style={{ width: 165 }} options={[{ value: '', label: '全部兼容性' }, { value: 'true', label: '兼容（HTTP / TCP）' }, { value: 'false', label: '暂不支持执行' }]} />
-      <Select aria-label="协议通道" value={execProfile} onChange={v => { setExecProfile(v); if (v) setCompatible('true'); setPage(1) }} style={{ width: 165 }} options={[{ value: '', label: '全部协议' }, { value: 'http-basic-v1', label: 'HTTP (http-basic-v1)' }, { value: 'tcp-basic-v1', label: 'TCP (tcp-basic-v1)' }]} />
+      <Select aria-label="兼容状态" value={compatible} onChange={v => { setCompatible(v); setPage(1) }} style={{ width: 195 }} options={[{ value: '', label: '全部兼容性' }, { value: 'true', label: '兼容（HTTP / TCP / SSL / DNS）' }, { value: 'false', label: '暂不支持执行' }]} />
+      <Select aria-label="协议通道" value={execProfile} onChange={v => { setExecProfile(v); if (v) setCompatible('true'); setPage(1) }} style={{ width: 175 }} options={[{ value: '', label: '全部协议' }, { value: 'http-basic-v1', label: 'HTTP (http-basic-v1)' }, { value: 'tcp-basic-v1', label: 'TCP (tcp-basic-v1)' }, { value: 'ssl-basic-v1', label: 'SSL (ssl-basic-v1)' }, { value: 'dns-basic-v1', label: 'DNS (dns-basic-v1)' }]} />
       <Select aria-label="风险级别" value={severity} onChange={v => { setSeverity(v); setPage(1) }} style={{ width: 115 }} options={[{ value: '', label: '全部级别' }, ...Object.entries(severityNames).map(([value, label]) => ({ value, label }))]} />
       <Select aria-label="模板分类" value={purposeClass} onChange={v => { setPurposeClass(v); setPage(1) }} style={{ width: 130 }} options={[{ value: '', label: '全部分类' }, ...(mode === 'all' ? [{ value: 'fingerprint', label: '产品识别' }] : []), { value: 'vulnerability', label: '漏洞检查' }, { value: 'mixed', label: '混合用途' }, { value: 'unknown', label: '用途未确认' }]} />
       <Input aria-label="筛选产品" placeholder="关联产品" value={productDraft} allowClear onChange={e => { setProductDraft(e.target.value); setPage(1) }} style={{ width: 130 }} />
@@ -177,11 +212,11 @@ export function NucleiUpstreamCatalogPanel({
     </div>
     {!!selectedRows.length && (
       <div className="library-selection">
-        <span>已选 <b>{number(selectedRows.length)}</b> 条兼容模板</span>
+        <span>已选 <b>{number(selectedRows.length)}</b> 条兼容模板（最多 100 条）</span>
         <Button size="small" type="text" onClick={() => setSelectedRows([])}>清空选择</Button>
         <span className="bar-spacer" />
-        <Button size="small" loading={promoting} onClick={() => void promotePoCs(selectedRows.map(r => ({ rule_id: r.id, applies_to: r.applies_to, enabled: false })), true)}>批量加入 PoC 库（默认禁用）</Button>
-        <Button size="small" type="primary" loading={promoting} onClick={() => void promotePoCs(selectedRows.map(r => ({ rule_id: r.id, applies_to: r.applies_to, enabled: true })), true)}>批量加入并启用 PoC</Button>
+        <Button size="small" loading={promoting} onClick={() => { setBatchFallbackProducts([]); setBatchModal({ open: true, enable: false }) }}>批量审核入库</Button>
+        <Button size="small" type="primary" loading={promoting} onClick={() => { setBatchFallbackProducts([]); setBatchModal({ open: true, enable: true }) }}>批量入库并启用</Button>
       </div>
     )}
     <LoadError error={data.error} retry={() => void data.reload()} />
@@ -193,7 +228,7 @@ export function NucleiUpstreamCatalogPanel({
         selectedRowKeys: selectedRows.map(r => r.id),
         onChange: (_, rows) => setSelectedRows(rows.filter(Boolean).slice(0, 100)),
         getCheckboxProps: r => ({
-          disabled: r.kind !== 'poc' || !isUpstreamRuleCompatible(r) || !r.applies_to?.length || !!r.promoted,
+          disabled: r.kind !== 'poc' || !isUpstreamRuleCompatible(r) || !!r.promoted,
           'aria-label': `选择上游模板 ${r.name}`,
         }),
       }}
@@ -236,18 +271,18 @@ export function NucleiUpstreamCatalogPanel({
           title: '协议 / 兼容性', key: 'compat', width: 205, render: (_, rule) => {
             const prof = upstreamRuleProfile(rule)
             const compat = isUpstreamRuleCompatible(rule)
-            const isTCP = prof === 'tcp-basic-v1'
+            const badge = protocolBadge(prof)
             return rule.kind === 'http' ? (
               <Tag color="cyan">HTTP 指纹模板（隔离）</Tag>
             ) : compat ? (
               <Space size={4}>
-                <Tag color={isTCP ? 'purple' : 'cyan'}>{isTCP ? 'TCP' : 'HTTP'}</Tag>
-                <Tooltip title={rule.applies_to?.length ? `符合 ${prof} 静态只读子集，可安全入库执行` : '模板语法兼容，需在审核弹窗绑定产品后入库'}>
+                <Tag color={badge.color}>{badge.label}</Tag>
+                <Tooltip title={rule.applies_to?.length ? `符合 ${prof} 静态只读子集，可安全入库执行` : '模板语法兼容，可由标签推断或审核指定产品后入库'}>
                   <Tag color="success" icon={<CheckCircleOutlined />}>兼容 · 可审核入库</Tag>
                 </Tooltip>
               </Space>
             ) : (
-              <Tooltip title={rule.compatibility_reason || rule.runtime_reason || '超出 http-basic-v1 / tcp-basic-v1 静态只读范围'}>
+              <Tooltip title={rule.compatibility_reason || rule.runtime_reason || '超出 http/tcp/ssl/dns 静态只读安全范围'}>
                 <Tag>不支持 · 仅目录</Tag>
               </Tooltip>
             )
@@ -335,19 +370,18 @@ export function NucleiUpstreamCatalogPanel({
         {detail.data.kind === 'poc' && (() => {
           const compat = isUpstreamRuleCompatible(detail.data)
           const prof = upstreamRuleProfile(detail.data)
-          const isTCP = prof === 'tcp-basic-v1'
+          const profDesc: Record<string, string> = {
+            'http-basic-v1': 'http-basic-v1 兼容性校验通过（GET/HEAD、≤3 静态同源请求）',
+            'tcp-basic-v1': 'tcp-basic-v1 兼容性校验通过（静态只读 TCP/Network 探测，受控代理执行）',
+            'ssl-basic-v1': 'ssl-basic-v1 兼容性校验通过（静态只读 SSL/TLS 配置核查，受控代理执行）',
+            'dns-basic-v1': 'dns-basic-v1 兼容性校验通过（只读公开域名 DNS 记录核查，禁止 AXFR/ANY）',
+          }
           return (
             <Alert
               className="inline-alert"
               showIcon
               type={compat ? 'success' : 'warning'}
-              title={
-                compat
-                  ? isTCP
-                    ? 'tcp-basic-v1 兼容性校验通过（静态只读 TCP/Network 探测，受控代理执行）'
-                    : 'http-basic-v1 兼容性校验通过（GET/HEAD、≤3 静态同源请求）'
-                  : '该模板超出 http-basic-v1 / tcp-basic-v1 静态只读范围，仅保留目录浏览'
-              }
+              title={compat ? (profDesc[prof] || `${prof} 兼容性校验通过`) : '该模板超出安全只读执行范围，仅保留目录浏览'}
               description={compat ? (detail.data.execution_risk_flags?.length ? `风险标记：${detail.data.execution_risk_flags.join(', ')}（入库后需显式手动指定或复核）` : '无高危执行标记；入库并启用后可按指纹精准匹配执行') : (detail.data.compatibility_reason || detail.data.runtime_reason)}
             />
           )
@@ -373,6 +407,86 @@ export function NucleiUpstreamCatalogPanel({
         <Tabs items={[{ key: 'yaml', label: 'YAML 原文', children: <Input.TextArea aria-label="上游 YAML 原文" className="mono rule-code" value={detail.data.template} readOnly rows={20} spellCheck={false} /> }, { key: 'metadata', label: '元信息与兼容性详情', children: <pre className="evidence-block">{JSON.stringify({ upstream: detail.data.upstream, nuclei: detail.data.nuclei, http_basic_compatible: detail.data.http_basic_compatible, compatibility_reason: detail.data.compatibility_reason, purpose_reasons: detail.data.purpose_reasons }, null, 2)}</pre> }]} />
       </>}
       </div>
+    </Modal>
+    <Modal
+      title={batchModal?.enable ? '确认批量入库并启用 PoC 模板' : '确认批量审核入库（默认禁用）'}
+      open={Boolean(batchModal?.open)}
+      centered
+      width={640}
+      onCancel={() => setBatchModal(null)}
+      destroyOnHidden
+      footer={
+        <Space>
+          <Button onClick={() => setBatchModal(null)}>取消</Button>
+          <Button
+            type="primary"
+            loading={promoting}
+            onClick={() => void promotePoCs(
+              selectedRows.map(r => ({
+                rule_id: r.id,
+                applies_to: r.applies_to?.length ? r.applies_to : (batchFallbackProducts.length ? batchFallbackProducts : undefined),
+                enabled: Boolean(batchModal?.enable),
+              })),
+              true,
+              batchFallbackProducts,
+              Boolean(batchModal?.enable),
+            )}
+          >
+            {batchModal?.enable ? '确认入库并启用' : '确认入库'}
+          </Button>
+        </Space>
+      }
+    >
+      {(() => {
+        const protoCounts = selectedRows.reduce<Record<string, number>>((acc, r) => {
+          const label = protocolBadge(upstreamRuleProfile(r)).label
+          acc[label] = (acc[label] || 0) + 1
+          return acc
+        }, {})
+        const missingAppliesTo = selectedRows.filter(r => !r.applies_to?.length).length
+        return (
+          <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+            <Alert
+              type="info"
+              showIcon
+              title={`即将处理 ${selectedRows.length} 条兼容上游模板`}
+              description={
+                <Space wrap size={6}>
+                  {Object.entries(protoCounts).map(([label, cnt]) => <Tag key={label} color="blue">{label} {cnt} 条</Tag>)}
+                  <span>{batchModal?.enable ? '入库后立即启用' : '入库后保持禁用'}</span>
+                </Space>
+              }
+            />
+            <div>
+              <div style={{ marginBottom: 4, fontSize: 13 }}>
+                共享/回退关联产品（applies_to，可选）
+                {missingAppliesTo > 0 && <span className="muted"> · {missingAppliesTo} 条无显式产品将优先使用后端标签推断或此处回退</span>}
+              </div>
+              <Select
+                mode="tags"
+                tokenSeparators={[',']}
+                aria-label="批量共享关联产品"
+                placeholder="留空则优先保留每条模板自身及后端自动推断标签，也可统一指定如 nginx、ssl/tls、dns"
+                value={batchFallbackProducts}
+                onChange={vals => setBatchFallbackProducts(vals.map(v => v.trim()).filter(Boolean))}
+                style={{ width: '100%' }}
+              />
+            </div>
+            <div style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--ant-color-border-secondary, #f0f0f0)', borderRadius: 6, padding: 8 }}>
+              {selectedRows.slice(0, 12).map(r => (
+                <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, padding: '3px 0' }}>
+                  <span className="mono">{r.name || r.id}</span>
+                  <Space size={4}>
+                    <Tag color={protocolBadge(upstreamRuleProfile(r)).color}>{protocolBadge(upstreamRuleProfile(r)).label}</Tag>
+                    <Tag>{r.applies_to?.length ? r.applies_to.slice(0, 2).join(',') : '自动推断/共享'}</Tag>
+                  </Space>
+                </div>
+              ))}
+              {selectedRows.length > 12 && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>……其余 {selectedRows.length - 12} 条</div>}
+            </div>
+          </Space>
+        )
+      })()}
     </Modal>
   </>
 }

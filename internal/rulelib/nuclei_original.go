@@ -22,7 +22,15 @@ const (
 	// NucleiExecutionProfileTCPBasicV1 marks rules executed from their original
 	// YAML bytes with the narrow, bounded, read-only TCP/Network subset checked below.
 	NucleiExecutionProfileTCPBasicV1 = "tcp-basic-v1"
+	// NucleiExecutionProfileSSLBasicV1 marks rules executed from their original
+	// YAML bytes with the narrow, bounded, read-only SSL/TLS subset checked below.
+	NucleiExecutionProfileSSLBasicV1 = "ssl-basic-v1"
+	// NucleiExecutionProfileDNSBasicV1 marks rules executed from their original
+	// YAML bytes with the narrow, bounded, read-only DNS subset checked below.
+	NucleiExecutionProfileDNSBasicV1 = "dns-basic-v1"
 	maxOriginalTemplateBytes         = 256 << 10
+	maxSSLRequests                   = 2
+	maxDNSRequests                   = 3
 	maxTCPReadSize                   = 65536
 	maxTCPInputSteps                 = 4
 	maxTotalTCPInputSteps            = 6
@@ -42,12 +50,23 @@ type NucleiOriginalTCPRequest struct {
 	ReadSize int      `json:"read_size,omitempty"`
 }
 
+type NucleiOriginalSSLRequest struct {
+	Addresses []string `json:"addresses"`
+}
+
+type NucleiOriginalDNSRequest struct {
+	Names []string `json:"names"`
+	Type  string   `json:"type"`
+}
+
 type NucleiOriginalPlan struct {
 	TemplateID             string                     `json:"template_id"`
 	ContentSHA256          string                     `json:"content_sha256"`
 	Protocol               string                     `json:"protocol,omitempty"`
 	Requests               []NucleiOriginalRequest    `json:"requests,omitempty"`
 	TCPRequests            []NucleiOriginalTCPRequest `json:"tcp_requests,omitempty"`
+	SSLRequests            []NucleiOriginalSSLRequest `json:"ssl_requests,omitempty"`
+	DNSRequests            []NucleiOriginalDNSRequest `json:"dns_requests,omitempty"`
 	HasNegativeBodyMatcher bool                       `json:"has_negative_body_matcher,omitempty"`
 }
 
@@ -69,6 +88,14 @@ var nucleiOriginalTCPRootFields = map[string]bool{
 	"id": true, "info": true, "tcp": true, "network": true,
 }
 
+var nucleiOriginalSSLRootFields = map[string]bool{
+	"id": true, "info": true, "ssl": true,
+}
+
+var nucleiOriginalDNSRootFields = map[string]bool{
+	"id": true, "info": true, "dns": true,
+}
+
 var nucleiOriginalInfoFields = map[string]bool{
 	"name": true, "author": true, "severity": true, "description": true, "tags": true,
 	"reference": true, "remediation": true, "metadata": true, "classification": true,
@@ -86,6 +113,37 @@ var nucleiOriginalTCPFields = map[string]bool{
 
 var nucleiOriginalTCPInputFields = map[string]bool{
 	"data": true, "type": true, "read": true,
+}
+
+var nucleiOriginalSSLFields = map[string]bool{
+	"address": true, "min_version": true, "min-version": true, "max_version": true, "max-version": true,
+	"cipher_suites": true, "cipher-suites": true, "tls_version_enum": true, "tls-version-enum": true,
+	"cipher_enum": true, "cipher-enum": true, "stop-at-first-match": true,
+	"matchers-condition": true, "matchers": true,
+}
+
+var nucleiOriginalDNSFields = map[string]bool{
+	"name": true, "type": true, "class": true, "retries": true, "recursion": true,
+	"stop-at-first-match": true, "matchers-condition": true, "matchers": true,
+}
+
+var allowedDNSRecordTypes = map[string]bool{
+	"A": true, "AAAA": true, "CNAME": true, "TXT": true, "MX": true,
+	"NS": true, "CAA": true, "SOA": true, "PTR": true, "SRV": true,
+}
+
+var allowedSSLMatcherParts = map[string]bool{
+	"all": true, "body": true, "raw": true, "data": true,
+	"tls_version": true, "cipher": true, "expired": true, "self_signed": true,
+	"mismatched": true, "revoked": true, "untrusted": true, "wildcard_certificate": true,
+	"subject_cn": true, "subject_an": true, "subject_dn": true, "subject_org": true,
+	"issuer_cn": true, "issuer_dn": true, "issuer_org": true,
+	"not_before": true, "not_after": true, "serial": true, "jarm": true, "fingerprint_hash": true,
+}
+
+var allowedDNSMatcherParts = map[string]bool{
+	"all": true, "raw": true, "body": true, "header": true,
+	"answer": true, "authority": true, "additional": true, "question": true, "rcode": true,
 }
 
 var nucleiOriginalMatcherFields = map[string]bool{
@@ -124,12 +182,17 @@ func ParseNucleiOriginalWithProducts(content string, products []string) (Rule, e
 			appliesTo = append(appliesTo, p)
 		}
 	}
-	if len(appliesTo) == 0 {
+	if len(appliesTo) == 0 && analysis.Metadata.ExecutionProfile != NucleiExecutionProfileSSLBasicV1 && analysis.Metadata.ExecutionProfile != NucleiExecutionProfileDNSBasicV1 {
 		return Rule{}, fmt.Errorf("%s requires an explicit product binding (applies_to or info.metadata.product)", analysis.Metadata.ExecutionProfile)
 	}
 	sourceLabel := "Imported original Nuclei HTTP YAML"
-	if analysis.Metadata.ExecutionProfile == NucleiExecutionProfileTCPBasicV1 {
+	switch analysis.Metadata.ExecutionProfile {
+	case NucleiExecutionProfileTCPBasicV1:
 		sourceLabel = "Imported original Nuclei TCP YAML"
+	case NucleiExecutionProfileSSLBasicV1:
+		sourceLabel = "Imported original Nuclei SSL YAML"
+	case NucleiExecutionProfileDNSBasicV1:
+		sourceLabel = "Imported original Nuclei DNS YAML"
 	}
 	rule := Rule{
 		ID: originalRuleID(analysis.Plan.TemplateID, analysis.Plan.ContentSHA256), Kind: "poc", Purpose: "check",
@@ -170,14 +233,32 @@ func AnalyzeNucleiOriginal(data []byte) (NucleiOriginalAnalysis, error) {
 	}
 	hasHTTP := mappingNode(root, "http") != nil || mappingNode(root, "requests") != nil
 	hasTCP := mappingNode(root, "tcp") != nil || mappingNode(root, "network") != nil
-	if hasHTTP && hasTCP {
+	hasSSL := mappingNode(root, "ssl") != nil
+	hasDNS := mappingNode(root, "dns") != nil
+	protocolCount := 0
+	for _, present := range []bool{hasHTTP, hasTCP, hasSSL, hasDNS} {
+		if present {
+			protocolCount++
+		}
+	}
+	if hasHTTP && hasTCP && protocolCount == 2 {
 		return NucleiOriginalAnalysis{}, fmt.Errorf("nuclei template cannot mix http and tcp/network protocols")
+	}
+	if protocolCount > 1 {
+		return NucleiOriginalAnalysis{}, fmt.Errorf("nuclei template cannot mix protocols (http, tcp/network, ssl, dns)")
 	}
 	allowedRoot := nucleiOriginalRootFields
 	profileName := NucleiExecutionProfileHTTPBasic
-	if hasTCP {
+	switch {
+	case hasTCP:
 		allowedRoot = nucleiOriginalTCPRootFields
 		profileName = NucleiExecutionProfileTCPBasicV1
+	case hasSSL:
+		allowedRoot = nucleiOriginalSSLRootFields
+		profileName = NucleiExecutionProfileSSLBasicV1
+	case hasDNS:
+		allowedRoot = nucleiOriginalDNSRootFields
+		profileName = NucleiExecutionProfileDNSBasicV1
 	}
 	for index := 0; index+1 < len(root.Content); index += 2 {
 		key := root.Content[index].Value
@@ -255,6 +336,40 @@ func AnalyzeNucleiOriginal(data []byte) (NucleiOriginalAnalysis, error) {
 		return NucleiOriginalAnalysis{
 			Metadata: metadata, Plan: NucleiOriginalPlan{TemplateID: templateID, ContentSHA256: contentSHA,
 				Protocol: "tcp", TCPRequests: tcpRequests, HasNegativeBodyMatcher: negativeBody},
+			Name: name, Description: description, Severity: severity, Tags: tags, Products: products,
+		}, nil
+	}
+
+	if hasSSL {
+		sslRequests, totalRequests, negativeBody, sslErr := analyzeNucleiSSLBlocks(root)
+		if sslErr != nil {
+			return NucleiOriginalAnalysis{}, sslErr
+		}
+		metadata := NucleiMetadata{
+			TemplateID: templateID, ExecutionProfile: NucleiExecutionProfileSSLBasicV1, ContentSHA256: contentSHA,
+			Protocols: []string{"ssl"}, Capabilities: []string{}, Info: infoJSON, Classification: classificationJSON,
+			RequestCount: &totalRequests,
+		}
+		return NucleiOriginalAnalysis{
+			Metadata: metadata, Plan: NucleiOriginalPlan{TemplateID: templateID, ContentSHA256: contentSHA,
+				Protocol: "ssl", SSLRequests: sslRequests, HasNegativeBodyMatcher: negativeBody},
+			Name: name, Description: description, Severity: severity, Tags: tags, Products: products,
+		}, nil
+	}
+
+	if hasDNS {
+		dnsRequests, totalRequests, negativeBody, dnsErr := analyzeNucleiDNSBlocks(root)
+		if dnsErr != nil {
+			return NucleiOriginalAnalysis{}, dnsErr
+		}
+		metadata := NucleiMetadata{
+			TemplateID: templateID, ExecutionProfile: NucleiExecutionProfileDNSBasicV1, ContentSHA256: contentSHA,
+			Protocols: []string{"dns"}, Capabilities: []string{}, Info: infoJSON, Classification: classificationJSON,
+			RequestCount: &totalRequests,
+		}
+		return NucleiOriginalAnalysis{
+			Metadata: metadata, Plan: NucleiOriginalPlan{TemplateID: templateID, ContentSHA256: contentSHA,
+				Protocol: "dns", DNSRequests: dnsRequests, HasNegativeBodyMatcher: negativeBody},
 			Name: name, Description: description, Severity: severity, Tags: tags, Products: products,
 		}, nil
 	}
@@ -550,16 +665,16 @@ func validateOriginalMatcherForProtocol(node *yaml.Node, path, protocol string) 
 	if typeName == "" {
 		return false, fmt.Errorf("%s.type is required", path)
 	}
-	if protocol == "tcp" {
+	if protocol == "tcp" || protocol == "ssl" || protocol == "dns" {
 		if typeName != "word" && typeName != "regex" {
-			return false, fmt.Errorf("%s.type %q is outside the supported tcp-basic-v1 word/regex subset", path, typeName)
+			return false, fmt.Errorf("%s.type %q is outside the supported static word/regex subset", path, typeName)
 		}
 	} else if typeName != "word" && typeName != "regex" && typeName != "status" {
 		return false, fmt.Errorf("%s.type %q is outside the supported word/regex/status subset", path, typeName)
 	}
 	part := strings.ToLower(strings.TrimSpace(scalarValue(mappingNode(node, "part"))))
 	if part == "" {
-		if protocol == "tcp" {
+		if protocol == "tcp" || protocol == "ssl" || protocol == "dns" {
 			part = "all"
 		} else {
 			part = "body"
@@ -585,12 +700,23 @@ func validateOriginalMatcherForProtocol(node *yaml.Node, path, protocol string) 
 			}
 		}
 	} else {
-		if protocol == "tcp" {
+		switch protocol {
+		case "tcp":
 			if part != "body" && part != "all" && part != "data" && part != "raw" {
 				return false, fmt.Errorf("%s.part %q is outside the supported tcp body/data/raw/all subset", path, part)
 			}
-		} else if part != "body" && part != "header" && part != "all" {
-			return false, fmt.Errorf("%s.part %q is outside the supported body/header/all subset", path, part)
+		case "ssl":
+			if !allowedSSLMatcherParts[part] {
+				return false, fmt.Errorf("%s.part %q is outside the supported ssl matcher subset", path, part)
+			}
+		case "dns":
+			if !allowedDNSMatcherParts[part] {
+				return false, fmt.Errorf("%s.part %q is outside the supported dns matcher subset", path, part)
+			}
+		default:
+			if part != "body" && part != "header" && part != "all" {
+				return false, fmt.Errorf("%s.part %q is outside the supported body/header/all subset", path, part)
+			}
 		}
 		valueField := "words"
 		if typeName == "regex" {
@@ -966,4 +1092,256 @@ func hasDestructiveTCPCommand(payload string) bool {
 		}
 	}
 	return false
+}
+
+func analyzeNucleiSSLBlocks(root *yaml.Node) ([]NucleiOriginalSSLRequest, int, bool, error) {
+	sslNode := mappingNode(root, "ssl")
+	if sslNode == nil || sslNode.Kind != yaml.SequenceNode || len(sslNode.Content) == 0 {
+		return nil, 0, false, fmt.Errorf("nuclei template must contain a non-empty ssl sequence")
+	}
+	if len(sslNode.Content) > maxSSLRequests {
+		return nil, 0, false, fmt.Errorf("template exceeds %d SSL request blocks", maxSSLRequests)
+	}
+	requests := make([]NucleiOriginalSSLRequest, 0, len(sslNode.Content))
+	totalRequests := 0
+	negativeBody := false
+	for blockIndex, block := range sslNode.Content {
+		base := fmt.Sprintf("$.ssl[%d]", blockIndex+1)
+		if block.Kind != yaml.MappingNode {
+			return nil, 0, false, fmt.Errorf("%s must be a mapping", base)
+		}
+		for index := 0; index+1 < len(block.Content); index += 2 {
+			key := block.Content[index].Value
+			if !nucleiOriginalSSLFields[key] {
+				return nil, 0, false, unsupportedNucleiFieldForProfile(NucleiExecutionProfileSSLBasicV1, base+"."+key)
+			}
+		}
+		addrNode := mappingNode(block, "address")
+		if addrNode == nil {
+			return nil, 0, false, fmt.Errorf("%s.address is required", base)
+		}
+		addresses, err := validateSSLAddresses(addrNode, base+".address")
+		if err != nil {
+			return nil, 0, false, err
+		}
+		totalRequests += len(addresses)
+		if totalRequests > maxSSLRequests {
+			return nil, 0, false, fmt.Errorf("template exceeds %d SSL requests", maxSSLRequests)
+		}
+		for _, verField := range []string{"min_version", "min-version", "max_version", "max-version"} {
+			if node := mappingNode(block, verField); node != nil {
+				if node.Kind != yaml.ScalarNode {
+					return nil, 0, false, fmt.Errorf("%s.%s must be a string", base, verField)
+				}
+				v := strings.ToLower(strings.TrimSpace(node.Value))
+				if !oneOf(v, "ssl30", "tls10", "tls11", "tls12", "tls13") {
+					return nil, 0, false, fmt.Errorf("%s.%s %q must be one of ssl30, tls10, tls11, tls12, tls13", base, verField, node.Value)
+				}
+			}
+		}
+		for _, cipherField := range []string{"cipher_suites", "cipher-suites"} {
+			if node := mappingNode(block, cipherField); node != nil {
+				ciphers, err := scalarList(node, 32, 128)
+				if err != nil {
+					return nil, 0, false, fmt.Errorf("%s.%s: %w", base, cipherField, err)
+				}
+				for _, cipher := range ciphers {
+					lower := strings.ToLower(cipher)
+					if strings.Contains(cipher, "{{") || strings.Contains(lower, "interactsh") || strings.Contains(lower, "oast") {
+						return nil, 0, false, fmt.Errorf("%s.%s contains dynamic or external-callback value", base, cipherField)
+					}
+				}
+			}
+		}
+		for _, boolField := range []string{"tls_version_enum", "tls-version-enum", "cipher_enum", "cipher-enum", "stop-at-first-match"} {
+			if node := mappingNode(block, boolField); node != nil {
+				if node.Kind != yaml.ScalarNode || (node.Value != "true" && node.Value != "false") {
+					return nil, 0, false, fmt.Errorf("%s.%s must be a boolean", base, boolField)
+				}
+			}
+		}
+		if condition := strings.ToLower(strings.TrimSpace(scalarValue(mappingNode(block, "matchers-condition")))); condition != "" && condition != "and" && condition != "or" {
+			return nil, 0, false, fmt.Errorf("%s.matchers-condition must be and or or", base)
+		}
+		matchers := mappingNode(block, "matchers")
+		if matchers == nil || matchers.Kind != yaml.SequenceNode || len(matchers.Content) == 0 {
+			return nil, 0, false, fmt.Errorf("%s.matchers must contain at least one matcher", base)
+		}
+		for matcherIndex, matcher := range matchers.Content {
+			path := fmt.Sprintf("%s.matchers[%d]", base, matcherIndex+1)
+			negative, err := validateOriginalMatcherForProtocol(matcher, path, "ssl")
+			if err != nil {
+				return nil, 0, false, err
+			}
+			negativeBody = negativeBody || negative
+		}
+		requests = append(requests, NucleiOriginalSSLRequest{Addresses: addresses})
+	}
+	return requests, totalRequests, negativeBody, nil
+}
+
+func validateSSLAddresses(node *yaml.Node, path string) ([]string, error) {
+	items := []*yaml.Node{node}
+	if node.Kind == yaml.SequenceNode {
+		items = node.Content
+	} else if node.Kind != yaml.ScalarNode {
+		return nil, fmt.Errorf("%s must be a string or string list", path)
+	}
+	if len(items) == 0 || len(items) > maxSSLRequests {
+		return nil, fmt.Errorf("%s must contain 1..%d address entries", path, maxSSLRequests)
+	}
+	addresses := make([]string, 0, len(items))
+	for idx, item := range items {
+		if item.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("%s[%d] must be a string", path, idx+1)
+		}
+		raw := strings.TrimSpace(item.Value)
+		switch raw {
+		case "{{Hostname}}", "{{Host}}:{{Port}}":
+		default:
+			return nil, fmt.Errorf("%s[%d] must point only to the current target placeholder ({{Hostname}} or {{Host}}:{{Port}})", path, idx+1)
+		}
+		addresses = append(addresses, raw)
+	}
+	return addresses, nil
+}
+
+func analyzeNucleiDNSBlocks(root *yaml.Node) ([]NucleiOriginalDNSRequest, int, bool, error) {
+	dnsNode := mappingNode(root, "dns")
+	if dnsNode == nil || dnsNode.Kind != yaml.SequenceNode || len(dnsNode.Content) == 0 {
+		return nil, 0, false, fmt.Errorf("nuclei template must contain a non-empty dns sequence")
+	}
+	if len(dnsNode.Content) > maxDNSRequests {
+		return nil, 0, false, fmt.Errorf("template exceeds %d DNS request blocks", maxDNSRequests)
+	}
+	requests := make([]NucleiOriginalDNSRequest, 0, len(dnsNode.Content))
+	totalRequests := 0
+	negativeBody := false
+	for blockIndex, block := range dnsNode.Content {
+		base := fmt.Sprintf("$.dns[%d]", blockIndex+1)
+		if block.Kind != yaml.MappingNode {
+			return nil, 0, false, fmt.Errorf("%s must be a mapping", base)
+		}
+		for index := 0; index+1 < len(block.Content); index += 2 {
+			key := block.Content[index].Value
+			if !nucleiOriginalDNSFields[key] {
+				return nil, 0, false, unsupportedNucleiFieldForProfile(NucleiExecutionProfileDNSBasicV1, base+"."+key)
+			}
+		}
+		nameNode := mappingNode(block, "name")
+		if nameNode == nil {
+			return nil, 0, false, fmt.Errorf("%s.name is required", base)
+		}
+		names, err := validateDNSRecordNames(nameNode, base+".name")
+		if err != nil {
+			return nil, 0, false, err
+		}
+		totalRequests += len(names)
+		if totalRequests > maxDNSRequests {
+			return nil, 0, false, fmt.Errorf("template exceeds %d DNS requests", maxDNSRequests)
+		}
+		typeNode := mappingNode(block, "type")
+		if typeNode == nil || typeNode.Kind != yaml.ScalarNode {
+			return nil, 0, false, fmt.Errorf("%s.type is required and must be a string", base)
+		}
+		recType := strings.ToUpper(strings.TrimSpace(typeNode.Value))
+		if !allowedDNSRecordTypes[recType] {
+			return nil, 0, false, fmt.Errorf("%s.type %q is not an allowed read-only DNS record type (allowed: A, AAAA, CNAME, TXT, MX, NS, CAA, SOA, PTR, SRV)", base, typeNode.Value)
+		}
+		if classNode := mappingNode(block, "class"); classNode != nil {
+			if classNode.Kind != yaml.ScalarNode {
+				return nil, 0, false, fmt.Errorf("%s.class must be a string", base)
+			}
+			cls := strings.ToUpper(strings.TrimSpace(classNode.Value))
+			if cls != "IN" && cls != "INET" {
+				return nil, 0, false, fmt.Errorf("%s.class %q must be IN or INET", base, classNode.Value)
+			}
+		}
+		if retriesNode := mappingNode(block, "retries"); retriesNode != nil {
+			if retriesNode.Kind != yaml.ScalarNode {
+				return nil, 0, false, fmt.Errorf("%s.retries must be an integer", base)
+			}
+			parsed, convErr := strconv.Atoi(strings.TrimSpace(retriesNode.Value))
+			if convErr != nil || parsed < 0 || parsed > 2 {
+				return nil, 0, false, fmt.Errorf("%s.retries must be 0..2", base)
+			}
+		}
+		for _, boolField := range []string{"recursion", "stop-at-first-match"} {
+			if node := mappingNode(block, boolField); node != nil {
+				if node.Kind != yaml.ScalarNode || (node.Value != "true" && node.Value != "false") {
+					return nil, 0, false, fmt.Errorf("%s.%s must be a boolean", base, boolField)
+				}
+			}
+		}
+		if condition := strings.ToLower(strings.TrimSpace(scalarValue(mappingNode(block, "matchers-condition")))); condition != "" && condition != "and" && condition != "or" {
+			return nil, 0, false, fmt.Errorf("%s.matchers-condition must be and or or", base)
+		}
+		matchers := mappingNode(block, "matchers")
+		if matchers == nil || matchers.Kind != yaml.SequenceNode || len(matchers.Content) == 0 {
+			return nil, 0, false, fmt.Errorf("%s.matchers must contain at least one matcher", base)
+		}
+		for matcherIndex, matcher := range matchers.Content {
+			path := fmt.Sprintf("%s.matchers[%d]", base, matcherIndex+1)
+			negative, err := validateOriginalMatcherForProtocol(matcher, path, "dns")
+			if err != nil {
+				return nil, 0, false, err
+			}
+			negativeBody = negativeBody || negative
+		}
+		requests = append(requests, NucleiOriginalDNSRequest{Names: names, Type: recType})
+	}
+	return requests, totalRequests, negativeBody, nil
+}
+
+func validateDNSRecordNames(node *yaml.Node, path string) ([]string, error) {
+	items := []*yaml.Node{node}
+	if node.Kind == yaml.SequenceNode {
+		items = node.Content
+	} else if node.Kind != yaml.ScalarNode {
+		return nil, fmt.Errorf("%s must be a string or string list", path)
+	}
+	if len(items) == 0 || len(items) > maxDNSRequests {
+		return nil, fmt.Errorf("%s must contain 1..%d name entries", path, maxDNSRequests)
+	}
+	names := make([]string, 0, len(items))
+	for idx, item := range items {
+		if item.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("%s[%d] must be a string", path, idx+1)
+		}
+		raw := strings.TrimSpace(item.Value)
+		if !isAllowedDNSRecordName(raw) {
+			return nil, fmt.Errorf("%s[%d] %q must be {{FQDN}}, {{Host}}, or a static safe prefix followed by .{{FQDN}}", path, idx+1, raw)
+		}
+		names = append(names, raw)
+	}
+	return names, nil
+}
+
+func isAllowedDNSRecordName(raw string) bool {
+	if raw == "{{FQDN}}" || raw == "{{Host}}" {
+		return true
+	}
+	if !strings.HasSuffix(raw, ".{{FQDN}}") {
+		return false
+	}
+	prefix := strings.TrimSuffix(raw, ".{{FQDN}}")
+	if prefix == "" || len(prefix) > 128 {
+		return false
+	}
+	lower := strings.ToLower(prefix)
+	if strings.Contains(prefix, "{{") || strings.Contains(prefix, "}}") || strings.Contains(lower, "interactsh") || strings.Contains(lower, "oast") {
+		return false
+	}
+	labels := strings.Split(prefix, ".")
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		for _, ch := range label {
+			if (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') && ch != '-' && ch != '_' {
+				return false
+			}
+		}
+	}
+	return true
 }

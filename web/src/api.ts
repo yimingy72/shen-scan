@@ -501,6 +501,22 @@ export interface NucleiMetadata {
   purpose_reasons?: string[]; risk_flags?: string[]
   default_disabled_reason?: string; runtime_reason?: string; info?: unknown; classification?: unknown
 }
+export interface NucleiValidateResponse {
+  valid: boolean
+  kind?: string
+  execution_profile?: string
+  compatible_profile?: string
+  compatibility_reason?: string
+  template_id?: string
+  name?: string
+  severity?: string
+  tags?: string[]
+  protocols?: string[]
+  suggested_applies_to?: string[]
+  execution_risk_flags?: string[]
+  auto_run_eligible?: boolean
+  errors?: string[]
+}
 export interface LibraryRule {
   source_managed?: boolean; bundle?: string; capabilities?: string[]
   execution_mode?: 'passive-ir' | 'active' | 'wappalyzer' | 'catalog-only' | string
@@ -512,7 +528,7 @@ export interface LibraryRule {
 	collection?: { path: string; products: string[]; source_rule_id?: string; source_rule_revision?: number }
   purpose?: string; verification?: Verification
   cves?: string[]
-  http_basic_compatible?: boolean; tcp_basic_compatible?: boolean; compatible?: boolean; compatible_profile?: string; compatibility_reason?: string; promoted?: boolean
+  http_basic_compatible?: boolean; tcp_basic_compatible?: boolean; ssl_basic_compatible?: boolean; dns_basic_compatible?: boolean; compatible?: boolean; compatible_profile?: string; compatibility_reason?: string; promoted?: boolean
   nuclei?: NucleiMetadata; execution_profile?: string; template_id?: string; content_sha256?: string
   purpose_class?: string; purpose_reasons?: string[]; purpose_risk_flags?: string[]; execution_risk_flags?: string[]; auto_run_eligible?: boolean
   fingerprint?: Record<string, unknown>; execution_available?: boolean; runtime_reason?: string
@@ -604,6 +620,8 @@ export interface LibraryOverviewData {
     library_total: number; library_enabled: number; library_disabled?: number
     http_basic_total?: number; http_basic_enabled?: number
     tcp_basic_total?: number; tcp_basic_enabled?: number
+    ssl_basic_total?: number; ssl_basic_enabled?: number
+    dns_basic_total?: number; dns_basic_enabled?: number
     verification_count: number
     upstream_catalog_total: number; upstream_vulnerability_count: number; upstream_compatible_count?: number
   }
