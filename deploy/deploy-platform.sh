@@ -821,6 +821,9 @@ EOF
     "MIIT_API_URL=http://127.0.0.1:16181"
     "YMICP_BASE_URL=http://127.0.0.1:16181"
     "DATABASE_POOL_MIN_SIZE=1"
+    "ICP_PROXY_CONCURRENCY_PER_NODE=1"
+    "ICP_WARMUP_CONCURRENCY=16"
+    "ICP_RECENT_PROBE_SKIP_SECONDS=900"
   )
   if [[ -n "$fernet_key" ]]; then
     pairs+=("SUBDOMAIN_CREDENTIALS_KEY=${fernet_key}")

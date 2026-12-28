@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     icp_egress_failure_decay_seconds: float = Field(default=300.0, ge=30.0, le=3600.0)
     # Cheap TCP + MIIT homepage probe before handing an exit a page lane. Each
     # probe retries once immediately; disabled probes never quarantine an exit.
+    # Skip the redundant pre-scan MIIT homepage probe for proxy_pool_nodes
+    # verified with icp_ok=true within this window (seconds). 0 disables it.
+    icp_recent_probe_skip_seconds: int = Field(default=900, ge=0, le=86400)
     icp_probe_enabled: bool = True
     icp_probe_connect_timeout_seconds: float = Field(default=3.0, ge=1.0, le=15.0)
     icp_probe_http_timeout_seconds: float = Field(default=8.0, ge=1.0, le=60.0)
@@ -63,7 +66,7 @@ class Settings(BaseSettings):
     icp_convergence_zero_progress_rounds: int = Field(default=3, ge=1, le=10)
     icp_convergence_max_seconds: float = Field(default=1800.0, ge=10.0, le=7200.0)
     icp_route_wait_timeout_seconds: float = Field(default=120.0, ge=5.0, le=600.0)
-    icp_warmup_concurrency: int = Field(default=8, ge=1, le=32)
+    icp_warmup_concurrency: int = Field(default=16, ge=1, le=32)
     # A global (shared) ICP cooldown is a throttle, not an enterprise failure.
     # One enterprise may be pushed back into the queue this many times within
     # the same round before the deferred attempt is reported as a real failure.
