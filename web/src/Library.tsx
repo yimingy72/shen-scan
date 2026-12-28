@@ -814,7 +814,7 @@ export function LibraryPage({
 
   useEffect(() => {
     setSelected([])
-  }, [tab, pocView, query, enabled, engine, sourceID, purpose, severity, productFilter, execMode, dedup, localState])
+  }, [tab, pocView, pocProtocol, query, enabled, engine, sourceID, purpose, severity, productFilter, execMode, dedup, localState])
 
   const reloadAll = useCallback(() => {
     setSelected([])

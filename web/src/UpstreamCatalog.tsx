@@ -155,7 +155,7 @@ export function NucleiUpstreamCatalogPanel({
   const promotePoCs = async (items: { rule_id: string; applies_to?: string[]; enabled: boolean }[], skipExisting = false, fallbackAppliesTo?: string[], batchEnable?: boolean) => {
     setPromoting(true)
     try {
-      const res = await api.request<{ count: number; promoted?: string[]; updated?: string[]; skipped_count?: number; errors?: { rule_id?: string; error: string }[] }>(`${prefix}/catalog/promote`, {
+      const res = await api.request<{ count: number; promoted?: number; updated?: number; skipped?: number; skipped_count?: number; errors?: { rule_id?: string; error: string }[] }>(`${prefix}/catalog/promote`, {
         method: 'POST',
         body: JSON.stringify({
           revision: data.data?.revision || undefined,
@@ -166,9 +166,12 @@ export function NucleiUpstreamCatalogPanel({
         }),
       })
       const enabledFlag = batchEnable ?? items[0]?.enabled
+      const promotedCount = res.promoted ?? res.count
+      const updatedCount = res.updated ?? 0
+      const skippedCount = res.skipped_count ?? res.skipped ?? 0
       const baseMsg = items.length === 1
         ? (enabledFlag ? '已加入并启用 PoC 模板' : '已加入 PoC 库（默认禁用）')
-        : `已入库 ${res.count} 条${res.updated?.length ? `（更新 ${res.updated.length} 条）` : ''}${res.skipped_count ? `（跳过 ${res.skipped_count} 条已存在）` : ''}${enabledFlag ? '并启用' : '（默认禁用）'}`
+        : `已入库 ${promotedCount} 条${updatedCount ? `（更新 ${updatedCount} 条）` : ''}${skippedCount ? `（跳过 ${skippedCount} 条已存在）` : ''}${enabledFlag ? '并启用' : '（默认禁用）'}`
       if (res.errors?.length) {
         message.warning(`${baseMsg}；另有 ${res.errors.length} 条失败：${res.errors[0].error}`)
       } else {

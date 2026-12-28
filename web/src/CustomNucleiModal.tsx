@@ -190,16 +190,24 @@ export function CustomNucleiModal({
       }
       setSaving(true)
       const id = String(values.id || '').trim() || `poc-${check.template_id || Date.now()}`
-      const body = {
-        ...(initialRule ? initialRule : {}),
+      const body: Record<string, unknown> = {
         id,
         kind: 'poc',
         engine: 'nuclei',
         name: String(values.name || check.name || id).trim(),
+        ...(initialRule?.description !== undefined ? { description: initialRule.description } : {}),
         severity: String(values.severity || check.severity || 'medium'),
         enabled: !!values.enabled,
+        builtin: initialRule ? !!initialRule.builtin : false,
+        revision: initialRule ? initialRule.revision : 1,
         applies_to: effectiveAppliesTo,
         tags: check.tags || initialRule?.tags || [],
+        ...(initialRule?.source !== undefined ? { source: initialRule.source } : {}),
+        ...(initialRule?.purpose !== undefined ? { purpose: initialRule.purpose } : {}),
+        ...(initialRule?.verification !== undefined ? { verification: initialRule.verification } : {}),
+        ...(initialRule && 'upstream' in initialRule && (initialRule as { upstream?: unknown }).upstream !== undefined
+          ? { upstream: (initialRule as { upstream?: unknown }).upstream }
+          : {}),
         template: templateText,
         ...(initialRule ? { expected_revision: initialRule.revision } : {}),
       }

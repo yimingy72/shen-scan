@@ -414,6 +414,43 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
       if (path === '/library/products') {
         return json(200, { items: ['MinIO', 'Nacos', 'Nginx'] })
       }
+      if (path.startsWith('/library/') && method === 'GET' && !path.includes('/sources/') && !['overview', 'products', 'sync-status'].some(s => path.endsWith('/' + s))) {
+        const ruleId = decodeURIComponent(path.slice('/library/'.length))
+        const found = libraryRules.find(r => r.id === ruleId)
+        return json(found ? 200 : 404, found || { error: 'not found' })
+      }
+      if (path === '/library/poc-ssl-existing' && method === 'PUT') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        const forbiddenKeys = [
+          'source_id',
+          'execution_mode',
+          'local_modified',
+          'upstream_retired',
+          'contributing_sources',
+          'has_enabled_override',
+          'http_basic_compatible',
+          'tcp_basic_compatible',
+          'ssl_basic_compatible',
+          'dns_basic_compatible',
+          'compatible',
+          'compatible_profile',
+          'compatibility_reason',
+          'promoted',
+        ]
+        for (const key of forbiddenKeys) {
+          if (key in body) {
+            return json(400, { error: `unknown field "${key}"` })
+          }
+        }
+        updateRuleRequests.push(body)
+        const target = libraryRules.find(r => r.id === 'poc-ssl-existing')
+        if (target) {
+          target.name = body.name
+          target.template = body.template
+          target.revision += 1
+        }
+        return json(200, target || body)
+      }
       if (path === '/library' && method === 'GET') {
         const kind = url.searchParams.get('kind') || 'http'
         if (kind !== 'poc') return json(200, { items: [], total: 0 })
@@ -648,6 +685,7 @@ test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS fi
     const promoteRequests = []
     const validateRequests = []
     const createCustomRequests = []
+    const updateRuleRequests = []
     const exportRequests = []
     const createRunRequests = []
 
@@ -664,6 +702,11 @@ test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS fi
         enabled: true,
         builtin: false,
         revision: 1,
+        source: 'nuclei-templates',
+        source_id: 'nuclei-templates',
+        execution_mode: 'active',
+        local_modified: false,
+        upstream_retired: false,
         execution_profile: 'ssl-basic-v1',
         ssl_basic_compatible: true,
         compatible: true,
@@ -875,6 +918,43 @@ test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS fi
         libraryRules.unshift(created)
         return json(201, created)
       }
+      if (path.startsWith('/library/') && method === 'GET' && !path.includes('/sources/') && !['overview', 'products', 'sync-status'].some(s => path.endsWith('/' + s))) {
+        const ruleId = decodeURIComponent(path.slice('/library/'.length))
+        const found = libraryRules.find(r => r.id === ruleId)
+        return json(found ? 200 : 404, found || { error: 'not found' })
+      }
+      if (path === '/library/poc-ssl-existing' && method === 'PUT') {
+        const body = JSON.parse(route.request().postData() || '{}')
+        const forbiddenKeys = [
+          'source_id',
+          'execution_mode',
+          'local_modified',
+          'upstream_retired',
+          'contributing_sources',
+          'has_enabled_override',
+          'http_basic_compatible',
+          'tcp_basic_compatible',
+          'ssl_basic_compatible',
+          'dns_basic_compatible',
+          'compatible',
+          'compatible_profile',
+          'compatibility_reason',
+          'promoted',
+        ]
+        for (const key of forbiddenKeys) {
+          if (key in body) {
+            return json(400, { error: `unknown field "${key}"` })
+          }
+        }
+        updateRuleRequests.push(body)
+        const target = libraryRules.find(r => r.id === 'poc-ssl-existing')
+        if (target) {
+          target.name = body.name
+          target.template = body.template
+          target.revision += 1
+        }
+        return json(200, target || body)
+      }
       if (path === '/library' && method === 'GET') {
         const prof = url.searchParams.get('execution_profile') || ''
         const items = libraryRules.filter(r => !prof || (r.execution_profile || r.nuclei?.execution_profile) === prof)
@@ -903,9 +983,9 @@ test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS fi
             nuclei: { ...src.nuclei, catalog_only: false, execution_profile: src.compatible_profile },
           }
           libraryRules.unshift(created)
-          promoted.push(created.id)
+          promoted.push(created)
         }
-        return json(201, { promoted, updated: [], skipped: [], skipped_count: 0, count: promoted.length, errors: [] })
+        return json(201, { items: promoted, promoted: promoted.length, updated: 0, skipped: 0, skipped_count: 0, count: promoted.length, errors: [] })
       }
       return json(200, { items: [], total: 0 })
     })
@@ -922,13 +1002,25 @@ test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS fi
     await page.getByText('SSL 1 条').waitFor()
     await page.getByText('DNS 1 条').waitFor()
     await page.getByRole('button', { name: '确认入库并启用' }).click()
-    await page.waitForTimeout(300)
+    await page.getByText('已入库 2 条并启用').waitFor()
     assert.equal(promoteRequests.length, 1)
     assert.equal(promoteRequests[0].enable, true)
     assert.equal(promoteRequests[0].items.length, 2)
 
-    // 2. Test SSL protocol filter + Create custom YAML template with real-time /nuclei/validate
+    // 2. Test DNS protocol filter, create custom YAML template, and edit upstream-managed PoC rule cleanly without unknown fields
     await page.getByText(/已入库全部/).click()
+    await page.getByLabel('PoC 协议').click()
+    await page.getByText('SSL (ssl-basic-v1)', { exact: true }).click()
+    await page.getByText('SSL Weak TLS Version').waitFor()
+    await page.locator('tr', { hasText: 'SSL Weak TLS Version' }).getByRole('button', { name: '编辑' }).click()
+    await page.getByText(/编辑漏洞模板/).waitFor()
+    await page.getByRole('button', { name: '校验并保存修改' }).click()
+    await page.waitForTimeout(300)
+    assert.equal(updateRuleRequests.length, 1)
+    for (const forbidden of ['source_id', 'execution_mode', 'local_modified', 'upstream_retired', 'ssl_basic_compatible', 'compatible']) {
+      assert.equal(forbidden in updateRuleRequests[0], false, `PUT /api/library/{id} must not send ${forbidden}`)
+    }
+
     await page.getByLabel('PoC 协议').click()
     await page.getByText('DNS (dns-basic-v1)', { exact: true }).click()
     await page.getByText('Upstream DNS Missing DMARC').waitFor()
@@ -941,7 +1033,7 @@ test('Nuclei PoC Deepening: batch promote, custom YAML validate/save, SSL/DNS fi
     await page.getByText('DNS 安全通道 (dns-basic-v1)').waitFor()
     await page.getByRole('button', { name: /校验并创建模板/ }).click()
     await page.waitForTimeout(300)
-    assert.equal(validateRequests.length, 2)
+    assert.equal(validateRequests.length, 3)
     assert.equal(createCustomRequests.length, 1)
 
     // 3. Findings Markdown export & one-click retest prefill on SSL finding

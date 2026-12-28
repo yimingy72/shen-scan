@@ -212,7 +212,7 @@ func isValidPublicDNSDomain(raw string) (string, bool) {
 	if domain == "localhost" {
 		return "", false
 	}
-	for _, suffix := range []string{".localhost", ".local", ".internal", ".localdomain", ".arpa", ".lan", ".home", ".corp", ".intranet", ".private"} {
+	for _, suffix := range []string{".localhost", ".local", ".internal", ".localdomain", ".arpa", ".lan", ".home", ".corp", ".intranet", ".private", ".invalid", ".onion"} {
 		if strings.HasSuffix(domain, suffix) {
 			return "", false
 		}

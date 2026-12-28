@@ -271,6 +271,11 @@ http:
 		if err := validateRunPOCModeCompatibility([]string{"http", "port"}, true, "direct", []rulelib.Rule{dnsRule}, bareIPSeeds); err == nil {
 			t.Fatalf("expected direct DNS run on bare IP to be rejected")
 		}
+		for _, blocked := range []string{"probe.invalid", "service.onion", "svc.internal", "db.local", "localhost"} {
+			if _, ok := isValidPublicDNSDomain(blocked); ok {
+				t.Fatalf("expected reserved domain %q to be rejected by isValidPublicDNSDomain", blocked)
+			}
+		}
 	})
 }
 
