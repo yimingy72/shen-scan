@@ -273,6 +273,66 @@ tcp:
 `,
 			want: "destructive command",
 		},
+		{
+			name: "bare Host placeholder rejected",
+			template: `id: tcp-bare-host
+info:
+  name: BareHost
+  author: test
+  severity: info
+tcp:
+  - host: ["{{Host}}"]
+    matchers:
+      - type: word
+        words: ["OK"]
+`,
+			want: "placeholder",
+		},
+		{
+			name: "tls bare Host placeholder rejected",
+			template: `id: tcp-tls-bare-host
+info:
+  name: TLSBareHost
+  author: test
+  severity: info
+tcp:
+  - host: ["tls://{{Host}}"]
+    matchers:
+      - type: word
+        words: ["OK"]
+`,
+			want: "placeholder",
+		},
+		{
+			name: "Hostname with Port placeholder rejected",
+			template: `id: tcp-hostname-port
+info:
+  name: HostnamePort
+  author: test
+  severity: info
+tcp:
+  - host: ["{{Hostname}}:{{Port}}"]
+    matchers:
+      - type: word
+        words: ["OK"]
+`,
+			want: "placeholder",
+		},
+		{
+			name: "tls Hostname with Port placeholder rejected",
+			template: `id: tcp-tls-hostname-port
+info:
+  name: TLSHostnamePort
+  author: test
+  severity: info
+tcp:
+  - host: ["tls://{{Hostname}}:{{Port}}"]
+    matchers:
+      - type: word
+        words: ["OK"]
+`,
+			want: "placeholder",
+		},
 	}
 
 	for _, tc := range cases {

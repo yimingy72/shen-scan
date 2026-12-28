@@ -460,11 +460,16 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
       if (path === '/library/sources/nuclei-templates/catalog' && method === 'GET') {
         const compat = url.searchParams.get('compatible')
         const prof = url.searchParams.get('execution_profile') || ''
+        const excludeKind = url.searchParams.get('exclude_kind') || ''
+        const q = (url.searchParams.get('q') || '').toLowerCase()
         const items = upstreamCatalog.filter(r => {
           const isComp = !!(r.http_basic_compatible || r.tcp_basic_compatible || r.compatible)
           if (compat === 'true' && !isComp) return false
           if (compat === 'false' && isComp) return false
           if (prof && (r.compatible_profile || r.nuclei?.compatible_profile) !== prof) return false
+          if (q && !`${r.name} ${r.id} ${r.nuclei?.template_id || ''}`.toLowerCase().includes(q)) return false
+          // Simulate a TCP template positioned beyond CreateRun's unfiltered top-100 fetch (limit=100).
+          if (!prof && !q && excludeKind === 'http' && url.searchParams.get('limit') === '100' && r.id === 'src-nuclei-benign-redis-tcp') return false
           return true
         })
         return json(200, { items, total: items.length, revision: 'rev-test', converter_version: '8' })
@@ -589,7 +594,8 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     assert.deepEqual(createRunRequests[1].modes, ['http'])
     assert.ok(createRunRequests[1].poc_rule_ids.length === 1)
 
-    // 7. Quick TCP single-vuln scan from 上游待审核 (tcp-basic-v1) submits service mode for host:port
+    // 7. Quick TCP single-vuln scan from 上游待审核 (tcp-basic-v1, simulated outside initial top 100)
+    // retains [TCP] metadata + submits service mode for host:port without falling back to ['http']
     await page.getByRole('button', { name: '指纹库', exact: true }).click()
     await page.getByRole('tab', { name: /漏洞指纹/ }).click()
     await page.getByText(/上游待审核 \(3\)/).click()
@@ -598,6 +604,7 @@ test('Nuclei PoC Closed Loop UI: curation promote, batch enable, create run defa
     await page.getByText('Benign Redis TCP Probe').waitFor()
     await page.getByRole('button', { name: '单漏洞检测' }).first().click()
     await page.getByText('指定漏洞模板（1–20 条）').waitFor()
+    await page.getByText(/\[TCP\].*Benign Redis TCP Probe/).waitFor()
     await page.getByPlaceholder('例如：CVE 定向漏洞验证').fill('direct-quick-tcp-vuln')
     await page.getByPlaceholder(/192\.0\.2\.10/).fill('redis.example.test:6379')
     await page.getByRole('button', { name: '创建任务' }).click()

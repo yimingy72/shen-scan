@@ -45,7 +45,7 @@ type CreateRunValues = ScanSpeed & {
   web_scan_options: WebScanOptions
 }
 
-type PocOptionMeta = Pick<
+export type PocOptionMeta = Pick<
   LibraryRule,
   'id' | 'name' | 'purpose' | 'applies_to' | 'severity' | 'template_id' | 'execution_profile' | 'compatible_profile' | 'tcp_basic_compatible' | 'http_basic_compatible' | 'compatible'
 > & { engine?: string; nuclei?: { template_id?: string; execution_profile?: string; compatible_profile?: string }; upstream_catalog?: boolean }
@@ -88,6 +88,7 @@ export function CreateRun({
   initialModes,
   initialScanPurpose,
   initialPocRuleIDs,
+  initialPocRules,
 }: {
   open: boolean
   api: ApiClient
@@ -99,6 +100,7 @@ export function CreateRun({
   initialModes?: ('port' | 'service' | 'http')[]
   initialScanPurpose?: 'discovery' | 'direct'
   initialPocRuleIDs?: string[]
+  initialPocRules?: PocOptionMeta[]
 }) {
   const [form] = Form.useForm<CreateRunValues>()
   const [saving, setSaving] = useState(false)
@@ -141,9 +143,36 @@ export function CreateRun({
   const enabledPocCount = pocCountData.data?.poc_counts?.enabled ?? pocCountData.data?.total ?? 0
   const httpEnabledCount = pocCountData.data?.poc_counts?.http_basic_enabled ?? 0
   const tcpEnabledCount = pocCountData.data?.poc_counts?.tcp_basic_enabled ?? 0
+  const [knownPocMeta, setKnownPocMeta] = useState<Record<string, PocOptionMeta>>({})
+  useEffect(() => {
+    const incoming: PocOptionMeta[] = [
+      ...(initialPocRules || []),
+      ...(pocRules.data?.items || []),
+      ...(catalogPocRules.data?.items || []).map(r => ({ ...r, upstream_catalog: true })),
+    ]
+    if (!incoming.length) return
+    setKnownPocMeta(prev => {
+      let next: Record<string, PocOptionMeta> | null = null
+      for (const item of incoming) {
+        if (!item?.id) continue
+        const existing = prev[item.id]
+        if (!existing || (item.name && !existing.name)) {
+          if (!next) next = { ...prev }
+          next[item.id] = item
+        }
+      }
+      return next || prev
+    })
+  }, [initialPocRules, pocRules.data, catalogPocRules.data])
   const { mergedPocOptions, pocMetaByID } = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>()
     const meta = new Map<string, PocOptionMeta>()
+    for (const [id, item] of Object.entries(knownPocMeta)) {
+      meta.set(id, item)
+    }
+    for (const item of initialPocRules || []) {
+      if (item?.id) meta.set(item.id, item)
+    }
     for (const r of pocRules.data?.items || []) {
       const compatible = r.compatible !== false && (r.http_basic_compatible !== false || isTcpPocRule(r))
       if (scanPurpose === 'direct' && !compatible) continue
@@ -162,18 +191,31 @@ export function CreateRun({
     }
     for (const id of selectedRuleIDs) {
       if (!map.has(id)) {
-        map.set(id, { value: id, label: id })
+        const known = meta.get(id)
+        map.set(id, { value: id, label: known ? formatPocOptionLabel(known) : id })
       }
     }
     return { mergedPocOptions: [...map.values()], pocMetaByID: meta }
-  }, [pocRules.data, catalogPocRules.data, scanPurpose, pocDispatchMode, selectedRuleIDs])
+  }, [knownPocMeta, initialPocRules, pocRules.data, catalogPocRules.data, scanPurpose, pocDispatchMode, selectedRuleIDs])
+  const fallbackTCPIntent = useMemo(
+    () => (modes.includes('service') || modes.includes('port')) && !modes.includes('http'),
+    [modes],
+  )
   const hasSelectedTCP = useMemo(
-    () => selectedRuleIDs.some(id => { const item = pocMetaByID.get(id); return item ? isTcpPocRule(item) : false }) || (!!initialModes?.length && (initialModes.includes('service') || (initialModes.includes('port') && !initialModes.includes('http')))),
-    [selectedRuleIDs, pocMetaByID, initialModes],
+    () =>
+      selectedRuleIDs.some(id => {
+        const item = pocMetaByID.get(id)
+        return item ? isTcpPocRule(item) : fallbackTCPIntent
+      }) || (!selectedRuleIDs.length && fallbackTCPIntent),
+    [selectedRuleIDs, pocMetaByID, fallbackTCPIntent],
   )
   const hasSelectedHTTP = useMemo(
-    () => selectedRuleIDs.some(id => { const item = pocMetaByID.get(id); return item ? !isTcpPocRule(item) : false }),
-    [selectedRuleIDs, pocMetaByID],
+    () =>
+      selectedRuleIDs.some(id => {
+        const item = pocMetaByID.get(id)
+        return item ? !isTcpPocRule(item) : !fallbackTCPIntent
+      }),
+    [selectedRuleIDs, pocMetaByID, fallbackTCPIntent],
   )
 
   const submit = async (values: CreateRunValues) => {
@@ -183,9 +225,17 @@ export function CreateRun({
       const isDirect = values.scan_purpose === 'direct'
       let effectiveModes: ('port' | 'service' | 'http')[] = values.modes
       if (isDirect) {
-        const tcpSelected = (values.poc_rule_ids || []).some(id => { const item = pocMetaByID.get(id); return item ? isTcpPocRule(item) : false }) ||
-          (!values.poc_rule_ids?.length && (values.modes?.includes('service') || values.modes?.includes('port')))
-        const httpSelected = (values.poc_rule_ids || []).some(id => { const item = pocMetaByID.get(id); return item ? !isTcpPocRule(item) : true })
+        const submitFallbackTCP =
+          (values.modes?.includes('service') || values.modes?.includes('port')) && !values.modes?.includes('http')
+        const tcpSelected =
+          (values.poc_rule_ids || []).some(id => {
+            const item = pocMetaByID.get(id)
+            return item ? isTcpPocRule(item) : submitFallbackTCP
+          }) || (!values.poc_rule_ids?.length && submitFallbackTCP)
+        const httpSelected = (values.poc_rule_ids || []).some(id => {
+          const item = pocMetaByID.get(id)
+          return item ? !isTcpPocRule(item) : !submitFallbackTCP
+        })
         if (tcpSelected) {
           const allHostPort = parsedTargets.length > 0 && parsedTargets.every(isHostPortTarget)
           const tcpMode: 'service' | 'port' = allHostPort ? 'service' : 'port'

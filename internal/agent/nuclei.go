@@ -322,7 +322,7 @@ func (a *Agent) runNucleiTCPPoC(ctx context.Context, ep Endpoint, targetHost str
 		dialTarget = targetHost
 	}
 	tcpProxy, err := startTCPScopeProxy(ctx, dialTarget, targetPort, func(bCtx context.Context, ip string, port int) error {
-		return admitHTTPRequest(bCtx, ip, targetHost, strconv.Itoa(port))
+		return admitTCPConnection(bCtx, ip, targetHost, strconv.Itoa(port))
 	}, tcpScopeProxyOptions{
 		Policy:     a.policy,
 		TargetHost: targetHost,

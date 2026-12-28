@@ -155,3 +155,10 @@ func TestValidatePOCObservationTCP(t *testing.T) {
 		t.Fatal("expected mismatched TCP port to be rejected")
 	}
 }
+
+func TestOriginalNucleiClaimCapabilityGateIncludesTCPBasicV1(t *testing.T) {
+	if !strings.Contains(originalNucleiExecutionProfileSQL, "http-basic-v1") ||
+		!strings.Contains(originalNucleiExecutionProfileSQL, "tcp-basic-v1") {
+		t.Fatalf("originalNucleiExecutionProfileSQL = %q, must gate both http-basic-v1 and tcp-basic-v1", originalNucleiExecutionProfileSQL)
+	}
+}

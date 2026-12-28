@@ -877,9 +877,9 @@ func validateTCPHosts(node *yaml.Node, path string) ([]string, bool, error) {
 			trimmed = trimmed[len("tls://"):]
 		}
 		switch trimmed {
-		case "{{Hostname}}", "{{Host}}", "{{Host}}:{{Port}}", "{{Hostname}}:{{Port}}":
+		case "{{Hostname}}", "{{Host}}:{{Port}}":
 		default:
-			return nil, false, fmt.Errorf("%s[%d] must point only to the current target placeholder (e.g. {{Hostname}}, {{Host}}, {{Host}}:{{Port}}, or tls://{{Hostname}})", path, idx+1)
+			return nil, false, fmt.Errorf("%s[%d] must point only to the current target placeholder ({{Hostname}}, {{Host}}:{{Port}}, tls://{{Hostname}}, or tls://{{Host}}:{{Port}})", path, idx+1)
 		}
 		hosts = append(hosts, raw)
 	}

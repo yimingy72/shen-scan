@@ -10,7 +10,7 @@ import {
   LogoutOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
-import { ApiClient, type AuthUser, type Run } from './api'
+import { ApiClient, type AuthUser, type LibraryRule, type Run } from './api'
 import { Brand, LoadError, PageActivity, Status, clearLoadCache, useLoad, usePageVisible, PageSkeleton } from './ui'
 import { IcwApiClient } from './intel/icwApi'
 import { buildAppHash, isIntelPage, parseAppHash, type AppPage, type AppRoute, type IntelInfraTab } from './intel/route'
@@ -126,7 +126,7 @@ export function Workspace({
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createSource, setCreateSource] = useState<Run>()
-  const [createPreset, setCreatePreset] = useState<{ scanPurpose?: 'discovery' | 'direct'; pocRuleIDs?: string[]; modes?: ('port' | 'service' | 'http')[] }>()
+  const [createPreset, setCreatePreset] = useState<{ scanPurpose?: 'discovery' | 'direct'; pocRuleIDs?: string[]; pocRules?: LibraryRule[]; modes?: ('port' | 'service' | 'http')[] }>()
   const [createKey, setCreateKey] = useState(0)
   const [icpSeed, setIcpSeed] = useState<IntelTaskSeed>()
   const [subdomainSeed, setSubdomainSeed] = useState<IntelTaskSeed>()
@@ -249,7 +249,12 @@ export function Workspace({
     const profile = rule?.compatible_profile || rule?.execution_profile || rule?.nuclei?.compatible_profile || rule?.nuclei?.execution_profile
     const isTCP = profile === 'tcp-basic-v1' || !!rule?.tcp_basic_compatible || (!!rule?.nuclei?.protocols?.includes('tcp') && !rule?.nuclei?.protocols?.includes('http'))
     setCreateSource(undefined)
-    setCreatePreset({ scanPurpose: 'direct', pocRuleIDs: [ruleId], modes: isTCP ? ['service'] : ['http'] })
+    setCreatePreset({
+      scanPurpose: 'direct',
+      pocRuleIDs: [ruleId],
+      pocRules: rule ? [rule as LibraryRule] : undefined,
+      modes: isTCP ? ['service'] : ['http'],
+    })
     setCreateKey(n => n + 1)
     go('scans')
     setCreateOpen(true)
@@ -555,6 +560,7 @@ export function Workspace({
             initialModes={createPreset?.modes}
             initialScanPurpose={createPreset?.scanPurpose}
             initialPocRuleIDs={createPreset?.pocRuleIDs}
+            initialPocRules={createPreset?.pocRules}
             open={createOpen}
             close={() => setCreateOpen(false)}
             created={run => {

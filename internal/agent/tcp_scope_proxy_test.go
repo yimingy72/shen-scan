@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,8 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"scanplatform/internal/httpcredit"
 	"scanplatform/internal/pocpolicy"
 	"scanplatform/internal/rulelib"
+	"scanplatform/internal/webevidence"
 )
 
 func TestTCPScopeProxyTargetGuardLimitsAndCleanup(t *testing.T) {
@@ -268,5 +272,183 @@ tcp:
 	}
 	if out.EvidenceProfile != nucleiTCPResponseProfile {
 		t.Fatalf("EvidenceProfile = %q, want %q", out.EvidenceProfile, nucleiTCPResponseProfile)
+	}
+}
+
+func TestRunNucleiTCPPoCLocalFetchV1(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+	var serverPort int
+	_, _ = fmt.Sscanf(portStr, "%d", &serverPort)
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_, _ = conn.Write([]byte("SSH-2.0-OpenSSH_7.4 local-fetch-vuln\r\n"))
+			}(c)
+		}
+	}()
+
+	tmpDir := t.TempDir()
+	mockNuclei := filepath.Join(tmpDir, "nuclei")
+	script := `#!/usr/bin/env bash
+set -euo pipefail
+for arg in "$@"; do
+  if [[ "$arg" == "-h" ]]; then
+    echo "-matcher-status -include-rr -proxy-internal -no-httpx -auth -disable-clustering"
+    exit 0
+  fi
+  if [[ "$arg" == "-version" ]]; then
+    echo "[INF] Nuclei Engine Version: v3.11.1"
+    exit 0
+  fi
+done
+target=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -target|-u) target="$2"; shift 2;;
+    *) shift;;
+  esac
+done
+host="${target%%:*}"
+port="${target##*:}"
+banner=$(python3 -c "import socket; s=socket.create_connection(('$host', int('$port')), 3); data=s.recv(1024); s.close(); print(data.decode('utf-8','replace').strip())")
+matched="false"
+if [[ "$banner" == *"OpenSSH_7.4"* ]]; then
+  matched="true"
+fi
+python3 - "$target" "$matched" "$banner" <<'PY'
+import json, sys
+target, matched_str, banner = sys.argv[1], sys.argv[2], sys.argv[3]
+print(json.dumps({
+  "template-id": "mock-ssh-local-fetch",
+  "info": {"name": "Mock SSH LocalFetch", "severity": "medium"},
+  "host": "127.0.0.1",
+  "matched-at": target,
+  "matcher-name": "ssh-banner",
+  "request": "",
+  "response": banner,
+  "matcher-status": (matched_str == "true"),
+}))
+PY
+`
+	if err := os.WriteFile(mockNuclei, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tplText := `id: mock-ssh-local-fetch
+info:
+  name: Mock SSH LocalFetch
+  author: test
+  severity: medium
+  tags: cve,ssh
+  metadata:
+    product: OpenSSH
+tcp:
+  - host:
+      - "{{Hostname}}"
+    matchers:
+      - type: word
+        words:
+          - "OpenSSH_7.4"
+`
+	rule, err := rulelib.ParseNucleiOriginalWithProducts(tplText, []string{"OpenSSH"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule.Enabled = true
+	rule.Nuclei.CatalogOnly = false
+	rule.Nuclei.PurposeClass = pocpolicy.ClassVulnerability
+
+	for _, tc := range []struct {
+		name             string
+		ownershipVersion int
+		rateProfile      string
+	}{
+		{name: "local-fetch-v1 without ownership v1", ownershipVersion: 0, rateProfile: webevidence.HTTPRateSafe},
+		{name: "local-fetch-v1 with ownership v1 lanes", ownershipVersion: 1, rateProfile: webevidence.HTTPRateFast},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ownershipHits atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/http-ownership") {
+					ownershipHits.Add(1)
+					var req httpcredit.OwnershipRequest
+					_ = json.NewDecoder(r.Body).Decode(&req)
+					if req.FetchVersion != 1 {
+						t.Errorf("expected FetchVersion=1, got %d", req.FetchVersion)
+					}
+					_ = json.NewEncoder(w).Encode(httpcredit.OwnershipResponse{
+						Granted:          true,
+						ID:               req.ID,
+						FetchVersion:     1,
+						FetchLanes:       []int{0, 1},
+						FetchMaxRequests: 16,
+					})
+					return
+				}
+				t.Errorf("unexpected HTTP permit call under local-fetch-v1: %s", r.URL.Path)
+				http.Error(w, "unexpected", http.StatusBadRequest)
+			}))
+			defer srv.Close()
+
+			ag, err := New(Config{
+				ControlURL:          srv.URL,
+				JoinToken:           "join",
+				InstanceID:          "test",
+				Hostname:            "test",
+				SessionID:           "sess-1",
+				AgentVersion:        "test",
+				AllowPrivateTargets: true,
+				NucleiBinary:        mockNuclei,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ag.workerID = "worker-1"
+			ag.creditNonce = "nonce-1"
+
+			payloadBytes, err := json.Marshal(map[string]any{
+				"endpoint":           Endpoint{Host: "ssh.target.test", IP: "127.0.0.1", Port: serverPort},
+				"rules":              []rulelib.Rule{rule},
+				"http_fetch_profile": webevidence.FetchProfile,
+				"http_rate_profile":  tc.rateProfile,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			task := Task{
+				ID:                   "t-tcp-lf",
+				RunID:                "run-tcp-lf",
+				Type:                 "poc",
+				AttemptNo:            1,
+				HTTPOwnershipVersion: tc.ownershipVersion,
+				Payload:              payloadBytes,
+			}
+			var got []Observation
+			if err := ag.runPoC(context.Background(), task, func(obs Observation) error {
+				got = append(got, obs)
+				return nil
+			}); err != nil {
+				t.Fatalf("ag.runPoC failed: %v", err)
+			}
+			if len(got) != 1 || got[0].Error != "" || got[0].FindingStatus != "matched" {
+				t.Fatalf("local-fetch-v1 TCP PoC failed: got=%+v", got)
+			}
+			if strings.Contains(got[0].Error, "local-fetch task must send through /fetch") {
+				t.Fatalf("unexpected /fetch rejection: %+v", got[0])
+			}
+			if tc.ownershipVersion == 1 && ownershipHits.Load() == 0 {
+				t.Fatal("expected /http-ownership collaborative admission under HTTPOwnershipVersion=1")
+			}
+		})
 	}
 }
