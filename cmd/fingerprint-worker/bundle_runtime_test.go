@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	fb "scanplatform/internal/fingerprintbundle"
+	"scanplatform/internal/webevidence"
 )
 
 func TestBundleCLIHelper(t *testing.T) {
@@ -42,6 +43,7 @@ func TestBundleCLIRuntimeCompilesOnceAndCheckRejectsTampering(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "bundle.json")
+	var bundleDigest string
 	write := func() {
 		t.Helper()
 		data, err := fb.Encode(p)
@@ -51,30 +53,63 @@ func TestBundleCLIRuntimeCompilesOnceAndCheckRejectsTampering(t *testing.T) {
 		if err = os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
+		bundleDigest = fb.Digest(data)
 	}
 	write()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := func(mode string) ([]byte, []byte, error) {
+	run := func(mode, stdin string) ([]byte, []byte, error) {
 		command := exec.Command(executable, "-test.run=^TestBundleCLIHelper$")
 		command.Env = append(os.Environ(), "FP_TEST_BUNDLE_MODE="+mode, "FP_TEST_BUNDLE_PATH="+path)
-		command.Stdin = strings.NewReader("{}\n")
+		command.Stdin = strings.NewReader(stdin)
 		var stdout, stderr bytes.Buffer
 		command.Stdout = &stdout
 		command.Stderr = &stderr
 		err := command.Run()
 		return stdout.Bytes(), stderr.Bytes(), err
 	}
-	_, logs, err := run("--bundle-file")
+	// Startup with no passive SDK match request must stay lazy and avoid compiling the SDK DFAs.
+	_, logs, err := run("--bundle-file", "{}\n")
 	if err != nil {
-		t.Fatalf("runtime: %v %s", err, logs)
+		t.Fatalf("runtime empty/invalid stdin: %v %s", err, logs)
+	}
+	if count := strings.Count(string(logs), "source=fingerprinthub web=1"); count != 0 {
+		t.Fatalf("runtime compiled hub %d times on empty/invalid request: %s", count, logs)
+	}
+	// A full legacy passive request loads and compiles the snapshot SDK exactly once.
+	reqBytes, err := json.Marshal(webevidence.MatchRequest{
+		Protocol:       webevidence.Protocol,
+		ID:             "bundle-cli-test",
+		ExpectedBundle: bundleDigest,
+		WebScanOptions: &webevidence.WebScanOptions{Passive: true},
+		Response: webevidence.Response{
+			URL:          "http://fixture.invalid/",
+			StatusCode:   200,
+			Proto:        "HTTP/1.1",
+			Completeness: "full",
+			Body:         []byte("snapshot-token"),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, logs, err := run("--bundle-file", string(reqBytes)+"\n")
+	if err != nil {
+		t.Fatalf("runtime passive request: %v %s", err, logs)
 	}
 	if count := strings.Count(string(logs), "source=fingerprinthub web=1"); count != 1 {
 		t.Fatalf("runtime compiled hub %d times: %s", count, logs)
 	}
-	if _, logs, err = run("--check-bundle"); err != nil {
+	var matchResult webevidence.MatchResult
+	if err := json.Unmarshal(out, &matchResult); err != nil {
+		t.Fatalf("decode runtime output: %v (%s)", err, out)
+	}
+	if matchResult.Error != "" || len(matchResult.Matches) == 0 {
+		t.Fatalf("unexpected runtime match result: %+v", matchResult)
+	}
+	if _, logs, err = run("--check-bundle", "{}\n"); err != nil {
 		t.Fatalf("check valid: %v %s", err, logs)
 	}
 	file := p.Files["resources/aliases.yaml"]
@@ -82,7 +117,7 @@ func TestBundleCLIRuntimeCompilesOnceAndCheckRejectsTampering(t *testing.T) {
 	file.EffectiveSHA256 = fb.Digest(file.Effective)
 	p.Files["resources/aliases.yaml"] = file
 	write()
-	if _, logs, err = run("--check-bundle"); err == nil || !bytes.Contains(logs, []byte("semantic validation")) {
+	if _, logs, err = run("--check-bundle", "{}\n"); err == nil || !bytes.Contains(logs, []byte("semantic validation")) {
 		t.Fatalf("check accepted tampered effective payload: %v %s", err, logs)
 	}
 }

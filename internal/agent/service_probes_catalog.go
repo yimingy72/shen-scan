@@ -158,8 +158,12 @@ func (a *Agent) fastCatalogProbe(ctx context.Context, ep Endpoint, obs Observati
 			if confirmCatalogResponse(&obs, probe.service, b) {
 				return obs, true
 			}
-			if len(b) > 0 && confirmFastBanner(&obs, b) {
-				return obs, true
+			// Never confirm HTTP/WinRM from a non-HTTP catalog probe (for example an
+			// HTTPS server replying HTTP 400 to RTSP OPTIONS), which would bypass
+			// fastHTTPService's HTTP-permit accounting and TLS fallback.
+			candidate := obs
+			if len(b) > 0 && confirmFastBanner(&candidate, b) && candidate.Service != "http" && candidate.Service != "winrm" {
+				return candidate, true
 			}
 			if len(b) > 0 && bytes.Equal(b, probe.request) {
 				if verified, ok := a.fastEchoVerify(probeCtx, ep, obs); ok {
