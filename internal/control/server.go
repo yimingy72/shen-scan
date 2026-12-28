@@ -207,6 +207,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/library/export", s.admin(s.exportLibrary))
 	mux.HandleFunc("GET /api/library/products", s.admin(s.listLibraryProducts))
 	mux.HandleFunc("POST /api/library/import", s.admin(s.importLibrary))
+	mux.HandleFunc("POST /api/library/nuclei/validate", s.admin(s.validateNucleiYAML))
 	mux.HandleFunc("POST /api/library/delete", s.admin(s.deleteLibraryRules))
 	mux.HandleFunc("POST /api/library/batch-enable", s.admin(s.batchEnableLibraryRules))
 	mux.HandleFunc("GET /api/library/sources", s.admin(s.listRuleSources))
@@ -238,6 +239,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/observations/{id}/screenshot", s.admin(s.getObservationScreenshot))
 	mux.HandleFunc("GET /api/assets", s.admin(s.listAssets))
 	mux.HandleFunc("GET /api/runs/{id}/export", s.admin(s.exportRun))
+	mux.HandleFunc("GET /api/runs/{id}/findings/export", s.admin(s.exportRunFindings))
 	mux.HandleFunc("GET /api/runs/{id}/results", s.admin(s.listTargetResults))
 	mux.HandleFunc("GET /api/runs/{id}/overview", s.admin(s.getRunOverview))
 	mux.HandleFunc("GET /api/runs/{id}/ports", s.admin(s.listPortResults))
@@ -312,7 +314,7 @@ func gzipJSON(next http.Handler) http.Handler {
 }
 
 func binaryResponsePath(value string) bool {
-	if strings.HasPrefix(value, "/api/runs/") && strings.HasSuffix(value, "/export") {
+	if strings.HasPrefix(value, "/api/runs/") && (strings.HasSuffix(value, "/export") || strings.HasSuffix(value, "/findings/export")) {
 		return true
 	}
 	if strings.HasPrefix(value, "/api/observations/") && strings.HasSuffix(value, "/screenshot") {

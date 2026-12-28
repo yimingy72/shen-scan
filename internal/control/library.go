@@ -56,6 +56,8 @@ type ruleSummary struct {
 	CompatibleProfile      string                  `json:"compatible_profile,omitempty"`
 	HTTPBasicCompatible    bool                    `json:"http_basic_compatible"`
 	TCPBasicCompatible     bool                    `json:"tcp_basic_compatible"`
+	SSLBasicCompatible     bool                    `json:"ssl_basic_compatible"`
+	DNSBasicCompatible     bool                    `json:"dns_basic_compatible"`
 	Compatible             bool                    `json:"compatible"`
 	CompatibilityReason    string                  `json:"compatibility_reason,omitempty"`
 	Protocols              []string                `json:"protocols,omitempty"`
@@ -358,7 +360,7 @@ func promoteCatalogRuleForDirectScan(rule rulelib.Rule) (rulelib.Rule, error) {
 	}
 	analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
 	if err != nil {
-		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: not compatible with http-basic-v1 or tcp-basic-v1: %w", rule.ID, err)
+		return rulelib.Rule{}, fmt.Errorf("poc_rule_ids selected %s: not compatible with http-basic-v1, tcp-basic-v1, ssl-basic-v1, or dns-basic-v1: %w", rule.ID, err)
 	}
 	promoted := rule
 	promoted.Kind = "poc"
@@ -373,11 +375,18 @@ func promoteCatalogRuleForDirectScan(rule rulelib.Rule) (rulelib.Rule, error) {
 	if len(analysis.Products) > 0 {
 		promoted.AppliesTo = append([]string(nil), analysis.Products...)
 	} else if len(promoted.AppliesTo) == 0 {
-		fallback := "direct-" + promoted.ID
-		if len(fallback) > 128 {
-			fallback = fallback[:128]
+		switch analysis.Metadata.ExecutionProfile {
+		case rulelib.NucleiExecutionProfileSSLBasicV1:
+			promoted.AppliesTo = []string{"tls"}
+		case rulelib.NucleiExecutionProfileDNSBasicV1:
+			promoted.AppliesTo = []string{"dns"}
+		default:
+			fallback := "direct-" + promoted.ID
+			if len(fallback) > 128 {
+				fallback = fallback[:128]
+			}
+			promoted.AppliesTo = []string{fallback}
 		}
-		promoted.AppliesTo = []string{fallback}
 	}
 	meta := analysis.Metadata
 	promoted.Nuclei = &meta
@@ -453,6 +462,18 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 			for _, req := range analysis.Plan.TCPRequests {
 				host := strings.Join(req.Hosts, ",")
 				parts = append(parts, fmt.Sprintf("TCP %s (%d input(s))", host, req.Inputs))
+			}
+		}
+	} else if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileSSLBasicV1 {
+		if analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template)); err == nil {
+			for _, req := range analysis.Plan.SSLRequests {
+				parts = append(parts, "SSL "+strings.Join(req.Addresses, ","))
+			}
+		}
+	} else if rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileDNSBasicV1 {
+		if analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template)); err == nil {
+			for _, req := range analysis.Plan.DNSRequests {
+				parts = append(parts, fmt.Sprintf("DNS %s %s", req.Type, strings.Join(req.Names, ",")))
 			}
 		}
 	} else if rule.Kind == "poc" {
@@ -545,6 +566,24 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 				} else {
 					item.CompatibilityReason = rule.Nuclei.CompatibilityReason
 				}
+			case profile == rulelib.NucleiExecutionProfileSSLBasicV1:
+				item.CompatibleProfile = rulelib.NucleiExecutionProfileSSLBasicV1
+				item.SSLBasicCompatible = true
+				item.Compatible = true
+				if rule.Nuclei.ExecutionProfile != "" {
+					item.CompatibilityReason = "compatible"
+				} else {
+					item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+				}
+			case profile == rulelib.NucleiExecutionProfileDNSBasicV1:
+				item.CompatibleProfile = rulelib.NucleiExecutionProfileDNSBasicV1
+				item.DNSBasicCompatible = true
+				item.Compatible = true
+				if rule.Nuclei.ExecutionProfile != "" {
+					item.CompatibilityReason = "compatible"
+				} else {
+					item.CompatibilityReason = rule.Nuclei.CompatibilityReason
+				}
 			case rule.Nuclei.CompatibilityReason != "":
 				item.CompatibilityReason = rule.Nuclei.CompatibilityReason
 			case rule.Template != "":
@@ -552,6 +591,8 @@ func summarizeRule(rule rulelib.Rule, sourceID string) ruleSummary {
 					item.CompatibleProfile = analysis.Metadata.ExecutionProfile
 					item.HTTPBasicCompatible = analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic
 					item.TCPBasicCompatible = analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
+					item.SSLBasicCompatible = analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileSSLBasicV1
+					item.DNSBasicCompatible = analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileDNSBasicV1
 					item.Compatible = true
 					item.CompatibilityReason = "compatible"
 				} else {
@@ -752,12 +793,13 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	executionProfile, err := libraryFilter(r.URL.Query().Get("execution_profile"), "execution_profile",
-		rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1, "native")
+		rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1,
+		rulelib.NucleiExecutionProfileSSLBasicV1, rulelib.NucleiExecutionProfileDNSBasicV1, "native")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	protocol, err := libraryFilter(r.URL.Query().Get("protocol"), "protocol", "http", "tcp", "native")
+	protocol, err := libraryFilter(r.URL.Query().Get("protocol"), "protocol", "http", "tcp", "ssl", "dns", "native")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -786,9 +828,9 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 	 AND ($7='' OR COALESCE(NULLIF(rule->>'policy_class',''),NULLIF(rule#>>'{nuclei,purpose_class}',''))=$7)
 	 AND ($8='' OR lower(COALESCE(rule->>'severity','info'))=$8)
 	 AND ($9='' OR COALESCE(rule->'applies_to','[]'::jsonb)::text ILIKE '%'||$9||'%' OR COALESCE(rule->'definition'->>'product','') ILIKE '%'||$9||'%')
-	 AND ($10='' OR ($10='true' AND COALESCE(rule#>>'{nuclei,execution_profile}','') IN ('http-basic-v1','tcp-basic-v1')) OR ($10='false' AND COALESCE(rule#>>'{nuclei,execution_profile}','') NOT IN ('http-basic-v1','tcp-basic-v1')))
+	 AND ($10='' OR ($10='true' AND COALESCE(rule#>>'{nuclei,execution_profile}','') IN ('http-basic-v1','tcp-basic-v1','ssl-basic-v1','dns-basic-v1')) OR ($10='false' AND COALESCE(rule#>>'{nuclei,execution_profile}','') NOT IN ('http-basic-v1','tcp-basic-v1','ssl-basic-v1','dns-basic-v1')))
 	 AND ($11='' OR ($11='native' AND rule->>'engine'='native') OR ($11<>'native' AND COALESCE(rule#>>'{nuclei,execution_profile}','')=$11))
-	 AND ($12='' OR ($12='native' AND rule->>'engine'='native') OR ($12='tcp' AND COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'tcp') OR ($12='http' AND (rule->>'engine'='native' OR COALESCE(rule#>>'{nuclei,execution_profile}','')='http-basic-v1' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'http')))`
+	 AND ($12='' OR ($12='native' AND rule->>'engine'='native') OR ($12='tcp' AND (COALESCE(rule#>>'{nuclei,execution_profile}','')='tcp-basic-v1' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'tcp')) OR ($12='ssl' AND (COALESCE(rule#>>'{nuclei,execution_profile}','')='ssl-basic-v1' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'ssl')) OR ($12='dns' AND (COALESCE(rule#>>'{nuclei,execution_profile}','')='dns-basic-v1' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'dns')) OR ($12='http' AND (rule->>'engine'='native' OR COALESCE(rule#>>'{nuclei,execution_profile}','')='http-basic-v1' OR COALESCE(rule->'nuclei'->'protocols','[]'::jsonb) ? 'http')))`
 	var total int64
 	if err = s.db.QueryRow(r.Context(), `SELECT count(*)`+filtered, kind, engine, enabled, query, sourceID, purpose, purposeClass, severity, product, compatible, executionProfile, protocol).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
@@ -857,7 +899,7 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
-	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocHTTPBasicEnabledCount, pocTCPBasicCount, pocTCPBasicEnabledCount, pocNativeCount int64
+	var pocEnabledCount, pocDisabledCount, pocHTTPBasicCount, pocHTTPBasicEnabledCount, pocTCPBasicCount, pocTCPBasicEnabledCount, pocSSLBasicCount, pocSSLBasicEnabledCount, pocDNSBasicCount, pocDNSBasicEnabledCount, pocNativeCount int64
 	if err = s.db.QueryRow(r.Context(), `SELECT
 		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE NOT (rule->>'enabled')::boolean),
@@ -865,8 +907,12 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='http-basic-v1'),
 		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='tcp-basic-v1'),
 		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='tcp-basic-v1'),
+		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='ssl-basic-v1'),
+		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='ssl-basic-v1'),
+		COUNT(*) FILTER (WHERE rule#>>'{nuclei,execution_profile}'='dns-basic-v1'),
+		COUNT(*) FILTER (WHERE (rule->>'enabled')::boolean AND rule#>>'{nuclei,execution_profile}'='dns-basic-v1'),
 		COUNT(*) FILTER (WHERE rule->>'engine'='native')
-		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocHTTPBasicEnabledCount, &pocTCPBasicCount, &pocTCPBasicEnabledCount, &pocNativeCount); err != nil {
+		FROM rule_library WHERE deleted_at IS NULL AND rule->>'kind'='poc'`).Scan(&pocEnabledCount, &pocDisabledCount, &pocHTTPBasicCount, &pocHTTPBasicEnabledCount, &pocTCPBasicCount, &pocTCPBasicEnabledCount, &pocSSLBasicCount, &pocSSLBasicEnabledCount, &pocDNSBasicCount, &pocDNSBasicEnabledCount, &pocNativeCount); err != nil {
 		writeError(w, http.StatusInternalServerError, "load rule library failed")
 		return
 	}
@@ -878,6 +924,10 @@ func (s *Server) listLibrary(w http.ResponseWriter, r *http.Request) {
 		"http_basic_enabled": pocHTTPBasicEnabledCount,
 		"tcp_basic_v1":       pocTCPBasicCount,
 		"tcp_basic_enabled":  pocTCPBasicEnabledCount,
+		"ssl_basic_v1":       pocSSLBasicCount,
+		"ssl_basic_enabled":  pocSSLBasicEnabledCount,
+		"dns_basic_v1":       pocDNSBasicCount,
+		"dns_basic_enabled":  pocDNSBasicEnabledCount,
 		"native":             pocNativeCount,
 		"verification":       purposeCounts["verification"],
 		"discovery":          purposeCounts["discovery"],
@@ -924,6 +974,13 @@ func normalizeNewRule(rule *rulelib.Rule) error {
 	return validateExecutableLibraryRule(*rule)
 }
 
+func isSafeNucleiPOCProfile(profile string) bool {
+	return profile == rulelib.NucleiExecutionProfileHTTPBasic ||
+		profile == rulelib.NucleiExecutionProfileTCPBasicV1 ||
+		profile == rulelib.NucleiExecutionProfileSSLBasicV1 ||
+		profile == rulelib.NucleiExecutionProfileDNSBasicV1
+}
+
 func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 	if rule.Engine != "nuclei" {
 		return nil
@@ -955,16 +1012,24 @@ func normalizeNucleiDefinition(rule *rulelib.Rule) error {
 		}
 		return nil
 	}
-	if rule.Nuclei != nil && (rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileHTTPBasic || rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1) {
+	requestedProfile := ""
+	if rule.Nuclei != nil {
+		requestedProfile = strings.TrimSpace(rule.Nuclei.ExecutionProfile)
+	}
+	if isSafeNucleiPOCProfile(requestedProfile) ||
+		(rule.Kind == "poc" && !rule.Builtin && (rule.Nuclei == nil || (!rule.Nuclei.CatalogOnly && rule.Nuclei.RuntimeReason == "" && requestedProfile == ""))) {
 		if rule.Kind != "poc" {
-			return fmt.Errorf("%s rules must use poc kind", rule.Nuclei.ExecutionProfile)
+			return fmt.Errorf("%s rules must use poc kind", requestedProfile)
 		}
-		parsed, err := rulelib.ParseNucleiOriginal(rule.Template)
+		parsed, err := rulelib.ParseNucleiOriginalWithProducts(rule.Template, rule.AppliesTo)
 		if err != nil {
 			return err
 		}
-		if parsed.Nuclei == nil || parsed.Nuclei.ExecutionProfile != rule.Nuclei.ExecutionProfile {
-			return fmt.Errorf("template protocol does not match execution_profile %q", rule.Nuclei.ExecutionProfile)
+		if requestedProfile != "" && (parsed.Nuclei == nil || parsed.Nuclei.ExecutionProfile != requestedProfile) {
+			return fmt.Errorf("template protocol does not match execution_profile %q", requestedProfile)
+		}
+		if strings.TrimSpace(rule.ID) == "" {
+			rule.ID = parsed.ID
 		}
 		rule.Purpose = "check"
 		rule.Nuclei = parsed.Nuclei
@@ -1485,7 +1550,8 @@ func (s *Server) importLibrary(w http.ResponseWriter, r *http.Request) {
 		switch request.ExecutionProfile {
 		case "", "legacy":
 			rule, err = rulelib.ParseNuclei(request.Content)
-		case rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1:
+		case rulelib.NucleiExecutionProfileHTTPBasic, rulelib.NucleiExecutionProfileTCPBasicV1,
+			rulelib.NucleiExecutionProfileSSLBasicV1, rulelib.NucleiExecutionProfileDNSBasicV1:
 			rule, err = rulelib.ParseNucleiOriginal(request.Content)
 			if err == nil && (rule.Nuclei == nil || rule.Nuclei.ExecutionProfile != request.ExecutionProfile) {
 				err = fmt.Errorf("template protocol does not match execution_profile %q", request.ExecutionProfile)
@@ -1493,7 +1559,7 @@ func (s *Server) importLibrary(w http.ResponseWriter, r *http.Request) {
 		case rulelib.NucleiExecutionProfileFingerprint:
 			rule, err = rulelib.ParseNucleiFingerprint(request.Content)
 		default:
-			err = fmt.Errorf("execution_profile must be fingerprint-http-v1, http-basic-v1, tcp-basic-v1 or legacy")
+			err = fmt.Errorf("execution_profile must be fingerprint-http-v1, http-basic-v1, tcp-basic-v1, ssl-basic-v1, dns-basic-v1 or legacy")
 		}
 		rules = []rulelib.Rule{rule}
 	default:
@@ -1761,4 +1827,183 @@ func (s *Server) listLibraryProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type nucleiValidateResponse struct {
+	Valid               bool     `json:"valid"`
+	Kind                string   `json:"kind,omitempty"`
+	ExecutionProfile    string   `json:"execution_profile,omitempty"`
+	CompatibleProfile   string   `json:"compatible_profile,omitempty"`
+	CompatibilityReason string   `json:"compatibility_reason,omitempty"`
+	TemplateID          string   `json:"template_id,omitempty"`
+	Name                string   `json:"name,omitempty"`
+	Severity            string   `json:"severity,omitempty"`
+	Tags                []string `json:"tags,omitempty"`
+	Protocols           []string `json:"protocols,omitempty"`
+	SuggestedAppliesTo  []string `json:"suggested_applies_to,omitempty"`
+	AutoRunEligible     bool     `json:"auto_run_eligible"`
+	ExecutionRiskFlags  []string `json:"execution_risk_flags,omitempty"`
+	Errors              []string `json:"errors,omitempty"`
+}
+
+func (s *Server) validateNucleiYAML(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Template  string   `json:"template"`
+		AppliesTo []string `json:"applies_to,omitempty"`
+	}
+	if err := decodeJSONLimit(w, r, &request, 1<<20); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(request.Template) == "" {
+		writeError(w, http.StatusBadRequest, "template is required")
+		return
+	}
+	resp := validateNucleiTemplateDryRun(request.Template, request.AppliesTo)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func validateNucleiTemplateDryRun(template string, appliesTo []string) nucleiValidateResponse {
+	resp := nucleiValidateResponse{Kind: "poc"}
+	meta, inspectErr := rulelib.InspectNucleiTemplate([]byte(template))
+	if inspectErr != nil {
+		resp.CompatibilityReason = inspectErr.Error()
+		resp.Errors = []string{inspectErr.Error()}
+		return resp
+	}
+	resp.TemplateID = meta.TemplateID
+	resp.Protocols = meta.Protocols
+	var info struct {
+		Name     string          `json:"name"`
+		Severity string          `json:"severity"`
+		Tags     json.RawMessage `json:"tags"`
+	}
+	if json.Unmarshal(meta.Info, &info) == nil {
+		resp.Name = strings.TrimSpace(info.Name)
+		resp.Severity = strings.ToLower(strings.TrimSpace(info.Severity))
+	}
+
+	analysis, analyzeErr := rulelib.AnalyzeNucleiOriginal([]byte(template))
+	if analyzeErr != nil {
+		resp.CompatibilityReason = analyzeErr.Error()
+		resp.Errors = []string{analyzeErr.Error()}
+		return resp
+	}
+	resp.ExecutionProfile = analysis.Metadata.ExecutionProfile
+	resp.CompatibleProfile = analysis.Metadata.ExecutionProfile
+	resp.Name = analysis.Name
+	resp.Severity = analysis.Severity
+	resp.Tags = analysis.Tags
+	resp.Protocols = analysis.Metadata.Protocols
+
+	suggested := inferNucleiAppliesTo(analysis.Metadata.ExecutionProfile, analysis.Products, analysis.Tags, "")
+	resp.SuggestedAppliesTo = suggested
+
+	effectiveAppliesTo := cleanAppliesToList(appliesTo)
+	if len(effectiveAppliesTo) == 0 {
+		effectiveAppliesTo = analysis.Products
+	}
+	if len(effectiveAppliesTo) == 0 && (analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileSSLBasicV1 || analysis.Metadata.ExecutionProfile == rulelib.NucleiExecutionProfileDNSBasicV1) {
+		effectiveAppliesTo = suggested
+	}
+
+	rule, parseErr := rulelib.ParseNucleiOriginalWithProducts(template, effectiveAppliesTo)
+	if parseErr != nil {
+		resp.CompatibilityReason = parseErr.Error()
+		resp.Errors = []string{parseErr.Error()}
+		return resp
+	}
+	if valErr := rulelib.Validate(rule); valErr != nil {
+		resp.CompatibilityReason = valErr.Error()
+		resp.Errors = []string{valErr.Error()}
+		return resp
+	}
+	assessment := pocpolicy.Annotate(&rule)
+	resp.ExecutionRiskFlags = assessment.ExecutionRiskFlags
+	resp.AutoRunEligible = assessment.AutoEligible
+	if assessment.Blocked {
+		resp.CompatibilityReason = assessment.BlockReason
+		resp.Errors = []string{assessment.BlockReason}
+		return resp
+	}
+	resp.Valid = true
+	resp.CompatibilityReason = "compatible"
+	return resp
+}
+
+var ignoredAppliesToTags = map[string]bool{
+	"cve": true, "cwe": true, "http": true, "https": true, "tcp": true, "network": true,
+	"ssl": true, "tls": true, "dns": true, "panel": true, "tech": true, "detect": true,
+	"exposure": true, "exposed": true, "misconfig": true, "misconfiguration": true, "config": true,
+	"intrusive": true, "dos": true, "fuzz": true, "fuzzing": true, "oast": true, "interactsh": true,
+	"xss": true, "sqli": true, "rce": true, "lfi": true, "ssrf": true, "xxe": true, "ssti": true,
+	"auth-bypass": true, "unauth": true, "default-login": true, "default-logins": true, "bruteforce": true,
+	"workflow": true, "workflows": true, "all": true, "any": true, "web": true, "info": true,
+	"low": true, "medium": true, "high": true, "critical": true, "iot": true, "cloud": true,
+	"devops": true, "disclosure": true, "vuln": true, "vulnerability": true, "verified": true,
+	"token-spray": true, "credential-stuffing": true, "osint": true, "takeover": true,
+	"subdomain-takeover": true, "passive": true, "safe": true, "ssl-tls": true, "tls-ssl": true,
+	"cert": true, "certificate": true, "cves": true, "vulnerabilities": true, "exposures": true,
+	"technologies": true, "exposed-panels": true, "dnssec": true,
+}
+
+func cleanAppliesToList(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		norm := strings.ToLower(strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(v)), " "))
+		if v == "" || len(v) > 128 || strings.Contains(v, "*") || norm == "/" || norm == "all" || norm == "any" || norm == "http" || norm == "https" || norm == "web" || seen[norm] {
+			continue
+		}
+		seen[norm] = true
+		out = append(out, v)
+		if len(out) >= 32 {
+			break
+		}
+	}
+	return out
+}
+
+func inferNucleiAppliesTo(profile string, explicitProducts, tags []string, upstreamPath string) []string {
+	if cleaned := cleanAppliesToList(explicitProducts); len(cleaned) > 0 {
+		return cleaned
+	}
+	candidates := make([]string, 0, 4)
+	for _, tag := range tags {
+		t := strings.TrimSpace(tag)
+		lower := strings.ToLower(t)
+		if lower == "" || ignoredAppliesToTags[lower] || strings.HasPrefix(lower, "cve-") || strings.HasPrefix(lower, "cve20") || strings.HasPrefix(lower, "cwe-") {
+			continue
+		}
+		candidates = append(candidates, t)
+		if len(candidates) >= 3 {
+			break
+		}
+	}
+	if cleaned := cleanAppliesToList(candidates); len(cleaned) > 0 {
+		return cleaned
+	}
+	if upstreamPath != "" {
+		segments := strings.Split(strings.ToLower(strings.TrimSpace(upstreamPath)), "/")
+		for i := len(segments) - 2; i >= 0; i-- {
+			seg := strings.TrimSpace(segments[i])
+			if seg == "" || ignoredAppliesToTags[seg] || len(seg) == 4 && seg >= "1990" && seg <= "2099" {
+				continue
+			}
+			if cleaned := cleanAppliesToList([]string{seg}); len(cleaned) > 0 {
+				return cleaned
+			}
+		}
+	}
+	switch profile {
+	case rulelib.NucleiExecutionProfileSSLBasicV1:
+		return []string{"tls"}
+	case rulelib.NucleiExecutionProfileDNSBasicV1:
+		return []string{"dns"}
+	}
+	return nil
 }

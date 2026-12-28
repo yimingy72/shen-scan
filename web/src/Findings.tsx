@@ -38,7 +38,7 @@ const severityBadgeMeta: { key: 'critical' | 'high' | 'medium' | 'low' | 'info';
   { key: 'info', label: '信息 Info', color: 'default' },
 ]
 
-export function FindingsTable({ api, runId, polling, openEvidence }: { api: ApiClient; runId: string; polling: boolean; openEvidence: (id: string, ids?: string[]) => void }) {
+export function FindingsTable({ api, runId, polling, openEvidence, onRetest }: { api: ApiClient; runId: string; polling: boolean; openEvidence: (id: string, ids?: string[]) => void; onRetest?: (a: Asset) => void }) {
   const { message } = App.useApp()
   const [status, setStatus] = useState('matched')
   const [severity, setSeverity] = useState('')
@@ -59,11 +59,11 @@ export function FindingsTable({ api, runId, polling, openEvidence }: { api: ApiC
   const sevCounts = data.data?.severity_counts
   const emptyText = checked ? (status === 'matched' ? '当前没有命中项；可查看未命中、证据不足和检测错误' : '没有符合条件的检查记录') : polling ? '等待符合关联指纹的端点产生检查结果' : '本任务没有 PoC 检查记录；未匹配规则的端点会跳过'
 
-  const exportFindings = async (format: 'json' | 'csv') => {
+  const exportFindings = async (format: 'json' | 'csv' | 'markdown') => {
     setExporting(true)
     try {
-      const blob = await api.blob(`/runs/${encodeURIComponent(runId)}/export?kind=findings&format=${format}`)
-      saveBlob(`scan-${runId}-findings.${format}`, blob)
+      const blob = await api.blob(`/runs/${encodeURIComponent(runId)}/findings/export?format=${format}`)
+      saveBlob(`scan-${runId}-findings.${format === 'markdown' ? 'md' : format}`, blob)
     } catch (e) {
       message.error(e instanceof Error ? e.message : '导出失败')
     } finally {
@@ -82,17 +82,38 @@ export function FindingsTable({ api, runId, polling, openEvidence }: { api: ApiC
       key: 'engine',
       width: 120,
       render: (_: unknown, a: Asset) => {
-        const isTCP = a.protocol?.toLowerCase() === 'tcp' || a.execution_profile === 'tcp-basic-v1'
+        const proto = (a.protocol || '').toLowerCase()
+        const urlLower = (a.url || '').toLowerCase()
+        const badge =
+          proto === 'ssl' || a.execution_profile === 'ssl-basic-v1' || urlLower.startsWith('ssl://')
+            ? { label: 'SSL', color: 'geekblue' }
+            : proto === 'dns' || a.execution_profile === 'dns-basic-v1' || urlLower.startsWith('dns://')
+              ? { label: 'DNS', color: 'gold' }
+              : proto === 'tcp' || a.execution_profile === 'tcp-basic-v1' || urlLower.startsWith('tcp://')
+                ? { label: 'TCP', color: 'purple' }
+                : { label: 'HTTP', color: 'cyan' }
         return (
           <Space size={4}>
-            <Tag color={isTCP ? 'purple' : 'cyan'}>{isTCP ? 'TCP' : 'HTTP'}</Tag>
+            <Tag color={badge.color}>{badge.label}</Tag>
             <Tag>{a.engine === 'nuclei' ? 'Nuclei' : '原生'}</Tag>
           </Space>
         )
       },
     },
     { title: '依据 / 匹配详情', key: 'evidence', width: 245, render: (_: unknown, a: Asset) => <div className="name-cell"><Tooltip title={a.error || findingEvidence(a.evidence).summary}><span className={`line-clamp ${a.error ? 'error-text' : 'muted'}`}>{a.error || findingEvidence(a.evidence).summary || '—'}</span></Tooltip>{(a.matcher_name || a.trigger_reason) && <span className="cell-secondary line-clamp">{[a.matcher_name ? `Matcher: ${a.matcher_name}` : '', a.trigger_reason ? triggerLabel(a.trigger_reason) : ''].filter(Boolean).join(' · ')}</span>}</div> },
-    { title: '', key: 'details', width: 65, render: (_: unknown, a: Asset) => <Button size="small" type="link" onClick={() => openEvidence(a.id, ids)}>详情</Button> },
+    {
+      title: '操作',
+      key: 'details',
+      width: 130,
+      render: (_: unknown, a: Asset) => (
+        <Space size={2}>
+          <Button size="small" type="link" onClick={() => openEvidence(a.id, ids)}>详情</Button>
+          {onRetest && a.rule_id && (
+            <Button size="small" type="link" onClick={() => onRetest(a)}>一键复测</Button>
+          )}
+        </Space>
+      ),
+    },
   ]
   return <>
     <div className="finding-summary" style={{ flexWrap: 'wrap', gap: '8px 16px' }}>
@@ -117,7 +138,7 @@ export function FindingsTable({ api, runId, polling, openEvidence }: { api: ApiC
       <Select aria-label="风险级别" value={severity} onChange={v => { setSeverity(v); setPage(1) }} style={{ width: 115 }} options={[{ label: '全部级别', value: '' }, ...Object.entries(severityNames).map(([value, label]) => ({ value, label }))]} />
       <Input aria-label="筛选产品" placeholder="按产品筛选" value={productDraft} allowClear onChange={e => { setProductDraft(e.target.value); setPage(1) }} style={{ width: 145 }} />
       <Input className="result-search" prefix={<SearchOutlined />} aria-label="搜索漏洞发现" placeholder="搜索模板 ID、名称、URL、CVE" value={draft} allowClear onChange={e => { setDraft(e.target.value); setPage(1) }} style={{ maxWidth: 250 }} />
-      <Dropdown menu={{ items: [{ key: 'json', label: '导出漏洞结果 JSON' }, { key: 'csv', label: '导出漏洞结果 CSV' }], onClick: ({ key }) => void exportFindings(key === 'csv' ? 'csv' : 'json') }}>
+      <Dropdown menu={{ items: [{ key: 'markdown', label: '导出 Markdown 报告' }, { key: 'csv', label: '导出漏洞结果 CSV' }, { key: 'json', label: '导出漏洞结果 JSON' }], onClick: ({ key }) => void exportFindings(key === 'markdown' ? 'markdown' : key === 'csv' ? 'csv' : 'json') }}>
         <Button size="small" icon={<DownloadOutlined />} loading={exporting}>导出</Button>
       </Dropdown>
     </div>

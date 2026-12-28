@@ -47,12 +47,30 @@ type CreateRunValues = ScanSpeed & {
 
 export type PocOptionMeta = Pick<
   LibraryRule,
-  'id' | 'name' | 'purpose' | 'applies_to' | 'severity' | 'template_id' | 'execution_profile' | 'compatible_profile' | 'tcp_basic_compatible' | 'http_basic_compatible' | 'compatible'
+  'id' | 'name' | 'purpose' | 'applies_to' | 'severity' | 'template_id' | 'execution_profile' | 'compatible_profile' | 'tcp_basic_compatible' | 'http_basic_compatible' | 'ssl_basic_compatible' | 'dns_basic_compatible' | 'compatible'
 > & { engine?: string; nuclei?: { template_id?: string; execution_profile?: string; compatible_profile?: string }; upstream_catalog?: boolean }
 
-function isTcpPocRule(r: PocOptionMeta): boolean {
+type PocProtocolProfile = 'http-basic-v1' | 'tcp-basic-v1' | 'ssl-basic-v1' | 'dns-basic-v1' | 'native'
+
+function pocRuleProfile(r: PocOptionMeta): PocProtocolProfile {
   const profile = r.compatible_profile || r.execution_profile || r.nuclei?.compatible_profile || r.nuclei?.execution_profile
-  return profile === 'tcp-basic-v1' || !!r.tcp_basic_compatible
+  if (profile === 'tcp-basic-v1' || r.tcp_basic_compatible) return 'tcp-basic-v1'
+  if (profile === 'ssl-basic-v1' || r.ssl_basic_compatible) return 'ssl-basic-v1'
+  if (profile === 'dns-basic-v1' || r.dns_basic_compatible) return 'dns-basic-v1'
+  if (profile === 'http-basic-v1' || r.http_basic_compatible || r.engine === 'nuclei') return 'http-basic-v1'
+  return 'native'
+}
+
+function isTcpPocRule(r: PocOptionMeta): boolean {
+  return pocRuleProfile(r) === 'tcp-basic-v1'
+}
+
+function isSslPocRule(r: PocOptionMeta): boolean {
+  return pocRuleProfile(r) === 'ssl-basic-v1'
+}
+
+function isDnsPocRule(r: PocOptionMeta): boolean {
+  return pocRuleProfile(r) === 'dns-basic-v1'
 }
 
 function isHostPortTarget(target: string): boolean {
@@ -68,9 +86,25 @@ function isHostPortTarget(target: string): boolean {
   return Number.isInteger(port) && port >= 1 && port <= 65535
 }
 
+function isBareIPTarget(target: string): boolean {
+  const trimmed = target.trim()
+  if (!trimmed) return false
+  return /^\d{1,3}(\.\d{1,3}){3}(\/\d+)?$/.test(trimmed) || /^\[?[0-9a-fA-F:]+\]?$/.test(trimmed)
+}
+
 function formatPocOptionLabel(r: PocOptionMeta) {
   const sev = r.severity ? `[${r.severity.toUpperCase()}] ` : ''
-  const protoTag = isTcpPocRule(r) ? '[TCP] ' : r.engine === 'nuclei' ? '[HTTP] ' : '[原生] '
+  const profile = pocRuleProfile(r)
+  const protoTag =
+    profile === 'tcp-basic-v1'
+      ? '[TCP] '
+      : profile === 'ssl-basic-v1'
+        ? '[SSL] '
+        : profile === 'dns-basic-v1'
+          ? '[DNS] '
+          : profile === 'http-basic-v1'
+            ? '[HTTP] '
+            : '[原生] '
   const originTag = r.upstream_catalog ? '上游 Nuclei 兼容' : '已入库'
   const productPart = r.applies_to?.length ? r.applies_to.slice(0, 2).join('/') : '不限指纹'
   const tplID = r.template_id || r.nuclei?.template_id
@@ -143,6 +177,8 @@ export function CreateRun({
   const enabledPocCount = pocCountData.data?.poc_counts?.enabled ?? pocCountData.data?.total ?? 0
   const httpEnabledCount = pocCountData.data?.poc_counts?.http_basic_enabled ?? 0
   const tcpEnabledCount = pocCountData.data?.poc_counts?.tcp_basic_enabled ?? 0
+  const sslEnabledCount = pocCountData.data?.poc_counts?.ssl_basic_enabled ?? 0
+  const dnsEnabledCount = pocCountData.data?.poc_counts?.dns_basic_enabled ?? 0
   const [knownPocMeta, setKnownPocMeta] = useState<Record<string, PocOptionMeta>>({})
   useEffect(() => {
     const incoming: PocOptionMeta[] = [
@@ -156,7 +192,9 @@ export function CreateRun({
       for (const item of incoming) {
         if (!item?.id) continue
         const existing = prev[item.id]
-        if (!existing || (item.name && !existing.name)) {
+        const incomingProf = pocRuleProfile(item)
+        const existingProf = existing ? pocRuleProfile(existing) : undefined
+        if (!existing || (item.name && !existing.name) || (incomingProf !== 'http-basic-v1' && existingProf === 'http-basic-v1')) {
           if (!next) next = { ...prev }
           next[item.id] = item
         }
@@ -174,7 +212,9 @@ export function CreateRun({
       if (item?.id) meta.set(item.id, item)
     }
     for (const r of pocRules.data?.items || []) {
-      const compatible = r.compatible !== false && (r.http_basic_compatible !== false || isTcpPocRule(r))
+      const compatible =
+        r.compatible !== false &&
+        (r.http_basic_compatible !== false || isTcpPocRule(r) || isSslPocRule(r) || isDnsPocRule(r))
       if (scanPurpose === 'direct' && !compatible) continue
       if (scanPurpose === 'discovery' && pocDispatchMode === 'fingerprint' && !r.enabled) continue
       map.set(r.id, { value: r.id, label: formatPocOptionLabel(r) })
@@ -182,7 +222,9 @@ export function CreateRun({
     }
     if (scanPurpose === 'direct' || pocDispatchMode === 'direct') {
       for (const r of catalogPocRules.data?.items || []) {
-        const compatible = Boolean(r.compatible || r.http_basic_compatible || r.tcp_basic_compatible || isTcpPocRule(r))
+        const compatible = Boolean(
+          r.compatible || r.http_basic_compatible || r.tcp_basic_compatible || r.ssl_basic_compatible || r.dns_basic_compatible || isTcpPocRule(r) || isSslPocRule(r) || isDnsPocRule(r),
+        )
         if (!compatible || map.has(r.id)) continue
         const enriched = { ...r, upstream_catalog: true }
         map.set(r.id, { value: r.id, label: formatPocOptionLabel(enriched) })
@@ -209,14 +251,31 @@ export function CreateRun({
       }) || (!selectedRuleIDs.length && fallbackTCPIntent),
     [selectedRuleIDs, pocMetaByID, fallbackTCPIntent],
   )
+  const hasSelectedSSL = useMemo(
+    () =>
+      selectedRuleIDs.some(id => {
+        const item = pocMetaByID.get(id)
+        return item ? isSslPocRule(item) : false
+      }),
+    [selectedRuleIDs, pocMetaByID],
+  )
+  const hasSelectedDNS = useMemo(
+    () =>
+      selectedRuleIDs.some(id => {
+        const item = pocMetaByID.get(id)
+        return item ? isDnsPocRule(item) : false
+      }),
+    [selectedRuleIDs, pocMetaByID],
+  )
   const hasSelectedHTTP = useMemo(
     () =>
       selectedRuleIDs.some(id => {
         const item = pocMetaByID.get(id)
-        return item ? !isTcpPocRule(item) : !fallbackTCPIntent
+        return item ? !isTcpPocRule(item) && !isSslPocRule(item) && !isDnsPocRule(item) : !fallbackTCPIntent
       }),
     [selectedRuleIDs, pocMetaByID, fallbackTCPIntent],
   )
+  const bareIPCount = useMemo(() => targets.filter(isBareIPTarget).length, [targets])
 
   const submit = async (values: CreateRunValues) => {
     setSaving(true); setError('')
@@ -227,22 +286,36 @@ export function CreateRun({
       if (isDirect) {
         const submitFallbackTCP =
           (values.modes?.includes('service') || values.modes?.includes('port')) && !values.modes?.includes('http')
+        const ids = values.poc_rule_ids || []
         const tcpSelected =
-          (values.poc_rule_ids || []).some(id => {
+          ids.some(id => {
             const item = pocMetaByID.get(id)
             return item ? isTcpPocRule(item) : submitFallbackTCP
-          }) || (!values.poc_rule_ids?.length && submitFallbackTCP)
-        const httpSelected = (values.poc_rule_ids || []).some(id => {
+          }) || (!ids.length && submitFallbackTCP)
+        const sslSelected = ids.some(id => {
           const item = pocMetaByID.get(id)
-          return item ? !isTcpPocRule(item) : !submitFallbackTCP
+          return item ? isSslPocRule(item) : false
         })
+        const dnsSelected = ids.some(id => {
+          const item = pocMetaByID.get(id)
+          return item ? isDnsPocRule(item) : false
+        })
+        const httpSelected = ids.some(id => {
+          const item = pocMetaByID.get(id)
+          return item ? !isTcpPocRule(item) && !isSslPocRule(item) && !isDnsPocRule(item) : !submitFallbackTCP
+        })
+        const allHostPort = parsedTargets.length > 0 && parsedTargets.every(isHostPortTarget)
+        const modeSet = new Set<'port' | 'service' | 'http'>()
         if (tcpSelected) {
-          const allHostPort = parsedTargets.length > 0 && parsedTargets.every(isHostPortTarget)
-          const tcpMode: 'service' | 'port' = allHostPort ? 'service' : 'port'
-          effectiveModes = httpSelected ? [tcpMode, 'http'] : [tcpMode]
-        } else {
-          effectiveModes = ['http']
+          modeSet.add(allHostPort ? 'service' : 'port')
         }
+        if (sslSelected) {
+          modeSet.add(allHostPort ? 'service' : 'http')
+        }
+        if (dnsSelected || httpSelected || modeSet.size === 0) {
+          modeSet.add('http')
+        }
+        effectiveModes = [...modeSet]
       }
       const effectivePocEnabled = isDirect ? true : !!values.poc_enabled
       const effectiveDispatchMode: 'fingerprint' | 'direct' = isDirect
@@ -348,13 +421,26 @@ export function CreateRun({
               className="mono"
               rows={4}
               placeholder={
-                hasSelectedTCP
-                  ? '192.0.2.10:22\nexample.com:6379\n192.0.2.0/24\nhttps://example.com:8443/'
-                  : '192.0.2.10\n192.0.2.0/24\nexample.com\nhttps://example.com:8443/'
+                hasSelectedDNS && !hasSelectedTCP && !hasSelectedSSL && !hasSelectedHTTP
+                  ? 'example.com\nsub.example.org\nhttps://portal.example.com/'
+                  : hasSelectedTCP || hasSelectedSSL
+                    ? '192.0.2.10:443\nexample.com:6379\n192.0.2.0/24\nhttps://example.com:8443/'
+                    : '192.0.2.10\n192.0.2.0/24\nexample.com\nhttps://example.com:8443/'
               }
             />
           </Form.Item>
-          <div className="form-summary">{targets.length ? `${number(targets.length)} 条输入 · ${number(domainCount)} 个域名 / URL` : hasSelectedTCP ? '支持 IP:端口、主机:端口、IP、CIDR、域名和 URL，每行一个' : '支持 IP、CIDR、域名和 URL，每行一个'}</div>
+          <div className="form-summary">
+            {targets.length
+              ? `${number(targets.length)} 条输入 · ${number(domainCount)} 个域名 / URL`
+              : hasSelectedDNS && !hasSelectedTCP && !hasSelectedSSL && !hasSelectedHTTP
+                ? 'DNS 模板仅支持公开域名或带域名的 URL（拒绝裸 IP 与内网保留域），每行一个'
+                : hasSelectedTCP || hasSelectedSSL
+                  ? '支持 IP:端口、主机:端口、IP、CIDR、域名和 URL，每行一个'
+                  : '支持 IP、CIDR、域名和 URL，每行一个'}
+          </div>
+          {scanPurpose === 'direct' && hasSelectedDNS && bareIPCount > 0 && (
+            <div className="form-validation">DNS 模板（dns-basic-v1）不支持裸 IP 目标，请改用公开域名</div>
+          )}
           <Form.Item name="scan_speed_profile" label="扫描速度">
             <Select options={[...SCAN_SPEED_OPTIONS]} />
           </Form.Item>
@@ -385,7 +471,7 @@ export function CreateRun({
                   mode="multiple"
                   showSearch
                   aria-label="选择漏洞模板"
-                  placeholder="搜索已入库或上游 Nuclei 兼容 HTTP / TCP 漏洞模板（名称 / CVE / 产品）"
+                  placeholder="搜索已入库或上游 Nuclei 兼容 HTTP / TCP / SSL / DNS 漏洞模板（名称 / CVE / 产品）"
                   filterOption={false}
                   onSearch={setPocSearch}
                   loading={pocRules.loading || catalogPocRules.loading}
@@ -395,9 +481,11 @@ export function CreateRun({
                 />
               </Form.Item>
               <div className="muted">
-                {hasSelectedTCP && !hasSelectedHTTP
-                  ? '对 IP:端口、主机:端口或网段开放端口执行受控 TCP 代理只读探测，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。'
-                  : '对目标存活 HTTP / TCP 服务轻量探测后运行所选只读模板，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。'}
+                {hasSelectedDNS && !hasSelectedHTTP && !hasSelectedTCP && !hasSelectedSSL
+                  ? '对公开域名目标执行只读 DNS 模板核查（禁止 AXFR/ANY），受单目标频控与域名守卫约束。'
+                  : (hasSelectedTCP || hasSelectedSSL) && !hasSelectedHTTP && !hasSelectedDNS
+                    ? '对 IP:端口、主机:端口或网段开放端口执行受控 TCP/SSL 代理只读探测，不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。'
+                    : '支持 HTTP / TCP / SSL / DNS 多协议只读模板任意组合直检（1–20 条），不更改全局 PoC 启用状态，仍受目标守卫与速率限制保护。'}
               </div>
               {selectedRuleIDs.length === 0 && (
                 <div className="form-validation">请至少选择 1 条漏洞模板（最多 20 条）</div>
@@ -445,7 +533,7 @@ export function CreateRun({
                 <div className="muted">
                   {pocCountData.loading && !pocCountData.data
                     ? '正在统计已启用 PoC 模板…'
-                    : `当前已启用 ${number(enabledPocCount)} 条兼容 PoC（HTTP ${number(httpEnabledCount)} · TCP ${number(tcpEnabledCount)}）；将按 HTTP / 端口服务指纹精准匹配派发（可切为指定模板直检）`}
+                    : `当前已启用 ${number(enabledPocCount)} 条兼容 PoC（HTTP ${number(httpEnabledCount)} · TCP ${number(tcpEnabledCount)} · SSL ${number(sslEnabledCount)} · DNS ${number(dnsEnabledCount)}）；将按 HTTP / TLS / DNS / 端口服务特征精准匹配派发`}
                 </div>
                 {!pocCountData.loading && !pocCountData.error && enabledPocCount === 0 && pocDispatchMode !== 'direct' && (
                   <Alert className="inline-alert" type="info" showIcon title="暂无已启用的可执行 PoC 模板（可切为“指定模板直检”选用兼容模板）" />

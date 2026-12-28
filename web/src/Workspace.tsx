@@ -10,7 +10,7 @@ import {
   LogoutOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
-import { ApiClient, type AuthUser, type LibraryRule, type Run } from './api'
+import { ApiClient, type Asset, type AuthUser, type LibraryRule, type Run } from './api'
 import { Brand, LoadError, PageActivity, Status, clearLoadCache, useLoad, usePageVisible, PageSkeleton } from './ui'
 import { IcwApiClient } from './intel/icwApi'
 import { buildAppHash, isIntelPage, parseAppHash, type AppPage, type AppRoute, type IntelInfraTab } from './intel/route'
@@ -126,7 +126,7 @@ export function Workspace({
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createSource, setCreateSource] = useState<Run>()
-  const [createPreset, setCreatePreset] = useState<{ scanPurpose?: 'discovery' | 'direct'; pocRuleIDs?: string[]; pocRules?: LibraryRule[]; modes?: ('port' | 'service' | 'http')[] }>()
+  const [createPreset, setCreatePreset] = useState<{ name?: string; targets?: string[]; scanPurpose?: 'discovery' | 'direct'; pocRuleIDs?: string[]; pocRules?: LibraryRule[]; modes?: ('port' | 'service' | 'http')[] }>()
   const [createKey, setCreateKey] = useState(0)
   const [icpSeed, setIcpSeed] = useState<IntelTaskSeed>()
   const [subdomainSeed, setSubdomainSeed] = useState<IntelTaskSeed>()
@@ -244,16 +244,81 @@ export function Workspace({
   const openCreate = useCallback(() => { setCreateSource(undefined); setCreatePreset(undefined); setCreateKey(n => n + 1); setCreateOpen(true) }, [])
   const openQuickVulnScan = useCallback((
     ruleId: string,
-    rule?: { execution_profile?: string; compatible_profile?: string; tcp_basic_compatible?: boolean; nuclei?: { execution_profile?: string; compatible_profile?: string; protocols?: string[] } },
+    rule?: { execution_profile?: string; compatible_profile?: string; tcp_basic_compatible?: boolean; ssl_basic_compatible?: boolean; dns_basic_compatible?: boolean; nuclei?: { execution_profile?: string; compatible_profile?: string; protocols?: string[] } },
   ) => {
     const profile = rule?.compatible_profile || rule?.execution_profile || rule?.nuclei?.compatible_profile || rule?.nuclei?.execution_profile
     const isTCP = profile === 'tcp-basic-v1' || !!rule?.tcp_basic_compatible || (!!rule?.nuclei?.protocols?.includes('tcp') && !rule?.nuclei?.protocols?.includes('http'))
+    const isSSL = profile === 'ssl-basic-v1' || !!rule?.ssl_basic_compatible || (!!rule?.nuclei?.protocols?.includes('ssl') && !rule?.nuclei?.protocols?.includes('http'))
     setCreateSource(undefined)
     setCreatePreset({
       scanPurpose: 'direct',
       pocRuleIDs: [ruleId],
       pocRules: rule ? [rule as LibraryRule] : undefined,
-      modes: isTCP ? ['service'] : ['http'],
+      modes: isTCP || isSSL ? ['service'] : ['http'],
+    })
+    setCreateKey(n => n + 1)
+    go('scans')
+    setCreateOpen(true)
+  }, [])
+  const retestFinding = useCallback((a: Asset) => {
+    if (!a.rule_id) return
+    const proto = (a.protocol || '').toLowerCase()
+    const urlLower = (a.url || '').toLowerCase()
+    const prof =
+      a.execution_profile ||
+      (proto === 'ssl' || urlLower.startsWith('ssl://')
+        ? 'ssl-basic-v1'
+        : proto === 'dns' || urlLower.startsWith('dns://')
+          ? 'dns-basic-v1'
+          : proto === 'tcp' || urlLower.startsWith('tcp://')
+            ? 'tcp-basic-v1'
+            : a.engine === 'nuclei'
+              ? 'http-basic-v1'
+              : '')
+    let targetValue = ''
+    let modes: ('port' | 'service' | 'http')[] = ['http']
+    if (prof === 'dns-basic-v1') {
+      targetValue = (a.host || (a.url || '').replace(/^dns:\/\//i, '').split('/')[0] || a.source_target || a.target || '').replace(/\.$/, '')
+      modes = ['http']
+    } else if (prof === 'ssl-basic-v1' || prof === 'tcp-basic-v1') {
+      const host = a.host || a.ip || (a.url || '').replace(/^(ssl|tcp|https?):\/\//i, '').split('/')[0].split(':')[0] || a.target
+      if (a.port > 0 && host) {
+        targetValue = host.includes(':') ? `[${host}]:${a.port}` : `${host}:${a.port}`
+        modes = ['service']
+      } else {
+        targetValue = a.matched_at || a.url || a.source_target || a.target
+        modes = prof === 'ssl-basic-v1' ? ['http'] : ['port']
+      }
+    } else {
+      targetValue = a.url || a.matched_at || a.source_target || a.target
+      modes = ['http']
+    }
+    const pocMeta = {
+      id: a.rule_id,
+      name: a.rule_name || a.template_id || a.rule_id,
+      kind: 'poc',
+      engine: (a.engine === 'native' ? 'native' : 'nuclei') as LibraryRule['engine'],
+      severity: a.severity || 'medium',
+      enabled: true,
+      builtin: false,
+      revision: a.rule_revision || 1,
+      template_id: a.template_id,
+      execution_profile: prof || undefined,
+      compatible_profile: prof || undefined,
+      compatible: true,
+      http_basic_compatible: prof === 'http-basic-v1',
+      tcp_basic_compatible: prof === 'tcp-basic-v1',
+      ssl_basic_compatible: prof === 'ssl-basic-v1',
+      dns_basic_compatible: prof === 'dns-basic-v1',
+    } as LibraryRule
+    setCreateSource(undefined)
+    setCreatePreset({
+      scanPurpose: 'direct',
+      name: `复测 · ${a.rule_name || a.template_id || a.rule_id}`.slice(0, 120),
+      targets: targetValue ? [targetValue] : [],
+      modes,
+      pocRuleIDs: [a.rule_id],
+      pocRules: [pocMeta],
     })
     setCreateKey(n => n + 1)
     go('scans')
@@ -502,6 +567,7 @@ export function Workspace({
                       reloadRuns={reloadRuns}
                       copyRun={copyRun}
                       deletedRun={deletedRun}
+                      onRetestFinding={retestFinding}
                       active={pageActive('scans')}
                     />
                   </Suspense>
@@ -557,6 +623,8 @@ export function Workspace({
             key={createKey}
             api={api}
             source={createSource}
+            initialName={createPreset?.name}
+            initialTargets={createPreset?.targets}
             initialModes={createPreset?.modes}
             initialScanPurpose={createPreset?.scanPurpose}
             initialPocRuleIDs={createPreset?.pocRuleIDs}

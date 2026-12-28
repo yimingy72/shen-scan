@@ -27,7 +27,7 @@ import (
 const (
 	controlLockID                     int64  = 0x5343414e
 	workerClaimLockNamespace          int32  = 0x53434e
-	originalNucleiExecutionProfileSQL string = "('http-basic-v1','tcp-basic-v1')"
+	originalNucleiExecutionProfileSQL string = "('http-basic-v1','tcp-basic-v1','ssl-basic-v1','dns-basic-v1')"
 )
 
 func (s *Server) registerWorker(w http.ResponseWriter, r *http.Request) {

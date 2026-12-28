@@ -59,6 +59,10 @@ type pocTemplatesOverview struct {
 	HTTPBasicEnabled           int64 `json:"http_basic_enabled"`
 	TCPBasicTotal              int64 `json:"tcp_basic_total"`
 	TCPBasicEnabled            int64 `json:"tcp_basic_enabled"`
+	SSLBasicTotal              int64 `json:"ssl_basic_total"`
+	SSLBasicEnabled            int64 `json:"ssl_basic_enabled"`
+	DNSBasicTotal              int64 `json:"dns_basic_total"`
+	DNSBasicEnabled            int64 `json:"dns_basic_enabled"`
 	VerificationCount          int64 `json:"verification_count"`
 	UpstreamCatalogTotal       int64 `json:"upstream_catalog_total"`
 	UpstreamVulnerabilityCount int64 `json:"upstream_vulnerability_count"`
@@ -140,6 +144,10 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='http-basic-v1' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='tcp-basic-v1'),
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='tcp-basic-v1' AND (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='ssl-basic-v1'),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='ssl-basic-v1' AND (rule->>'enabled')::boolean),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='dns-basic-v1'),
+		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule#>>'{nuclei,execution_profile}'='dns-basic-v1' AND (rule->>'enabled')::boolean),
 		COUNT(*) FILTER (WHERE rule->>'kind'='poc' AND rule->>'purpose'='verification')
 		FROM rule_library WHERE deleted_at IS NULL`).Scan(
 		&httpLibTotal, &httpLibEnabled, &httpLibActiveCapable, &httpWappTotal, &httpWappEnabled,
@@ -149,6 +157,8 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 		&pocStats.LibraryTotal, &pocStats.LibraryEnabled, &pocStats.LibraryDisabled,
 		&pocStats.HTTPBasicTotal, &pocStats.HTTPBasicEnabled,
 		&pocStats.TCPBasicTotal, &pocStats.TCPBasicEnabled,
+		&pocStats.SSLBasicTotal, &pocStats.SSLBasicEnabled,
+		&pocStats.DNSBasicTotal, &pocStats.DNSBasicEnabled,
 		&pocStats.VerificationCount,
 	)
 	if err != nil {
@@ -272,7 +282,7 @@ func (s *Server) getLibraryOverview(w http.ResponseWriter, r *http.Request) {
 			if src.Revision != "" {
 				_ = s.db.QueryRow(ctx, `SELECT COUNT(*) FROM rule_source_catalog c
 					JOIN rule_sources s ON s.id=c.source_id AND s.revision=c.revision AND s.converter_version=c.converter_version
-					WHERE c.source_id=$1 AND c.rule->>'kind'='poc' AND c.rule#>>'{nuclei,compatible_profile}' IN ('http-basic-v1','tcp-basic-v1')`, src.ID).Scan(&compatCount)
+					WHERE c.source_id=$1 AND c.rule->>'kind'='poc' AND c.rule#>>'{nuclei,compatible_profile}' IN ('http-basic-v1','tcp-basic-v1','ssl-basic-v1','dns-basic-v1')`, src.ID).Scan(&compatCount)
 			}
 			applyNucleiSourceOverview(&card, &funnel, &pocStats, src, httpNucleiTotal, httpNucleiEnabled,
 				httpCatalogOnly, nucleiCatalogHTTPTotal, nucleiCatalogHTTPCatalogOnly, compatCount, localOverridesBySource[src.ID])

@@ -278,11 +278,18 @@ func validatePOCObservation(payload []byte, item *Observation) error {
 		return errors.New("PoC observation finding_status is invalid")
 	}
 	isTCPPoC := rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileTCPBasicV1
-	proofProfile := item.CanProveNoMatch && !item.Truncated && item.Error == "" && item.ResponseRaw != "" && (isTCPPoC || item.RequestRaw != "")
+	isSSLPoC := rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileSSLBasicV1
+	isDNSPoC := rule.Nuclei != nil && rule.Nuclei.ExecutionProfile == rulelib.NucleiExecutionProfileDNSBasicV1
+	isNonHTTPPoC := isTCPPoC || isSSLPoC || isDNSPoC
+	proofProfile := item.CanProveNoMatch && !item.Truncated && item.Error == "" && item.ResponseRaw != "" && (isNonHTTPPoC || item.RequestRaw != "")
 	if item.Engine == "native" {
 		proofProfile = proofProfile && item.EvidenceProfile == "native-http-matcher-v1" && len(item.Checks) == len(rule.Definition.Requests)
 	} else if isTCPPoC {
 		proofProfile = proofProfile && item.EngineVersion == "3.11.1" && item.EvidenceProfile == "nuclei-3.11.1-tcp-response-v1" && item.ContentSHA256 != ""
+	} else if isSSLPoC {
+		proofProfile = proofProfile && item.EngineVersion == "3.11.1" && item.EvidenceProfile == "nuclei-3.11.1-ssl-response-v1" && item.ContentSHA256 != ""
+	} else if isDNSPoC {
+		proofProfile = proofProfile && item.EngineVersion == "3.11.1" && item.EvidenceProfile == "nuclei-3.11.1-dns-response-v1" && item.ContentSHA256 != ""
 	} else {
 		proofProfile = proofProfile && item.EngineVersion == "3.11.1" && item.EvidenceProfile == "nuclei-3.11.1-single-http-response-v1" && item.ContentSHA256 != ""
 	}
@@ -326,6 +333,77 @@ func validatePOCObservation(payload []byte, item *Observation) error {
 		analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
 		if err != nil || analysis.Plan.TemplateID != rule.Nuclei.TemplateID || analysis.Plan.ContentSHA256 != rule.Nuclei.ContentSHA256 || analysis.Metadata.ExecutionProfile != rulelib.NucleiExecutionProfileTCPBasicV1 {
 			return errors.New("assigned original TCP PoC template is invalid")
+		}
+		return nil
+	}
+	if isSSLPoC {
+		port := assignment.Endpoint.Port
+		if port == 0 && strings.HasPrefix(strings.ToLower(strings.TrimSpace(assignment.Endpoint.URL)), "https://") {
+			port = 443
+		}
+		if port < 1 || port > 65535 {
+			return errors.New("invalid assigned SSL PoC endpoint port")
+		}
+		expectedHost := canonicalTarget(assignment.Endpoint.Host)
+		if expectedHost == "" {
+			expectedHost = canonicalTarget(assignment.Endpoint.IP)
+		}
+		if expectedHost == "" {
+			expectedHost = canonicalTarget(assignment.Endpoint.URL)
+		}
+		if expectedHost == "" {
+			return errors.New("invalid assigned SSL PoC endpoint host")
+		}
+		if !strings.EqualFold(item.Protocol, "ssl") || item.Port != port {
+			return errors.New("SSL PoC observation endpoint does not match assigned endpoint")
+		}
+		expectedURL := "ssl://" + net.JoinHostPort(expectedHost, strconv.Itoa(port))
+		if !strings.EqualFold(item.URL, expectedURL) {
+			return errors.New("SSL PoC observation URL is outside the assigned endpoint")
+		}
+		if expectedHost != "127.0.0.1" && (strings.Contains(item.MatchedAt, "127.0.0.1:") || strings.Contains(item.Host, "127.0.0.1:")) {
+			return errors.New("SSL PoC observation leaked local proxy loopback address")
+		}
+		if item.TemplateID != rule.Nuclei.TemplateID || item.ExecutionProfile != rule.Nuclei.ExecutionProfile ||
+			item.ContentSHA256 != rule.Nuclei.ContentSHA256 {
+			return errors.New("original PoC observation template identity does not match assigned rule")
+		}
+		analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
+		if err != nil || analysis.Plan.TemplateID != rule.Nuclei.TemplateID || analysis.Plan.ContentSHA256 != rule.Nuclei.ContentSHA256 || analysis.Metadata.ExecutionProfile != rulelib.NucleiExecutionProfileSSLBasicV1 {
+			return errors.New("assigned original SSL PoC template is invalid")
+		}
+		return nil
+	}
+	if isDNSPoC {
+		expectedDomain := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(canonicalTarget(assignment.Endpoint.Host))), ".")
+		if expectedDomain == "" {
+			expectedDomain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(canonicalTarget(assignment.Endpoint.URL))), ".")
+		}
+		var dnsOK bool
+		expectedDomain, dnsOK = isValidPublicDNSDomain(expectedDomain)
+		if !dnsOK {
+			return errors.New("invalid assigned DNS PoC endpoint domain")
+		}
+		if !strings.EqualFold(item.Protocol, "dns") {
+			return errors.New("DNS PoC observation protocol does not match assigned endpoint")
+		}
+		expectedURL := "dns://" + expectedDomain
+		if !strings.EqualFold(strings.TrimSuffix(item.URL, "."), expectedURL) {
+			return errors.New("DNS PoC observation URL is outside the assigned domain")
+		}
+		for _, candidate := range []string{item.Host, item.MatchedAt} {
+			normalized := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(canonicalTarget(candidate))), ".")
+			if normalized != "" && normalized != expectedDomain && !strings.HasSuffix(normalized, "."+expectedDomain) {
+				return errors.New("DNS PoC observation target is outside the assigned domain")
+			}
+		}
+		if item.TemplateID != rule.Nuclei.TemplateID || item.ExecutionProfile != rule.Nuclei.ExecutionProfile ||
+			item.ContentSHA256 != rule.Nuclei.ContentSHA256 {
+			return errors.New("original PoC observation template identity does not match assigned rule")
+		}
+		analysis, err := rulelib.AnalyzeNucleiOriginal([]byte(rule.Template))
+		if err != nil || analysis.Plan.TemplateID != rule.Nuclei.TemplateID || analysis.Plan.ContentSHA256 != rule.Nuclei.ContentSHA256 || analysis.Metadata.ExecutionProfile != rulelib.NucleiExecutionProfileDNSBasicV1 {
+			return errors.New("assigned original DNS PoC template is invalid")
 		}
 		return nil
 	}

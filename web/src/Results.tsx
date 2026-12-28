@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Input, Modal, Pagination, Select, Space, Table, Tag, Tooltip } from 'antd'
 import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, GlobalOutlined, HddOutlined, SearchOutlined } from '@ant-design/icons'
-import { ApiClient, type PageData, type Run, type TargetResult } from './api'
+import { ApiClient, type Asset, type PageData, type Run, type TargetResult } from './api'
 import { CopyValue, LoadError, NoData, PageActivity, PageSkeleton, Refresh, SmallTags, Status, isIP, number, useResultLoad, useLoad } from './ui'
 import { useDebouncedValue } from './useLoad'
 import { RunActions } from './RunActions'
@@ -61,6 +61,7 @@ export function ResultsPage({
   reloadRuns,
   copyRun,
   deletedRun,
+  onRetestFinding,
   active = true,
 }: {
   api: ApiClient
@@ -71,6 +72,7 @@ export function ResultsPage({
   reloadRuns: () => void
   copyRun: (id: string) => void
   deletedRun: (id: string) => void
+  onRetestFinding?: (a: Asset) => void
   active?: boolean
 }) {
   const [view, setView] = useState('targets')
@@ -252,7 +254,7 @@ export function ResultsPage({
                 </>
               ) : view === 'poc' ? (
                 <Suspense fallback={<PageSkeleton />}>
-                  <FindingsTable key={runId} api={api} runId={runId} polling={polling} openEvidence={openEvidence} />
+                  <FindingsTable key={runId} api={api} runId={runId} polling={polling} openEvidence={openEvidence} onRetest={onRetestFinding} />
                 </Suspense>
               ) : (
                 <HTTPTable key={runId} api={api} runId={runId} query={query} polling={polling} gallery={view === 'screenshots'} resetKey={resetKey} clearQuery={clearQuery} openEvidence={openEvidence} />
@@ -294,7 +296,7 @@ export function ResultsPage({
       </Modal>
 
       <Suspense fallback={null}>
-        {evidence && <EvidenceModal api={api} selection={evidence} runName={run?.name} terminal={!!run && !polling} close={() => setEvidence(undefined)} select={selectEvidence} />}
+        {evidence && <EvidenceModal api={api} selection={evidence} runName={run?.name} terminal={!!run && !polling} close={() => setEvidence(undefined)} select={selectEvidence} onRetest={onRetestFinding} />}
         {info && run && <RunInfo api={api} run={run} close={() => setInfo(false)} />}
       </Suspense>
     </>

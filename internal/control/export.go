@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -26,10 +28,31 @@ const exportPageSize = 200
 // Export uses exactly the list API queries, within one read-only snapshot. A
 // private temporary file prevents a failed later page becoming a successful,
 // apparently complete download. Memory is bounded by one result page.
+func normalizeExportFormat(raw string) string {
+	format := strings.ToLower(strings.TrimSpace(raw))
+	if format == "md" {
+		return "markdown"
+	}
+	return format
+}
+
 func (s *Server) exportRun(w http.ResponseWriter, r *http.Request) {
-	format, kind := r.URL.Query().Get("format"), r.URL.Query().Get("kind")
-	if !contains([]string{"csv", "json"}, format) || !contains([]string{"targets", "ports", "http", "findings"}, kind) {
-		writeError(w, http.StatusBadRequest, "请选择 csv/json 格式及 targets/ports/http/findings 类型")
+	format := normalizeExportFormat(r.URL.Query().Get("format"))
+	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	s.serveRunExport(w, r, format, kind)
+}
+
+func (s *Server) exportRunFindings(w http.ResponseWriter, r *http.Request) {
+	format := normalizeExportFormat(r.URL.Query().Get("format"))
+	if format == "" {
+		format = "json"
+	}
+	s.serveRunExport(w, r, format, "findings")
+}
+
+func (s *Server) serveRunExport(w http.ResponseWriter, r *http.Request, format, kind string) {
+	if !contains([]string{"csv", "json", "markdown"}, format) || !contains([]string{"targets", "ports", "http", "findings"}, kind) || (format == "markdown" && kind != "findings") {
+		writeError(w, http.StatusBadRequest, "请选择 csv/json（或 findings 的 markdown）格式及 targets/ports/http/findings 类型")
 		return
 	}
 	file, err := os.CreateTemp("", "scan-export-*")
@@ -59,7 +82,11 @@ func (s *Server) exportRun(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Export-Snapshot-At", snapshotAt.Format(time.RFC3339Nano))
-	w.Header().Set("Content-Type", map[string]string{"csv": "text/csv; charset=utf-8", "json": "application/json; charset=utf-8"}[format])
+	w.Header().Set("Content-Type", map[string]string{
+		"csv":      "text/csv; charset=utf-8",
+		"json":     "application/json; charset=utf-8",
+		"markdown": "text/markdown; charset=utf-8",
+	}[format])
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	http.ServeContent(w, r, filename, time.Time{}, file)
 }
@@ -74,7 +101,11 @@ func exportFilename(id, kind, format string, at time.Time) string {
 			break
 		}
 	}
-	return "scan-" + safe.String() + "-" + kind + "-" + at.UTC().Format("20060102T150405Z") + "." + format
+	ext := format
+	if ext == "markdown" {
+		ext = "md"
+	}
+	return "scan-" + safe.String() + "-" + kind + "-" + at.UTC().Format("20060102T150405Z") + "." + ext
 }
 
 func (s *Server) prepareRunExport(ctx context.Context, file io.Writer, id, format, kind string) (Run, time.Time, error) {
@@ -167,19 +198,45 @@ func eachExportPage(ctx context.Context, tx pgx.Tx, kind, id, target string, wri
 var exportCSVColumns = strings.Fields("target source_target observed_at updated_at port url status_code finding_status severity coverage port_coverage state port_state error")
 
 type runExportWriter struct {
-	out     io.Writer
-	csv     *csv.Writer
-	kind    string
-	run     Run
-	at      time.Time
-	first   bool
-	runJSON []byte
+	out          io.Writer
+	csv          *csv.Writer
+	markdown     bool
+	kind         string
+	run          Run
+	at           time.Time
+	first        bool
+	runJSON      []byte
+	mdTargets    int
+	mdStatusCnt  map[string]int
+	mdFindings   []markdownFindingEntry
+	mdSeenKeys   map[string]bool
+}
+
+type markdownFindingEntry struct {
+	ID              string
+	ObservedAt      string
+	RuleID          string
+	RuleName        string
+	TemplateID      string
+	ExecutionProf   string
+	Severity        string
+	Protocol        string
+	Target          string
+	MatchedAt       string
+	MatchedProduct  string
+	MatcherName     string
+	TriggerReason   string
+	EvidenceSummary string
 }
 
 func newRunExportWriter(out io.Writer, format, kind string, run Run, at time.Time) *runExportWriter {
 	w := &runExportWriter{out: out, kind: kind, run: run, at: at, first: true}
 	if format == "csv" {
 		w.csv = csv.NewWriter(out)
+	} else if format == "markdown" {
+		w.markdown = true
+		w.mdStatusCnt = map[string]int{}
+		w.mdSeenKeys = map[string]bool{}
 	}
 	return w
 }
@@ -200,6 +257,9 @@ func (w *runExportWriter) start() error {
 	if err != nil {
 		return err
 	}
+	if w.markdown {
+		return nil
+	}
 	if w.csv != nil {
 		columns := append([]string{"run_id", "run_name", "run_status", "run_modes", "snapshot_at", "export_complete", "export_kind", "record_type"}, exportCSVColumns...)
 		return w.csv.Write(append(columns, "details_json", "run_json"))
@@ -210,7 +270,7 @@ func (w *runExportWriter) start() error {
 
 func (w *runExportWriter) startItems() error {
 	w.first = true
-	if w.csv != nil {
+	if w.csv != nil || w.markdown {
 		return nil
 	}
 	_, err := io.WriteString(w.out, `],"items":[`)
@@ -218,7 +278,33 @@ func (w *runExportWriter) startItems() error {
 }
 
 func (w *runExportWriter) writeItem(recordType string, item map[string]any) error {
+	var rawEvidence string
+	if w.markdown && recordType == "result" {
+		rawEvidence = exportCell(item["evidence"])
+	}
 	cleanExportValue(item)
+	if w.markdown {
+		if recordType == "target_quality" {
+			w.mdTargets++
+			return nil
+		}
+		status := strings.ToLower(strings.TrimSpace(exportCell(item["finding_status"])))
+		if status == "" {
+			status = "matched"
+		}
+		w.mdStatusCnt[status]++
+		if status != "matched" {
+			return nil
+		}
+		entry := buildMarkdownFindingEntry(item, rawEvidence)
+		dedupKey := entry.dedupKey()
+		if w.mdSeenKeys[dedupKey] {
+			return nil
+		}
+		w.mdSeenKeys[dedupKey] = true
+		w.mdFindings = append(w.mdFindings, entry)
+		return nil
+	}
 	raw, err := json.Marshal(item)
 	if err != nil {
 		return err
@@ -245,6 +331,9 @@ func (w *runExportWriter) writeItem(recordType string, item map[string]any) erro
 }
 
 func (w *runExportWriter) finish() error {
+	if w.markdown {
+		return w.writeMarkdownReport()
+	}
 	if w.csv != nil {
 		w.csv.Flush()
 		return w.csv.Error()
@@ -266,10 +355,188 @@ func exportCell(value any) string {
 
 func safeExportCSVCell(value string) string {
 	trimmed := strings.TrimLeftFunc(value, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) || c == '\ufeff' })
-	if len(trimmed) > 0 && strings.ContainsRune("=+-@", rune(trimmed[0])) {
+	if (len(value) > 0 && strings.ContainsRune("=+-@\t\r", rune(value[0]))) || (len(trimmed) > 0 && strings.ContainsRune("=+-@\t\r", rune(trimmed[0]))) {
 		return "'" + value
 	}
 	return value
+}
+
+var (
+	mdProxyLoopbackRe = regexp.MustCompile(`\b127\.0\.0\.1:\d+\b`)
+	mdSecretAssignRe  = regexp.MustCompile(`(?i)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[_-]?key|token|secret|password|passwd|session[_-]?id)\b(\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?[^\s;,\]]+|\s+bearer\s+[^\s;,\]]+)`)
+	mdHTTPURLRe       = regexp.MustCompile(`https?://[^\s<>"'` + "`" + `]+`)
+)
+
+func redactMarkdownText(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	s = mdProxyLoopbackRe.ReplaceAllString(s, "[redacted-proxy]")
+	s = mdSecretAssignRe.ReplaceAllString(s, "$1=[REDACTED]")
+	s = mdHTTPURLRe.ReplaceAllStringFunc(s, func(u string) string {
+		if strings.Contains(u, "127.0.0.1:") {
+			return "[redacted-proxy]"
+		}
+		return webevidence.RedactURL(u)
+	})
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 400 {
+		s = s[:397] + "..."
+	}
+	return s
+}
+
+func buildMarkdownFindingEntry(item map[string]any, rawEvidence string) markdownFindingEntry {
+	severity := strings.ToLower(strings.TrimSpace(exportCell(item["severity"])))
+	if severity == "" {
+		severity = "info"
+	}
+	protocol := strings.ToUpper(strings.TrimSpace(exportCell(item["protocol"])))
+	if protocol == "" {
+		urlStr := strings.ToLower(exportCell(item["url"]))
+		switch {
+		case strings.HasPrefix(urlStr, "ssl://"):
+			protocol = "SSL"
+		case strings.HasPrefix(urlStr, "dns://"):
+			protocol = "DNS"
+		case strings.HasPrefix(urlStr, "tcp://"):
+			protocol = "TCP"
+		default:
+			protocol = "HTTP"
+		}
+	}
+	target := redactMarkdownText(exportCell(item["url"]))
+	if target == "" {
+		target = redactMarkdownText(exportCell(item["target"]))
+	}
+	if target == "" {
+		target = redactMarkdownText(exportCell(item["host"]))
+	}
+	matchedAt := redactMarkdownText(exportCell(item["matched_at"]))
+	if matchedAt == "" {
+		matchedAt = target
+	}
+	matcherName := strings.TrimSpace(exportCell(item["matcher_name"]))
+	if matcherName == "" {
+		matcherName = strings.TrimSpace(exportCell(item["matcher"]))
+	}
+	return markdownFindingEntry{
+		ID:              strings.TrimSpace(exportCell(item["id"])),
+		ObservedAt:      strings.TrimSpace(exportCell(item["observed_at"])),
+		RuleID:          strings.TrimSpace(exportCell(item["rule_id"])),
+		RuleName:        strings.TrimSpace(exportCell(item["rule_name"])),
+		TemplateID:      strings.TrimSpace(exportCell(item["template_id"])),
+		ExecutionProf:   strings.TrimSpace(exportCell(item["execution_profile"])),
+		Severity:        severity,
+		Protocol:        protocol,
+		Target:          target,
+		MatchedAt:       matchedAt,
+		MatchedProduct:  strings.TrimSpace(exportCell(item["matched_product"])),
+		MatcherName:     redactMarkdownText(matcherName),
+		TriggerReason:   redactMarkdownText(exportCell(item["trigger_reason"])),
+		EvidenceSummary: redactMarkdownText(rawEvidence),
+	}
+}
+
+func (e markdownFindingEntry) dedupKey() string {
+	if e.ID != "" {
+		return "id:" + e.ID
+	}
+	return strings.Join([]string{e.RuleID, e.TemplateID, e.Protocol, e.Target, e.MatchedAt, e.ObservedAt}, "|")
+}
+
+func mdEscapeTableCell(s string) string {
+	s = strings.ReplaceAll(s, "|", "\\|")
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
+func (w *runExportWriter) writeMarkdownReport() error {
+	findings := append([]markdownFindingEntry(nil), w.mdFindings...)
+	sort.SliceStable(findings, func(i, j int) bool {
+		if findings[i].ObservedAt != findings[j].ObservedAt {
+			return findings[i].ObservedAt > findings[j].ObservedAt
+		}
+		return findings[i].ID > findings[j].ID
+	})
+	sevOrder := []string{"critical", "high", "medium", "low", "info"}
+	sevCounts := map[string]int{}
+	for _, f := range findings {
+		if !contains(sevOrder, f.Severity) {
+			sevCounts["info"]++
+		} else {
+			sevCounts[f.Severity]++
+		}
+	}
+	var b strings.Builder
+	b.WriteString("# 漏洞扫描防守评估报告\n\n")
+	b.WriteString("## 1. 任务摘要\n\n")
+	b.WriteString(fmt.Sprintf("- **任务 ID**: `%s`\n", mdEscapeTableCell(w.run.ID)))
+	b.WriteString(fmt.Sprintf("- **任务名称**: %s\n", mdEscapeTableCell(w.run.Name)))
+	b.WriteString(fmt.Sprintf("- **任务状态**: %s\n", mdEscapeTableCell(w.run.Status)))
+	b.WriteString(fmt.Sprintf("- **扫描模式**: %s\n", mdEscapeTableCell(strings.Join(w.run.Modes, ", "))))
+	b.WriteString(fmt.Sprintf("- **目标总数**: %d\n", w.mdTargets))
+	b.WriteString(fmt.Sprintf("- **报告快照时间 (UTC)**: %s\n", w.at.UTC().Format(time.RFC3339)))
+	b.WriteString(fmt.Sprintf("- **检测结果统计**: 命中 %d / 未命中 %d / 错误 %d / 未完成 %d\n\n",
+		len(findings), w.mdStatusCnt["not_matched"], w.mdStatusCnt["error"], w.mdStatusCnt["incomplete"]))
+
+	b.WriteString("## 2. 按严重级别统计\n\n")
+	b.WriteString("| 严重级别 | 命中数量 |\n")
+	b.WriteString("| --- | ---: |\n")
+	for _, sev := range sevOrder {
+		b.WriteString(fmt.Sprintf("| %s | %d |\n", strings.ToUpper(sev), sevCounts[sev]))
+	}
+	b.WriteString("\n## 3. 漏洞命中明细\n\n")
+	if len(findings) == 0 {
+		b.WriteString("本次导出快照中暂无已确认的漏洞命中记录。\n")
+		_, err := io.WriteString(w.out, b.String())
+		return err
+	}
+	for i, f := range findings {
+		title := f.RuleName
+		if title == "" {
+			title = f.RuleID
+		}
+		if title == "" {
+			title = f.TemplateID
+		}
+		b.WriteString(fmt.Sprintf("### %d. [%s] %s\n\n", i+1, strings.ToUpper(f.Severity), mdEscapeTableCell(title)))
+		b.WriteString(fmt.Sprintf("- **协议**: %s\n", mdEscapeTableCell(f.Protocol)))
+		b.WriteString(fmt.Sprintf("- **目标**: `%s`\n", mdEscapeTableCell(f.Target)))
+		if f.MatchedAt != "" && f.MatchedAt != f.Target {
+			b.WriteString(fmt.Sprintf("- **命中位置**: `%s`\n", mdEscapeTableCell(f.MatchedAt)))
+		}
+		if f.RuleID != "" {
+			b.WriteString(fmt.Sprintf("- **规则 ID**: `%s`\n", mdEscapeTableCell(f.RuleID)))
+		}
+		if f.TemplateID != "" {
+			b.WriteString(fmt.Sprintf("- **模板 ID**: `%s`", mdEscapeTableCell(f.TemplateID)))
+			if f.ExecutionProf != "" {
+				b.WriteString(fmt.Sprintf(" (%s)", mdEscapeTableCell(f.ExecutionProf)))
+			}
+			b.WriteString("\n")
+		}
+		if f.MatcherName != "" {
+			b.WriteString(fmt.Sprintf("- **匹配器**: %s\n", mdEscapeTableCell(f.MatcherName)))
+		}
+		if f.MatchedProduct != "" {
+			b.WriteString(fmt.Sprintf("- **关联组件**: %s\n", mdEscapeTableCell(f.MatchedProduct)))
+		}
+		if f.TriggerReason != "" {
+			b.WriteString(fmt.Sprintf("- **触发原因**: %s\n", mdEscapeTableCell(f.TriggerReason)))
+		}
+		if f.ObservedAt != "" {
+			b.WriteString(fmt.Sprintf("- **发现时间**: %s\n", mdEscapeTableCell(f.ObservedAt)))
+		}
+		if f.EvidenceSummary != "" {
+			b.WriteString(fmt.Sprintf("- **脱敏证据摘要**: `%s`\n", strings.ReplaceAll(f.EvidenceSummary, "`", "'")))
+		}
+		b.WriteString("\n")
+	}
+	_, err := io.WriteString(w.out, b.String())
+	return err
 }
 
 // Exports are result summaries, never raw evidence, binary screenshots, worker
