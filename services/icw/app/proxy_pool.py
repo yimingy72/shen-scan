@@ -8,6 +8,7 @@ import logging
 import re
 import ssl
 from contextlib import AbstractAsyncContextManager
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any, Callable
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
@@ -120,6 +121,9 @@ _CONNECT_FAILURE_MARKERS = (
     "serverdisconnectederror",
     "server disconnected",
     "proxytimeout",
+    "proxy timeout",
+    "handshake timeout",
+    "socks timeout",
     "sockserror",
     "socksconnectionerror",
     "malformed reply",
@@ -297,6 +301,82 @@ def proxy_region(row: dict[str, Any]) -> str:
                  if row.get(key) in {"cn", "overseas"}), "unknown")
 
 
+def _row_capabilities(row: dict[str, Any]) -> dict[str, Any]:
+    """Normalize persisted capabilities JSONB/dict safely."""
+    caps = row.get("capabilities")
+    if isinstance(caps, str):
+        try:
+            caps = json.loads(caps)
+        except ValueError:
+            return {}
+    return dict(caps) if isinstance(caps, dict) else {}
+
+
+def _parse_probe_timestamp(value: Any) -> datetime | None:
+    """Parse a DB/JSON timestamp into an aware UTC datetime."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+    return None
+
+
+def recent_icp_probed_routes(
+    config: dict[str, Any],
+    skip_seconds: float,
+    *,
+    now: datetime | None = None,
+) -> set[str]:
+    """Return proxy_pool_nodes URLs verified icp_ok within ``skip_seconds``.
+
+    Only ``active`` / ``degraded`` approved rows with ``capabilities.icp_ok``
+    explicitly true and a ``last_probe_at`` age <= ``skip_seconds`` qualify.
+    Routes shadowed by an unverified enabled manual entry stay unskipped.
+    """
+    window = float(skip_seconds or 0.0)
+    if window <= 0:
+        return set()
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    unverified_manual = {
+        url
+        for row in (config.get("manual_proxies") or [])
+        if row.get("enabled")
+        and _proxy_status(row) != PROXY_STATUS_DEAD
+        and _proxy_status(row) not in {PROXY_STATUS_OK, "ready"}
+        and (url := manual_proxy_url(row))
+    }
+    routes: set[str] = set()
+    for row in config.get("proxy_pool_nodes") or []:
+        url = str(row.get("url") or "").strip()
+        if not url or url.startswith("socks4:") or url in unverified_manual:
+            continue
+        status = str(row.get("status") or "").strip().lower()
+        if status not in {"active", "degraded"}:
+            continue
+        if row.get("disabled_at") or not row.get("approved", True):
+            continue
+        caps = _row_capabilities(row)
+        if caps.get("icp_ok") is not True:
+            continue
+        probed_at = _parse_probe_timestamp(row.get("last_probe_at"))
+        if probed_at is None:
+            continue
+        if (current - probed_at).total_seconds() <= window:
+            routes.add(url)
+    return routes
+
+
 def managed_proxy_urls(config: dict[str, Any], capability: str = "icp_ok") -> list[str]:
     """Active or degraded routable nodes from the persisted proxy pool."""
     return list(dict.fromkeys(
@@ -308,7 +388,7 @@ def managed_proxy_urls(config: dict[str, Any], capability: str = "icp_ok") -> li
         if not row.get("disabled_at")
         if row.get("approved", True)
         if capability != "global_ok" or not _cooldown_seconds(row)
-        if (row.get("capabilities") or {}).get(capability, row.get("source", "hunter") in {"hunter", "manual"})
+        if _row_capabilities(row).get(capability, row.get("source", "hunter") in {"hunter", "manual"})
         if capability == "global_ok" or not str(row.get("url") or "").startswith("socks4:")
         if (url := str(row.get("url") or "").strip())
     ))

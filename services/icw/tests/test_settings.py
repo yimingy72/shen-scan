@@ -354,6 +354,7 @@ def test_icp_convergence_and_timeout_settings_defaults_and_bounds(monkeypatch):
     for name in (
         "ICP_PAGE_TIMEOUT_SECONDS",
         "ICP_WARMUP_CONCURRENCY",
+        "ICP_RECENT_PROBE_SKIP_SECONDS",
         "ICP_CONVERGENCE_MAX_ROUNDS",
         "ICP_CONVERGENCE_ZERO_PROGRESS_ROUNDS",
         "ICP_CONVERGENCE_MAX_SECONDS",
@@ -362,13 +363,17 @@ def test_icp_convergence_and_timeout_settings_defaults_and_bounds(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     configured = Settings(_env_file=None)
     assert configured.icp_page_timeout_seconds == 45.0
-    assert configured.icp_warmup_concurrency == 8
+    assert configured.icp_warmup_concurrency == 16
+    assert configured.icp_recent_probe_skip_seconds == 900
     assert configured.icp_convergence_max_rounds == 15
     assert configured.icp_convergence_zero_progress_rounds == 3
     assert configured.icp_convergence_max_seconds == 1800.0
     assert configured.icp_route_wait_timeout_seconds == 120.0
+    assert Settings(_env_file=None, icp_recent_probe_skip_seconds=0).icp_recent_probe_skip_seconds == 0
 
     for bad_field, bad_val in (
+        ("icp_recent_probe_skip_seconds", -1),
+        ("icp_recent_probe_skip_seconds", 86401),
         ("icp_convergence_max_rounds", 0),
         ("icp_convergence_max_rounds", 51),
         ("icp_convergence_zero_progress_rounds", 0),

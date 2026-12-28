@@ -2129,6 +2129,79 @@ class Repository(ScanTelemetryRepository):
             node_id, error,
         )
 
+    async def record_proxy_pool_icp_failure(
+        self,
+        node_id: UUID,
+        *,
+        error: str,
+        hard_disconnect: bool = True,
+        failure_threshold: int | None = None,
+    ) -> asyncpg.Record | None:
+        """Persist a live ICP proxy hard-failure under the 5-state health machine.
+
+        Increments ``fail_count`` (and ``hard_fail_count`` when
+        ``hard_disconnect`` is true), clears stale ``latency_ms``, updates
+        ``last_error``, and transitions to ``dead`` (with ``disabled_at`` and
+        a ``proxy_dead_tombstones`` record) when ``hard_disconnect`` holds or
+        ``fail_count + 1 >= failure_threshold``; otherwise transitions to
+        ``error`` so the node detaches from ``active``/``degraded``.
+        """
+        threshold_arg = (
+            max(1, int(failure_threshold))
+            if failure_threshold is not None
+            else None
+        )
+        return await self.pool.fetchrow(
+            """WITH cfg AS (
+                 SELECT GREATEST(
+                          1,
+                          COALESCE(
+                            $4::int,
+                            (SELECT failure_threshold FROM proxy_pool_settings WHERE id=1),
+                            3
+                          )
+                        ) AS threshold
+               ), updated AS (
+                 UPDATE proxy_pool_nodes n
+                    SET fail_count = n.fail_count + 1,
+                        hard_fail_count = CASE
+                          WHEN $3 THEN n.hard_fail_count + 1
+                          ELSE n.hard_fail_count
+                        END,
+                        latency_ms = NULL,
+                        last_error = $2,
+                        status = CASE
+                          WHEN $3 OR (n.fail_count + 1 >= (SELECT threshold FROM cfg)) THEN 'dead'
+                          ELSE 'error'
+                        END,
+                        disabled_at = CASE
+                          WHEN $3 OR (n.fail_count + 1 >= (SELECT threshold FROM cfg))
+                            THEN COALESCE(n.disabled_at, now())
+                          ELSE NULL
+                        END
+                  WHERE n.id = $1
+                 RETURNING n.*
+               ), tombstone AS (
+                 INSERT INTO proxy_dead_tombstones(endpoint_key, cooldown_until)
+                 SELECT endpoint_key, now() + interval '15 minutes'
+                   FROM updated
+                  WHERE status = 'dead'
+                 ON CONFLICT(endpoint_key) DO UPDATE
+                    SET failures = proxy_dead_tombstones.failures + 1,
+                        last_failed_at = now(),
+                        cooldown_until = now() + CASE proxy_dead_tombstones.failures
+                          WHEN 1 THEN interval '1 hour'
+                          WHEN 2 THEN interval '6 hours'
+                          ELSE interval '6 hours'
+                        END
+               )
+               SELECT * FROM updated""",
+            node_id,
+            str(error or "")[:500],
+            bool(hard_disconnect),
+            threshold_arg,
+        )
+
     async def delete_proxy_pool_nodes(self, node_ids: list[UUID]) -> int:
         if not node_ids:
             return 0
