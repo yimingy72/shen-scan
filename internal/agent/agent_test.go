@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sync/semaphore"
 )
 
 func TestScanMasscan(t *testing.T) {
@@ -370,56 +372,119 @@ func TestReportingPermanentRejectionReleasesExecution(t *testing.T) {
 }
 
 func TestBufferedResultsDrainBeforeComplete(t *testing.T) {
-	var batchSizes []int
-	completeSeq := -99
-	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/batches"):
-			var request struct {
-				BatchSeq int           `json:"batch_seq"`
-				Items    []Observation `json:"items"`
+	newControl := func(t *testing.T) (*httptest.Server, *sync.Mutex, *[]int, *int) {
+		t.Helper()
+		var mu sync.Mutex
+		var batchSizes []int
+		completeSeq := -99
+		control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/batches"):
+				var request struct {
+					BatchSeq int           `json:"batch_seq"`
+					Items    []Observation `json:"items"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Error(err)
+				}
+				if request.BatchSeq == 0 {
+					time.Sleep(100 * time.Millisecond)
+				}
+				mu.Lock()
+				batchSizes = append(batchSizes, len(request.Items))
+				mu.Unlock()
+				fmt.Fprint(w, `{"accepted":true}`)
+			case strings.HasSuffix(r.URL.Path, "/complete"):
+				var request struct {
+					LastBatchSeq int `json:"last_batch_seq"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Error(err)
+				}
+				mu.Lock()
+				completeSeq = request.LastBatchSeq
+				mu.Unlock()
+				fmt.Fprint(w, `{"completed":true}`)
+			default:
+				http.NotFound(w, r)
 			}
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-				t.Error(err)
-			}
-			if request.BatchSeq == 0 {
-				time.Sleep(100 * time.Millisecond)
-			}
-			batchSizes = append(batchSizes, len(request.Items))
-			fmt.Fprint(w, `{"accepted":true}`)
-		case strings.HasSuffix(r.URL.Path, "/complete"):
-			var request struct {
-				LastBatchSeq int `json:"last_batch_seq"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-				t.Error(err)
-			}
-			completeSeq = request.LastBatchSeq
-			fmt.Fprint(w, `{"completed":true}`)
-		default:
-			http.NotFound(w, r)
+		}))
+		t.Cleanup(control.Close)
+		return control, &mu, &batchSizes, &completeSeq
+	}
+	t.Run("contiguous_drain", func(t *testing.T) {
+		control, mu, batchSizes, completeSeq := newControl(t)
+		a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "session", AllowPrivateTargets: true})
+		if err != nil {
+			t.Fatal(err)
 		}
-	}))
-	defer control.Close()
-	a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "session", AllowPrivateTargets: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.workerID = "worker"
-	a.client.workerToken = "worker-token"
-	endpoints := make([]Endpoint, maxBatchItems+50)
-	payload, _ := json.Marshal(servicePayload{Executor: "builtin", Endpoints: endpoints, TimeoutSeconds: 5})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := a.executeAndReport(ctx, Task{ID: "task", Type: "service", AttemptNo: 1, Payload: payload}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := fmt.Sprint(batchSizes), fmt.Sprint([]int{maxBatchItems, 50}); got != want {
-		t.Fatalf("buffered results were not drained in contiguous batches: got=%s want=%s", got, want)
-	}
-	if completeSeq != 1 {
-		t.Fatalf("complete raced buffered results: last_batch_seq=%d", completeSeq)
-	}
+		a.workerID = "worker"
+		a.client.workerToken = "worker-token"
+		a.flushInterval = 15 * time.Second
+		endpoints := make([]Endpoint, maxBatchItems+50)
+		for i := range endpoints {
+			// Distinct invalid IPs avoid collapsing all 2050 items into one empty-IP
+			// concurrency-4 bucket in runServiceLanes while still failing before dial.
+			endpoints[i] = Endpoint{IP: fmt.Sprintf("127.0.%d.%d", i/256, i%256)}
+		}
+		payload, _ := json.Marshal(servicePayload{Executor: "builtin", Endpoints: endpoints, TimeoutSeconds: 5})
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := a.executeAndReport(ctx, Task{ID: "task", Type: "service", AttemptNo: 1, Payload: payload}); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		gotSizes := append([]int(nil), *batchSizes...)
+		gotComplete := *completeSeq
+		mu.Unlock()
+		if got, wantStr := fmt.Sprint(gotSizes), fmt.Sprint([]int{maxBatchItems, 50}); got != wantStr {
+			t.Fatalf("buffered results were not drained in contiguous batches: got=%s want=%s", got, wantStr)
+		}
+		if gotComplete != 1 {
+			t.Fatalf("complete raced buffered results: last_batch_seq=%d want=1", gotComplete)
+		}
+	})
+	t.Run("buffered_results_beat_expired_ticker", func(t *testing.T) {
+		control, mu, batchSizes, completeSeq := newControl(t)
+		a, err := New(Config{ControlURL: control.URL, JoinToken: "join", InstanceID: "test", Hostname: "test", SessionID: "session", AllowPrivateTargets: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.workerID = "worker"
+		a.client.workerToken = "worker-token"
+		a.flushInterval = 15 * time.Millisecond
+		// Pre-buffer all 2050 observations so the first 2000 trigger BatchSeq=0
+		// (100ms sleep > flushInterval=15ms) and the remaining 50 sit ready in the
+		// channel while ticker.C expires, proving ready results drain contiguously.
+		results := make(chan queuedObservation, maxBatchItems+50)
+		execDone := make(chan error, 1)
+		budget := semaphore.NewWeighted(maxQueuedResultBytes)
+		obs := Observation{Kind: "service", IP: "127.0.0.1", Port: 0}
+		for i := 0; i < maxBatchItems+50; i++ {
+			if err := budget.Acquire(context.Background(), 64); err != nil {
+				t.Fatal(err)
+			}
+			a.uploadQueuedBytes.Add(64)
+			results <- queuedObservation{observation: obs, encodedBytes: 64}
+		}
+		close(results)
+		execDone <- nil
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := a.drainResults(ctx, Task{ID: "task", Type: "service", AttemptNo: 1}, results, execDone, budget); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		gotSizes := append([]int(nil), *batchSizes...)
+		gotComplete := *completeSeq
+		mu.Unlock()
+		if got, wantStr := fmt.Sprint(gotSizes), fmt.Sprint([]int{maxBatchItems, 50}); got != wantStr {
+			t.Fatalf("buffered results were split by expired ticker: got=%s want=%s", got, wantStr)
+		}
+		if gotComplete != 1 {
+			t.Fatalf("complete raced buffered results: last_batch_seq=%d want=1", gotComplete)
+		}
+	})
 }
 
 func TestTaskExecutionTimeout(t *testing.T) {

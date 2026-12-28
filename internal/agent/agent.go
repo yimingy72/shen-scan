@@ -119,6 +119,7 @@ type Agent struct {
 	ruleSetFlights        singleflight.Group
 	workerID              string
 	heartbeatEvery        time.Duration
+	flushInterval         time.Duration
 	drainState            atomic.Uint32
 	uploadQueuedBytes     atomic.Int64
 	idleHelpersReclaimed  atomic.Int64
@@ -865,9 +866,16 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 		execDone <- err
 	}()
 
+	return a.drainResults(ctx, task, results, execDone, resultBudget)
+}
+
+func (a *Agent) drainResults(ctx context.Context, task Task, results <-chan queuedObservation, execDone <-chan error, resultBudget *semaphore.Weighted) error {
 	flushInterval := time.Second
 	if task.Type == "port" {
 		flushInterval = 100 * time.Millisecond
+	}
+	if a.flushInterval > 0 {
+		flushInterval = a.flushInterval
 	}
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
@@ -890,6 +898,11 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 				}
 				batch = batch[:0]
 				batchBytes = 2
+				ticker.Reset(flushInterval)
+				select {
+				case <-ticker.C:
+				default:
+				}
 				return nil
 			} else if invalidReport(err) {
 				raw, _ := json.Marshal(items)
@@ -906,40 +919,52 @@ func (a *Agent) executeAndReport(ctx context.Context, task Task) error {
 	}
 	var execErr error
 	for results != nil {
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil {
 			return context.Cause(ctx)
-		case queued, ok := <-results:
-			if !ok {
-				results = nil
-				execErr = <-execDone
+		}
+		var queued queuedObservation
+		var ok bool
+		// Drain buffered results before acting on a concurrent periodic flush tick
+		// so bursts aren't split into tiny partial batches after a slow upload.
+		select {
+		case queued, ok = <-results:
+		default:
+			select {
+			case <-ctx.Done():
+				return context.Cause(ctx)
+			case queued, ok = <-results:
+			case <-ticker.C:
+				if err := flush(); err != nil {
+					return err
+				}
 				continue
 			}
-			a.uploadQueuedBytes.Add(-int64(queued.encodedBytes))
-			resultBudget.Release(int64(queued.encodedBytes))
-			delimiterBytes := 0
-			if len(batch) > 0 {
-				delimiterBytes = 1
-			}
-			if batchBytes+delimiterBytes+queued.encodedBytes > maxBatchBytes-4096 || len(batch) >= maxBatchItems {
-				if err := flush(); err != nil {
-					return err
-				}
-				delimiterBytes = 0
-			}
-			batch = append(batch, queued.observation)
-			batchBytes += delimiterBytes + queued.encodedBytes
-			if len(batch) >= maxBatchItems || task.Type == "poc" || queued.committed != nil {
-				if err := flush(); err != nil {
-					return err
-				}
-				if queued.committed != nil {
-					close(queued.committed)
-				}
-			}
-		case <-ticker.C:
+		}
+		if !ok {
+			results = nil
+			execErr = <-execDone
+			continue
+		}
+		a.uploadQueuedBytes.Add(-int64(queued.encodedBytes))
+		resultBudget.Release(int64(queued.encodedBytes))
+		delimiterBytes := 0
+		if len(batch) > 0 {
+			delimiterBytes = 1
+		}
+		if batchBytes+delimiterBytes+queued.encodedBytes > maxBatchBytes-4096 || len(batch) >= maxBatchItems {
 			if err := flush(); err != nil {
 				return err
+			}
+			delimiterBytes = 0
+		}
+		batch = append(batch, queued.observation)
+		batchBytes += delimiterBytes + queued.encodedBytes
+		if len(batch) >= maxBatchItems || task.Type == "poc" || queued.committed != nil {
+			if err := flush(); err != nil {
+				return err
+			}
+			if queued.committed != nil {
+				close(queued.committed)
 			}
 		}
 	}
