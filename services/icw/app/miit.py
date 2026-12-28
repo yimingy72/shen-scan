@@ -212,6 +212,9 @@ ICP_PAGE_FAILURE_COOLDOWN_MAX_SECONDS = 60.0
 _WARMUP_ACTIVATE_ON_FAILURE: ContextVar[bool] = ContextVar(
     "icp_warmup_activate_on_failure", default=True
 )
+_WARMUP_LANE_WARMED: ContextVar[bool] = ContextVar(
+    "icp_warmup_lane_warmed", default=False
+)
 
 class IcpPageError(RuntimeError):
     """An ICP page request failed.
@@ -1171,19 +1174,6 @@ class _IcpProxyPoolScheduler:
             self.changed.set()
             return True
 
-    def apply_route_guard_nowait(self, route: str, guard_seconds: float) -> None:
-        """Synchronously set a short post-warmup spacing guard on ``route``."""
-        guard = max(0.0, float(guard_seconds or 0.0))
-        if guard <= 0:
-            return
-        now = _loop_time()
-        for index, value in enumerate(self.routes):
-            if value == route:
-                budget = self.budget_indices[index]
-                self.next_request_at[budget] = max(
-                    self.next_request_at[budget], now + guard
-                )
-
     async def apply_egress_guard(
         self, index: int | None, guard_seconds: float,
     ) -> None:
@@ -1844,6 +1834,16 @@ class _IcpProxyPoolScheduler:
                                 )
                                 self.changed.clear()
                     if not recovery and not sweep and not mixed_probe_lanes and delay <= 0:
+                        ready_rate_isolated = [
+                            b for b in active_egresses
+                            if b in self.rate_limit_isolated
+                            and max(self.cooldown_until[b], self.next_request_at[b]) <= now
+                        ]
+                        if self.live_active_lanes == 0 and ready_rate_isolated:
+                            budget = ready_rate_isolated[0]
+                            self.rate_limit_isolated.discard(budget)
+                            self.rate_limit_strikes[budget] = 0
+                            continue
                         wait_for = min(
                             (
                                 ready_at - now
@@ -1859,11 +1859,45 @@ class _IcpProxyPoolScheduler:
                             ),
                             default=None,
                         )
-                        if wait_for is None:
-                            await self.condition.wait()
-                            continue
-                        delay = wait_for
-                        self.changed.clear()
+                        if wait_for is None and self.live_active_lanes == 0:
+                            ready_page_isolated = [
+                                b for b in active_egresses
+                                if b in self.page_failure_isolated
+                                and max(self.cooldown_until[b], self.next_request_at[b]) <= now
+                            ]
+                            if ready_page_isolated:
+                                if self.probe_available:
+                                    if self._begin_recovery_sweep():
+                                        target_budgets = set(ready_page_isolated)
+                                        seen_budgets: set[int] = set()
+                                        for idx, b in enumerate(self.budget_indices):
+                                            if b in target_budgets and b not in seen_budgets:
+                                                seen_budgets.add(b)
+                                                mixed_probe_lanes.append(idx)
+                                    else:
+                                        await self.condition.wait()
+                                        continue
+                                else:
+                                    budget = ready_page_isolated[0]
+                                    self.page_failure_isolated.discard(budget)
+                                    self.health[budget].consecutive_page_failures = 0
+                                    self.health[budget].state = "suspect"
+                                    continue
+                            else:
+                                wait_for = min(
+                                    (
+                                        max(self.cooldown_until[b], self.next_request_at[b]) - now
+                                        for b in active_egresses
+                                        if b in self.rate_limit_isolated or b in self.page_failure_isolated
+                                    ),
+                                    default=None,
+                                )
+                        if not mixed_probe_lanes:
+                            if wait_for is None:
+                                await self.condition.wait()
+                                continue
+                            delay = max(0.0, wait_for)
+                            self.changed.clear()
             if mixed_probe_lanes:
                 probed_budgets = {self.budget_indices[idx] for idx in mixed_probe_lanes}
                 try:
@@ -2214,6 +2248,7 @@ async def _warmup_ready_proxies(
         session_key = _proxy_session_key(proxy, 0, lane)
         started = asyncio.get_running_loop().time()
         succeeded = False
+        warmed_fresh = False
         try:
             async with asyncio.timeout(ICP_WARMUP_TIMEOUT_SECONDS):
                 response = await client.post(
@@ -2247,6 +2282,7 @@ async def _warmup_ready_proxies(
                 summary["reused"] += 1
             else:
                 summary["warmed"] += 1
+                warmed_fresh = True
             log.info("icp_warmup_entry=%s", json.dumps({
                 "run_id": str(run_id) if run_id else None,
                 "ok": True,
@@ -2270,7 +2306,11 @@ async def _warmup_ready_proxies(
             }, ensure_ascii=False))
         finally:
             if succeeded or activate_on_failure:
-                await notify(lane_index)
+                warmed_tok = _WARMUP_LANE_WARMED.set(warmed_fresh)
+                try:
+                    await notify(lane_index)
+                finally:
+                    _WARMUP_LANE_WARMED.reset(warmed_tok)
 
     async def warm_proxy(proxy: str) -> None:
         # One page lease per egress: warm its lanes sequentially.
@@ -3659,6 +3699,7 @@ async def _collect_icp_from_queue(
             seen_names: set[str] = set()
             warmup_task: asyncio.Task | None = None
             activation_changed = asyncio.Event()
+            activation_has_work: Callable[[], bool] = lambda: True
             pending_names: set[str] = set()
             queued_at: dict[str, float] = {}
             company_avoid_egresses: dict[str, set[int]] = {}
@@ -3673,7 +3714,7 @@ async def _collect_icp_from_queue(
                 ensure_warmup()
 
             async def run_warmup() -> None:
-                nonlocal request_runtime_refresh
+                nonlocal request_runtime_refresh, activation_has_work
                 tested: set[str] = set(recent_probe_routes)
                 activation_running: set[str] = set()
                 probe_passed_routes: set[str] = set()
@@ -3753,6 +3794,22 @@ async def _collect_icp_from_queue(
                         or is_activation_exhausted(key, _loop_time())
                         or not proxy_pool_scheduler.is_live_route(route)
                     )
+
+                def _has_pending_activation() -> bool:
+                    if tasks or activation_running:
+                        return True
+                    now = _loop_time()
+                    return any(
+                        not activation_terminal(route)
+                        or (
+                            route not in tested
+                            and route not in activation_blocked
+                            and activation_next_at.get(activation_key(route), 0.0) > now
+                        )
+                        for route in route_proxies
+                    )
+
+                activation_has_work = _has_pending_activation
 
                 def note_activation_failure(
                     route: str,
@@ -4010,7 +4067,7 @@ async def _collect_icp_from_queue(
                             or not proxy_pool_scheduler.is_live_route(route)
                         ):
                             return
-                        warmup_summary: dict[str, Any] | None = None
+                        ready_activated = False
                         if ICP_WARMUP_ENABLED:
                             # New/readded/scope-changed entries only become
                             # selectable through warmup completion. Initial
@@ -4024,10 +4081,15 @@ async def _collect_icp_from_queue(
                                 ]
 
                                 async def ready(index, indices=indices, token=token):
+                                    nonlocal ready_activated
                                     if index < len(indices):
+                                        guard = _first_query_guard_seconds() if _WARMUP_LANE_WARMED.get() else 0.0
                                         if await proxy_pool_scheduler.activate_route(
-                                            route, token
+                                            route,
+                                            token,
+                                            guard_seconds=guard,
                                         ):
+                                            ready_activated = True
                                             healthy_activated_routes.add(route)
                                             slot_event.set()
 
@@ -4103,20 +4165,9 @@ async def _collect_icp_from_queue(
                             or not proxy_pool_scheduler.is_live_route(route)
                         ):
                             return
-                        guard_seconds = (
-                            _first_query_guard_seconds()
-                            if isinstance(warmup_summary, dict)
-                            and int(warmup_summary.get("warmed") or 0) > 0
-                            else 0.0
-                        )
-                        if guard_seconds > 0:
-                            proxy_pool_scheduler.apply_route_guard_nowait(
-                                route, guard_seconds
-                            )
-                        if not await proxy_pool_scheduler.activate_route(
-                            route, token, guard_seconds=guard_seconds
-                        ):
-                            return
+                        if not ready_activated:
+                            if not await proxy_pool_scheduler.activate_route(route, token):
+                                return
                         healthy_activated_routes.add(route)
                         deferred_fallback_routes.pop(route, None)
                         slot_event.set()
@@ -4217,10 +4268,8 @@ async def _collect_icp_from_queue(
                                     continue
                             if (
                                 demand
-                                and not proxy_pool_scheduler.live_active_lanes
+                                and not proxy_pool_scheduler.active_lanes
                                 and proxy_pool_scheduler.active == 0
-                                and not proxy_pool_scheduler.rate_limit_isolated
-                                and not proxy_pool_scheduler.page_failure_isolated
                                 and all(activation_terminal(route) for route in route_proxies)
                             ):
                                 terminal_count = sum(
@@ -4228,6 +4277,8 @@ async def _collect_icp_from_queue(
                                     if activation_terminal(route)
                                 )
                                 raise IcpEgressUnavailable(f"ICP 已重新探测 {terminal_count} 个出口，均不可用；未发送查询")
+                            if not _has_pending_activation():
+                                slot_event.set()
                             next_retry = min(
                                 (
                                     at - now
@@ -4264,6 +4315,7 @@ async def _collect_icp_from_queue(
                             wake.cancel()
                             await asyncio.gather(wake, return_exceptions=True)
                 finally:
+                    activation_has_work = lambda: False
                     proxy_pool_scheduler.activate_reserve = None
                     proxy_pool_scheduler.on_idle = None
                     slot_event.set()
@@ -4319,28 +4371,31 @@ async def _collect_icp_from_queue(
                                     break
                                 with _icp_phase(run_id, "cooldown_wait", company=name):
                                     await asyncio.sleep(remaining)
-                            while (
-                                scheduler_is_pool
-                                and proxy_pool_scheduler.wait_for_activation
-                                and len(proxy_pool_scheduler.routes) > 0
-                                and proxy_pool_scheduler.active_lanes < len(proxy_pool_scheduler.routes)
-                                and (
+                            def _should_slot_wait() -> bool:
+                                if not (
+                                    scheduler_is_pool
+                                    and proxy_pool_scheduler.wait_for_activation
+                                    and len(proxy_pool_scheduler.routes) > 0
+                                    and proxy_pool_scheduler.active_lanes < len(proxy_pool_scheduler.routes)
+                                ):
+                                    return False
+                                if warmup_task is not None and warmup_task.done():
+                                    return False
+                                if (
+                                    proxy_pool_scheduler.rate_limit_isolated
+                                    or proxy_pool_scheduler.page_failure_isolated
+                                ):
+                                    return False
+                                if proxy_pool_scheduler.active_lanes > 0 and not activation_has_work():
+                                    return False
+                                return (
                                     proxy_pool_scheduler.live_active_lanes == 0
                                     or in_flight_companies >= proxy_pool_scheduler.live_active_lanes
                                 )
-                            ):
-                                if warmup_task is not None and warmup_task.done():
-                                    break
+
+                            while _should_slot_wait():
                                 slot_event.clear()
-                                if (
-                                    not proxy_pool_scheduler.wait_for_activation
-                                    or (
-                                        proxy_pool_scheduler.live_active_lanes > 0
-                                        and in_flight_companies < proxy_pool_scheduler.live_active_lanes
-                                    )
-                                    or proxy_pool_scheduler.active_lanes >= len(proxy_pool_scheduler.routes)
-                                    or (warmup_task is not None and warmup_task.done())
-                                ):
+                                if not _should_slot_wait():
                                     break
                                 with _icp_phase(run_id, "slot_wait", company=name):
                                     await slot_event.wait()
