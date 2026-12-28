@@ -9,11 +9,12 @@ API 前缀为 `/api`，请求及响应使用 JSON（SSE 实时流除外）。除
 | `GET /api/health` | 控制面及数据库健康 |
 | `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`POST /api/auth/change-password` | 管理员账号密码登录、注销、会话检查与改密（改密使其他会话失效） |
 | `GET /api/scheduler/status` | HTTP共享许可额度、阶段队列和未来批次调优信息 |
-| `POST /api/runs` | 创建扫描任务 |
+| `POST /api/runs` | 创建扫描任务（支持 `poc_dispatch_mode: "fingerprint" \| "direct"`） |
 | `GET /api/runs?summary=true` | 列表摘要，仅含前 2 条输入和真实 `input_count` |
 | `GET /api/runs/{id}` | 完整任务与原始输入 |
-| `GET /api/runs/{id}/poc-policy` | 冻结的 PoC 选择策略、显式规则 ID、选中规则和逐条 `decisions`（用途、风险、来源、去重/冲突原因） |
-| `GET /api/runs/{id}/export?format=csv&kind=targets` | 全量结果快照导出；format为csv/json，kind为targets/ports/http/findings |
+| `GET /api/runs/{id}/poc-policy` | 冻结的 `poc_dispatch_mode`、PoC 选择策略、显式规则 ID、选中规则和逐条 `decisions`（用途、风险、来源、去重/冲突原因） |
+| `GET /api/runs/{id}/export?format=csv&kind=targets` | 全量结果快照导出；`format` 为 `csv`/`json`（`kind=findings` 另支持 `markdown`/`md`），`kind` 为 `targets`/`ports`/`http`/`findings` |
+| `GET /api/runs/{id}/findings/export?format=json` | 漏洞发现结果导出；支持 `format=json\|csv\|markdown`（默认 `json`），内置 CSV 防公式注入与 Markdown 脱敏汇总报告 |
 | `DELETE /api/runs/{id}` | 管理员显式删除终态任务及关联结果，有活跃或未确认停止执行时拒绝 |
 | `GET /api/storage/status` | 数据库大小、表估算体量及采样时点；缓存60秒，磁盘剩余未知 |
 | `POST /api/runs/{id}/pause` | 暂停 |
@@ -25,27 +26,36 @@ API 前缀为 `/api`，请求及响应使用 JSON（SSE 实时流除外）。除
 | `GET /api/observations/{id}` | 完整已存储的观测与报文 |
 | `GET /api/observations/{id}/screenshot` | 鉴权 PNG 首屏图；`thumbnail=true` 返回缩略图 |
 | `GET /api/runs/{id}/findings` | PoC 结果；`status=matched/not_matched/error/all`、`purpose=discovery/verification/check`、`severity`、`q`、分页 |
-| `GET /api/library` | 可执行规则列表；`kind=http/port/poc`、`purpose=discovery/verification/check`、`purpose_class=fingerprint/vulnerability/mixed/unknown/invalid`、`q`、`enabled`、`engine`、`source_id`、分页 |
+| `GET /api/library` | 可执行规则列表；`kind=http/port/poc`、`purpose=discovery/verification/check`、`purpose_class=fingerprint/vulnerability/mixed/unknown/invalid`、`execution_profile`、`q`、`enabled`、`engine`、`source_id`、分页 |
+| `GET /api/library/http-fingerprints` | HTTP 指纹去重目录分页；支持 `dedup=unique\|duplicate\|similar\|deduped`（工作台默认 `unique`）、`execution_mode=passive-ir\|active\|wappalyzer\|catalog-only`、`local_state=modified\|custom\|retired`、`source_id`、`engine`、`capability`、`enabled`、`q` |
+| `GET /api/library/http-fingerprints/{id}` | 只读/来源管理 HTTP 指纹详情 |
+| `GET /api/library/overview` | 全链路去重漏斗、4 协议 PoC 启用统计、来源卡片与 `go-fastpath-v1` 原生探测能力概览 |
 | `GET /api/library/{id}` | 完整规则定义 |
 | `POST /api/library` | 创建规则 |
 | `PUT /api/library/{id}` | 修改规则，必须携带 `expected_revision` |
 | `PATCH /api/library/{id}` | 启停，提交 `enabled` 与 `expected_revision` |
+| `POST /api/library/{id}/reset` | 将本地修改的来源规则一键还原至上游最新状态 |
 | `DELETE /api/library/{id}?expected_revision=N` | 持久删除内置或自定义规则 |
 | `POST /api/library/delete` | 原子批量删除，`items:[{id,expected_revision}]`，返回 `deleted_count` |
+| `POST /api/library/batch-enable` | 批量启停已入库规则 |
 | `GET /api/library/products` | 可绑定产品名称，返回 `{items:[string]}` |
 | `POST /api/library/import` | 原子导入 JSON / Nuclei YAML，默认禁用 |
+| `POST /api/library/nuclei/validate` | 自定义 Nuclei YAML 干跑实时安全校验，返回通道兼容、建议产品绑定与风险标志 |
 | `GET /api/library/sources` | 固定官方源状态、版本、统计和排除样例 |
+| `POST /api/library/sources/sync-all` | 一键异步同步指纹与模板源；可选 `scope:"all"\|"http"`（默认 `"all"` 覆盖 `fingers`/`wappalyzer`/`nuclei-templates`）或 `source_ids` |
+| `GET /api/library/sync-status`、`GET /api/library/sync-jobs/{id}` | 查询异步同步状态与单个同步作业分源阶段进度 |
 | `GET /api/library/fingerprint-bundles` | fingers默认包、源版本和实际加载统计 |
 | `GET /api/library/fingerprint-bundles/{digest}` | 下载固定摘要的完整被动执行包 |
 | `POST /api/library/sources/{id}/update` | 后台检查并原子更新一个官方源 |
 | `GET /api/library/sources/{id}/license` | 来源许可证全文和成功版本 |
-| `GET /api/library/sources/{id}/catalog` | 上游原库分页；支持 `revision/kind/purpose/purpose_class/engine/enabled/runtime/q` |
+| `GET /api/library/sources/{id}/catalog` | 上游原库分页；支持 `revision/kind/exclude_kind/purpose/purpose_class/engine/enabled/runtime/compatible/execution_profile/product/q` |
+| `POST /api/library/sources/{id}/catalog/promote` | 将上游兼容 PoC 模板单条或批量（1–100 条）审核晋升入库（支持 `skip_existing`/`update_existing`/`enable`/`applies_to`） |
 | `GET /api/library/sources/{id}/catalog/{ruleID}` | 上游完整 Rule、原始模板和 metadata |
 | `GET /api/library/sources/{id}/files` | revision 文件分页，返回 path / SHA-256 / size / is_template |
 | `GET /api/library/sources/{id}/files/raw?path=...` | 原始文件字节；可带 `revision` |
 | `GET /api/library/sources/{id}/export` | 流式导出 revision ZIP；可带 `revision` |
 | `GET /api/library/export?kind=http` | 导出完整规则 JSON；支持与列表相同的 `purpose` 等筛选 |
-| `GET /api/workers` | Worker、指标、当前任务及 `maintenance/session_id` |
+| `GET /api/workers` | Worker、指标、当前任务、`maintenance/session_id` 及 `nuclei_ready` / `nuclei_version` |
 | `POST /api/workers/{id}/maintenance` | 独立维护开关，阻止新认领，不停止当前任务或变更云容量 |
 | `GET /api/worker-pool` | 节点池状态及配置版本 |
 | `PATCH /api/worker-pool` | 设置目标数量、启停池，需提供 `expected_generation` |
@@ -74,7 +84,7 @@ HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason
 
 ## 任务导出与清理
 
-结果导出沿用列表的有效观测与独立阳性凭证语义，在一个只读数据库快照内读取全部分页。JSON 的 `target_quality` 保存全部目标质量，`items` 保存所选结果；CSV 的 `record_type` 区分质量行与结果行，`details_json` 保存结构化摘要。`complete:true` / `export_complete:true` 仅表示导出文件生成完整，扫描质量看目标的 `port_coverage`、状态和错误。导出不含原始 HTTP 报文、截图字节或凭据。生成失败不返回成功附件。
+结果导出沿用列表的有效观测与独立阳性凭证语义，在一个只读数据库快照（`RepeatableRead` + `ReadOnly`）内读取全部分页。JSON 的 `target_quality` 保存全部目标质量，`items` 保存所选结果；CSV 的 `record_type` 区分质量行与结果行，`details_json` 保存结构化摘要，且所有单元格通过 `safeExportCSVCell` 拦截 `= + - @ \t \r`（含前导空白或 BOM）防止表格公式注入。`GET /api/runs/{id}/findings/export`（及 `/export?kind=findings`）支持 `format=json|csv|markdown`（`md` 自动归一化为 `markdown`），Markdown 报告按去重后的命中项汇总严重级别计数并自动脱敏本地回环代理（`127.0.0.1:<port>`）、HTTP URL 查询凭据与常见敏感赋值字段。`complete:true` / `export_complete:true` 仅表示导出文件生成完整，扫描质量看目标的 `port_coverage`、状态和错误。导出不含原始 HTTP 报文、截图字节或凭据。生成失败不返回成功附件。
 
 删除请求体为空。`completed/partial/failed/cancelled` 且所有关联执行已停止才允许删除；`paused`、queued/leased 工作、有效许可或任何未释放配额返回409。成功返回 `{"deleted":true,"run_id":"..."}`；不存在返回404。共享规则库和指纹包保留。删除不会立即压缩数据库文件，也没有默认自动保留期。复制任务通过读取完整 `GET /api/runs/{id}` 后新建实现，不修改或重启原run。
 
@@ -105,30 +115,36 @@ HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason
 | `/api/icw/queries`、`/api/icw/queries/{id}` | `POST` / `GET` | 同步执行企业查询及获取完整企业投资/ICP 结果快照（含事件游标） |
 | `/api/icw/subdomain-runs`、`/api/icw/subdomain-runs/{id}`、`.../cancel` | `GET` / `POST` / `DELETE` | 创建（手动域名或 `source_run_ids`，上限 200 主域名）、查询、取消与删除子域名任务 |
 | `/api/icw/subdomain-runs/{id}/results`、`.../sources`、`.../progress`、`.../events` | `GET` | 子域名分页结果（支持 `view=all\|web\|wildcard`、`http_alive=all\|alive\|dead`、`source`、`after_id`）、分源执行明细、阶段进度与 SSE 流（`result` / `progress` / `done` / `error`） |
-| `/api/icw/proxy-pool`、`/api/icw/proxy-pool/summary`、`/api/icw/proxy-pool/manual`、`/api/icw/proxy-pool/{id}`、`.../batch-delete`、`.../cleanup` | `GET` / `POST` / `PATCH` / `DELETE` | 通用自动代理池列表筛选（`status`/`source`/`protocol`/`region`/`capability`/`keyword`）、全池健康汇总（`icp_ok`/`tyc_ok`/`cn_ok`/`global_ok` 等）、手动入池、人工准入审批（`PATCH` `approved`）与清理 |
+| `/api/icw/proxy-pool`、`/api/icw/proxy-pool/summary`、`/api/icw/proxy-pool/manual`、`/api/icw/proxy-pool/{id}`、`.../batch-delete`、`.../cleanup` | `GET` / `POST` / `PATCH` / `DELETE` | 通用自动代理池列表筛选（`status`/`source`/`protocol`/`region`/`capability`/`keyword`）、全池健康汇总（含 5 态分态计数与 `icp_ok`/`tyc_ok`/`cn_ok`/`global_ok`）、手动入池、人工准入审批（`PATCH` `approved`）与一键清理（`scope=dead\|unhealthy`） |
 | `/api/icw/proxy-pool/probe`、`/api/icw/proxy-pool/probe-all`、`/api/icw/proxy-pool/probe-status` | `POST` / `GET` | 通用代理池同步测活，以及全池后台异步测活（`probe-all` 或 `/probe` 传 `async_mode=true`/`probe_all=true` 返回 `202` + 单例防重入）与进度轮询 |
 | `/api/icw/proxy-pool/queries`、`.../queries/{id}/run`、`/api/icw/proxy-pool/hunter/balance`、`/api/icw/proxy-pool/settings` | `GET` / `POST` / `PUT` / `DELETE` | Hunter 代理采集语法管理与运行、积分余额查询及代理池运行时设置（含 `allow_direct_bootstrap`、`hunter_egress_mode`、`hunter_source_daily_max_points`） |
 | `/api/icw/proxy-sources`、`.../refresh-all`、`.../{id}/refresh`、`/api/icw/proxy-source-runs` | `GET` / `PATCH` / `POST` | 代理开源聚合源启停/刷新周期配置、全量或单源人工刷新（绕过退避冷却）及采集运行历史（终态含 `blocked` 与 `skipped_reasons`） |
-| `/api/icw/settings`、`/api/icw/settings/manual-proxies/*`（含 `probe-all`、`probe-status`）、`/api/icw/settings/subdomain-api` | `GET` / `POST` / `PUT` / `DELETE` | 代理与子域名 API 设置概览、ICP/天眼查手动代理增删改/批量导入/启停/单节点测活及后台异步全量测活与进度轮询 |
+| `/api/icw/settings`、`/api/icw/settings/manual-proxies/*`（含 `cleanup`、`probe-all`、`probe-status`）、`/api/icw/settings/subdomain-api` | `GET` / `POST` / `PUT` / `DELETE` | 代理与子域名 API 设置概览、ICP/天眼查手动代理增删改/批量导入/启停/单节点测活、一键清理（`scope=dead\|unhealthy`）及后台异步全量测活与进度轮询 |
 | `/api/icw/settings/subdomain-sources`、`.../{id}`、`.../{id}/credentials`、`.../{id}/test`、`.../test-batch` | `GET` / `PATCH` / `DELETE` / `POST` | 37 源子域名配置中心：列表、按 `If-Match` 乐观锁更新 `enabled`/`proxy_mode`/`credentials`、清空凭据及单源/批量连通性与凭据测试 |
 
-### v2.3.0 代理池汇总、全量异步测活与采集终态契约
+### v2.4.0 代理池 5 态健康状态机、一键清理与汇总契约
 
-1. **全池健康汇总（`GET /api/icw/proxy-pool/summary`）**：
+1. **5 态健康状态机与预算放行（迁移 `059_proxy_pool_health_statuses.sql`）**：
+   - 自动代理池节点状态扩展为 **`active` | `degraded` | `error` | `probing` | `dead`**（同步修复历史全能力失败但仍标记 `active` 的僵尸节点，并按失败次数转入 `dead`/`error` 与写入 `proxy_dead_tombstones` 冷却墓碑）。
+   - `claim_icp_budget` 与 [`ymicp_icp_budget.py`](../services/ymicp/ymicp_icp_budget.py) 放行 `active` 与 `degraded` 节点参与 ICP 全局并发容量核算与请求执行；主表按健康优先级排序并直显「无可用能力」标签与报错摘要。
+2. **全池健康汇总（`GET /api/icw/proxy-pool/summary`）**：
    - 返回 `ProxyPoolSummaryResponse`，聚合自动池与手动入口实时可用容量：
      - 汇总计数：`total`、`routable`、`ready`、`cooling`、`probing`、`dead`、`disabled`、`icp_ok`、`cn_ok`、`tyc_ok`、`global_ok`；
-     - 分组明细：`manual_total`、`manual_ready`、`manual_icp_ok`、`manual_tyc_ok` 与 `pool_total`、`pool_active`、`pool_icp_ok`、`pool_tyc_ok`（同步在 `GET /api/icw/overview` 的 `proxies` 对象提供 `icp_ready`、`tyc_ready`、`cn_ready`、`global_ready` 及上述分组计数）。
-2. **后台异步全量测活与进度轮询**：
+     - 分组明细：`manual_total`、`manual_ready`、`manual_icp_ok`、`manual_tyc_ok` 与 `pool_total`、`pool_active`、`pool_degraded`、`pool_error`、`pool_dead`、`pool_probing`、`pool_icp_ok`、`pool_tyc_ok`（同步在 `GET /api/icw/overview` 的 `proxies` 对象提供 `icp_ready`、`tyc_ready`、`cn_ready`、`global_ready` 及上述分组计数）。
+3. **一键清理失效节点（`POST /api/icw/proxy-pool/cleanup` 与 `POST /api/icw/settings/manual-proxies/cleanup`）**：
+   - **自动代理池（`POST /api/icw/proxy-pool/cleanup`）**：请求体 `{ids?, days?, scope}`，返回 `{"deleted": N}`。未传 `ids` 时按 `scope` 清理：`scope="unhealthy"`（默认）清理 `dead`/`error` 及已完成探测但 `global_ok`/`icp_ok`/`tyc_ok` 均不可用的无能力节点；`scope="dead"` 仅清理 `dead` 节点（`days` 默认取 `proxy_pool_settings.cleanup_days`，支持传 `0` 立即清理）。
+   - **手动代理（`POST /api/icw/settings/manual-proxies/cleanup`）**：请求体 `{scope}`（`"dead"` 默认，或 `"unhealthy"` 含 `dead` 与 `error`），无需勾选即可一键清理，返回 `{"deleted": N}`。
+4. **后台异步全量测活与进度轮询**：
    - **自动代理池**：`POST /api/icw/proxy-pool/probe-all`（可选筛选体 `ids`/`node_ids`、`status`、`source`、`protocol`、`region`、`capability`、`keyword`/`q`、`include_dead`）或 `POST /api/icw/proxy-pool/probe` 传入 `async_mode: true` / `probe_all: true`，均返回 HTTP **`202`** 与 `ProxyProbeStatusResponse`；状态查询调用 `GET /api/icw/proxy-pool/probe-status`。未传 `async_mode` 且 `probe_all=false` 时，`POST /api/icw/proxy-pool/probe` 保持同步返回 `ProxyPoolProbeResponse`（触发全局冷却时返回 `429`）。
    - **手动代理**：`POST /api/icw/settings/manual-proxies/probe-all`（可选筛选体 `ids`、`status`、`protocol`、`keyword`/`q`）返回 HTTP **`202`**；状态查询调用 `GET /api/icw/settings/manual-proxies/probe-status`。
    - **单例防重入与状态结构（`ProxyProbeStatusResponse`）**：同一 `scope`（`"pool"` 或 `"manual"`）同时只运行一个后台作业；若已有作业在运行，新触发请求直接返回当前作业快照并置 `already_running: true`。响应包含 `job_id`、`scope`、`status`（`idle | running | succeeded | failed | cancelled`）、`running`、`already_running`、`total`、`done`、`healthy`、`ok`、`failed`、`skipped`、`limited`、`started_at`、`finished_at`、`message`、`filters`。服务优雅关闭时将取消在途作业并收敛为 `cancelled`。
-3. **代理池运行时设置扩展（`GET/PUT /api/icw/proxy-pool/settings`）**：
+5. **代理池运行时设置扩展（`GET/PUT /api/icw/proxy-pool/settings`）**：
    - 新增 3 个持久化字段（对应迁移 `058_proxy_pool_runtime_options.sql`）：
      - `allow_direct_bootstrap`（`boolean`，默认 `true`）：当自动/手动全球代理池为空时，是否允许对内置白名单 HTTPS 镜像（`follow_redirects=False`）直连冷启动拉取；
      - `hunter_egress_mode`（`"proxy" | "direct"`，默认 `"proxy"`）：Hunter 采集请求走已验证国内代理或服务器直连；
      - `hunter_source_daily_max_points`（`integer`，`0..500`，默认 `0`）：Hunter 渠道每日采集积分预算上限（`0` 表示禁用渠道消耗积分）。
    - 当数据库中 `hunter_egress_mode` 或 `hunter_source_daily_max_points` 为 `NULL` 时，自动回退至进程环境变量默认值。
-4. **代理来源采集终态 `blocked` 与可读 `skipped_reasons`**：
+6. **代理来源采集终态 `blocked` 与可读 `skipped_reasons`**：
    - `GET /api/icw/proxy-source-runs`、`GET /api/icw/proxy-source-runs/{id}` 与 `GET /api/icw/proxy-sources` 新增 `blocked` 状态及结构化跳过原因：
      - 常见 `skipped_reasons` 码：`automatic_budget_disabled`、`no_enabled_queries`、`source_cooldown`、`source_disabled`、`daily_budget_exhausted`、`no_hunter_key`、`query_not_due`、`blocked_or_rate_limited`、`bootstrap_direct_disabled`；
      - 运行与来源视图同步提供可读中文 `reason_message` / `status_note` 及实际出口 `egress_used`（`proxy_pool` / `direct_bootstrap`）；人工通过 `POST /api/icw/proxy-sources/refresh-all` 或 `.../{id}/refresh` 触发（`trigger="manual"`）时绕过源退避冷却。
@@ -147,7 +163,9 @@ HTTP 列表的 `http_progress` 仅投影已接受的 `complete` 与 `stop_reason
 
 独立 HTTP 选项使用 `supports_web_scan_options:true` 能力门槛；辅助工具需声明 `independent-web-options-v1`。浏览器子任务为 `type=http, phase=browser`，必须携带固定父观察记录、接受 attempt 和完成凭证，JS/DOM 与截图状态分别返回。Worker `spec` 增加 `browser_ready/browser_version/browser_unavailable_reason`，数值 metrics 增加 `browser_ready/browser_processes/browser_rss_mib/browser_cpu_percent`。浏览器 RSS 包括子进程，可能重复统计共享页。
 
-Agent 以引导令牌调用 `POST /api/workers/register`，获得独立会话令牌。随后通过 heartbeat、claim、renew、batches、complete、release 接口工作。
+Agent 以引导令牌调用 `POST /api/workers/register`，获得独立会话令牌。注册与 `POST /api/workers/heartbeat` 均上报 `nuclei_status`（`nuclei_ready`、`nuclei_version`），控制面投影至 `GET /api/workers`。随后通过 heartbeat、claim、renew、batches、complete、release 接口工作。
+
+Agent 侧 Nuclei 4 协议安全隔离通道均在本地受控边界内执行：HTTP（`http-basic-v1`）通过 `scopeProxy` 限域代理并经 `http_permit` / `local-fetch-v1` 计费；TCP（`tcp-basic-v1`）与 SSL（`ssl-basic-v1`）通过 [`startTCPScopeProxy`](../internal/agent/tcp_scope_proxy.go)（绑定 `127.0.0.1` 临时端口锁定单目标 IP:Port，默认最多 16 连接、单连接 1 MiB / 总 4 MiB、10s 拨号 / 15s I/O 超时）与 [`admitTCPConnection`](../internal/agent/http_budget.go) 协作频控（兼容 `local-fetch-v1`）；DNS（`dns-basic-v1`）通过 [`admitDNSTarget`](../internal/agent/dns_guard.go) 校验公网多级域名并阻断裸 IP 与保留后缀（`.localhost`/`.local`/`.internal` 等），按域名以 `250ms` 最小间隔限流。
 
 P2心跳响应增加`prefer_service`及`preference_ttl_seconds`（默认20秒），仅提示有空闲服务槽的Agent先尝试服务工作；不授予执行、连接或发包额度。旧Agent忽略新字段；新Agent对提示设本地有效期，失败或过期后恢复原顺序。`GET /api/scheduler/status`增加`service_pressure`，包括候选/采样数、窗口截断、队龄、成本样本和优先状态，不能将其估计当作完成倒计时。
 
@@ -179,27 +197,31 @@ P1新增 `supports_http_request_budget:true`，HTTP/PoC认领及历史claim重�
 
 ## 规则与 PoC 数据
 
-创建任务可设置 `poc_enabled:true`（必须包含 HTTP 模式）及 `poc_rule_ids:["poc-security-txt"]`。省略或空数组表示自动选择：只纳入 `vulnerability` 用途且无执行风险、带产品绑定的 Nuclei 规则，以及有产品绑定的 native 规则；`fingerprint`、catalog-only、不支持的 profile、`mixed`、`unknown`、`invalid` 和带 intrusive/fuzz/headless/code/OAST 等执行风险的模板不会自动进入快照。显式 `poc_rule_ids` 可以选中支持范围内的 mixed/unknown/风险模板，但不能绕过执行能力检查；选中 fingerprint、catalog-only 或不支持的能力会在创建任务时返回具体错误。默认 `poc_enabled:false` 不创建 PoC 任务。创建时保存 HTTP / 端口 / 所选 PoC 的规则快照及 `poc_decisions` 审计记录。
+创建任务可设置 `poc_enabled:true`（允许 `http`、`port` 或 `service` 模式）及 `poc_dispatch_mode:"fingerprint" | "direct"`（默认 `"fingerprint"`）和 `poc_rule_ids:["poc-security-txt"]`。
+- **`fingerprint` 模式**（省略 `poc_rule_ids` 或为空时自动选择）：只纳入 `vulnerability` 用途且无执行风险、带产品绑定的 Nuclei 规则，以及有产品绑定的 native 规则；`fingerprint`、catalog-only、不支持的 profile、`mixed`、`unknown`、`invalid` 和带 intrusive/fuzz/headless/code/OAST 等执行风险的模板不会自动进入快照。显式 `poc_rule_ids` 可以选中支持范围内的 mixed/unknown/风险模板，但不能绕过执行能力检查。
+- **`direct` 模式**（指定 **1–20** 条 `poc_rule_ids`，必须同时设 `poc_enabled:true`）：支持已入库规则及上游 `nuclei-templates` 兼容目录模板直扫，跳过 `applies_to` 产品绑定门禁（`trigger_reason="explicit_direct_rule"`），但仍严格执行目标守卫、`validateRunPOCModeCompatibility` 模式约束（HTTP 需 `http` 模式、TCP 需 `port`/`service` 模式、SSL 需 `http`/`port`/`service` 模式、DNS 需合法公网多级域名目标）与执行通道校验；选中 `fingerprint`、不支持的能力或非法目标组合会在创建任务时返回 `400`。
 
-规则更新采用 `expected_revision` 乐观并发控制，冲突返回 409；详情和列表都有 `revision`。列表包含精简的 `match_summary`；完整定义从详情或导出接口获取。导入提交 `{ "format": "json" | "nuclei", "content": "原始文件内容" }`，JSON 一次最多 10,000 条。Nuclei 导入可增加 `execution_profile:"http-basic-v1"`，保存原始 YAML 字节并执行受支持的静态 HTTP 子集；省略该字段或传 `legacy` 保持旧版规范化导入。只有 `/api/library/import` 的请求体上限为 32 MiB，以容纳完整 Wapp 导出包经过外层 JSON 字符串转义后的膨胀；其他 JSON API 仍为 8 MiB。导出包可携带 `licenses` / `notices` 备份元数据。
+默认 `poc_enabled:false` 不创建 PoC 任务。创建时保存 HTTP / 端口 / 所选 PoC 的规则快照、`poc_dispatch_mode` 及 `poc_decisions` 审计记录。
 
-执行型原始规则的 `nuclei` metadata 含 `template_id`、`execution_profile:"http-basic-v1"`、`content_sha256`、`request_count`、`purpose_class`、`purpose_reasons`、`risk_flags` 和原始 `info` / `classification`。平台规则 ID 与模板 ID 分开；导入、导出及 Agent 临时文件都保留原文字节。此类规则必须是 `poc`、`purpose:"check"`、有 `applies_to` 产品绑定且 `catalog_only:false`。Agent 认领时声明 `supports_nuclei_http_original:true`；旧 Agent 不会领取新格式任务。
+规则更新采用 `expected_revision` 乐观并发控制，冲突返回 409；详情和列表都有 `revision`。列表包含精简的 `match_summary`；完整定义从详情或导出接口获取。导入提交 `{ "format": "json" | "nuclei", "content": "原始文件内容" }`，JSON 一次最多 10,000 条。Nuclei 导入可指定 `execution_profile`（`http-basic-v1`、`tcp-basic-v1`、`ssl-basic-v1`、`dns-basic-v1`、`fingerprint-http-v1` 或 `legacy`），保存原始 YAML 字节并执行受支持的只读安全子集；省略该字段或传 `legacy` 保持旧版规范化导入。自定义模板创建前可调用 `POST /api/library/nuclei/validate`（请求体 `{"template":"...","applies_to":[...]}`，上限 1 MiB）执行干跑校验，返回 `valid`、`execution_profile`、`compatible_profile`、`suggested_applies_to`、`auto_run_eligible`、`execution_risk_flags` 与 `errors`。只有 `/api/library/import` 的请求体上限为 32 MiB，以容纳完整 Wapp 导出包经过外层 JSON 字符串转义后的膨胀；其他 JSON API 仍为 8 MiB。导出包可携带 `licenses` / `notices` 备份元数据。
+
+执行型原始规则的 `nuclei` metadata 含 `template_id`、`execution_profile`（`http-basic-v1` / `tcp-basic-v1` / `ssl-basic-v1` / `dns-basic-v1`）、`content_sha256`、`request_count`、`purpose_class`、`purpose_reasons`、`risk_flags` 和原始 `info` / `classification`。平台规则 ID 与模板 ID 分开；导入、导出及 Agent 临时文件都保留原文字节。此类 PoC 规则必须是 `poc`、`applies_to` 产品绑定（`fingerprint` 派发要求）且 `catalog_only:false`。Agent 认领时声明 `supports_nuclei_http_original:true`；旧 Agent 不会领取新格式任务。
 
 PoC 观测包含 `rule_id`、`rule_name`、`rule_revision`、`engine`、`severity`、`finding_status`、`evidence` 和 `purpose`；原始 YAML 执行另含 `template_id`、`execution_profile`、`content_sha256`。详情包含 `request_raw`、`response_raw`、`error`、`truncated`。verification 另含只读的 CVE / 类别 / 证据等级 / source pin metadata，以及按定义顺序排列的 `checks:[{request_raw,response_raw}]`。分类和 metadata 由控制面从冻结任务规则写入，不信任 Worker 自行上报。
 
 `finding_status` 为 `matched`、`not_matched` 或 `error`。`findings` 接口返回 `{items,total,summary:{matched,not_matched,error,verification_matched,check_matched,discovery_matched}}`，只统计当前执行版本；`purpose` 可筛选列表。Run 的 `finding_count` 保持为全部 matched 的兼容总数，另有 `verification_finding_count`、`check_match_count`、`discovery_match_count` 和 `poc_checked_count`。
 
-规则含 `applies_to:[产品名]`，多个产品为 OR 精确归一匹配；空绑定仅在任务显式选择该规则时执行。新快照持久化 `poc_policy:"fingerprint"`、`explicit_poc_rule_ids` 和 `poc_decisions`；每条决策含 `selection`（auto/explicit/skipped/blocked/deduplicated/conflict/not_selected）、`class`、`execution_risk_flags`、`rule_revision`、`rule_source`、原因及源 source_id/revision/path/sha，去重条目另含 `duplicate_of`。旧快照兼容历史行为。findings 列表和观测详情包含 `matched_products`、`trigger_reason`（`http_technology`、`service_product`、`explicit_unbound_rule` 或历史策略）。
+规则含 `applies_to:[产品名]`，多个产品为 OR 精确归一匹配；空绑定仅在任务显式选择或 `direct` 定向检测时执行。新快照持久化 `poc_policy:"fingerprint"`、`poc_dispatch_mode`、`explicit_poc_rule_ids` 和 `poc_decisions`；每条决策含 `selection`（auto/explicit/skipped/blocked/deduplicated/conflict/not_selected）、`class`、`execution_risk_flags`、`rule_revision`、`rule_source`、原因及源 source_id/revision/path/sha，去重条目另含 `duplicate_of`。旧快照兼容历史行为。findings 列表和观测详情包含 `matched_products`、`trigger_reason`（`http_technology`、`service_product`、`service_fingerprint_match`、`tls_endpoint_match`、`tls_product_match`、`domain_target_match`、`domain_product_match`、`explicit_direct_rule`、`explicit_unbound_rule` 或历史策略）。
 
 规则列表响应的 `purpose_counts` 给出 PoC discovery / verification / check 数量。规则摘要和上游目录条目额外含 `purpose_class`、`purpose_reasons`、`purpose_risk_flags`（分类证据）、`execution_risk_flags`（实际能力风险）和 `auto_run_eligible`；legacy Nuclei 规则没有 `nuclei` 元数据，派生用途保存在顶层 `policy_class`，并由 `policy_class_version`、`policy_content_sha256`、`policy_source_path`、`policy_input_md5`、`policy_reasons`、`policy_risk_flags` 标识分类输入版本；`policy_input_md5` 是 `v1:` 前缀、模板字节长度+原文+来源路径的 MD5，仅用于缓存新鲜性，不是安全摘要。摘要和 `purpose_class` 筛选会同时识别顶层与 `nuclei` 字段，旧库缺失或过期值会在筛选前有界、CAS 安全回填。目录统计在 `GET /api/library/sources` 的 `stats.catalog` 中返回用途、协议、风险、完全重复/近似重复和冲突。HTTPx 规则的详情含单个 Wapp app 的原始 `fingerprint`；任务 rules_ref 只传执行所需字段。导出支持 `kind`、`purpose`、`q`、`enabled`、`engine`、`source_id`、`ids`（最多 1000 个）组合。
 
 `purpose_class` 筛选在回填因并发修改达到两次写尝试仍未完成时返回 `503 Service Unavailable`、`Retry-After: 1` 和可重试的通用错误；不会用旧 `purpose_class` 继续返回 200/total。启动回填可记录未完成并继续启动，普通不带 `purpose_class` 的列表仅展示当前计算/回退值。下一次无并发请求会完成修复并返回准确集合。
 
-`catalog` 响应为 `{items,total,revision,converter_version}`。目录摘要含 `upstream`、`capabilities`、`purpose_class`、`purpose_reasons`、`purpose_risk_flags`、`execution_risk_flags`、`auto_run_eligible`、`default_disabled_reason`、`runtime_reason`、`catalog_only` 和 `execution_available`；Nuclei 原始条目的 `execution_available` 为 false。若索引 metadata 含 PostgreSQL JSONB 不能保存的 NUL，摘要和详情增加 `catalog_sanitized_fields`，并用可见的 `␀` 展示索引值。
+`catalog` 响应为 `{items,total,revision,converter_version}`（当前 `ConverterVersion="9"`）。目录摘要含 `upstream`、`capabilities`、`purpose_class`、`purpose_reasons`、`purpose_risk_flags`、`execution_risk_flags`、`auto_run_eligible`、`default_disabled_reason`、`runtime_reason`、`catalog_only`、`execution_available`、`compatible`、`compatible_profile`、`http_basic_compatible`、`tcp_basic_compatible`、`ssl_basic_compatible`、`dns_basic_compatible` 与 `promoted`。Nuclei 上游同步会将可静态转换的 `fingerprint-http-v1` HTTP 指纹自动增量同步至 `rule_library` 并默认启用；PoC 模板仍严格保持 `catalog_only:true` / `enabled:false` 隔离，可通过 `POST /api/library/sources/{id}/catalog/promote` 审核入库（单次 1–100 条），`direct` 模式亦支持直接按兼容目录模板下发。若索引 metadata 含 PostgreSQL JSONB 不能保存的 NUL，摘要和详情增加 `catalog_sanitized_fields`，并用可见的 `␀` 展示索引值。
 
 完整详情的 `template` 会按 Upstream revision / path 从 BYTEA 恢复，不取自 JSONB 索引副本。files 响应为 `{items:[{path,sha256,size,is_template}],total,revision}`；raw 响应带 `X-Content-SHA256`。raw 和 ZIP 始终返回未修改的源文件字节；ZIP 包含 `.shen-source-manifest.json`，不经过 JSON 导入端点。
 
-Wapp source 更新会发布到可执行 `rule_library`；Nuclei source 更新只发布到独立 catalog/files，不修改当前 907 条 PoC。catalog-only Rule 不能通过 CRUD 或 JSON 导入混入可执行规则库。
+Wapp source 更新会发布到可执行 `rule_library`；Nuclei source 更新除将 `fingerprint-http-v1` 增量发布至 HTTP 指纹库外，其余 PoC 模板仅发布到独立 catalog/files，不自动激活既有漏洞规则。catalog-only Rule 不能通过 CRUD 或 JSON 导入混入可执行规则库。
 
 ## 有限 Web enrichment 协议
 
